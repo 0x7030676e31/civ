@@ -16,9 +16,10 @@ bun scripts/preview-terrain.ts out.png <seed> <cx> <cy> <w> <h> [season] [chaos]
 
 ## Controls
 
-Drag or `WASD` to pan, wheel to zoom, click a person to look at them. `B` build, `V` people, `K` chaos,
-`M` menu, `H` heat overlay. `1` to `9` pick a building, `R` road, `F` foundation, `C` clear, `X` remove,
-`Space` pause, `Esc` back. Test controls and the art and sound gallery are in the menu.
+Drag or `WASD` to pan, wheel to zoom, click a person or a building to look at it. `B` build, `V` people,
+`K` chaos, `M` menu, `H` heat overlay. `1` to `9` pick from the open page of the build panel, `R` road,
+`F` floor, `C` mark ground for clearing, `X` remove, `Space` pause, `Esc` back. The era badge at the top
+left opens the ages. Test controls and the art and sound gallery are in the menu.
 
 ## Playing a release (offline)
 

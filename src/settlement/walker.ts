@@ -1,3 +1,4 @@
+import { ROAD_PACE } from "../game/resources";
 import { smooth } from "../world/math";
 import { findPath, walkCost, waypoint, type Size } from "./navigation";
 import type { Settlement } from "./settlement";
@@ -52,6 +53,24 @@ export class Walker {
         this.path = [];
     }
 
+    /** Turns to look at a spot in the world. */
+    lookAt(x: number, y: number) {
+        const dx = x - this.x;
+        const dy = y - this.y;
+
+        if (Math.abs(dx) >= Math.abs(dy) * 0.7) {
+            this.facing = "side";
+            this.flip = dx < 0;
+        } else {
+            this.facing = dy < 0 ? "up" : "down";
+            this.flip = false;
+        }
+
+        this.flipX = dx < 0;
+        this.headingX = this.facing === "side" ? Math.sign(dx) : 0;
+        this.headingY = this.facing === "side" ? 0 : Math.sign(dy);
+    }
+
     /** Plans a route to a tile. Returns false if it cannot be reached. */
     goTo(settlement: Settlement, target: Tile, budget?: number): boolean {
         const tiles = findPath(this.tile, target, walkCost(settlement, this.size), budget);
@@ -86,7 +105,9 @@ export class Walker {
         const here = this.tile;
         const cost = costOf(here.tx, here.ty);
         const weather = settlement.isPaved(here.tx, here.ty) ? this.footing.pavedPace : this.footing.pace;
-        const ease = (cost === Infinity ? 1 : 1 / Math.max(0.75, Math.min(2.6, cost))) * weather;
+        // Only people make use of a good surface.
+        const road = this.size === "small" ? ROAD_PACE[settlement.roadTier(here.tx, here.ty)]! : 1;
+        const ease = (cost === Infinity ? 1 : 1 / Math.max(0.75, Math.min(2.6, cost))) * weather * road;
 
         this.pace = smooth(this.pace, ease, PACE_RATE, delta);
         this.gait += delta * (0.45 + this.pace * 0.55);

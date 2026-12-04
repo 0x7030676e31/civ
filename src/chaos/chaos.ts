@@ -1,5 +1,7 @@
 import { DAY_SECONDS } from "../atmosphere/sky";
 import { inGrace } from "../game/calendar";
+import { CLOCK_PER_ERA } from "../game/eras";
+import { FLOOR_FIREPROOF } from "../game/resources";
 import { smooth } from "../world/math";
 import type { Building } from "../settlement/settlement";
 import type { World } from "../settlement/world";
@@ -146,10 +148,13 @@ export class Chaos {
             DRIFT,
             delta,
         );
-        world.stock.knowledge += world.villagers.length * this.band.insight * days;
+        world.stock.knowledge += world.insight * days;
+        // A greater age hurries the end along.
+        const haste = 1 + CLOCK_PER_ERA * (world.era - 1);
+
         this.clock = Math.min(
             100,
-            this.clock + (CLOCK_PER_DAY.base + (this.level / 100) * CLOCK_PER_DAY.wild) * days,
+            this.clock + (CLOCK_PER_DAY.base + (this.level / 100) * CLOCK_PER_DAY.wild) * haste * days,
         );
 
         if (this.clock >= 100 && !this.clockSpoken) {
@@ -178,7 +183,9 @@ export class Chaos {
             const beaten = fighters * FIRE.fought * (watered ? 1.7 : 1) + world.sky.now.rain * FIRE.rained;
 
             fire.strength = Math.min(1, fire.strength + (FIRE.grow - beaten) * delta);
-            fire.damage += Math.max(0, fire.strength) * FIRE.damage * delta;
+            const proof = FLOOR_FIREPROOF[world.settlement.floorUnder(building)]!;
+
+            fire.damage += Math.max(0, fire.strength) * FIRE.damage * (1 - proof) * delta;
 
             if (fire.strength <= 0) {
                 building.fire = undefined;

@@ -22,6 +22,8 @@ export function composeChunk(chunk: ChunkData, settlement: Settlement | null, ou
     const grid: RoadGrid = {
         hasRoad: (tx, ty) => settlement.hasRoad(tx, ty),
         hasFoundation: (tx, ty) => settlement.hasFoundation(tx, ty),
+        roadTier: (tx, ty) => settlement.roadTier(tx, ty),
+        floorTier: (tx, ty) => settlement.floorTier(tx, ty),
         entrances: (tx, ty) => settlement.entrancesOnto(tx, ty).map(entranceOf),
     };
     const originX = chunk.cx * CHUNK_PX;

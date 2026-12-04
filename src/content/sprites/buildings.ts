@@ -69,11 +69,11 @@ export const BUILDING_SPRITES: SpriteDef[] = [
         door: 0,
         lights: [{ x: 0, up: 34, radius: 72, color: FLUX, flicker: 0.8 }],
     }),
-    structure("windmill", "Windmill", 5, [4, 2], idle(art.windmill), {
+    structure("windmill", "Windmill", 3, [4, 2], idle(art.windmill), {
         door: -2,
         lights: [{ x: 0, up: 24, radius: 32, color: WINDOW }],
     }),
-    structure("workshop", "Steam Workshop", 7, [5, 2], idle(art.workshop), {
+    structure("workshop", "Workshop", 3, [5, 2], idle(art.workshop), {
         door: 2,
         fps: 5,
         lights: [
@@ -86,12 +86,22 @@ export const BUILDING_SPRITES: SpriteDef[] = [
 ];
 
 export const PROP_SPRITES: SpriteDef[] = [
+    structure(
+        "totem",
+        "Totem",
+        1,
+        [2, 1],
+        idle(art.totem),
+        { fps: 2, placement: "ground", lights: [{ x: 0, up: 28, radius: 26, color: FIRE, flicker: 0.3 }] },
+        "prop",
+    ),
+    structure("granary", "Granary", 2, [3, 2], idle(art.granary), { fps: 1, door: 0 }, "building"),
     structure("well", "Well", 2, [2, 1], idle(art.well), { fps: 1 }, "prop"),
     structure("woodpile", "Woodpile", 1, [2, 1], idle(art.woodpile), { fps: 1, placement: "ground" }, "prop"),
     structure(
         "crop-plot",
         "Wheat Plot",
-        2,
+        1,
         [4, 2],
         () => ({
             idle: art.cropStage("ripe"),
@@ -104,7 +114,7 @@ export const PROP_SPRITES: SpriteDef[] = [
     structure(
         "lantern",
         "Lantern",
-        3,
+        1,
         [1, 1],
         idle(art.lantern),
         { fps: 2, placement: "street", lights: [{ x: 0, up: 21, radius: 70, color: FIRE, flicker: 0.5 }] },

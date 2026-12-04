@@ -9,8 +9,8 @@ import { TILE, type Fields } from "../world/worldgen";
 export type Tool =
     | { kind: "select" }
     | { kind: "build"; type: string }
-    | { kind: "road" }
-    | { kind: "foundation" }
+    | { kind: "road"; tier: number }
+    | { kind: "foundation"; tier: number }
     | { kind: "clear" }
     | { kind: "demolish" };
 
@@ -115,9 +115,9 @@ export class BuildTool {
 
     release() {
         if (this.anchor && this.tool.kind === "road") {
-            const laid = this.world().settlement.pave(this.route);
+            const ordered = this.world().order("road", this.route, this.tool.tier);
 
-            if (laid) {
+            if (ordered) {
                 this.onEffect("place-road");
             } else if (!this.route.length) {
                 this.onEffect("ui-error");
@@ -144,11 +144,11 @@ export class BuildTool {
                 this.route = [start, ...path];
             }
         } else if (this.tool.kind === "foundation") {
-            if (this.world().lay(stroke)) {
+            if (this.world().order("floor", stroke, this.tool.tier)) {
                 this.onEffect("place-building");
             }
         } else if (this.tool.kind === "clear") {
-            if (settlement.clear(stroke.flatMap(brush))) {
+            if (this.world().mark(stroke.flatMap(brush))) {
                 this.onEffect("chop-wood");
             }
         } else if (this.tool.kind === "demolish") {
@@ -264,9 +264,12 @@ export class BuildTool {
                 break;
             }
 
-            case "foundation":
-                this.fill(preview, cursor, settlement.canLay(hover.tx, hover.ty) ? VALID : INVALID, 0.55);
+            case "foundation": {
+                const wanted = settlement.wants("floor", this.tool.tier, hover.tx, hover.ty);
+
+                this.fill(preview, cursor, wanted ? VALID : INVALID, 0.55);
                 break;
+            }
 
             case "clear":
                 this.fill(

@@ -1,5 +1,36 @@
 # Changelog
 
+## v0.8.0: Ages
+
+### Eras
+
+- Three ages: **Embers**, **Hearth** and **Bronze**, shown with their icon at the top left
+- Advance when you choose to, once you have the knowledge, the people and the buildings asked for. The
+  knowledge is spent, and each age hurries the Grand Chaos
+- Buildings, road and floor grades and some jobs unlock with their age
+- With spare beds and two days of food, **newcomers** now arrive of a morning
+
+### Building
+
+- A new build panel: pages with icons for roads, floors, homes, food, works, order and street items, each
+  laid out by era
+- **Three road grades** (trodden path, gravel, stone): faster walking, fewer or no storm washouts
+- **Three floor grades** (packed earth, timber, stone flags): more beds, less chaos and slower burning for
+  what stands on them. Better floors can be laid under standing buildings
+- **Nothing clears itself any more.** Woodcutters fell the trees in the way, stonecutters break boulders,
+  then builders carry material and lay the road or put up the building. _Clear_ marks ground the same way
+- Every building now does something, with two new ones: the **totem** and the **granary**
+- **Click a building** to see its state, floor, residents and workers, to have it built first or to remove it
+
+### Other
+
+- The menu and the ages open in the middle of the screen and hold time still
+- Days are long in summer and short in winter
+- People turn towards what they work on, with new front and back working poses. Fishers face the water, and
+  can fish from any side of it
+
+Saves from v0.7.0 still load, starting in the first age.
+
 ## v0.7.0: Chaos
 
 ### Chaos

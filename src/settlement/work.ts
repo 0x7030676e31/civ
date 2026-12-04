@@ -1,12 +1,12 @@
 import { DAY_SECONDS } from "../atmosphere/sky";
-import { rulesFor, type Resource } from "../game/resources";
+import { surfaceOf, type Resource } from "../game/resources";
 import type { Job } from "../game/jobs";
 import { isTree, type Planting } from "../world/vegetation";
 import { isFrozen } from "./fish";
 import { walkCost } from "./navigation";
 import { searchOutward } from "./search";
-import { doorOf, plantKey, type Building, type Site } from "./settlement";
-import { tileCenter, type Tile } from "./tiles";
+import { doorOf, plantKey, tileFrom, type Building, type Order, type Site } from "./settlement";
+import { tileCenter, tileOf, type Tile, type TileArea } from "./tiles";
 import type { Facing } from "./walker";
 import type { Villager } from "./people";
 import { DISTRICT } from "../chaos/heat";
@@ -19,6 +19,8 @@ export interface Plan {
     tile: Tile;
     seconds: number;
     facing: Facing;
+    /** A spot in the world to turn towards while there. It overrides `facing`. */
+    look?: { x: number; y: number };
     /** Whether the villager visibly works while there. */
     busy: boolean;
     finish: () => void;
@@ -34,6 +36,12 @@ const REACH = 34;
 
 /** What one trip brings in. */
 export const YIELD = { wood: 3, stone: 2, berries: 2, fish: 2, grain: 4, flux: 1 };
+/** How much farther each signpost lets gatherers roam, in tiles. */
+const SIGNPOST_REACH = 6;
+/** How far a builder or gatherer will go for work that was ordered. */
+const ORDER_REACH = 70;
+/** How much road material a builder carries at once. */
+const ARMFUL = 8;
 
 const REGROWTH = { tree: 4 * DAY_SECONDS, rock: 9 * DAY_SECONDS, bush: DAY_SECONDS };
 const GAME_RETURNS = 3 * DAY_SECONDS;
@@ -69,18 +77,47 @@ function nearest(buildings: Building[], from: Tile): Building | undefined {
     return [...buildings].sort((a, b) => distance(a) - distance(b))[0];
 }
 
-/** Where goods are dropped off: the closest storehouse, else the campfire. */
-export function depot(world: World, from: Tile): Building | undefined {
-    return (
-        nearest(world.settlement.finished("storehouse"), from) ??
-        nearest(world.settlement.finished("campfire"), from)
-    );
+/** Where goods are dropped off: the closest storehouse, else the campfire. Wood may go on a woodpile. */
+export function depot(world: World, from: Tile, resource?: Resource): Building | undefined {
+    const stores = world.settlement.finished("storehouse");
+
+    if (resource === "wood") {
+        stores.push(...world.settlement.finished("woodpile"));
+    }
+
+    return nearest(stores, from) ?? nearest(world.settlement.finished("campfire"), from);
 }
 
-function depotTile(world: World, from: Tile): Tile {
-    const store = depot(world, from);
+function depotTile(world: World, from: Tile, resource?: Resource): Tile {
+    const store = depot(world, from, resource);
 
     return store ? standBy(world, store) : world.site;
+}
+
+/** The middle of an area of tiles, in world pixels. */
+export function middleOf(area: TileArea): [number, number] {
+    const corner = tileCenter(area.tx, area.ty);
+
+    return [corner.x + (area.width - 1) * 8, corner.y + (area.height - 1) * 8];
+}
+
+const toward = (area: TileArea) => {
+    const [x, y] = middleOf(area);
+
+    return { x, y };
+};
+
+/** A tile to stand on while working at another, from the sides for choice. */
+function standNear(world: World, tile: Tile, sidesFirst: boolean): Tile | null {
+    const around = [
+        [-1, 0],
+        [1, 0],
+        [0, 1],
+        [0, -1],
+    ].map(([dx, dy]) => ({ tx: tile.tx + dx!, ty: tile.ty + dy! }));
+    const options = sidesFirst ? [...around, tile] : [tile, ...around];
+
+    return options.find((option) => canStand(world, option)) ?? null;
 }
 
 function simple(
@@ -93,10 +130,12 @@ function simple(
     return { label, tile, seconds, finish, facing, busy: true };
 }
 
-/** Finds the nearest plant of a sort that nobody else is after. */
+/** Finds the nearest plant of a sort that nobody else is after, and where to stand by it. */
 function findPlant(world: World, home: Tile, sort: string, wanted: (plant: Planting) => boolean) {
+    const reach = REACH + SIGNPOST_REACH * Math.min(2, world.settlement.finished("signpost").length);
+
     return world.searchFor(sort, () =>
-        searchOutward(home, Math.min(REACH, world.surveyed), (tile) => {
+        searchOutward(home, Math.min(reach, world.surveyed), (tile) => {
             const plant = world.terrain
                 .at(tile.tx, tile.ty)
                 .plants.find(
@@ -106,7 +145,9 @@ function findPlant(world: World, home: Tile, sort: string, wanted: (plant: Plant
                         !world.isClaimed(plantKey(entry)),
                 );
 
-            return plant && canStand(world, tile) ? { plant, tile } : null;
+            const beside = plant && standNear(world, tile, true);
+
+            return plant && beside ? { plant, tile: beside } : null;
         }),
     );
 }
@@ -129,39 +170,82 @@ function claiming(world: World, key: string, plan: Plan): Plan {
     };
 }
 
+/** The nearest tree or boulder somebody has asked to have taken down. */
+function nearestOrder(world: World, villager: Villager, tree: boolean) {
+    const here = villager.walker;
+    let best: { order: Order; stand: Tile; distance: number } | null = null;
+
+    for (const [key, order] of world.settlement.orders) {
+        if (order.tree !== tree || world.isClaimed(key)) {
+            continue;
+        }
+
+        const distance = Math.hypot(order.x - here.x, order.y - here.y);
+
+        if (distance < ORDER_REACH * 16 && (!best || distance < best.distance)) {
+            const stand = standNear(world, tileOf(order.x, order.y), true);
+
+            if (stand) {
+                best = { order, stand, distance };
+            }
+        }
+    }
+
+    return best;
+}
+
+/** How much a trip for wood or stone brings in, with the tools there are. */
+function haul(world: World, resource: "wood" | "stone"): number {
+    return YIELD[resource] + (world.settlement.finished("smithy").length ? 1 : 0);
+}
+
+function takeDown(
+    world: World,
+    villager: Villager,
+    label: string,
+    plant: { x: number; y: number },
+    stand: Tile,
+    resource: "wood" | "stone",
+): Plan {
+    const key = plantKey(plant);
+    const regrows = resource === "wood" ? REGROWTH.tree : REGROWTH.rock;
+
+    return claiming(world, key, {
+        ...simple(label, stand, 12, () => {
+            world.settlement.fell(plant, world.elapsed + regrows);
+            villager.load = { resource, amount: haul(world, resource) };
+        }),
+        look: { x: plant.x, y: plant.y - 4 },
+    });
+}
+
 function cutWood(world: World, villager: Villager, home: Tile): Decision {
+    const ordered = nearestOrder(world, villager, true);
+
+    if (ordered) {
+        return takeDown(world, villager, "Clearing the way", ordered.order, ordered.stand, "wood");
+    }
+
     const found = findPlant(world, home, "tree", (plant) => isTree(plant.kind));
 
     if (!found) {
         return "No trees within reach";
     }
 
-    return claiming(
-        world,
-        plantKey(found.plant),
-        simple("Felling a tree", found.tile, 12, () => {
-            world.settlement.fell(found.plant, world.elapsed + REGROWTH.tree);
-            villager.load = { resource: "wood", amount: YIELD.wood };
-        }),
-    );
+    return takeDown(world, villager, "Felling a tree", found.plant, found.tile, "wood");
 }
 
 function cutStone(world: World, villager: Villager, home: Tile): Decision {
-    const take = () => {
-        villager.load = { resource: "stone", amount: YIELD.stone };
-    };
+    const ordered = nearestOrder(world, villager, false);
+
+    if (ordered) {
+        return takeDown(world, villager, "Clearing a boulder", ordered.order, ordered.stand, "stone");
+    }
 
     const boulder = findPlant(world, home, "boulder", (plant) => plant.kind === "rock");
 
     if (boulder) {
-        return claiming(
-            world,
-            plantKey(boulder.plant),
-            simple("Breaking a boulder", boulder.tile, 12, () => {
-                world.settlement.fell(boulder.plant, world.elapsed + REGROWTH.rock);
-                take();
-            }),
-        );
+        return takeDown(world, villager, "Breaking a boulder", boulder.plant, boulder.tile, "stone");
     }
 
     const face = world.searchFor("face", () =>
@@ -170,7 +254,16 @@ function cutStone(world: World, villager: Villager, home: Tile): Decision {
         ),
     );
 
-    return face ? simple("Quarrying a rock face", face, 14, take) : "No stone within reach";
+    if (!face) {
+        return "No stone within reach";
+    }
+
+    return {
+        ...simple("Quarrying a rock face", face, 14, () => {
+            villager.load = { resource: "stone", amount: haul(world, "stone") };
+        }),
+        look: toward({ tx: face.tx + 1, ty: face.ty, width: 1, height: 1 }),
+    };
 }
 
 function forage(world: World, villager: Villager, home: Tile): Decision {
@@ -189,23 +282,22 @@ function forage(world: World, villager: Villager, home: Tile): Decision {
         return "No ripe bushes within reach";
     }
 
-    return claiming(
-        world,
-        plantKey(found.plant),
-        simple("Picking berries", found.tile, 10, () => {
+    return claiming(world, plantKey(found.plant), {
+        ...simple("Picking berries", found.tile, 10, () => {
             // A picked bush stands, but bears nothing for a day.
             world.claim(`pick:${plantKey(found.plant)}`, REGROWTH.bush);
             villager.load = { resource: "berries", amount: YIELD.berries };
         }),
-    );
+        look: { x: found.plant.x, y: found.plant.y - 4 },
+    });
 }
 
 function fish(world: World, villager: Villager, home: Tile): Decision {
     const shore = world.shoreNear(home);
-    const open = shore.filter((tile) => {
-        const water = tileCenter(tile.tx, tile.ty + 1);
+    const open = shore.filter(({ water }) => {
+        const middle = tileCenter(water.tx, water.ty);
 
-        return !isFrozen(world.terrain, water.x, water.y, world.season);
+        return !isFrozen(world.terrain, middle.x, middle.y, world.season);
     });
 
     if (!open.length) {
@@ -214,16 +306,14 @@ function fish(world: World, villager: Villager, home: Tile): Decision {
 
     // Fish bite better in rain and at the ends of the day.
     const lucky = world.conditions.twilight || world.sky.now.rain > 0.3;
+    const spot = world.rng.pick(open.slice(0, 12));
 
-    return simple(
-        "Fishing",
-        world.rng.pick(open.slice(0, 12)),
-        9,
-        () => {
+    return {
+        ...simple("Fishing", spot.land, 9, () => {
             villager.load = { resource: "fish", amount: YIELD.fish + (lucky ? 1 : 0) };
-        },
-        "down",
-    );
+        }),
+        look: tileCenter(spot.water.tx, spot.water.ty),
+    };
 }
 
 function hunt(world: World, villager: Villager, home: Tile): Decision {
@@ -246,10 +336,10 @@ function hunt(world: World, villager: Villager, home: Tile): Decision {
     // The quarry freezes while it is being stalked.
     creature.stalked = 40;
 
-    return claiming(
-        world,
-        `prey:${creature.id}`,
-        simple(`Stalking a ${creature.species}`, tile, 4, () => {
+    const stand = standNear(world, tile, true) ?? tile;
+
+    return claiming(world, `prey:${creature.id}`, {
+        ...simple(`Stalking a ${creature.species}`, stand, 4, () => {
             const now = creature.walker.tile;
 
             if (Math.hypot(now.tx - villager.walker.tile.tx, now.ty - villager.walker.tile.ty) > 3) {
@@ -259,7 +349,8 @@ function hunt(world: World, villager: Villager, home: Tile): Decision {
             creature.kill(world.elapsed + GAME_RETURNS);
             villager.load = { resource: "meat", amount: MEAT[creature.species] ?? 3 };
         }),
-    );
+        look: { x: creature.walker.x, y: creature.walker.y },
+    });
 }
 
 function farm(world: World, villager: Villager): Decision {
@@ -275,18 +366,17 @@ function farm(world: World, villager: Villager): Decision {
     );
 
     if (ripe) {
-        return simple(
-            "Harvesting wheat",
-            standBy(world, ripe),
-            5,
-            () => {
+        return {
+            ...simple("Harvesting wheat", standBy(world, ripe), 5, () => {
                 if (ripe.crop!.loads > 0) {
+                    const milled = world.settlement.finished("windmill").length ? 2 : 0;
+
                     ripe.crop!.loads--;
-                    villager.load = { resource: "grain", amount: YIELD.grain };
+                    villager.load = { resource: "grain", amount: YIELD.grain + milled };
                 }
-            },
-            "up",
-        );
+            }),
+            look: toward(ripe),
+        };
     }
 
     if (world.season === "winter") {
@@ -295,17 +385,14 @@ function farm(world: World, villager: Villager): Decision {
 
     const plot = world.rng.pick(plots);
 
-    return simple(
-        "Tending the wheat",
-        standBy(world, plot),
-        7,
-        () => {
+    return {
+        ...simple("Tending the wheat", standBy(world, plot), 7, () => {
             if (!plot.crop!.loads) {
                 plot.crop!.growth = Math.min(1, plot.crop!.growth + 0.04);
             }
-        },
-        "up",
-    );
+        }),
+        look: toward(plot),
+    };
 }
 
 const MATERIALS = ["wood", "stone"] as const;
@@ -314,12 +401,118 @@ function missing(site: Site, material: (typeof MATERIALS)[number]): number {
     return site.need[material] - site.delivered[material] - site.coming[material];
 }
 
+/** Planned tiles ready to be laid that nobody has taken on, nearest first. */
+function readyPlans(world: World, villager: Villager) {
+    const here = villager.walker;
+
+    const distance = (key: number) => {
+        const { tx, ty } = tileFrom(key);
+        const middle = tileCenter(tx, ty);
+
+        return Math.hypot(middle.x - here.x, middle.y - here.y);
+    };
+
+    return [...world.settlement.plans]
+        .filter(([key]) => !world.isClaimed(`plan:${key}`) && world.settlement.isReady(key))
+        .map(([key, planned]) => ({ key, surface: surfaceOf(planned.kind, planned.tier), at: distance(key) }))
+        .sort((a, b) => a.at - b.at);
+}
+
+const materialOf = (cost: { wood: number; stone: number }) =>
+    cost.wood ? ("wood" as const) : cost.stone ? ("stone" as const) : null;
+
+/** Lays one planned tile, using up what it costs of the load in hand. */
+function layTile(
+    world: World,
+    villager: Villager,
+    ready: ReturnType<typeof readyPlans>[number],
+): Plan | null {
+    const tile = tileFrom(ready.key);
+    const stand = standNear(world, tile, false);
+
+    if (!stand) {
+        return null;
+    }
+
+    const material = materialOf(ready.surface.cost);
+
+    return claiming(world, `plan:${ready.key}`, {
+        label: `Laying ${ready.surface.name.toLowerCase()}`,
+        tile: stand,
+        seconds: ready.surface.work,
+        facing: "down",
+        look: stand === tile ? undefined : tileCenter(tile.tx, tile.ty),
+        busy: true,
+        finish: () => {
+            const laid = world.settlement.complete(ready.key);
+            const load = villager.load;
+
+            if (laid && material && load) {
+                load.amount -= ready.surface.cost[material];
+
+                if (load.amount <= 0) {
+                    villager.load = null;
+                }
+            }
+        },
+    });
+}
+
+/** Work on roads and foundations: laying what is free, or fetching material for the rest. */
+function pave(world: World, villager: Villager): Decision {
+    const ready = readyPlans(world, villager);
+    let waiting = world.settlement.plans.size ? "Waiting for the way to be cleared" : "Nothing to build";
+
+    for (const entry of ready) {
+        const material = materialOf(entry.surface.cost);
+
+        if (!material) {
+            const plan = layTile(world, villager, entry);
+
+            if (plan) {
+                return plan;
+            }
+        } else if (world.stock[material] >= entry.surface.cost[material]) {
+            const needed = ready
+                .filter((other) => materialOf(other.surface.cost) === material)
+                .reduce((sum, other) => sum + other.surface.cost[material], 0);
+
+            return {
+                label: `Fetching ${material}`,
+                tile: depotTile(world, villager.walker.tile),
+                seconds: 0.8,
+                facing: "up",
+                busy: false,
+                finish: () => {
+                    const amount = Math.min(ARMFUL, needed, Math.floor(world.stock[material]));
+
+                    if (amount > 0) {
+                        world.stock[material] -= amount;
+                        villager.load = { resource: material, amount, plan: true };
+                    }
+                },
+            };
+        } else {
+            waiting = `Waiting for ${material}`;
+        }
+    }
+
+    return waiting;
+}
+
 function build(world: World, villager: Villager): Decision {
-    const sites = [...world.settlement.buildings.values()].filter((building) => building.site);
-    let waiting = "Nothing to build";
+    const sites = [...world.settlement.buildings.values()]
+        .filter((building) => building.site)
+        .sort((a, b) => Number(!!b.site!.urgent) - Number(!!a.site!.urgent));
+    let waiting = "";
 
     for (const building of sites) {
         const site = building.site!;
+
+        if (site.blocked) {
+            waiting = "Waiting for the way to be cleared";
+            continue;
+        }
 
         for (const material of MATERIALS) {
             if (missing(site, material) <= 0) {
@@ -350,14 +543,30 @@ function build(world: World, villager: Villager): Decision {
         }
 
         if (MATERIALS.every((material) => site.delivered[material] >= site.need[material])) {
-            return simple("Building", standBy(world, building), 4, () => world.workOn(building, 4), "up");
+            return {
+                ...simple("Building", standBy(world, building), 4, () => world.workOn(building, 4)),
+                look: toward(building),
+            };
         }
     }
 
-    return waiting;
+    const paving = pave(world, villager);
+
+    if (typeof paving !== "string") {
+        return paving;
+    }
+
+    // With nobody to break stone, builders shift boulders out of their own way.
+    const boulder = world.jobCount("stonecutter") ? null : nearestOrder(world, villager, false);
+
+    if (boulder) {
+        return takeDown(world, villager, "Clearing a boulder", boulder.order, boulder.stand, "stone");
+    }
+
+    return waiting || paving;
 }
 
-/** Takes what a villager is carrying where it belongs: to a building site or to store. */
+/** Takes what a villager is carrying where it belongs: to a building site, a road or to store. */
 export function deliver(world: World, villager: Villager): Plan {
     const load = villager.load!;
     const target = load.site === undefined ? undefined : world.settlement.buildings.get(load.site);
@@ -370,6 +579,7 @@ export function deliver(world: World, villager: Villager): Plan {
             tile: standBy(world, target),
             seconds: 0.8,
             facing: "up",
+            look: toward(target),
             busy: false,
             finish: () => {
                 if (target.site) {
@@ -381,12 +591,27 @@ export function deliver(world: World, villager: Villager): Plan {
         };
     }
 
-    // The site is gone, so the goods go back into store.
+    if (load.plan) {
+        for (const entry of readyPlans(world, villager)) {
+            const material = materialOf(entry.surface.cost);
+
+            if (material === load.resource && entry.surface.cost[material] <= load.amount) {
+                const plan = layTile(world, villager, entry);
+
+                if (plan) {
+                    return plan;
+                }
+            }
+        }
+    }
+
+    // Whatever it was meant for is gone, so the goods go back into store.
     load.site = undefined;
+    load.plan = false;
 
     return {
         label: `Carrying ${load.resource} to store`,
-        tile: depotTile(world, villager.walker.tile),
+        tile: depotTile(world, villager.walker.tile, load.resource),
         seconds: 0.8,
         facing: "up",
         busy: false,
@@ -400,7 +625,13 @@ export function deliver(world: World, villager: Villager): Plan {
 function attend(world: World, type: string, label: string, finish: () => void, none: string): Decision {
     const places = world.settlement.finished(type);
 
-    return places.length ? simple(label, standBy(world, world.rng.pick(places)), 12, finish, "up") : none;
+    if (!places.length) {
+        return none;
+    }
+
+    const place = world.rng.pick(places);
+
+    return { ...simple(label, standBy(world, place), 12, finish), look: toward(place) };
 }
 
 export function decide(world: World, villager: Villager, job: Job): Decision {
@@ -423,16 +654,21 @@ export function decide(world: World, villager: Villager, job: Job): Decision {
             return build(world, villager);
         case "warden":
             return patrol(world);
-        case "priest":
+
+        case "priest": {
+            const temple = world.settlement.finished("temple").length > 0;
+
             return attend(
                 world,
-                "temple",
-                "Studying at the temple",
+                temple ? "temple" : "shrine",
+                temple ? "Studying at the temple" : "Studying at the shrine",
                 () => {
-                    world.stock.knowledge += world.chaos.band.study;
+                    world.stock.knowledge += world.chaos.band.study * (temple ? 1 : 0.5);
                 },
-                "There is no temple",
+                "There is no shrine or temple",
             );
+        }
+
         case "flux-weaver":
             return attend(
                 world,
@@ -479,6 +715,6 @@ function patrol(world: World): Decision {
 /** Buildings people can sleep in. */
 export function homes(world: World): Building[] {
     return [...world.settlement.buildings.values()].filter(
-        (building) => !building.site && rulesFor(building.type).beds,
+        (building) => world.settlement.bedsIn(building) > 0,
     );
 }

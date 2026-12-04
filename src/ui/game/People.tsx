@@ -1,4 +1,5 @@
-import { JOB_HINTS, JOB_NAMES, JOBS, type Job } from "../../game/jobs";
+import { ERAS } from "../../game/eras";
+import { JOB_ERA, JOB_HINTS, JOB_NAMES, JOBS, type Job } from "../../game/jobs";
 import type { World } from "../../settlement/world";
 import { SpriteCanvas } from "../SpriteCanvas";
 import { playSfx } from "../lab/audioBridge";
@@ -8,6 +9,7 @@ import { Tip, TipText } from "./Tooltip";
 /** How many people work each job. Workers move to and from the unassigned. */
 function Jobs({ world }: { world: World }) {
     const jobs = useGame((state) => state.snapshot?.jobs);
+    const era = useGame((state) => state.snapshot?.era ?? 1);
 
     if (!jobs) {
         return null;
@@ -25,8 +27,18 @@ function Jobs({ world }: { world: World }) {
             </div>
 
             {JOBS.filter((job) => job !== "idle").map((job) => (
-                <div className="job" key={job}>
-                    <Tip block content={<TipText title={JOB_NAMES[job]}>{JOB_HINTS[job]}</TipText>}>
+                <div className={`job ${(JOB_ERA[job] ?? 1) > era ? "locked" : ""}`} key={job}>
+                    <Tip
+                        block
+                        content={
+                            <TipText title={JOB_NAMES[job]}>
+                                <span>{JOB_HINTS[job]}</span>
+                                {(JOB_ERA[job] ?? 1) > era ? (
+                                    <span className="warn">From the {ERAS[JOB_ERA[job]! - 1]!.name} era</span>
+                                ) : null}
+                            </TipText>
+                        }
+                    >
                         <span>{JOB_NAMES[job]}</span>
                     </Tip>
                     <button
@@ -40,7 +52,7 @@ function Jobs({ world }: { world: World }) {
                     <span className="num">{jobs[job]}</span>
                     <button
                         className="btn sm"
-                        disabled={!jobs.idle}
+                        disabled={!jobs.idle || (JOB_ERA[job] ?? 1) > era}
                         onClick={() => change(job, 1)}
                         aria-label={`more ${JOB_NAMES[job]}`}
                     >
@@ -67,7 +79,7 @@ export function PeoplePanel({ world, onLook }: { world: World; onLook: (id: numb
                         key={villager.id}
                         className={`villager ${villager.id === selected ? "active" : ""}`}
                         onClick={() => {
-                            set({ selected: villager.id, follow: false });
+                            set({ selected: villager.id, building: null, follow: false });
                             onLook(villager.id);
                         }}
                     >
@@ -97,6 +109,7 @@ export function VillagerCard({ world, onLook }: { world: World; onLook: (id: num
         state.snapshot?.villagers.find((entry) => entry.id === state.selected),
     );
     const set = useGame((state) => state.set);
+    const era = useGame((state) => state.snapshot?.era ?? 1);
 
     if (selected === null || !villager) {
         return null;
@@ -130,7 +143,7 @@ export function VillagerCard({ world, onLook }: { world: World; onLook: (id: num
                         onChange={(event) => world.assign(villager.id, event.target.value as Job)}
                     >
                         {JOBS.map((job) => (
-                            <option key={job} value={job}>
+                            <option key={job} value={job} disabled={(JOB_ERA[job] ?? 1) > era}>
                                 {JOB_NAMES[job]}
                             </option>
                         ))}

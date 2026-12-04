@@ -1,4 +1,4 @@
-import { rulesFor } from "../game/resources";
+import { FLOOR_CALM } from "../game/resources";
 import type { World } from "../settlement/world";
 
 /** One thing pushing chaos up or holding it down. */
@@ -18,6 +18,7 @@ export interface Pressure {
 /** How much each calming building holds chaos down, and how many of a kind still count. */
 const CALMING: Record<string, { each: number; most: number }> = {
     campfire: { each: 3, most: 2 },
+    totem: { each: 4, most: 2 },
     lantern: { each: 0.8, most: 8 },
     well: { each: 2, most: 3 },
     shrine: { each: 7, most: 5 },
@@ -29,25 +30,22 @@ const force = (label: string, value: number, hint: string): Force => ({ label, v
 export function pressureOn(world: World): Pressure {
     const { settlement } = world;
     const built = [...settlement.buildings.values()].filter((building) => !building.site);
-    const crowded = Math.max(
-        0,
-        world.villagers.length - built.reduce((sum, entry) => sum + (rulesFor(entry.type).beds ?? 0), 0),
-    );
+    const beds = built.reduce((sum, entry) => sum + settlement.bedsIn(entry), 0);
+    const crowded = Math.max(0, world.villagers.length - beds);
+    // A good foundation keeps what stands on it in order.
+    const bulk = built.reduce((sum, entry) => sum + 1 - FLOOR_CALM[settlement.floorUnder(entry)]!, 0);
+    const paved = [...settlement.roads.values()].reduce((sum, tier) => sum + (tier === 3 ? 0.5 : 1), 0);
     const kinds = new Set(built.map((building) => building.type)).size;
 
     const sources = [
         force("The world itself", 5, "There is always some chaos"),
         force("People", world.villagers.length * 1.2, "Every mind adds its own"),
-        force("Buildings", built.length * 0.8, "More to run, more to go wrong"),
+        force("Buildings", bulk * 0.8, "More to run, more to go wrong"),
         force("Variety", kinds * 1.1, "Each new kind of thing complicates life"),
-        force(
-            "Roads and paving",
-            (settlement.roads.size + settlement.foundations.size) * 0.045,
-            "Connections carry trouble",
-        ),
+        force("Roads and paving", (paved + settlement.foundations.size) * 0.045, "Connections carry trouble"),
         force(
             "Stripped land",
-            settlement.felled.size * 0.3,
+            [...settlement.stripped()].length * 0.3,
             "Felled woods and broken rock, until they recover",
         ),
         force("Hunger", Math.min(1, world.hunger) * 24 + (world.hunger > 0.08 ? 6 : 0), "Empty bellies"),

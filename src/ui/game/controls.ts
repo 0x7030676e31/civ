@@ -1,7 +1,7 @@
 import type { WorldRenderer } from "../../render/worldRenderer";
 import { playSfx } from "../lab/audioBridge";
-import { BUILDABLE } from "./buildings";
-import { gameStore, togglePanel } from "./gameStore";
+import { entriesOf } from "./buildings";
+import { gameStore, MODAL, pickTool, togglePanel } from "./gameStore";
 
 const PAN_KEYS: Record<string, [number, number]> = {
     KeyW: [0, -1],
@@ -67,7 +67,7 @@ function attachPointer(view: HTMLElement, renderer: WorldRenderer, signal: Abort
 
             // The right button puts the tool away; the middle button always pans.
             if (event.button === 2 && renderer.tool.active) {
-                gameStore.getState().set({ tool: { kind: "select" } });
+                pickTool({ kind: "select" });
             } else if (event.button === 0 && renderer.tool.active) {
                 renderer.tool.press(renderer.tileAt(event.offsetX, event.offsetY));
             } else {
@@ -104,11 +104,13 @@ function attachPointer(view: HTMLElement, renderer: WorldRenderer, signal: Abort
 
     const finish = (event: PointerEvent) => {
         if (panning && panning.moved <= CLICK_SLOP && event.button === 0 && !renderer.tool.active) {
+            // People come first: they are small and often stand in front of things.
             const id = renderer.villagerAt(event.offsetX, event.offsetY);
+            const building = id === null ? renderer.buildingAt(event.offsetX, event.offsetY) : null;
 
-            gameStore.getState().set({ selected: id, follow: false });
+            gameStore.getState().set({ selected: id, building, follow: false });
 
-            if (id !== null) {
+            if (id !== null || building !== null) {
                 playSfx("ui-click");
             }
         }
@@ -149,9 +151,9 @@ function commandFor(code: string): (() => void) | null {
 
     switch (code) {
         case "KeyR":
-            return () => set({ tool: { kind: "road" } });
+            return () => pickTool({ kind: "road", tier: state.roadTier });
         case "KeyF":
-            return () => set({ tool: { kind: "foundation" } });
+            return () => pickTool({ kind: "foundation", tier: state.floorTier });
         case "KeyC":
             return () => set({ tool: { kind: "clear" } });
         case "KeyX":
@@ -172,19 +174,25 @@ function commandFor(code: string): (() => void) | null {
         case "Escape":
             // Puts away one thing at a time: the tool, then the panel, then whoever is selected.
             return () => {
-                if (state.tool.kind !== "select") {
+                if (state.panel && MODAL.includes(state.panel)) {
+                    set({ panel: null });
+                } else if (state.tool.kind !== "select") {
                     set({ tool: { kind: "select" } });
                 } else if (state.panel) {
                     set({ panel: null });
                 } else {
-                    set({ selected: null, follow: false });
+                    set({ selected: null, building: null, follow: false });
                 }
             };
 
         default: {
-            const building = /^Digit[1-9]$/.test(code) ? BUILDABLE[Number(code.slice(5)) - 1] : undefined;
+            // Number keys pick from the page of the build panel last looked at.
+            const entry = /^Digit[1-9]$/.test(code)
+                ? entriesOf(state.category)[Number(code.slice(5)) - 1]
+                : undefined;
+            const known = entry && entry.era <= (state.snapshot?.era ?? 1);
 
-            return building ? () => set({ tool: { kind: "build", type: building.id } }) : null;
+            return known ? () => pickTool(entry.tool) : null;
         }
     }
 }
@@ -208,6 +216,13 @@ function attachKeyboard(renderer: WorldRenderer, signal: AbortSignal) {
         "keydown",
         (event) => {
             if (isTyping(event.target) || event.ctrlKey || event.metaKey || event.altKey) {
+                return;
+            }
+
+            const { panel } = gameStore.getState();
+
+            // While a box covers the screen only closing it is of any use.
+            if (panel && MODAL.includes(panel) && event.code !== "Escape" && event.code !== "KeyM") {
                 return;
             }
 

@@ -2,16 +2,26 @@ import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand";
 import type { Snapshot } from "../../game/snapshot";
 import type { Tool } from "../../render/buildTool";
+import type { BuildCategory } from "./buildings";
 
-export type PanelId = "build" | "people" | "chaos" | "menu";
+export type PanelId = "build" | "people" | "chaos" | "menu" | "era";
+
+/** Panels that cover the middle of the screen and hold time still. */
+export const MODAL: PanelId[] = ["menu", "era"];
 
 export interface GameState {
-    /** The panel open under the top bar. */
+    /** The panel that is open. */
     panel: PanelId | null;
     /** The selected building tool. */
     tool: Tool;
+    /** The page of the build panel, and the grades of road and floor last picked. */
+    category: BuildCategory;
+    roadTier: number;
+    floorTier: number;
     speed: number;
+    /** The villager, or else the building, being looked at. */
     selected: number | null;
+    building: number | null;
     follow: boolean;
     /** Whether the districts are tinted by how much chaos gathers in them. */
     heat: boolean;
@@ -23,8 +33,12 @@ export interface GameState {
 export const gameStore = createStore<GameState>((set) => ({
     panel: null,
     tool: { kind: "select" },
+    category: "homes",
+    roadTier: 1,
+    floorTier: 1,
     speed: 1,
     selected: null,
+    building: null,
     follow: false,
     heat: false,
     snapshot: null,
@@ -38,4 +52,13 @@ export function togglePanel(panel: PanelId) {
     const state = gameStore.getState();
 
     state.set({ panel: state.panel === panel ? null : panel });
+}
+
+/** Takes a tool in hand, remembering which grade of surface it was. */
+export function pickTool(tool: Tool) {
+    gameStore.getState().set({
+        tool,
+        ...(tool.kind === "road" ? { roadTier: tool.tier } : {}),
+        ...(tool.kind === "foundation" ? { floorTier: tool.tier } : {}),
+    });
 }

@@ -5,7 +5,7 @@ import type { Conditions } from "./conditions";
 import { doorOf, type Building } from "./settlement";
 import { tileCenter, type Tile } from "./tiles";
 import { Walker } from "./walker";
-import { decide, deliver, homes, nearestFire, standBy, type Plan } from "./work";
+import { decide, deliver, homes, middleOf, nearestFire, standBy, type Plan } from "./work";
 import type { World } from "./world";
 
 export interface Load {
@@ -13,6 +13,8 @@ export interface Load {
     amount: number;
     /** The building site it is meant for, if any. */
     site?: number;
+    /** Meant for planned roads or foundations. */
+    plan?: boolean;
 }
 
 /** Flux is worked by night, so its weavers keep other hours. */
@@ -151,7 +153,7 @@ export class Villager {
         if (Math.abs(here.tx - spot.tx) <= 1 && Math.abs(here.ty - spot.ty) <= 1 && !this.walker.moving) {
             this.fighting = fire.id;
             this.working = true;
-            this.walker.facing = "up";
+            this.walker.lookAt(...middleOf(fire));
             this.activity = "Fighting the fire";
 
             return true;
@@ -282,8 +284,15 @@ export class Villager {
             }
 
             this.remaining = plan.seconds;
-            this.walker.facing = plan.facing;
-            this.walker.flip = false;
+
+            // People turn to whatever they are working on.
+            if (plan.look) {
+                this.walker.lookAt(plan.look.x, plan.look.y);
+            } else {
+                this.walker.facing = plan.facing;
+                this.walker.flip = false;
+            }
+
             this.working = plan.busy;
         }
 

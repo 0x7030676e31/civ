@@ -1,9 +1,10 @@
 import { ACTIONS, type ChaosAction } from "../chaos/chaos";
 import type { Force } from "../chaos/pressure";
 import { homes } from "../settlement/work";
-import { APPETITE, type Message, type World } from "../settlement/world";
+import type { Message, Requirement, World } from "../settlement/world";
 import { JOBS, type Job } from "./jobs";
-import { foodIn, rulesFor, type Cost, type Stock } from "./resources";
+import { foodIn, type Cost, type Stock } from "./resources";
+import { buildingInfo, type BuildingInfo } from "./buildingInfo";
 import type { Season } from "../content/palette";
 
 export interface VillagerInfo {
@@ -35,6 +36,14 @@ export interface ChaosInfo {
 export interface Snapshot {
     day: number;
     season: Season;
+    era: number;
+    requirements: Requirement[];
+    canAdvance: boolean;
+    daylight: string;
+    /** The building being looked at. */
+    building: BuildingInfo | null;
+    /** Orders still waiting to be carried out. */
+    pending: { trees: number; boulders: number; tiles: number };
     clock: string;
     weather: string;
     sky: { title: string; notes: string[] };
@@ -91,19 +100,31 @@ function chaosInfo(world: World): ChaosInfo {
     };
 }
 
-export function takeSnapshot(world: World, buildings: string[]): Snapshot {
+export function takeSnapshot(world: World, buildings: string[], selected: number | null): Snapshot {
+    const orders = [...world.settlement.orders.values()];
+
     return {
         day: world.day,
         season: world.season,
+        era: world.era,
+        requirements: world.requirements(),
+        canAdvance: world.canAdvance,
+        daylight: world.sky.daylightHours,
+        building: selected === null ? null : buildingInfo(world, selected),
+        pending: {
+            trees: orders.filter((order) => order.tree).length,
+            boulders: orders.filter((order) => !order.tree).length,
+            tiles: world.settlement.plans.size,
+        },
         clock: world.sky.clock,
         weather: world.sky.kind,
         sky: { title: world.conditions.title, notes: world.conditions.notes },
         graceDays: world.graceDaysLeft,
         stock: { ...world.stock },
         food: foodIn(world.stock),
-        appetite: world.villagers.length * APPETITE,
+        appetite: world.appetite,
         free: world.available,
-        beds: homes(world).reduce((sum, home) => sum + (rulesFor(home.type).beds ?? 0), 0),
+        beds: homes(world).reduce((sum, home) => sum + world.settlement.bedsIn(home), 0),
         jobs: Object.fromEntries(JOBS.map((job) => [job, world.jobCount(job)])) as Record<Job, number>,
         villagers: world.villagers.map(({ id, name, job, activity, load, hurt }) => ({
             id,
@@ -113,7 +134,7 @@ export function takeSnapshot(world: World, buildings: string[]): Snapshot {
             hurt: hurt > 0,
             carrying: load ? `${load.amount} ${load.resource}` : null,
         })),
-        insight: world.villagers.length * world.chaos.band.insight,
+        insight: world.insight,
         chaos: chaosInfo(world),
         // Old news is not worth showing.
         messages: world.messages.filter((message) => world.elapsed - message.at < 90).slice(-4),

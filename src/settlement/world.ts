@@ -4,16 +4,20 @@ import { createRng, type Rng } from "../core/rng";
 import { isTree } from "../world/vegetation";
 import { getSpriteDef } from "../render/sprites";
 import type { Season } from "../content/palette";
+import { ERAS, eraOf, type Era } from "../game/eras";
 import { dayNumber, FIRST_HOUR, GRACE_DAYS, inGrace, seasonAt } from "../game/calendar";
-import { JOB_NAMES, type Job } from "../game/jobs";
+import { JOB_ERA, JOB_NAMES, type Job } from "../game/jobs";
 import {
     emptyStock,
     foodIn,
+    FLOORS,
     FOODS,
-    FOUNDATION_STONE,
+    ROADS,
     rulesFor,
+    surfaceOf,
     type Cost,
     type Stock,
+    type SurfaceKind,
 } from "../game/resources";
 import { WorldGen } from "../world/worldgen";
 import { CALM, conditionsOf, type Conditions } from "./conditions";
@@ -47,6 +51,17 @@ const FOUNDERS: Job[] = [
     "stonecutter",
 ];
 
+export interface Shore {
+    land: Tile;
+    water: Tile;
+}
+
+export interface Requirement {
+    label: string;
+    have: number;
+    need: number;
+}
+
 export interface Message {
     id: number;
     text: string;
@@ -74,6 +89,7 @@ export interface WorldData {
     villagers: VillagerData[];
     view: { x: number; y: number; zoom: number } | null;
     chaos?: ChaosData;
+    era?: number;
 }
 
 /**
@@ -98,6 +114,8 @@ export class World {
     elapsed = 0;
     /** Days' worth of missed meals. */
     hunger = 0;
+    /** The age the settlement has reached. */
+    era = 1;
     messages: Message[] = [];
     /** Overrides the calendar's season, for looking at the seasons in turn. */
     forcedSeason: Season | null = null;
@@ -110,7 +128,7 @@ export class World {
     private surveyColumn = 0;
     private claims = new Map<string, number>();
     private fruitless = new Map<string, number>();
-    private shores = new Map<number, Tile[]>();
+    private shores = new Map<number, Shore[]>();
     private nextMessage = 1;
     private tick = 0;
     private wasNight = false;
@@ -175,6 +193,7 @@ export class World {
     private restore(data: WorldData) {
         this.elapsed = data.elapsed;
         this.hunger = data.hunger;
+        this.era = data.era ?? 1;
         this.view = data.view;
         this.sky.hour = (FIRST_HOUR + (data.elapsed / DAY_SECONDS) * 24) % 24;
         Object.assign(this.stock, data.stock);
@@ -211,6 +230,7 @@ export class World {
             })),
             view: this.view,
             chaos: this.chaos.toData(),
+            era: this.era,
         });
     }
 
@@ -295,20 +315,29 @@ export class World {
         return found;
     }
 
-    /** Land tiles with water just south of them, nearest first. */
-    shoreNear(center: Tile): Tile[] {
+    /** Land tiles beside water, nearest first, each with the water to cast into. */
+    shoreNear(center: Tile): Shore[] {
         const key = tileKey(center.tx, center.ty);
         let shore = this.shores.get(key);
         const reach = Math.min(34, this.surveyed);
 
         if (!shore) {
-            const found: Tile[] = [];
+            const found: Shore[] = [];
 
             searchOutward(center, reach, (tile) => {
                 const land = this.terrain.at(tile.tx, tile.ty);
 
-                if (!land.water && !land.steep && this.terrain.at(tile.tx, tile.ty + 1).water) {
-                    found.push(tile);
+                if (!land.water && !land.steep) {
+                    const water = [
+                        { tx: tile.tx, ty: tile.ty + 1 },
+                        { tx: tile.tx - 1, ty: tile.ty },
+                        { tx: tile.tx + 1, ty: tile.ty },
+                        { tx: tile.tx, ty: tile.ty - 1 },
+                    ].find((next) => this.terrain.at(next.tx, next.ty).water);
+
+                    if (water) {
+                        found.push({ land: tile, water });
+                    }
                 }
 
                 return found.length >= 24 ? true : null;
@@ -321,12 +350,12 @@ export class World {
             }
         }
 
-        return shore.filter((tile) => !this.settlement.obstacleAt(tile.tx, tile.ty));
+        return shore.filter(({ land }) => !this.settlement.obstacleAt(land.tx, land.ty));
     }
 
     // ───────────── building ─────────────
 
-    /** Stores not already promised to building sites. */
+    /** Stores not already promised to building sites and planned roads. */
     get available(): Cost {
         const free = { wood: this.stock.wood, stone: this.stock.stone };
 
@@ -337,11 +366,31 @@ export class World {
             }
         }
 
+        for (const { kind, tier } of this.settlement.plans.values()) {
+            const { cost } = surfaceOf(kind, tier);
+
+            free.wood -= cost.wood;
+            free.stone -= cost.stone;
+        }
+
+        // What builders already carry towards those roads has left the stores.
+        for (const { load } of this.villagers) {
+            if (load?.plan && (load.resource === "wood" || load.resource === "stone")) {
+                free[load.resource] += load.amount;
+            }
+        }
+
         return free;
     }
 
+    knows(type: string): boolean {
+        return rulesFor(type).era <= this.era;
+    }
+
+    /** Whether stores suffice for a building, or for a tile of road or floor. */
     canAfford(type: string): boolean {
-        const { cost } = rulesFor(type);
+        const surface = [...ROADS, ...FLOORS].find(({ id }) => id === type);
+        const { cost } = surface ?? rulesFor(type);
         const free = this.available;
 
         // Whatever a building does not need never stands in its way.
@@ -350,7 +399,7 @@ export class World {
 
     /** Marks out a building site. Builders fetch the materials and put it up. */
     place(type: string, area: TileArea): Building | null {
-        if (!this.canAfford(type)) {
+        if (!this.knows(type) || !this.canAfford(type)) {
             return null;
         }
 
@@ -363,11 +412,82 @@ export class World {
         };
         const building = this.settlement.build(type, area, site);
 
-        if (building && !this.villagers.some((villager) => villager.job === "builder")) {
-            this.log("Nobody is assigned to build. Add a builder.", "bad");
+        if (building) {
+            this.checkHands();
         }
 
         return building;
+    }
+
+    /** Orders road or foundation, for as far as the materials would reach. */
+    order(kind: SurfaceKind, tiles: Tile[], tier: number): number {
+        const surface = surfaceOf(kind, tier);
+
+        if (surface.era > this.era) {
+            return 0;
+        }
+
+        const free = this.available;
+        const covered: Tile[] = [];
+
+        for (const tile of tiles) {
+            if (!this.settlement.wants(kind, tier, tile.tx, tile.ty)) {
+                continue;
+            }
+
+            if (
+                (surface.cost.wood && free.wood < surface.cost.wood) ||
+                (surface.cost.stone && free.stone < surface.cost.stone)
+            ) {
+                this.log(`There is not enough material for more ${surface.name.toLowerCase()}.`, "bad");
+                break;
+            }
+
+            free.wood -= surface.cost.wood;
+            free.stone -= surface.cost.stone;
+            covered.push(tile);
+        }
+
+        const ordered = this.settlement.plan(kind, covered, tier);
+
+        if (ordered) {
+            this.checkHands();
+        }
+
+        return ordered;
+    }
+
+    /** Asks for ground to be cleared. */
+    mark(tiles: Tile[]): number {
+        const marked = this.settlement.mark(tiles);
+
+        if (marked) {
+            this.checkHands();
+        }
+
+        return marked;
+    }
+
+    /** Warns when ordered work has nobody to do it. */
+    private checkHands() {
+        const trees = [...this.settlement.orders.values()].some((order) => order.tree);
+        const building =
+            this.settlement.plans.size > 0 ||
+            [...this.settlement.buildings.values()].some((entry) => entry.site);
+
+        const warn = (text: string) => {
+            if (!this.messages.some((message) => message.text === text && this.elapsed - message.at < 60)) {
+                this.log(text, "bad");
+            }
+        };
+
+        if (trees && !this.jobCount("woodcutter")) {
+            warn("Trees are in the way and nobody cuts wood. Add a woodcutter.");
+        }
+
+        if (building && !this.jobCount("builder")) {
+            warn("Nobody is assigned to build. Add a builder.");
+        }
     }
 
     /** A builder's labour on a site, in seconds. */
@@ -378,27 +498,15 @@ export class World {
             return;
         }
 
-        site.progress += seconds / rulesFor(building.type).work;
+        const workshops = Math.min(2, this.settlement.finished("workshop").length);
+
+        site.progress += (seconds * (1 + workshops * 0.25)) / rulesFor(building.type).work;
 
         if (site.progress >= 1) {
             building.site = undefined;
             this.settlement.touch(building);
             this.log(`${getSpriteDef(building.type).name} finished.`, "good");
         }
-    }
-
-    /** Lays foundation by hand, for as far as the stone lasts. */
-    lay(tiles: Tile[]): number {
-        let laid = 0;
-
-        for (const tile of tiles) {
-            if (this.available.stone >= FOUNDATION_STONE && this.settlement.lay([tile])) {
-                this.stock.stone -= FOUNDATION_STONE;
-                laid++;
-            }
-        }
-
-        return laid;
     }
 
     /** Pulls down what is on a tile. Half the materials of a finished building are recovered. */
@@ -417,6 +525,84 @@ export class World {
         return this.settlement.demolish(tx, ty);
     }
 
+    // ───────────── eras ─────────────
+
+    /** The era that comes next, if there is one to go to. */
+    get nextEra(): Era | null {
+        return ERAS[this.era] ?? null;
+    }
+
+    /** What the next era asks for, and how far along the settlement is. */
+    requirements(): Requirement[] {
+        const needs = this.nextEra?.needs;
+
+        if (!needs) {
+            return [];
+        }
+
+        return [
+            { label: "knowledge", have: Math.floor(this.stock.knowledge), need: needs.knowledge },
+            { label: "people", have: this.villagers.length, need: needs.people },
+            ...needs.buildings.map(({ label, types, count }) => ({
+                label,
+                have: types.reduce((sum, type) => sum + this.settlement.finished(type).length, 0),
+                need: count,
+            })),
+        ];
+    }
+
+    get canAdvance(): boolean {
+        return this.nextEra !== null && this.requirements().every(({ have, need }) => have >= need);
+    }
+
+    /** Moves into the next era, spending the knowledge it takes. */
+    advance(): boolean {
+        const next = this.nextEra;
+
+        if (!next || !this.canAdvance) {
+            return false;
+        }
+
+        this.stock.knowledge -= next.needs!.knowledge;
+        this.era = next.id;
+        this.chaos.stir(6);
+        this.log(`A new age: the ${eraOf(this.era).name} era begins.`, "good");
+
+        return true;
+    }
+
+    /** Knowledge people come upon in a day. */
+    get insight(): number {
+        const stalls = Math.min(3, this.settlement.finished("market-stall").length);
+
+        return this.villagers.length * this.chaos.band.insight * (1 + stalls * 0.15);
+    }
+
+    /** Food eaten in a day. */
+    get appetite(): number {
+        const granaries = Math.min(3, this.settlement.finished("granary").length);
+
+        return this.villagers.length * APPETITE * (1 - granaries * 0.06);
+    }
+
+    /** Word of a good place spreads: with beds and food to spare, newcomers turn up of a morning. */
+    private welcome() {
+        const beds = [...this.settlement.buildings.values()].reduce(
+            (sum, building) => sum + this.settlement.bedsIn(building),
+            0,
+        );
+
+        if (
+            this.villagers.length &&
+            this.villagers.length < beds &&
+            this.food > this.appetite * 2 &&
+            this.chaos.level < 85 &&
+            this.rng.chance(0.75)
+        ) {
+            this.arrive();
+        }
+    }
+
     // ───────────── people ─────────────
 
     jobCount(job: Job): number {
@@ -425,6 +611,10 @@ export class World {
 
     /** Moves one person into a job from the unassigned, or out of it again. */
     changeJob(job: Job, by: 1 | -1): boolean {
+        if (by > 0 && (JOB_ERA[job] ?? 1) > this.era) {
+            return false;
+        }
+
         const from: Job = by > 0 ? "idle" : job;
         const to: Job = by > 0 ? job : "idle";
         const candidates = this.villagers.filter((villager) => villager.job === from);
@@ -439,7 +629,7 @@ export class World {
     assign(id: number, job: Job) {
         const villager = this.villagers.find((entry) => entry.id === id);
 
-        if (villager && villager.job !== job) {
+        if (villager && villager.job !== job && (JOB_ERA[job] ?? 1) <= this.era) {
             villager.assign(job);
             this.log(`${villager.name} is now: ${JOB_NAMES[job]}.`);
         }
@@ -589,7 +779,7 @@ export class World {
     }
 
     private eat(delta: number) {
-        let wanted = (this.villagers.length * APPETITE * delta) / DAY_SECONDS;
+        let wanted = (this.appetite * delta) / DAY_SECONDS;
         const needed = wanted;
 
         for (const food of FOODS) {
@@ -661,8 +851,13 @@ export class World {
     /** Troubles that only begin once the grace period is over. */
     private hazards(delta: number) {
         const nightfall = this.conditions.night && !this.wasNight;
+        const morning = !this.conditions.night && this.wasNight;
 
         this.wasNight = this.conditions.night;
+
+        if (morning) {
+            this.welcome();
+        }
 
         if (inGrace(this.elapsed)) {
             return;
@@ -670,9 +865,11 @@ export class World {
 
         if (this.conditions.storm && this.settlement.roads.size && this.rng.chance(delta / 100)) {
             const roads = [...this.settlement.roads];
-            const key = roads[this.rng.int(0, roads.length - 1)]!;
+            const [key, tier] = roads[this.rng.int(0, roads.length - 1)]!;
+            // Gravel holds out half the time, stone always.
+            const holds = tier === 3 || (tier === 2 && this.rng.chance(0.5));
 
-            if (this.settlement.washOut(key)) {
+            if (!holds && this.settlement.washOut(key)) {
                 this.log("The storm washed out a stretch of road.", "bad");
             }
         }

@@ -3,6 +3,7 @@ import type { TimeMode, WeatherMode } from "../../atmosphere/sky";
 import { SEASONS, type Season } from "../../content/palette";
 import type { Quality } from "../../render/detail";
 import { useLab } from "../lab/labStore";
+import { Modal } from "./Modal";
 
 const SEASON_CHOICES: (Season | "auto")[] = ["auto", ...SEASONS];
 const TIMES: TimeMode[] = ["cycle", "dawn", "noon", "dusk", "night"];
@@ -85,7 +86,7 @@ export function MenuPanel({ seed, onSave, onNew }: Props) {
     const set = useLab((state) => state.set);
 
     return (
-        <div className="panel drop menu-panel">
+        <Modal title="Menu" className="menu-modal">
             <button
                 className="btn sm"
                 onClick={() => setNote(onSave() ? "Game saved" : "The browser refused to save")}
@@ -139,6 +140,6 @@ export function MenuPanel({ seed, onSave, onNew }: Props) {
             <button className="btn sm ghost" onClick={() => set({ view: "lab" })}>
                 Art and sound gallery
             </button>
-        </div>
+        </Modal>
     );
 }

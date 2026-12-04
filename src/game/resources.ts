@@ -21,7 +21,12 @@ export interface Cost {
     stone: number;
 }
 
+export type Category = "homes" | "food" | "craft" | "order" | "decor";
+
 export interface BuildingRules {
+    /** The era in which it becomes known. */
+    era: number;
+    category: Category;
     cost: Cost;
     /** Seconds of one builder's work once the materials have arrived. */
     work: number;
@@ -31,36 +36,116 @@ export interface BuildingRules {
     beds?: number;
 }
 
-const rules = (wood: number, stone: number, use: string, beds?: number): BuildingRules => ({
+const rules = (
+    era: number,
+    category: Category,
+    wood: number,
+    stone: number,
+    use: string,
+    beds?: number,
+): BuildingRules => ({
+    era,
+    category,
     cost: { wood, stone },
     work: 6 + (wood + stone) * 0.6,
     use,
     beds,
 });
 
+/** In the order the build panel lists them. */
 export const BUILDING_RULES: Record<string, BuildingRules> = {
-    campfire: rules(4, 0, "A place to gather, which calms. Goods are dropped here if there is no storehouse"),
-    storehouse: rules(30, 3, "Gatherers carry their goods to the nearest one"),
-    "hide-tent": rules(10, 0, "A home for 3", 3),
-    "round-hut": rules(20, 3, "A home for 4", 4),
-    cottage: rules(30, 13, "A home for 5", 5),
-    "crop-plot": rules(8, 0, "Farmers grow grain here from spring to autumn"),
-    shrine: rules(8, 12, "Calms chaos around it"),
-    temple: rules(30, 60, "Calms chaos far around, and a priest here gathers knowledge"),
-    "flux-altar": rules(5, 35, "A flux-weaver draws Flux from it, by day or night"),
-    lantern: rules(4, 0, "Lights the way, keeps wolves wary and calms a little"),
-    well: rules(4, 12, "Water to fight fires nearby, and a little calm"),
-    woodpile: rules(3, 0, "No use yet"),
-    smithy: rules(40, 34, "No use yet"),
-    windmill: rules(50, 24, "No use yet"),
-    workshop: rules(60, 65, "No use yet"),
-    "market-stall": rules(12, 0, "No use yet"),
-    signpost: rules(2, 0, "No use yet"),
+    "hide-tent": rules(1, "homes", 10, 0, "A home for 3", 3),
+    "round-hut": rules(2, "homes", 20, 3, "A home for 4", 4),
+    cottage: rules(3, "homes", 30, 13, "A home for 6", 6),
+
+    "crop-plot": rules(1, "food", 8, 0, "Farmers grow grain here from spring to autumn"),
+    granary: rules(2, "food", 28, 6, "Food keeps better: people need 6% less. Up to 3 count"),
+    windmill: rules(3, "food", 50, 24, "Every load of grain harvested is 2 larger"),
+
+    storehouse: rules(1, "craft", 30, 3, "Gatherers carry their goods to the nearest one"),
+    woodpile: rules(1, "craft", 3, 0, "Woodcutters can drop wood here, saving the walk"),
+    smithy: rules(3, "craft", 40, 34, "Better tools: wood and stone loads are 1 larger"),
+    workshop: rules(3, "craft", 60, 40, "Builders work 25% faster. Up to 2 count"),
+
+    campfire: rules(1, "order", 4, 0, "A place to gather, which calms. Goods are dropped here too"),
+    totem: rules(1, "order", 12, 4, "Something to believe in: calms a little around it"),
+    lantern: rules(1, "order", 4, 0, "Lights the way, keeps wolves wary and calms a little"),
+    well: rules(2, "order", 4, 12, "Water to fight fires nearby, and a little calm"),
+    shrine: rules(2, "order", 8, 12, "Calms chaos around it. A priest can study here"),
+    temple: rules(3, "order", 30, 60, "Calms chaos far around. A priest gathers twice the knowledge"),
+    "flux-altar": rules(3, "order", 5, 35, "A flux-weaver draws Flux from it, by day or night"),
+
+    signpost: rules(1, "decor", 2, 0, "Marks the way: gatherers roam 6 tiles farther. Up to 2 count"),
+    "market-stall": rules(2, "decor", 12, 0, "Talk and trade: 15% more knowledge. Up to 3 count"),
 };
 
 export function rulesFor(type: string): BuildingRules {
-    return BUILDING_RULES[type] ?? rules(0, 0, "");
+    return BUILDING_RULES[type] ?? rules(1, "decor", 0, 0, "");
 }
 
-/** Stone needed for each tile of foundation laid by hand. Dirt roads are free. */
-export const FOUNDATION_STONE = 1;
+export type SurfaceKind = "road" | "floor";
+
+/** One grade of road or foundation. */
+export interface Surface {
+    kind: SurfaceKind;
+    tier: number;
+    id: string;
+    name: string;
+    era: number;
+    /** Per tile. */
+    cost: Cost;
+    /** Seconds of one builder's work per tile. */
+    work: number;
+    use: string;
+}
+
+const surface = (
+    kind: SurfaceKind,
+    tier: number,
+    name: string,
+    era: number,
+    wood: number,
+    stone: number,
+    use: string,
+): Surface => ({
+    kind,
+    tier,
+    id: `${kind}-${tier}`,
+    name,
+    era,
+    cost: { wood, stone },
+    work: 0.8 + tier * 0.6,
+    use,
+});
+
+export const ROADS: Surface[] = [
+    surface("road", 1, "Trodden path", 1, 0, 0, "Easy walking. Storms can wash it away"),
+    surface("road", 2, "Gravel road", 2, 0, 1, "Walking 18% faster. Washes out half as often"),
+    surface("road", 3, "Stone road", 3, 0, 2, "Walking 35% faster. Never washes out, carries less chaos"),
+];
+
+export const FLOORS: Surface[] = [
+    surface("floor", 1, "Packed earth", 1, 0, 0, "Level ground to build on. Laid free under new buildings"),
+    surface("floor", 2, "Timber floor", 2, 1, 0, "Buildings on it: homes sleep 1 more, a quarter less chaos"),
+    surface(
+        "floor",
+        3,
+        "Stone flags",
+        3,
+        0,
+        2,
+        "Buildings on it: homes sleep 2 more, half the chaos, burn slowly",
+    ),
+];
+
+export function surfaceOf(kind: SurfaceKind, tier: number): Surface {
+    return (kind === "road" ? ROADS : FLOORS)[tier - 1]!;
+}
+
+/** How much faster each grade of road is walked, by tier. */
+export const ROAD_PACE = [1, 1, 1.18, 1.35];
+
+/** What a foundation does for the building on it, by tier. */
+export const FLOOR_BEDS = [0, 0, 1, 2];
+export const FLOOR_CALM = [0, 0, 0.25, 0.5];
+export const FLOOR_FIREPROOF = [0, 0, 0, 0.5];

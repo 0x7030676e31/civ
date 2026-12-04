@@ -189,7 +189,7 @@ function addPeople(scene: Scene, world: World, time: number, selected: number | 
         }
 
         const moving = walker.moving;
-        const animation = working ? "work" : `${moving ? "walk" : "idle"}-${walker.facing}`;
+        const animation = `${working ? "work" : moving ? "walk" : "idle"}-${walker.facing}`;
 
         scene.ground.push({
             // Walking frames follow the walker's own gait, which slows among the trees without skipping.
@@ -345,9 +345,24 @@ function addSleepers(scene: Scene, world: World, time: number) {
     }
 }
 
+/** A notch hanging by each tree or boulder somebody has been asked to take down. */
+function addOrders(scene: Scene, world: World, time: number) {
+    for (const [key, order] of world.settlement.orders) {
+        const bob = Math.sin(time * 3 + key.length + order.x) * 1.5;
+
+        scene.air.push({
+            image: frameAt(order.tree ? "icon-fell" : "icon-break", 0),
+            x: order.x,
+            footY: order.y,
+            altitude: (order.tree ? 14 : 8) + bob,
+        });
+    }
+}
+
 export function buildScene(world: World, time: number, selected: number | null): Scene {
     const scene: Scene = { water: [], ground: [], air: [] };
 
+    addOrders(scene, world, time);
     addBuildings(scene, world, time);
     addPeople(scene, world, time, selected);
 

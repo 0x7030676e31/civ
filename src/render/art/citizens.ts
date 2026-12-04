@@ -70,9 +70,31 @@ const WORK: Pose[] = [
     { legs: [0.5, -0.5], bob: 0, swing: 0.7 },
 ];
 
-function drawTool(painter: Painter, tool: Tool, handX: number, handY: number, swing: number | undefined) {
-    // Tools rest upright and swing forward in an arc while working.
-    const angle = swing === undefined ? -Math.PI / 2 : -2.2 + swing * 2.6;
+/** The angle a tool is held at, by which way its owner faces and how far the swing has come. */
+function toolAngle(tool: Tool, facing: Facing, swing: number | undefined): number {
+    // Tools rest upright.
+    if (swing === undefined) {
+        return -Math.PI / 2;
+    }
+
+    // A rod is held out over the water and only dips a little.
+    if (tool === "rod") {
+        return { side: -0.75 + swing * 0.35, down: 0.75 + swing * 0.3, up: -1.15 + swing * 0.3 }[facing];
+    }
+
+    // Everything else swings from raised to struck: forward, towards the viewer, or away.
+    return { side: -2.2 + swing * 2.6, down: -1.05 + swing * 2.3, up: -0.55 - swing * 0.85 }[facing];
+}
+
+function drawTool(
+    painter: Painter,
+    tool: Tool,
+    handX: number,
+    handY: number,
+    swing: number | undefined,
+    facing: Facing = "side",
+) {
+    const angle = toolAngle(tool, facing, swing);
     const reach = (distance: number): [number, number] => [
         handX + Math.cos(angle) * distance,
         handY + Math.sin(angle) * distance,
@@ -161,6 +183,30 @@ function drawCitizen(look: Appearance, facing: Facing, pose: Pose): KeyGrid {
         drawTool(painter, look.tool, CENTER - 5, shoulder + 4, undefined);
     }
 
+    const swinging = !side && pose.swing !== undefined;
+    // Working towards or away from the viewer, both hands meet in front of the body.
+    const reachX = CENTER + 3;
+    const reachY = swinging
+        ? facing === "down"
+            ? shoulder + Math.round(pose.swing! * 6)
+            : shoulder - 3 + Math.round(pose.swing! * 3)
+        : 0;
+
+    // Facing away, the arms and tool are on the far side of the body.
+    if (swinging && facing === "up") {
+        painter.line(CENTER - 4, shoulder + 1, reachX - 2, reachY, look.tunicShade, 2);
+        painter.line(CENTER + 4, shoulder + 1, reachX, reachY, look.tunicShade, 2);
+        drawTool(painter, look.tool, reachX + 2, reachY, pose.swing, "up");
+        painter.rect(reachX, reachY - 1, 2, 2, look.skin);
+    }
+
+    // A tool raised for a sideways blow goes up behind the head.
+    const raised = side && pose.swing !== undefined && pose.swing < 0.4 && look.tool !== "rod";
+
+    if (raised) {
+        drawTool(painter, look.tool, CENTER + 5, shoulder + 1 + pose.swing! * 4, pose.swing);
+    }
+
     // Far arm, behind the body
     if (side) {
         painter.line(CENTER - 1, shoulder + 1, CENTER - 1 + swingArm(0), shoulder + 6, look.tunicShade, 2);
@@ -182,7 +228,7 @@ function drawCitizen(look: Appearance, facing: Facing, pose: Pose): KeyGrid {
     painter.rect(CENTER - halfWidth - 1, hip - 1, halfWidth * 2 + 2, 1, "b");
 
     // Near arms
-    if (!side) {
+    if (!side && !swinging) {
         for (const index of [0, 1]) {
             const x = index === 0 ? CENTER - 6 : CENTER + 4;
             const drop = swingArm(index);
@@ -236,11 +282,16 @@ function drawCitizen(look: Appearance, facing: Facing, pose: Pose): KeyGrid {
         painter.line(CENTER, shoulder + 1, targetX, targetY, look.tunicShade, 2);
         painter.rect(targetX, targetY, 2, 2, look.skin);
 
-        if (working) {
+        if (working && !raised) {
             drawTool(painter, look.tool, targetX + 1, targetY, pose.swing);
         }
-    } else if (facing === "down") {
-        drawTool(painter, look.tool, handX + 1, handY - 1, pose.swing);
+    } else if (swinging && facing === "down") {
+        painter.line(CENTER - 5, shoulder + 1, reachX - 3, reachY + 1, look.tunicShade, 2);
+        painter.line(CENTER + 4, shoulder + 1, reachX, reachY + 1, look.tunicShade, 2);
+        drawTool(painter, look.tool, reachX, reachY + 1, pose.swing, "down");
+        painter.rect(reachX - 2, reachY, 4, 2, look.skin);
+    } else if (!swinging && facing === "down") {
+        drawTool(painter, look.tool, handX + 1, handY - 1, undefined);
     }
 
     painter.outline("k");
@@ -257,9 +308,10 @@ export function citizenAnimations(role: string): Record<string, KeyGrid[]> {
     for (const facing of ["down", "side", "up"] as const) {
         animations[`walk-${facing}`] = WALK.map((pose) => drawCitizen(look, facing, pose));
         animations[`idle-${facing}`] = IDLE.map((pose) => drawCitizen(look, facing, pose));
+        animations[`work-${facing}`] = WORK.map((pose) => drawCitizen(look, facing, pose));
     }
 
-    animations.work = WORK.map((pose) => drawCitizen(look, "side", pose));
+    animations.work = animations["work-side"]!;
 
     return animations;
 }

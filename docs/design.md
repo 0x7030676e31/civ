@@ -128,6 +128,16 @@ Spring / summer / autumn / winter, with biome-specific weather (blizzards, monso
 - **Calendar:** a day is 5 real minutes, a season 3 days. Nothing grows or ripens in winter and the water freezes.
 - Numbers live in `src/game/resources.ts`, `src/settlement/work.ts` and `world.ts`; saving is browser storage.
 
+### 3.8 Ordered work (decided)
+- Roads, floors and buildings are **orders**. Trees in the way (including those whose crowns would hang over)
+  wait for woodcutters, boulders for stonecutters (builders if there are none), then builders carry material
+  and lay or build.
+- **Road grades:** trodden path (I, free), gravel (II, 1 stone: 18% faster, washes out half as often), stone
+  (III, 2 stone: 35% faster, never washes out, less chaos).
+- **Floor grades:** packed earth (I, free, automatic under buildings), timber (II, 1 wood: +1 bed, a quarter
+  less chaos), stone flags (III, 2 stone: +2 beds, half chaos, half fire damage). A building gets the grade of
+  its poorest tile.
+
 ## 4. Eras
 
 Ten eras, numbered in Roman numerals (CIV = 104: the Grand Chaos tears through in "year 104" of the final age). Chaos goes through four phases across them.
@@ -146,6 +156,13 @@ Ten eras, numbered in Roman numerals (CIV = 104: the Grand Chaos tears through i
 | X | **Threshold** | the Flux age | Reality | Flux engineering, reality anchors, the Ark |
 
 Eras **I–V** are available from the start. **VI–VII** unlock through the Chronicle. **VIII–X** need deeper unlocks and earlier endings.
+
+### 4.0 Advancing (decided and built for I–III)
+Eras are entered **by choice** once enough knowledge (spent), people and certain buildings are there:
+II needs 18 knowledge, 10 people, 4 tents, 1 totem; III needs 50 knowledge, 14 people, 2 thatched huts,
+1 shrine. Each era speeds the Grand Chaos clock by 15%. Newcomers arrive of a morning when there are spare
+beds and food for two days. The built roster is in `src/game/resources.ts`; the list below is the long-term
+plan.
 
 ### 4.1 Buildings by era
 

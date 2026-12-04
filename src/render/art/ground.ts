@@ -5,6 +5,9 @@ import { TILE } from "../../world/worldgen";
 export interface RoadGrid {
     hasRoad(tx: number, ty: number): boolean;
     hasFoundation(tx: number, ty: number): boolean;
+    /** The grade laid on a tile, or 0. */
+    roadTier(tx: number, ty: number): number;
+    floorTier(tx: number, ty: number): number;
     /** Where entrances open onto a tile, in world pixels. */
     entrances(tx: number, ty: number): { x: number; y: number }[];
 }
@@ -15,6 +18,100 @@ const DIRT = hexToRgb("#c89d6a");
 const DIRT_LIGHT = hexToRgb("#d9b47e");
 const DIRT_EDGE = hexToRgb("#a98255");
 const PEBBLE = hexToRgb("#e5d3ad");
+
+const GRAVEL = hexToRgb("#b7a992");
+const GRAVEL_LIGHT = hexToRgb("#d5cab3");
+const GRAVEL_DARK = hexToRgb("#93856f");
+const GRAVEL_EDGE = hexToRgb("#8a7a63");
+
+const COBBLE = hexToRgb("#a79d9f");
+const COBBLE_LIGHT = hexToRgb("#c6bdbb");
+const COBBLE_SHADE = hexToRgb("#8d838c");
+const MORTAR = hexToRgb("#6f6270");
+
+const BOARD = hexToRgb("#ac7a50");
+const BOARD_LIGHT = hexToRgb("#bd8c5e");
+const BOARD_SEAM = hexToRgb("#764f38");
+
+const FLAG = hexToRgb("#b9b1ac");
+const FLAG_LIGHT = hexToRgb("#cbc4bd");
+const FLAG_SEAM = hexToRgb("#857b80");
+
+type Rgb = readonly number[];
+
+/** The grade of the tile a pixel lies on, or failing that the best of those around it. */
+function gradeAt(tierOf: (tx: number, ty: number) => number, tx: number, ty: number): number {
+    let best = tierOf(tx, ty);
+
+    if (best) {
+        return best;
+    }
+
+    for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+            best = Math.max(best, tierOf(tx + dx, ty + dy));
+        }
+    }
+
+    return best;
+}
+
+/** The colour of a road of some grade at a world pixel, `edge` being how far outside it lies. */
+export function roadColor(tier: number, x: number, y: number, edge: number): Rgb {
+    const speck = hash01(x >> 1, y >> 1, 9);
+
+    if (tier >= 3) {
+        if (edge > -1) {
+            return edge > 0 ? DIRT_EDGE : MORTAR;
+        }
+
+        // Courses of cobbles, every other one set half a stone across.
+        const row = Math.floor(y / 4);
+        const across = x + (row % 2) * 3;
+        const stone = hash01(Math.floor(across / 6), row, 17);
+
+        if (y % 4 === 0 || across % 6 === 0) {
+            return MORTAR;
+        }
+
+        return y % 4 === 1 && stone > 0.4 ? COBBLE_LIGHT : stone > 0.7 ? COBBLE_SHADE : COBBLE;
+    }
+
+    if (tier === 2) {
+        if (edge > -1.5) {
+            return GRAVEL_EDGE;
+        }
+
+        const grit = hash01(x, y, 23);
+
+        return grit > 0.82 ? GRAVEL_LIGHT : grit < 0.2 ? GRAVEL_DARK : GRAVEL;
+    }
+
+    return edge > 0 ? DIRT_EDGE : speck > 0.975 ? PEBBLE : edge < -3 ? DIRT_LIGHT : DIRT;
+}
+
+/** The colour of a timber floor or stone flags at a world pixel. */
+export function floorColor(tier: number, x: number, y: number, edge: number): Rgb {
+    if (tier >= 3) {
+        const row = Math.floor(y / 7);
+        const across = x + (row % 2) * 4;
+
+        if (edge > -1.2 || y % 7 === 0 || across % 9 === 0) {
+            return FLAG_SEAM;
+        }
+
+        return hash01(Math.floor(across / 9), row, 53) > 0.6 ? FLAG_LIGHT : FLAG;
+    }
+
+    const row = Math.floor(y / 4);
+    const joint = (x + Math.floor(hash01(row, 3, 61) * 19)) % 19 === 0;
+
+    if (edge > -1.2 || y % 4 === 0 || joint) {
+        return BOARD_SEAM;
+    }
+
+    return hash01(Math.floor(x / 19), row, 67) > 0.5 ? BOARD_LIGHT : BOARD;
+}
 
 const HALF_WIDTH = 5.5;
 
@@ -175,8 +272,8 @@ export function paintRoads(
                 continue;
             }
 
-            const speck = hash01(worldX >> 1, worldY >> 1, 9);
-            const color = edge > 0 ? DIRT_EDGE : speck > 0.975 ? PEBBLE : edge < -3 ? DIRT_LIGHT : DIRT;
+            const tier = gradeAt((atX, atY) => grid.roadTier(atX, atY), tx, ty);
+            const color = roadColor(tier, worldX, worldY, edge);
             const alpha = edge > 1.2 ? 0.35 : edge > 0 ? 0.72 : 1;
 
             for (let channel = 0; channel < 3; channel++) {
@@ -279,6 +376,17 @@ export function paintFoundations(
             const edge = foundationEdge(grid, worldX + 0.5, worldY + 0.5) + wobble;
 
             if (edge > 2) {
+                continue;
+            }
+
+            const tier = gradeAt((atX, atY) => grid.floorTier(atX, atY), tx, ty);
+
+            if (tier > 1) {
+                // Made floors have a crisp edge instead of trodden earth.
+                if (edge <= 0.5) {
+                    rgba.set(floorColor(tier, worldX, worldY, edge), index * 4);
+                }
+
                 continue;
             }
 

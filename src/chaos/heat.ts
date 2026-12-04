@@ -1,3 +1,4 @@
+import { FLOOR_CALM } from "../game/resources";
 import type { World } from "../settlement/world";
 import { TILE } from "../world/worldgen";
 
@@ -19,6 +20,7 @@ const STRIPPED = 0.05;
 /** How far calm spreads from each soothing building, in districts, and how strongly. */
 const SOOTHING: Record<string, { strength: number; reach: number }> = {
     campfire: { strength: 0.2, reach: 1 },
+    totem: { strength: 0.3, reach: 1 },
     lantern: { strength: 0.12, reach: 0 },
     well: { strength: 0.12, reach: 0 },
     shrine: { strength: 0.55, reach: 1 },
@@ -64,14 +66,23 @@ export class HeatMap {
             addTile(
                 building.tx,
                 building.ty,
-                building.width * building.height * BUILT + (building.fire ? 0.5 : 0),
+                building.width *
+                    building.height *
+                    BUILT *
+                    (1 - FLOOR_CALM[world.settlement.floorUnder(building)]!) +
+                    (building.fire ? 0.5 : 0),
             );
         }
 
-        world.settlement.roads.forEach((tile) => addPacked(tile, PAVED));
-        world.settlement.foundations.forEach((tile) => addPacked(tile, PAVED));
+        for (const [tile, tier] of world.settlement.roads) {
+            addPacked(tile, tier === 3 ? PAVED / 2 : PAVED);
+        }
 
-        for (const plant of world.settlement.felled.keys()) {
+        for (const tile of world.settlement.foundations.keys()) {
+            addPacked(tile, PAVED);
+        }
+
+        for (const plant of world.settlement.stripped()) {
             const [x, y] = plant.split(",").map(Number) as [number, number];
 
             addTile(Math.floor(x / TILE), Math.floor(y / TILE), STRIPPED);

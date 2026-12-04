@@ -69,6 +69,36 @@ const FORECAST: Record<Season, [WeatherKind, number][]> = {
 
 type Rgb = [number, number, number];
 
+/** When the sun rises and sets in each season. */
+const SUN: Record<Season, [number, number]> = {
+    spring: [6.2, 19.8],
+    summer: [4.6, 21.6],
+    autumn: [6.8, 18.8],
+    winter: [8.2, 16.6],
+};
+
+/** The sunrise and sunset that the colours and brightness of a day are laid out around. */
+const USUAL: [number, number] = [6.4, 19.7];
+
+/** Stretches or squeezes day and night, so that one table of light serves every season. */
+function usualHour(hour: number, [rise, set]: [number, number]): number {
+    if (hour < rise) {
+        return (hour / rise) * USUAL[0];
+    }
+
+    if (hour < set) {
+        return USUAL[0] + ((hour - rise) / (set - rise)) * (USUAL[1] - USUAL[0]);
+    }
+
+    return USUAL[1] + ((hour - set) / (24 - set)) * (24 - USUAL[1]);
+}
+
+const timeOfDay = (hour: number) => {
+    const minutes = Math.round(hour * 6) * 10;
+
+    return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+};
+
 /** The colour of the light through a day, as [hour, colour]. */
 const DAYLIGHT: [number, Rgb][] = [
     [0, [62, 72, 128]],
@@ -110,6 +140,8 @@ export class Sky {
 
     private rng: Rng;
     private untilChange = 25;
+    /** Today's sunrise and sunset, easing from one season's into the next. */
+    private sun: [number, number] | null = null;
 
     constructor(seed: number) {
         this.rng = createRng(seed ^ 0x5c1);
@@ -134,6 +166,12 @@ export class Sky {
     }
 
     update(delta: number, season: Season) {
+        const [rise, set] = SUN[season];
+
+        this.sun = this.sun
+            ? [smooth(this.sun[0], rise, 0.05, delta), smooth(this.sun[1], set, 0.05, delta)]
+            : [rise, set];
+
         if (this.timeMode === "cycle") {
             this.hour = (this.hour + (delta * 24) / DAY_SECONDS) % 24;
         } else {
@@ -170,14 +208,24 @@ export class Sky {
         }
     }
 
+    private get usual(): number {
+        return usualHour(this.hour, this.sun ?? USUAL);
+    }
+
+    get daylightHours(): string {
+        const [rise, set] = this.sun ?? USUAL;
+
+        return `Sunrise ${timeOfDay(rise)}, sunset ${timeOfDay(set)}`;
+    }
+
     /** 0 at night to 1 in full daylight. */
     get sunlight(): number {
-        return smoothstep(5.2, 7.6, this.hour) * (1 - smoothstep(18.4, 21, this.hour));
+        return smoothstep(5.2, 7.6, this.usual) * (1 - smoothstep(18.4, 21, this.usual));
     }
 
     /** The colour everything is lit with, after weather. */
     get ambient(): Rgb {
-        const [r, g, b] = daylight(this.hour);
+        const [r, g, b] = daylight(this.usual);
         const gloom = this.now.cloud * 0.2 + this.now.storm * 0.18;
         const grey = (r + g + b) / 3;
         const overcast = this.now.cloud * 0.45;
@@ -189,7 +237,7 @@ export class Sky {
 
     /** Which way shadows lean (-1 west to 1 east) and how long they are (0 to 1). */
     get shadow(): { lean: number; length: number; strength: number } {
-        const progress = clamp01((this.hour - 5.5) / 14.5);
+        const progress = clamp01((this.usual - 5.5) / 14.5);
         const lean = (progress - 0.5) * 2;
 
         return {

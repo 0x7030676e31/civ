@@ -111,7 +111,7 @@ function Resources() {
             ])}
             {item("icon-knowledge", amount("knowledge"), "Knowledge", [
                 `People come upon ${insight.toFixed(1)} a day as things stand`,
-                "Priests gather more. It will unlock new eras",
+                "Priests gather more. It is spent to enter new eras",
             ])}
             {item("icon-flux", amount("flux"), "Flux", [
                 "Drawn at altars and from chaos itself",

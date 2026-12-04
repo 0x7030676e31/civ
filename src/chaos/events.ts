@@ -165,7 +165,7 @@ export const TROUBLES: Trouble[] = [
         weight: 2,
         from: "turmoil",
         strike: (world) => {
-            const roads = [...world.settlement.roads];
+            const roads = [...world.settlement.roads.keys()];
 
             if (roads.length < 6) {
                 return false;

@@ -819,6 +819,96 @@ export function shrine(): KeyGrid[] {
     });
 }
 
+/** A carved post with a watching face, ringed with stones and offerings. */
+export function totem(): KeyGrid[] {
+    return Array.from({ length: 4 }, (_, frame) => {
+        const painter = new Painter(32, 44, MARGIN);
+
+        painter.rect(12, 8, 8, 31, "B");
+        painter.rect(12, 8, 3, 31, "n");
+        // Wings, then three carved faces down the post.
+        painter.polygon(
+            [
+                [12, 14],
+                [3, 9],
+                [4, 16],
+                [12, 19],
+            ],
+            "R",
+        );
+        painter.polygon(
+            [
+                [20, 14],
+                [29, 9],
+                [28, 16],
+                [20, 19],
+            ],
+            "r",
+        );
+        painter.rect(11, 6, 10, 4, "N");
+        painter.rect(13, 3, 6, 3, "n");
+
+        for (const [y, key] of [
+            [12, "c"],
+            [22, "E"],
+            [31, "c"],
+        ] as const) {
+            painter.rect(12, y, 8, 7, "N");
+            painter.set(13, y + 2, "k");
+            painter.set(18, y + 2, "k");
+            painter.set(13, y + 1, key);
+            painter.set(18, y + 1, key);
+            painter.rect(14, y + 4, 4, 2, "b");
+            painter.rect(12, y + 6, 8, 1, "b");
+        }
+
+        painter.set(13, 13, frame < 2 ? "Y" : "E");
+        painter.set(18, 13, frame < 2 ? "Y" : "E");
+
+        for (const [x, y] of [
+            [8, 39],
+            [13, 41],
+            [19, 41],
+            [24, 39],
+        ] as const) {
+            painter.ball(x, y, 3, 2.2, ["g", "G", "w"]);
+        }
+
+        painter.outline("k");
+        painter.shadow(18, 40, 13, 3);
+
+        return painter.grid;
+    });
+}
+
+/** A grain store raised on stones, clear of damp and mice. */
+export function granary(): KeyGrid[] {
+    const painter = new Painter(48, 50, MARGIN);
+
+    for (const x of [8, 22, 36]) {
+        painter.rect(x + 1, 40, 3, 7, "B");
+        painter.ball(x + 2, 46, 4, 2.4, ["g", "G", "w"]);
+    }
+
+    frontWall(painter, 5, 41, 38, 15, { face: "N", line: "n", shade: "n" }, 3);
+
+    for (const x of [5, 15, 31, 41]) {
+        painter.rect(x, 26, 2, 15, "B");
+    }
+
+    painter.rect(4, 39, 40, 3, "b");
+    door(painter, 20, 39, 8, 10);
+    frontGableRoof(painter, 2, 26, 44, 10, 16, { dark: "n", mid: "N", light: "s" }, "n");
+    painter.rect(21, 18, 6, 4, "b");
+    painter.rect(22, 19, 4, 2, "Y");
+    painter.outline("k");
+    painter.ball(41, 44, 3.5, 3.4, ["n", "N", "s"]);
+    painter.rect(39, 40, 4, 1, "B");
+    painter.shadow(27, 48, 22, 2.5);
+
+    return [painter.grid];
+}
+
 /** The posts and beams around a building that is going up, sized to its footprint. */
 export function scaffold(tiles: number): KeyGrid {
     const width = tiles * 16;

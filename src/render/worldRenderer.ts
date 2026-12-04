@@ -4,6 +4,7 @@ import { DISTRICT } from "../chaos/heat";
 import type { Season } from "../content/palette";
 import { saveGame, type World } from "../settlement/world";
 import { tileOf, type Tile, type TileArea } from "../settlement/tiles";
+import { tileFrom } from "../settlement/settlement";
 import { CHUNK_PX, type ChunkData } from "../world/chunk";
 import { smooth } from "../world/math";
 import { mountainLift, MAX_LIFT } from "../world/relief";
@@ -11,7 +12,7 @@ import { TILE, type Fields } from "../world/worldgen";
 import type { ChunkRequest, ChunkResponse } from "../worker/chunkWorker";
 import { BuildTool, type Preview } from "./buildTool";
 import { Camera } from "./camera";
-import { animationFrames } from "./canvasSprites";
+import { animationFrames, frameAt } from "./canvasSprites";
 import { ChunkView } from "./chunkView";
 import { RIFT_ONSET } from "./colorize";
 import { detailFor, QualityGovernor, type Detail, type Quality } from "./detail";
@@ -32,6 +33,8 @@ export interface RenderSettings {
     speed: number;
     /** The villager being looked at, and whether the camera keeps with them. */
     selected: number | null;
+    /** The building being looked at, which is outlined. */
+    building: number | null;
     follow: boolean;
     /** Whether districts are tinted by their chaos. */
     heat: boolean;
@@ -250,6 +253,39 @@ export class WorldRenderer {
         }
 
         return best?.id ?? null;
+    }
+
+    /** The building whose picture, or ground, lies under a point of the view. */
+    buildingAt(viewX: number, viewY: number): number | null {
+        const { x, y, zoom } = this.camera;
+        const worldX = x + (viewX - this.host.clientWidth / 2) / zoom;
+        const worldY = y + (viewY - this.host.clientHeight / 2) / zoom;
+        let front: { id: number; foot: number } | null = null;
+
+        for (const building of this.world.settlement.buildings.values()) {
+            const centre = (building.tx + building.width / 2) * TILE;
+            const foot = (building.ty + building.height) * TILE - 2;
+            const image = frameAt(building.type, 0);
+            const bottom = foot - this.groundLift(centre, foot) + 3;
+
+            // The edges of a picture are mostly air, so they do not count.
+            if (
+                Math.abs(worldX - centre) < image.width / 2 - 4 &&
+                worldY < bottom &&
+                worldY > bottom - image.height + 8 &&
+                (!front || foot > front.foot)
+            ) {
+                front = { id: building.id, foot };
+            }
+        }
+
+        if (front) {
+            return front.id;
+        }
+
+        const tile = this.tileAt(viewX, viewY);
+
+        return this.world.settlement.buildingAt(tile.tx, tile.ty)?.id ?? null;
     }
 
     private advance(delta: number) {
@@ -664,6 +700,50 @@ export class WorldRenderer {
         }
     }
 
+    /** Shows ordered roads, floors and clearings, and outlines the building looked at. */
+    private drawOrders(marks: Graphics, view: View) {
+        const { settlement } = this.world;
+
+        const box = ({ tx, ty, width, height }: TileArea) => {
+            const left = tx * TILE;
+            const top = ty * TILE - this.groundLift(left + 8, ty * TILE + 8);
+            const visible =
+                left < view.left + view.width &&
+                left + width * TILE > view.left &&
+                top < view.top + view.height &&
+                top + height * TILE > view.top;
+
+            return visible ? { left, top, width: width * TILE, height: height * TILE } : null;
+        };
+
+        const tile = (key: number, color: number, alpha: number) => {
+            const at = box({ ...tileFrom(key), width: 1, height: 1 });
+
+            if (at) {
+                marks.rect(at.left + 1.5, at.top + 1.5, at.width - 3, at.height - 3).fill({ color, alpha });
+                marks.rect(at.left + 1.5, at.top + 1.5, at.width - 3, at.height - 3);
+                marks.stroke({ color, alpha: alpha * 2.4, width: 1 });
+            }
+        };
+
+        for (const [key, { kind }] of settlement.plans) {
+            tile(key, kind === "road" ? 0xfbd975 : 0xc7ece4, 0.2);
+        }
+
+        for (const key of settlement.marked) {
+            tile(key, 0xe27c40, 0.14);
+        }
+
+        const looked =
+            this.settings.building === null ? undefined : settlement.buildings.get(this.settings.building);
+        const outline = looked && box(looked);
+
+        if (outline) {
+            marks.rect(outline.left - 1, outline.top - 1, outline.width + 2, outline.height + 2);
+            marks.stroke({ color: 0xfbd975, alpha: 0.9, width: 1.5 });
+        }
+    }
+
     private drawPreview(preview: Preview | null, view: View) {
         const { overlay, marks, ghost } = this.layers!;
         const { zoom } = this.camera;
@@ -676,6 +756,8 @@ export class WorldRenderer {
         if (this.settings.heat) {
             this.drawHeat(marks, view);
         }
+
+        this.drawOrders(marks, view);
 
         if (!preview) {
             return;

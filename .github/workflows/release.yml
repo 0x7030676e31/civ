@@ -1,0 +1,55 @@
+name: Release
+
+# Pushing a version tag, such as v0.1.0, builds the offline game and publishes it.
+on:
+    push:
+        tags: ["v*"]
+
+permissions:
+    contents: write
+
+jobs:
+    release:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: 1.3.1
+
+            - run: bun install --frozen-lockfile
+
+            - name: Check that the tag matches the package version
+              run: test "v$(jq -r .version package.json)" = "$GITHUB_REF_NAME"
+
+            - run: bun run lint
+
+            - run: bun run export:assets
+
+            - run: bun run build
+
+            - run: bun run package
+
+            - name: Smoke test the Linux build
+              run: |
+                  cd .release/civ-${GITHUB_REF_NAME}-linux
+                  ./civ --no-open &
+                  sleep 2
+                  curl --fail --silent http://127.0.0.1:4104/ | grep -q "<title>CiV"
+                  curl --fail --silent --output /dev/null http://127.0.0.1:4104/assets/sfx/ui-click.wav
+                  kill %1
+
+            - name: Collect the release notes from the changelog
+              run: |
+                  awk -v heading="## $GITHUB_REF_NAME" '
+                      index($0, heading) == 1 { found = 1; next }
+                      found && /^## / { exit }
+                      found { print }
+                  ' CHANGELOG.md > notes.md
+                  test -s notes.md
+
+            - name: Publish the release
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: gh release create "$GITHUB_REF_NAME" release/* --title "CiV $GITHUB_REF_NAME" --notes-file notes.md

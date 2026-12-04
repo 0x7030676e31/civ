@@ -1,0 +1,403 @@
+# CiV — Chaos is Vital
+### Game Design Document · draft 1 · 2026-12-04
+
+> Build a civilization from a campfire to the edge of reality. Every road, job and system you add makes it more complex, and complexity creates chaos. You can't get rid of chaos, only channel it. Chaos is the fuel of progress, and in the end the **Grand Chaos** comes for everyone. Survive it, see how your story ends, carry what you learned into the next world.
+
+---
+
+## 1. Pillars
+
+1. **Chaos is a resource, not a punishment.** Order without chaos stagnates. Chaos without order collapses. Good play stays near the edge.
+2. **The world shapes every run.** An infinite, seeded world with biomes that change the *rules*, not only the numbers.
+3. **Growth has a cost.** More roads, people and automation give more power, more fragility and more chaos.
+4. **Every run moves you forward.** Runs end. The Chronicle remembers, unlocks and upgrades. No one sees everything in one run.
+
+---
+
+## 2. The loop
+
+```
+ ┌───────────── META (The Chronicle) ─────────────┐
+ │  spend Echoes & Relics → unlock eras, origins,   │
+ │  buildings, upgrades, entropy levels             │
+ └──────────────┬───────────────────────▲──────────┘
+                ▼                       │
+   Run setup: seed · origin · entropy   │ score → Echoes
+                ▼                       │ ending → Relics
+   Pick a spawn (3 candidate sites)     │
+                ▼                       │
+   Eras I → … (build, expand, research, │
+   ride the chaos; Chaos Clock fills)   │
+                ▼                       │
+        GRAND CHAOS (4 trials) ─────────┘
+```
+
+- **Run length target:** 60–90 min, with save and resume.
+- **The Chaos Clock** fills over time *and* with complexity. Advancing fast makes it fill faster. Early runs usually meet the Grand Chaos in era IV–V. Later eras come from meta unlocks and skill.
+- **Run setup:** seed (random / daily / custom), **origin** (starting archetype), **entropy level** (optional difficulty modifiers that multiply score).
+- **Spawn choice:** the game offers 3 starting sites in different biomes and shows each one's pros and cons. This alone makes runs differ a lot.
+
+---
+
+## 3. World
+
+### 3.1 Generation (infinite, seeded)
+- **Chunks** of 32×32 tiles, generated on demand in a worker. Each chunk is a pure function of `(seed, cx, cy)`.
+- **Noise layers** (seeded simplex + domain warping):
+  - *Continentalness:* very large scale; decides ocean vs land.
+  - *Elevation:* fbm + ridged noise for mountain chains.
+  - *Temperature:* large-scale bands + noise, minus an elevation lapse rate.
+  - *Moisture:* noise + distance to water + a rough rain-shadow effect behind mountains.
+  - *Rarity:* sparse noise for volcanic areas, oases, hot springs.
+- **Biome** = a lookup on (temperature × moisture), with elevation and water overrides.
+- **Water:** ocean (deep/shallow) below sea level; **lakes** in elevation basins; **rivers** from ridge-noise channels masked by elevation and moisture (seamless across chunks). This can be upgraded later to drainage-traced rivers on a coarse region grid.
+- **Features:** forest density (moisture × temperature noise), resource deposits (Worley-noise clusters: stone, clay, ores), berry bushes, reeds, flint, salt flats.
+- **Saves** store only the *seed + changed tiles + entities*. The rest regenerates.
+
+### 3.2 Biomes
+
+| Biome | Climate | Key resources | Pros | Cons |
+|---|---|---|---|---|
+| **Glacier** | frozen | ice (VII), seals at edges | natural barrier, ice trade later | almost impossible to build on, extreme cold |
+| **Tundra** | cold, dry | reindeer, mammoth (I), furs, peat | open land, big herds | brutal winters, **warmth need**, no farming until IV+ |
+| **Taiga** | cold, wet | conifer wood, furs, amber | endless wood, fur trade | short growing season, wolves and bears |
+| **Temperate forest** | mild, wet | hardwood, deer, boar, berries, mushrooms, honey | balanced, forgiving | dense forest slows building, wolves |
+| **Grassland** | mild | grain, horses, aurochs | best farmland, fast roads | little wood or stone, wildfires, exposed to raids |
+| **Steppe** | cool, dry | horses, grazing, salt | herding, early horses | poor soil, droughts, sparse water |
+| **Scrubland** (mediterranean) | warm, dry summer | olives, grapes, marble, limestone | luxury crops, fine stone | wildfires, summer drought |
+| **Desert** | hot, dry | sand→glass, salt, gold, oil (VIII), camels | rare minerals, few predators | **water need**, heat, sandstorms |
+| **Savanna** | hot, seasonal | big game, cotton, elephants | rich hunting | predators, dry season |
+| **Jungle** | hot, wet | rubber, spices, exotic wood, fruit | plenty of food | **disease**, slow clearing, monkeys steal food |
+| **Swamp** | wet | reeds, clay, peat, fowl, oil | early clay and reeds | disease, floods, poor ground for foundations |
+| **Hills** | temperate | stone, copper, sheep | mixed economy | slopes slow roads |
+| **Mountains** | cold, high | stone, ores, gems, goats, springs | ores, natural defense | hard to build on, avalanches, cold |
+| **Coast** | varies | fish, salt, sand, shellfish, seals | fishing, sea trade (VI) | storms, sea raiders, tsunamis (late) |
+| **Volcanic** *(rare)* | hot | obsidian, sulfur, ash-fertile soil, geothermal (IX) | very rich | eruptions |
+| **Rift-scar** *(era IX+, chaos)* | unreal | Flux crystals | huge Flux income | mutations, spreads over time |
+
+Biomes change **rules**, not just yields: cold adds a *warmth* need, deserts add a *water* need, jungles and swamps add *disease*, grasslands have *wildfire*, coasts have *sea raids*.
+
+### 3.3 Water & terrain features
+Ocean (shallow/deep) · lakes · rivers (fordable streams → wide navigable rivers) · marsh · oasis · hot springs (warmth/health) · waterfalls (watermill bonus) · cliffs · caves (shelter in era I, later mines).
+
+### 3.4 Seasons & weather
+Spring / summer / autumn / winter, with biome-specific weather (blizzards, monsoons, droughts, sandstorms, heatwaves). Seasons keep the economy moving: preserve food for winter, plan around floods, time the harvest.
+
+### 3.5 Animals & ecology
+
+| Animal | Biomes | Yields | Behavior |
+|---|---|---|---|
+| Hare | most | small meat | passive, breeds fast |
+| Deer | forests | meat, hide | flees |
+| Boar | forests | meat, hide | fights back when hunted |
+| Aurochs / bison | grassland, steppe | lots of meat, hide | herds, stampedes; **domesticate → cattle (II)** |
+| Wild horse | steppe, grassland | — | **tame (III) → transport, cavalry** |
+| Ibex / goat | mountains | meat, milk | **domesticate (II)** |
+| Wild sheep | hills | meat, wool | **domesticate (II)** |
+| Reindeer | tundra, taiga | meat, hide | seasonal migrations |
+| Mammoth | tundra | huge meat, ivory, bone | era I; **can be hunted to extinction** |
+| Wolf | taiga, forest | fur | pack predator; attacks herds and stragglers |
+| Bear | forest, taiga | fur, meat | dangerous, hibernates in winter |
+| Big cat | savanna, jungle | fur | predator |
+| Elephant | savanna, jungle | — | tame (IV) → heavy labor |
+| Camel | desert | milk | **domesticate (III) → caravans** |
+| Crocodile | swamp, jungle rivers | hide | river hazard |
+| Monkey | jungle | — | steals food from stockpiles |
+| Fowl / ducks | wetlands | meat, eggs, feathers | passive |
+| Bees | temperate, scrub | honey, wax | apiary (III) |
+| Seal | cold coast | fat, fur | coastal |
+| Fish shoals | rivers, lakes, ocean | fish | **salmon runs** in rivers each season |
+| Whale | ocean | oil, bone | era VI whaling |
+
+**Ecology:** animal populations are simulated per chunk (counts, not agents, except visible individuals). Overhunting and deforestation deplete them and produce **ecological chaos**. Forests regrow slowly and fish stocks recover. Herds migrate.
+
+---
+
+## 4. Eras
+
+Ten eras, numbered in Roman numerals (CIV = 104: the Grand Chaos tears through in "year 104" of the final age). Chaos goes through four phases across them.
+
+| # | Era | Theme | Chaos phase | New mechanics |
+|---|---|---|---|---|
+| I | **Embers** | stone-age bands | Nature | gathering, hunting, paths, warmth |
+| II | **Hearth** | first farms | Nature | farming, herding, seasons matter, dirt roads |
+| III | **Bronze** | first towns | Society | mining, smelting, trade, faith, **Flux appears** |
+| IV | **Iron** | kingdom | Society | **quotas & priorities**, horses, stone roads, bridges |
+| V | **Crown** | medieval | Society | guilds, plague, mills, castles |
+| VI | **Sail** | exploration, powder | Systems | ships, overseas outposts, banking |
+| VII | **Steam** | industrial | Systems | factories, rail, **policy rules (automation)**, pollution |
+| VIII | **Current** | electric | Systems | power grid, oil, mass production |
+| IX | **Signal** | atomic, information | Reality | autonomous machines, rift-scars, **rule mutations** |
+| X | **Threshold** | the Flux age | Reality | Flux engineering, reality anchors, the Ark |
+
+Eras **I–V** are available from the start. **VI–VII** unlock through the Chronicle. **VIII–X** need deeper unlocks and earlier endings.
+
+### 4.1 Buildings by era
+
+**I · Embers**
+Campfire (heart of the settlement) · Lean-to · Forager's hut · Woodcutter's camp · Hunting lodge · Spear-fishing spot · Flint knapper · Stockpile · Totem (order) · Scout post
+
+**II · Hearth**
+Hut · Field (crop depends on biome: wheat, barley, millet, rice, potato) · Granary · Herder's pen · Clay pit · Kiln · Well · Weaver · Net-fishing dock · Smokehouse · Shrine · Dirt road
+
+**III · Bronze**
+Mud-brick house · Copper & tin mine · Smelter · Bronzesmith · Quarry · Irrigation canal · Marketplace · Scribe hall (research) · Temple · Palisade · Barracks · Apiary · Brewery · Stable · **Flux altar** (harvests chaos)
+
+**IV · Iron**
+Stone house · Iron mine · Bloomery · Sawmill · Aqueduct · Courthouse (quotas) · Library · Watchtower · Bathhouse · Tavern · Cart depot · Bridge · Stone wall · Stone road
+
+**V · Crown**
+Keep / castle · Cathedral · Windmill · Watermill · Bakery · Tannery · Guild hall · University · Hospital (plague) · Monastery · Harbor · Lighthouse · Market hall
+
+**VI · Sail**
+Shipyard · Trading company · Customs house · Bank · Observatory · Printing press · Powder mill · Star fort · Plantation (warm biomes) · Whaling station (cold coast) · Glassworks · Overseas outpost
+
+**VII · Steam**
+Coal mine · Foundry · Factory · Steam mill · Railway & station · Tenement · Police station · Newspaper · Canal lock · Ice house · Bureau (policy rules) · Gasworks
+
+**VIII · Current**
+Power plant · Hydro dam · Oil well · Refinery · Assembly line · Apartment block · Modern hospital · Radio tower · Highway · Stadium · Electric grid pylons
+
+**IX · Signal**
+Reactor · Data center · Research lab · Automated farm · Desalination plant · Airport · Satellite uplink · Arcology · Geothermal plant · **Rift monitor**
+
+**X · Threshold**
+Flux reactor · Rift anchor (stabilizes tiles) · Probability engine (rerolls events) · Chaos lattice · Stasis vault · **The Ark** (ending)
+
+**Wonders** (one per run, one per era, picked from 3 offered): e.g. Great Cairn, Hanging Terraces, Colossus, Sky Cathedral, Grand Canal, Iron Bridge, Tesla Spire, Orbital Mirror. Each gives a strong unique effect and score.
+
+**Road tiers:** path (I) → dirt road (II) → stone road (IV) → cobbled (V) → rail (VII) → paved highway (VIII) → maglev (IX) → Flux conduit (X).
+
+### 4.2 Resources
+
+| Tier | Raw | Processed |
+|---|---|---|
+| I | wood, stone, flint, berries, mushrooms, game, hides, fish, water | tools, smoked meat, furs |
+| II | grain, clay, reeds, wool, milk, salt | pottery, bread, cloth, baskets |
+| III | copper, tin, honey, olives, grapes, **Flux** | bronze, bricks, beer, wine, oil |
+| IV | iron, horses, marble | iron tools, planks, leather, weapons |
+| V | herbs, gold | paper, medicine, books, jewelry |
+| VI | spices, cotton, sugar, saltpeter, whale oil, sand | glass, gunpowder, textiles, coins |
+| VII | coal, ice | steel, machinery, gas |
+| VIII | oil, rubber | electricity, fuel, plastics |
+| IX | uranium, rare earths | electronics, robotics |
+| X | Flux crystals | stabilized Flux, anchors |
+
+**Biome-exclusive resources** (furs, spices, rubber, marble, amber, obsidian, oil…) push you to **expand, build outposts and connect roads**. Roads also carry chaos.
+
+### 4.3 Citizens, needs & roles
+
+**Needs** (the list grows by era; unmet needs produce chaos):
+food · water · shelter · *warmth* (cold biomes / winter) · safety · faith & belonging (III) · goods (V) · culture & luxury (VI) · energy (VIII)
+
+**Roles:**
+- **I:** forager, woodcutter, hunter, fisher, builder, hauler, knapper, scout
+- **II:** farmer, herder, potter, weaver, shaman
+- **III:** miner, smith, scribe, priest, merchant, guard
+- **IV:** mason, carter, brewer, soldier, magistrate
+- **V:** miller, baker, physician, scholar, monk
+- **VI:** sailor, shipwright, navigator, banker
+- **VII:** engineer, factory worker, rail worker, constable, journalist
+- **VIII:** electrician, doctor, teacher, driver
+- **IX:** scientist, technician, programmer
+- **X:** flux-weaver, rift warden
+
+**Automation progression:**
+| Era | Tool | What it does |
+|---|---|---|
+| I–III | manual | assign individuals or drag role counts |
+| IV | **Courthouse → quotas & priorities** | "keep 8 farmers", "builders first" |
+| VII | **Bureau → policy rules** | `if food < 50 → +2 farmers` |
+| IX | **autonomous machines** | machines replace roles entirely, and can be corrupted by chaos |
+
+---
+
+## 5. Chaos
+
+### 5.1 Sources & sinks
+- **Sources:** complexity (buildings × variety, road network size, population), unmet needs, inequality, overexploiting the land, distance from the capital, rigid automation, using Flux.
+- **Sinks (order):** totems → shrines → temples → courts → police, festivals, needs met, guards, rift anchors.
+
+### 5.2 Two layers
+- **Local chaos:** a heat map per district/chunk. Events trigger where chaos is hot.
+- **Global chaos band:**
+  ```
+  0%        20%            60%          85%      100%
+  │STAGNATION│     FLOW     │  TURMOIL   │COLLAPSE│
+  │no research│ +innovation  │ events ↑↑  │ cascade│
+  ```
+  Research runs fastest in **Flow**. Stagnation stops it. Collapse sets off cascading failures.
+- **Chaos Clock:** separate and global; counts toward the Grand Chaos.
+
+### 5.3 Flux (from era III)
+Flux altars, and later Flux reactors, **harvest chaos hotspots**. Advanced research, wonders and era X tech need Flux. From era III you can **deliberately cause chaos** (sanctioned revolts, controlled burns, festivals of misrule) to farm it.
+
+### 5.4 How chaos escalates
+| Phase | Eras | What chaos is | Example events |
+|---|---|---|---|
+| **Nature** | I–II | random, local | storms, wolf packs, blight, harsh winter, flash flood, wildfire |
+| **Society** | III–V | a meter + Flux | unrest, crime, factions (Wardens vs Kindlers), heresy, plague along roads, bandits, strikes |
+| **Systems** | VI–VIII | a lever | supply-chain cascades, market crashes, a policy rule looping out of control, industrial accidents, pollution, revolution |
+| **Reality** | IX–X | the rules | rift-scars spread across the map, terrain rewrites itself, machines go rogue, **rule mutations** ("this era: roads decay 2× faster, haulers move 2× faster"), the UI glitches |
+
+The visuals escalate too. Calm palette in I–II, small shifts in III–V, distortion in VI–VIII, glitch and displacement shaders in IX–X.
+
+---
+
+## 6. The Grand Chaos
+
+Triggered when the Chaos Clock reaches 100%. Four trials, ~10–15 minutes, each testing one pillar of the run:
+
+1. **The Turning** (Nature): a climate shock tailored to your biomes. Cold regions get endless winter, warm ones drought, wet ones floods.
+2. **The Fracture** (Society): factions split, mass unrest, loyalty tested.
+3. **The Cascade** (Systems): logistics and automation fail. Roads become the paths chaos travels.
+4. **The Unmaking** (Reality): rifts consume tiles and the rules mutate every minute.
+
+**Survive** = keep the Heart (capital) standing and population above a threshold through all four trials. Your era decides which tools you have: an era-IV civilization barely makes it, an era-X civilization can *use* the Unmaking.
+
+### 6.1 Score
+`(survivors × era multiplier) + wonders + discoveries + time in Flow + Flux harvested + biome variety`, × entropy-level multiplier, + ending bonus.
+
+### 6.2 Endings
+| Ending | Condition | Flavor |
+|---|---|---|
+| **Ashes** | collapse before or during the Grand Chaos | the world forgets you, but the Chronicle remembers |
+| **Remnant** | survived with < 25% of the population | a few embers carried on |
+| **The Iron Silence** | survived with chaos suppressed (mostly stagnation) | ordered, safe and frozen forever (bittersweet) |
+| **The Edge** | survived while staying in Flow | the "true" balanced ending |
+| **Exodus** | evacuated to a distant region by sea or rail (VI+) | the civilization lives on somewhere else |
+| **The Ark** | launched the Ark (X) | civilization lost, seed saved; big meta reward |
+| **Ascension** *(secret)* | completed the Chaos Lattice (X) + required relics | the civilization becomes chaos |
+
+Each ending gives a unique **Relic** the first time you reach it.
+
+---
+
+## 7. Meta-progression: The Chronicle
+
+A book of past civilizations. Every run becomes a page: seed, origin, map thumbnail, ending, score.
+
+**Currencies:**
+- **Echoes:** come from score, spent on upgrades.
+- **Relics:** come from endings and milestones. They unlock big things (eras, secret paths).
+- **Codex:** a collection of biomes, animals, events and wonders you've seen. Completed pages give small permanent bonuses.
+
+**Upgrade trees:**
+- **Heritage:** starting settlers, resources, known techs.
+- **Lore:** unlock eras VI–X, new buildings, roles, earlier automation.
+- **Origins:** new starting archetypes.
+- **Wardens ⟷ Kindlers:** two opposing trees, one for order and one for chaos. Both can be bought, but some nodes exclude each other.
+- **Entropy:** optional difficulty modifiers (unlocked after the first survival) that multiply score.
+
+**Origins:**
+| Origin | Start | Perk |
+|---|---|---|
+| Riverfolk *(default)* | river valley | fishing & farming bonus |
+| Highland Clans | hills / mountains | stone and ore bonus, natural defense |
+| Steppe Riders | steppe | horses in era I, fast scouts |
+| Forest Kin | temperate forest / taiga | wood and hunting bonus, less ecological chaos |
+| Shorefolk | coast | fishing, Sail era tech cheaper |
+| Dune Wanderers | desert edge | water efficiency, salt trade |
+| Frost-born | tundra / taiga | warmth efficiency, fur bonus |
+
+**Ruins:** past civilizations appear as **ruins in future worlds**, with loot and lore. Your own history literally becomes part of the map.
+
+**Design rule:** unlocks should be **sideways** (new options) more often than raw power. A first run should still be fun to play, not a grind.
+
+---
+
+## 8. Threats & conflict
+Recommended for v1: **no rival AI civilizations.** Conflict comes from animals, raiders and bandits (spawned by chaos), sea raiders on coasts, factions inside your civilization, and the Grand Chaos. Rival civilizations could come in a later update.
+
+---
+
+## 9. Technical plan (React + Vite + Bun)
+
+### 9.1 Stack
+- **Bun** for package management, scripts and `bun test` for the simulation.
+- **Vite + React 19 + TypeScript**, with the **React Compiler**.
+- **PixiJS v8** to draw the world. **React DOM** for the HUD and panels.
+- **Zustand** for UI state. **Comlink** to talk to the worker.
+- **IndexedDB** (idb-keyval) for saves and the Chronicle.
+
+### 9.2 Architecture
+```
+ Main thread                         Worker
+ ┌──────────────────────┐   cmds    ┌────────────────────────┐
+ │ React HUD (≈4 Hz)    │ ───────▶ │ Sim core (pure TS)      │
+ │ Pixi renderer (60fps)│ ◀─────── │  fixed tick ≈10/s       │
+ │ input / camera       │ snapshots│  world gen (chunks)     │
+ └──────────────────────┘ +deltas  │  pathfinding, chaos, eco│
+                                    └────────────────────────┘
+```
+- **The simulation is a pure, deterministic TS module.** Each system gets its own seeded RNG stream, so we get replays, daily seeds and reproducible bugs.
+- **Data-oriented:** citizens and animals stored as one typed array per property; tiles as `Uint8Array`/`Uint16Array` per chunk.
+- **Active area:** only chunks inside the territory plus a margin are fully simulated. Dormant chunks catch up with a closed-form calculation when they're revisited (animal regrowth, forest regrowth).
+- **Rendering:** each chunk is drawn into a cached texture and only redrawn when it changes. Off-screen chunks are culled. When zoomed out, each chunk is shown as one low-res texture. Units are drawn as batched sprites and smoothed between ticks.
+- **React never re-renders per frame.** The HUD subscribes to narrow selectors over a throttled snapshot.
+- **Content as data:** eras, buildings, resources, biomes, animals and events are typed definitions in `src/content/`. New content shouldn't need engine code.
+
+### 9.3 Proposed layout
+```
+src/
+  core/        sim, systems, rng, types (no DOM, no React)
+  world/       noise, chunk gen, biomes, rivers
+  content/     eras, buildings, resources, biomes, animals, events
+  worker/      sim worker entry, comlink API
+  render/      pixi stage, chunk cache, sprites, filters
+  ui/          React HUD, panels, menus, Chronicle
+  meta/        persistence, Chronicle, upgrades
+```
+
+---
+
+## 10. Roadmap
+
+| Milestone | Goal | Playable result |
+|---|---|---|
+| **M0** Scaffold | Vite/React/Bun, Pixi, worker, tests, lint | empty canvas + HUD |
+| **M1** World | infinite seeded chunks, biomes, water, rivers, forests, mountains, camera, minimap | **explore any seed** |
+| **M2** Settlement | citizens, roles, gathering (wood/berries/fish/hunt), stockpile, placement, roads, hauling | era I economy |
+| **M3** Growth | needs, seasons, research, eras I–III, animals & ecology | a small town |
+| **M4** Chaos v1 | local and global chaos, events, Flux | the chaos band works |
+| **M5** The loop | Grand Chaos (simplified), score, 3 endings, Chronicle v1 | **first full run → meta → run** |
+| **M6** Breadth | eras IV–VII, quotas and rules, origins, wonders | |
+| **M7** The end-game | eras VIII–X, rift-scars, rule mutations, visual escalation, all endings | |
+| **M8** Polish | art pass, audio, balance, tutorial | |
+
+**Vertical slice first:** M5 gives a complete loop with only eras I–III. That proves the game is fun before content goes wide.
+
+---
+
+## 11. Decided
+- **Desktop only.** **90 minutes** for the longest possible run.
+- **Pixel art, combining hand-made and procedural assets** (section 12).
+
+## 12. Art, audio & UI direction (style lab, draft 1)
+
+The live reference is the **Style Lab**: run `bun run dev` and open the World / Sprites / Sound / UI Kit tabs.
+
+### Pixel art
+- **Direction: cozy and fitting.** Warm palette, plum outlines, soft shadows, lit windows, chimney smoke.
+- **Terrain is smooth:** ground colours blend continuously by climate (`src/content/terrain.ts`), with no speckle or dithering. Water has depth gradients and a foam line.
+- **Mountains are structures:** a height field pushed up the screen, lit from the north-west, with cliffs, strata and snow caps.
+- **Forests are dense:** clustered by a grove noise field, with thinning edges and clearings. Open biomes get groves.
+- **Sprites are composed in code** with a small painter (`src/render/art/`): buildings, props, plants, citizens and animals. Icons remain hand-authored grids. All sprite pixels come from one palette.
+- **Everything alive is animated:** citizens walk in three directions, idle and work; animals walk and graze; birds, butterflies and fish move.
+- **Seasons** change ground colours and plant art (autumn colours, spring blossom, snowy winter).
+- **Chaos** tears rift cracks into the terrain (from 45%), then slipping strips, corrupted blocks, colour drift and camera shake.
+- **Pipeline:** `bun run export:assets` writes sprite sheets, nature sheets per season, the favicon and every SFX as WAV.
+
+### Audio
+- **SFX:** small data definitions (`src/content/sfx.ts`) rendered by our own synth, both at runtime and to WAV, so files can be polished in a DAW and dropped back in.
+- **Music:** generative Web Audio, **anchored by one hand-composed motif** (`MOTIF`) that every era replays in its own mode, tempo and instruments (I pentatonic drone and frame drum → IX phrygian synths and FM bells).
+- **Chaos changes the music:** detuning, wrong notes, stutters, rotated rhythms, glitch bursts, distortion and tempo wobble, scaling with chaos.
+- **Ambience:** procedural wind (stronger in winter), birdsong that thins out as chaos rises, and a sub-bass rumble from Turmoil upward.
+- **Recommended later:** a recorded or commissioned main-menu theme and real field recordings (CC0) layered under the procedural ambience.
+
+### UI
+- **Fonts:** Jacquard 24 (pixel blackletter) for titles, era names, endings and the logo · Pixelify Sans for the interface · Silkscreen for numbers.
+- **Panels:** ink outline + 2 px bevel. Parchment for the Chronicle, void-purple for the Grand Chaos.
+- **Event cards have one accent colour per chaos phase:** nature green, society amber, systems blue, reality rift-pink.
+- **The UI decays too:** above about 75% chaos, numbers and titles glitch (`--chaos` CSS variable).
+- **Logo:** C**ı**V. The dotless ı carries a moving spark: order on both sides, chaos in the middle.

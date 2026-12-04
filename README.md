@@ -1,0 +1,46 @@
+# CiV — Chaos is Vital
+
+Settlement-builder roguelite: React + Vite + Bun. Design: [docs/design.md](docs/design.md).
+
+```sh
+bun install
+bun run dev            # style lab at http://localhost:5173
+bun run format         # apply code style (Prettier + ESLint)
+bun run lint           # check code style
+bun run build          # typecheck + production build
+bun run export:assets  # sprites/nature PNGs, favicon, SFX WAVs → public/
+bun scripts/preview-world.ts out.png <seed> [size]          # biome overview, 1 px per tile
+bun scripts/preview-terrain.ts out.png <seed> <cx> <cy> <w> <h> [season] [chaos]
+```
+
+## Playing a release (offline)
+
+Download the archive for your system from the [releases page](https://github.com/0x7030676e31/civ/releases),
+extract it and start `civ` (`civ.exe` on Windows). No internet connection or installed tooling is needed,
+only a web browser.
+
+## Making a release
+
+1. Raise `version` in `package.json` and add a matching `## vX.Y.Z` section to `CHANGELOG.md`.
+2. Commit, then `git tag vX.Y.Z` and `git push origin main vX.Y.Z`.
+3. The Release workflow builds the Linux, Windows and macOS packages and publishes them.
+
+To build a package locally: `bun run export:assets && bun run build && bun run package linux`.
+
+## Layout
+
+```
+src/core      deterministic RNG
+src/world     noise, world fields, biome classification, chunk generation (pure TS)
+src/content   data: palette, biomes, sprites, sfx, music
+src/render    pixel painter, sprite art, canvas world renderer
+src/worker    chunk generation worker
+src/audio     offline SFX synth, audio engine, adaptive music & ambience
+src/ui        React: style lab, HUD mock, UI kit
+scripts       Bun scripts: asset export, PNG previews
+```
+
+## Code style
+
+Double quotes, semicolons, 4 space indentation, braces on every block and blank lines between logical chunks.
+Use descriptive names; comment only what the code cannot say. Prettier and ESLint enforce the layout.

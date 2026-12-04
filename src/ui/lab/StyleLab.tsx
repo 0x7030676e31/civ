@@ -1,0 +1,92 @@
+import { useEffect, useState } from "react";
+import { SEASONS, type Season } from "../../content/palette";
+import { Logo } from "../Logo";
+import { chaosBand, ERAS, useLab } from "./labStore";
+import { playSfx } from "./audioBridge";
+import { WorldView } from "./WorldView";
+import { SpriteGallery } from "./SpriteGallery";
+import { SoundLab } from "./SoundLab";
+import { UiKit } from "./UiKit";
+
+const TABS = ["World", "Sprites", "Sound", "UI Kit"] as const;
+type Tab = (typeof TABS)[number];
+
+export function StyleLab() {
+    const [tab, setTab] = useState<Tab>("World");
+    const chaos = useLab((state) => state.chaos);
+    const season = useLab((state) => state.season);
+    const era = useLab((state) => state.era);
+    const set = useLab((state) => state.set);
+
+    // expose chaos to CSS so the UI itself can glitch
+    useEffect(() => {
+        document.documentElement.style.setProperty("--chaos", String(chaos));
+    }, [chaos]);
+
+    return (
+        <div className="lab">
+            <header className="lab-header">
+                <Logo sub="Chaos is Vital · style lab" />
+                <nav className="lab-tabs">
+                    {TABS.map((name) => (
+                        <button
+                            key={name}
+                            className={`btn sm ${tab === name ? "active" : ""}`}
+                            onClick={() => {
+                                setTab(name);
+                                playSfx("ui-click");
+                            }}
+                        >
+                            {name}
+                        </button>
+                    ))}
+                </nav>
+                <div className="lab-controls">
+                    <div className="slider">
+                        <label>
+                            <span>Chaos</span>
+                            <span className={`num ${chaos > 0.85 ? "glitch" : ""}`}>
+                                {Math.round(chaos * 100)}% · {chaosBand(chaos).label}
+                            </span>
+                        </label>
+                        <input
+                            type="range"
+                            min={0}
+                            max={1}
+                            step={0.01}
+                            value={chaos}
+                            onChange={(event) => set({ chaos: Number(event.target.value) })}
+                        />
+                    </div>
+                    <label className="row" style={{ gap: 6 }}>
+                        <span className="dim">Season</span>
+                        <select
+                            value={season}
+                            onChange={(event) => set({ season: event.target.value as Season })}
+                        >
+                            {SEASONS.map((option) => (
+                                <option key={option}>{option}</option>
+                            ))}
+                        </select>
+                    </label>
+                    <label className="row" style={{ gap: 6 }}>
+                        <span className="dim">Era</span>
+                        <select value={era} onChange={(event) => set({ era: Number(event.target.value) })}>
+                            {ERAS.map((entry) => (
+                                <option key={entry.era} value={entry.era}>
+                                    {entry.roman} · {entry.name}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                </div>
+            </header>
+            <main className="lab-body">
+                {tab === "World" && <WorldView />}
+                {tab === "Sprites" && <SpriteGallery />}
+                {tab === "Sound" && <SoundLab />}
+                {tab === "UI Kit" && <UiKit />}
+            </main>
+        </div>
+    );
+}

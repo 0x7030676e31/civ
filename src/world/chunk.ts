@@ -1,3 +1,4 @@
+import { hash3 } from "../core/rng";
 import type { Season } from "../content/palette";
 import type { PlantKind } from "../render/art/vegetation";
 import { smoothstep } from "./math";
@@ -5,6 +6,7 @@ import { FieldSampler } from "./sampler";
 import { mix, terrainColor, type Rgb, type SurfaceSample } from "./terrain";
 import { plantingAt, SPOT_HEIGHT, SPOT_WIDTH, type Clearing } from "./vegetation";
 import { mountainLift, MAX_LIFT } from "./relief";
+import { waterAt, type Water } from "./water";
 import { CHUNK, TILE, type Fields, type WorldGen } from "./worldgen";
 
 export const CHUNK_PX = CHUNK * TILE;
@@ -31,8 +33,10 @@ export interface ChunkData {
     rift: Uint8Array<ArrayBuffer>;
     /** Per pixel: the world row it shows is this many pixels south of where it is drawn. */
     lift: Uint8Array<ArrayBuffer>;
-    /** North to south, including plants whose picture only partly reaches into the chunk. */
+    /** The plants rooted in this chunk, north to south. */
     plants: PlacedPlant[];
+    /** Open water that can sparkle: x and y pairs in chunk pixels. */
+    glints: Uint16Array<ArrayBuffer>;
 }
 
 /** 1 at the heart of a clearing, fading softly to 0 beyond its edge. */
@@ -63,6 +67,7 @@ function renderGround(
     rift: Uint8Array,
     lifts: Uint8Array,
     clearings: readonly Clearing[],
+    glints: number[],
 ) {
     const color: Rgb = [0, 0, 0];
     const sample: SurfaceSample = {
@@ -75,6 +80,7 @@ function renderGround(
     };
     const originY = sampler.originY;
     const pixel: Rgb = [0, 0, 0];
+    const water: Water = { shore: 0, depth: 0 };
 
     for (let x = 0; x < CHUNK_PX; x++) {
         let filledFrom = CHUNK_PX;
@@ -93,6 +99,18 @@ function renderGround(
             terrainColor(color, gen, sample, season);
 
             const top = Math.max(0, screenY);
+
+            // A scattered few open water pixels are noted down as places for sunlight to glint.
+            if (
+                screenY >= 0 &&
+                hash3(sampler.originX + x, originY + row, gen.seed) % 211 === 0 &&
+                sample.fields.temperature > 0.2 &&
+                waterAt(sample.fields, water) &&
+                water.shore > 1.6
+            ) {
+                glints.push(x, screenY);
+            }
+
             const span = filledFrom - screenY;
             const riftValue = sampler.rift(x, row);
 
@@ -122,26 +140,29 @@ function renderGround(
     }
 }
 
-/** Lists the plants that can show up on a chunk. */
+/** Lists the plants rooted in a chunk. */
 function gatherPlants(gen: WorldGen, cx: number, cy: number, clearings: readonly Clearing[]): PlacedPlant[] {
     const originX = cx * CHUNK_PX;
     const originY = cy * CHUNK_PX;
-    const marginX = 24;
-    const marginBelow = 44 + MAX_LIFT;
     const fields = {} as Fields;
     const plants: PlacedPlant[] = [];
 
     const firstRow = Math.floor(originY / SPOT_HEIGHT) - 1;
-    const lastRow = Math.ceil((originY + CHUNK_PX + marginBelow) / SPOT_HEIGHT);
-    const firstColumn = Math.floor((originX - marginX) / SPOT_WIDTH) - 1;
-    const lastColumn = Math.ceil((originX + CHUNK_PX + marginX) / SPOT_WIDTH);
+    const lastRow = Math.ceil((originY + CHUNK_PX) / SPOT_HEIGHT) + 1;
+    const firstColumn = Math.floor(originX / SPOT_WIDTH) - 2;
+    const lastColumn = Math.ceil((originX + CHUNK_PX) / SPOT_WIDTH) + 1;
 
-    // Rows run north to south, so nearer plants naturally cover farther ones.
     for (let row = firstRow; row <= lastRow; row++) {
         for (let column = firstColumn; column <= lastColumn; column++) {
             const planting = plantingAt(gen, column, row, clearings, fields);
 
-            if (planting) {
+            if (
+                planting &&
+                planting.x >= originX &&
+                planting.x < originX + CHUNK_PX &&
+                planting.y >= originY &&
+                planting.y < originY + CHUNK_PX
+            ) {
                 const { kind, variant, x, y, elevation } = planting;
 
                 plants.push({ kind, variant, x, y, lift: mountainLift(elevation) });
@@ -149,7 +170,7 @@ function gatherPlants(gen: WorldGen, cx: number, cy: number, clearings: readonly
         }
     }
 
-    return plants;
+    return plants.sort((a, b) => a.y - b.y);
 }
 
 export function generateChunk(
@@ -163,9 +184,19 @@ export function generateChunk(
     const rgba = new Uint8ClampedArray(pixelCount * 4);
     const rift = new Uint8Array(pixelCount);
     const lift = new Uint8Array(pixelCount);
+    const glints: number[] = [];
     const sampler = new FieldSampler(gen, cx * CHUNK_PX, cy * CHUNK_PX, CHUNK_PX, CHUNK_PX + MAX_LIFT);
 
-    renderGround(gen, sampler, season, rgba, rift, lift, clearings);
+    renderGround(gen, sampler, season, rgba, rift, lift, clearings, glints);
 
-    return { cx, cy, season, rgba, rift, lift, plants: gatherPlants(gen, cx, cy, clearings) };
+    return {
+        cx,
+        cy,
+        season,
+        rgba,
+        rift,
+        lift,
+        plants: gatherPlants(gen, cx, cy, clearings),
+        glints: Uint16Array.from(glints),
+    };
 }

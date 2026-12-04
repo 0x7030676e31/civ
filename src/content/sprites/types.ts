@@ -2,6 +2,15 @@ import type { KeyGrid } from "../../render/pixels";
 
 export type SpriteKind = "building" | "prop" | "unit" | "animal" | "icon";
 
+export interface LightSource {
+    /** Offset from the middle of the footprint's bottom edge: across, and up. */
+    x: number;
+    up: number;
+    radius: number;
+    color: number;
+    flicker?: number;
+}
+
 export interface SpriteDef {
     id: string;
     name: string;
@@ -11,6 +20,15 @@ export interface SpriteDef {
     fps: number;
     /** Ground a building covers, in tiles: width, depth. */
     footprint?: [number, number];
+    /**
+     * What a structure needs beneath it. "foundation": laid automatically with it.
+     * "ground": stands on bare earth. "street": only on a road or foundation.
+     */
+    placement?: "foundation" | "ground" | "street";
+    /** Where the entrance is, across from the middle of the footprint, in pixels. */
+    door?: number;
+    /** Windows, lamps and fires that shine at night. */
+    lights?: LightSource[];
     /** Builds every animation. `variant` selects a recolour or role, where supported. */
     build: (variant?: string) => Record<string, KeyGrid[]>;
 }

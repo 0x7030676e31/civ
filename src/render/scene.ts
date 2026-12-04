@@ -2,7 +2,8 @@ import type { Season } from "../content/palette";
 import { isFrozen, LEAP_HEIGHT, RIPPLE_SECONDS, SPLASH_SECONDS, type Fish } from "../settlement/fish";
 import type { World } from "../settlement/world";
 import { TILE } from "../world/worldgen";
-import { animationFrames, frameAt } from "./canvasSprites";
+import { animationFrames, frameAt, gridToCanvas } from "./canvasSprites";
+import { parseGrid } from "./pixels";
 
 /** Something to draw this frame. */
 export interface Drawable {
@@ -14,6 +15,8 @@ export interface Drawable {
     /** Height above the ground, for airborne things. */
     altitude?: number;
     opacity?: number;
+    /** Lies on the ground and so casts no shadow. */
+    flat?: boolean;
 }
 
 export interface Scene {
@@ -24,13 +27,44 @@ export interface Scene {
     air: Drawable[];
 }
 
+/** A small bobbing sign over a building that no road reaches. */
+let noRoad: HTMLCanvasElement | null = null;
+
+function noRoadMarker() {
+    noRoad ??= gridToCanvas(
+        parseGrid([
+            ".kkkkkkk.",
+            "kYYYYYYYk",
+            "kYYYkYYYk",
+            "kYYYkYYYk",
+            "kYYYkYYYk",
+            "kYYYYYYYk",
+            "kEEEkEEEk",
+            ".kEEEEEk.",
+            "..kkkkk..",
+            "....k....",
+        ]),
+    );
+
+    return noRoad;
+}
+
 function addBuildings(scene: Scene, world: World, time: number) {
     for (const building of world.settlement.buildings.values()) {
-        scene.ground.push({
-            image: frameAt(building.type, time, { phase: building.id * 1.7 }),
-            x: (building.tx + building.width / 2) * TILE,
-            footY: (building.ty + building.height) * TILE - 2,
-        });
+        const image = frameAt(building.type, time, { phase: building.id * 1.7 });
+        const x = (building.tx + building.width / 2) * TILE;
+        const footY = (building.ty + building.height) * TILE - 2;
+
+        scene.ground.push({ image, x, footY, flat: building.type === "crop-plot" });
+
+        if (!world.settlement.isConnected(building)) {
+            scene.air.push({
+                image: noRoadMarker(),
+                x,
+                footY,
+                altitude: image.height - 6 + Math.sin(time * 3 + building.id) * 2,
+            });
+        }
     }
 }
 

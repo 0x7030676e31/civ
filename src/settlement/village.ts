@@ -4,7 +4,7 @@ import { LEVEL_GROUND } from "../world/land";
 import type { Clearing } from "../world/vegetation";
 import { TILE, type WorldGen } from "../world/worldgen";
 import { findPath, roadCost } from "./navigation";
-import { footprintOf, type Building, type Settlement } from "./settlement";
+import { doorOf, footprintOf, placementOf, type Settlement } from "./settlement";
 import type { Tile } from "./tiles";
 
 const BUILDABLE: BiomeId[] = ["grassland", "forest", "savanna", "steppe", "taiga"];
@@ -13,7 +13,7 @@ const WATER: BiomeId[] = ["river", "lake", "shallows", "ocean", "deepOcean"];
 /** The showcase village: building type and the top left tile of its footprint, from the centre. */
 const LAYOUT: [string, number, number][] = [
     ["campfire", -1, 0],
-    ["well", 2, 1],
+    ["well", 2, 0],
     ["temple", -2, -6],
     ["flux-altar", -7, -8],
     ["smithy", 4, -3],
@@ -24,18 +24,21 @@ const LAYOUT: [string, number, number][] = [
     ["round-hut", -6, 4],
     ["hide-tent", -12, -4],
     ["woodpile", 8, -3],
-    ["lantern", -3, -1],
-    ["lantern", 2, -1],
-    ["lantern", -7, 1],
     ["crop-plot", 3, 5],
     ["crop-plot", 8, 5],
 ];
 
-/** The paved square around the campfire: corner tiles. */
-const SQUARE = { left: -2, top: 1, right: 1, bottom: 2 };
+/** Street items, placed on whatever road ends up nearest the wanted spot. */
+const STREET: [string, number, number][] = [
+    ["lantern", -3, 3],
+    ["lantern", 2, 3],
+    ["lantern", -3, 1],
+    ["market-stall", -2, 3],
+    ["signpost", 6, 1],
+];
 
-/** Buildings that get no path of their own to their door. */
-const NO_PATH = ["lantern", "crop-plot", "campfire"];
+/** The paved square around the campfire: corner tiles. */
+const SQUARE = { left: -3, top: 1, right: 2, bottom: 3 };
 
 /** Whether the whole village fits here on level, buildable ground. */
 function isOpenSite(gen: WorldGen, x: number, y: number): boolean {
@@ -105,11 +108,6 @@ export function siteClearing(site: Tile): Clearing {
     return { x: site.tx * TILE + 8, y: site.ty * TILE + 4, radiusX: 275, radiusY: 175 };
 }
 
-/** The tile in front of a building's door. */
-export function doorOf(building: Building): Tile {
-    return { tx: building.tx + Math.floor(building.width / 2), ty: building.ty + building.height };
-}
-
 /** Builds as close to the wanted spot as the ground allows. */
 function placeNear(settlement: Settlement, type: string, tx: number, ty: number) {
     const [width, height] = footprintOf(type);
@@ -124,9 +122,27 @@ function placeNear(settlement: Settlement, type: string, tx: number, ty: number)
                 // Leave the row in front of the door free, so that every building can be reached.
                 const area = { tx: tx + dx, ty: ty + dy, width, height };
 
-                if (settlement.canBuild({ ...area, height: height + 1 })) {
+                if (settlement.canBuild({ ...area, height: height + 1 }, type)) {
                     settlement.build(type, area);
 
+                    return;
+                }
+            }
+        }
+    }
+}
+
+/** Puts a street item on the nearest paved tiles that have room for it. */
+function placeOnStreet(settlement: Settlement, type: string, tx: number, ty: number) {
+    const [width, height] = footprintOf(type);
+
+    for (let radius = 0; radius <= 5; radius++) {
+        for (let dy = -radius; dy <= radius; dy++) {
+            for (let dx = -radius; dx <= radius; dx++) {
+                const area = { tx: tx + dx, ty: ty + dy, width, height };
+
+                // Doorways stay free.
+                if (!settlement.entrancesOnto(area.tx, area.ty).length && settlement.build(type, area)) {
                     return;
                 }
             }
@@ -150,9 +166,9 @@ export function foundVillage(settlement: Settlement, site: Tile, rng: Rng) {
 
     settlement.pave(square);
 
-    const hub = { tx: site.tx, ty: site.ty + SQUARE.bottom };
+    const hub = { tx: site.tx, ty: site.ty + 2 };
     const doors = [...settlement.buildings.values()]
-        .filter((building) => !NO_PATH.includes(building.type))
+        .filter((building) => placementOf(building.type) === "foundation")
         .map(doorOf)
         .sort((a, b) => Math.hypot(a.tx - hub.tx, a.ty - hub.ty) - Math.hypot(b.tx - hub.tx, b.ty - hub.ty));
 
@@ -162,5 +178,9 @@ export function foundVillage(settlement: Settlement, site: Tile, rng: Rng) {
         if (route) {
             settlement.pave([hub, ...route]);
         }
+    }
+
+    for (const [type, dx, dy] of STREET) {
+        placeOnStreet(settlement, type, site.tx + dx, site.ty + dy);
     }
 }

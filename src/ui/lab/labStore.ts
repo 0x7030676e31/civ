@@ -1,6 +1,7 @@
 import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand";
 import type { Season } from "../../content/palette";
+import type { TimeMode, WeatherMode } from "../../atmosphere/sky";
 import type { Tool } from "../../render/buildTool";
 
 export interface LabState {
@@ -9,6 +10,8 @@ export interface LabState {
     /** 0 … 1 */
     chaos: number;
     era: number;
+    time: TimeMode;
+    weather: WeatherMode;
     /** The selected building tool. */
     tool: Tool;
     musicOn: boolean;
@@ -25,6 +28,8 @@ export const labStore = createStore<LabState>((set) => ({
     season: "summer",
     chaos: 0.1,
     era: 3,
+    time: "cycle",
+    weather: "auto",
     tool: { kind: "select" },
     musicOn: false,
     ambienceOn: false,

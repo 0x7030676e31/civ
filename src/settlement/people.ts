@@ -1,8 +1,7 @@
 import type { Rng } from "../core/rng";
 import { standingTrees, walkCost } from "./navigation";
-import type { Building, Settlement } from "./settlement";
+import { doorOf, placementOf, type Building, type Settlement } from "./settlement";
 import { tileCenter, type Tile } from "./tiles";
-import { doorOf } from "./village";
 import { Walker, type Facing } from "./walker";
 
 /** Where each role goes to work: building types, or a feature of the land. */
@@ -72,7 +71,9 @@ export class Villager {
 
     /** A stroll to somebody's door between spells of work. */
     private visit(settlement: Settlement, center: Tile): boolean {
-        const buildings = [...settlement.buildings.values()];
+        const buildings = [...settlement.buildings.values()].filter(
+            (building) => placementOf(building.type) !== "street",
+        );
 
         if (!buildings.length) {
             return this.walker.goTo(settlement, this.near(center, 6));

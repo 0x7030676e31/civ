@@ -1,0 +1,139 @@
+import { Container, Graphics, RenderTexture, Sprite, type Renderer } from "pixi.js";
+import type { Sky } from "../../atmosphere/sky";
+import { effectTextures } from "./textures";
+
+/** A light in world pixels. */
+export interface Light {
+    x: number;
+    y: number;
+    radius: number;
+    color: number;
+    /** 0 is steady; fires waver. */
+    flicker: number;
+}
+
+/** Keeps a growable set of sprites that is refilled every frame. */
+export class SpritePool {
+    private sprites: Sprite[] = [];
+    private used = 0;
+
+    constructor(
+        private parent: Container,
+        private create: () => Sprite,
+    ) {}
+
+    next(): Sprite {
+        let sprite = this.sprites[this.used];
+
+        if (!sprite) {
+            sprite = this.create();
+            this.sprites.push(sprite);
+            this.parent.addChild(sprite);
+        }
+
+        sprite.visible = true;
+        this.used++;
+
+        return sprite;
+    }
+
+    /** Hides whatever was not asked for since the last call. */
+    finish() {
+        for (let i = this.used; i < this.sprites.length; i++) {
+            this.sprites[i]!.visible = false;
+        }
+
+        this.used = 0;
+    }
+}
+
+function glowSprite() {
+    const sprite = new Sprite(effectTextures().glow);
+
+    sprite.anchor.set(0.5);
+    sprite.blendMode = "add";
+
+    return sprite;
+}
+
+/**
+ * Day, night and lamplight. The ambient colour of the sky is painted into a light
+ * map, lamps and fires are added on top, and the map is multiplied over the world.
+ */
+export class Lighting {
+    /** Multiplied over the world, in screen space. */
+    readonly overlay = new Sprite();
+    /** A faint bright halo added around each source. Shares the world's transform. */
+    readonly halos = new Container();
+
+    private scene = new Container();
+    private ambient = new Graphics();
+    private lamps = new Container();
+    private target = RenderTexture.create({ width: 2, height: 2 });
+    private lampPool = new SpritePool(this.lamps, glowSprite);
+    private haloPool = new SpritePool(this.halos, glowSprite);
+
+    constructor() {
+        this.scene.addChild(this.ambient, this.lamps);
+        this.overlay.texture = this.target;
+        this.overlay.blendMode = "multiply";
+    }
+
+    update(
+        renderer: Renderer,
+        sky: Sky,
+        lights: Light[],
+        world: Container,
+        width: number,
+        height: number,
+        time: number,
+    ) {
+        const [r, g, b] = sky.ambient;
+        const brightness = (r + g + b) / 765;
+        const night = Math.max(0, Math.min(1, (0.92 - brightness) / 0.45));
+
+        if (this.target.width !== width || this.target.height !== height) {
+            this.target.resize(width, height);
+        }
+
+        this.ambient
+            .clear()
+            .rect(0, 0, width, height)
+            .fill({ color: (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(b) });
+        this.lamps.position.copyFrom(world.position);
+        this.lamps.scale.copyFrom(world.scale);
+        this.halos.position.copyFrom(world.position);
+        this.halos.scale.copyFrom(world.scale);
+
+        if (night > 0.02) {
+            lights.forEach((light, index) => {
+                const waver =
+                    1 +
+                    light.flicker *
+                        (Math.sin(time * 11 + index) * 0.06 + Math.sin(time * 23 + index * 7) * 0.04);
+                const lamp = this.lampPool.next();
+                const halo = this.haloPool.next();
+
+                lamp.position.set(light.x, light.y);
+                lamp.tint = light.color;
+                lamp.alpha = night * 0.85;
+                lamp.scale.set((light.radius * waver) / 32);
+                halo.position.set(light.x, light.y);
+                halo.tint = light.color;
+                halo.alpha = night * 0.2;
+                halo.scale.set((light.radius * waver * 0.3) / 32);
+            });
+        }
+
+        this.lampPool.finish();
+        this.haloPool.finish();
+        renderer.render({ container: this.scene, target: this.target, clear: true });
+    }
+
+    destroy() {
+        this.scene.destroy({ children: true });
+        this.overlay.destroy();
+        this.halos.destroy({ children: true });
+        this.target.destroy(true);
+    }
+}

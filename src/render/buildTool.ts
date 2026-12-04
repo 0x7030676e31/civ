@@ -5,26 +5,30 @@ import type { World } from "../settlement/world";
 import { smooth } from "../world/math";
 import { mountainLift } from "../world/relief";
 import { TILE, type Fields } from "../world/worldgen";
-import { animationFrames } from "./canvasSprites";
 
 export type Tool =
     | { kind: "select" }
     | { kind: "build"; type: string }
     | { kind: "road" }
+    | { kind: "foundation" }
     | { kind: "clear" }
     | { kind: "demolish" };
 
-/** Converts world pixels, as seen on screen, to canvas pixels. */
-export type ToScreen = (x: number, y: number) => [number, number];
+/** What to show on top of the world while a tool is in use, in world pixels as seen on screen. */
+export interface Preview {
+    fills: { x: number; y: number; width: number; height: number; color: number; alpha: number }[];
+    dots: { x: number; y: number; alpha: number }[];
+    ghost: { type: string; x: number; footY: number; alpha: number } | null;
+}
 
 /** How far from the cursor the grid is shown, in tiles. */
 const GRID_REACH = 7;
 const GHOST_RATE = 22;
 
-const VALID = "rgba(190, 235, 130, 0.45)";
-const INVALID = "rgba(220, 80, 70, 0.5)";
-const ROAD = "rgba(251, 217, 117, 0.6)";
-const CLEARING = "rgba(243, 170, 81, 0.35)";
+const VALID = 0xbeeb82;
+const INVALID = 0xdc5046;
+const ROAD = 0xfbd975;
+const CLEARING = 0xf3aa51;
 
 function brush({ tx, ty }: Tile): Tile[] {
     return [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => ({ tx: tx + dx, ty: ty + dy })));
@@ -96,6 +100,7 @@ export class BuildTool {
                 this.route = settlement.canPave(tile.tx, tile.ty) ? [tile] : [];
                 break;
 
+            case "foundation":
             case "clear":
             case "demolish":
                 this.drag(tile);
@@ -133,6 +138,10 @@ export class BuildTool {
                 // Over water or rock the last route that worked stays on offer.
                 this.route = [start, ...path];
             }
+        } else if (this.tool.kind === "foundation") {
+            if (settlement.lay(stroke)) {
+                this.onEffect("place-building");
+            }
         } else if (this.tool.kind === "clear") {
             if (settlement.clear(stroke.flatMap(brush))) {
                 this.onEffect("chop-wood");
@@ -150,19 +159,20 @@ export class BuildTool {
         return mountainLift(this.world().gen.fields(x / TILE, y / TILE, this.fields).elevation);
     }
 
-    private fill(context: CanvasRenderingContext2D, toScreen: ToScreen, area: TileArea, color: string) {
+    private fill(preview: Preview, area: TileArea, color: number, alpha = 0.45) {
         const lift = this.liftOf(area.tx, area.ty);
-        const [left, top] = toScreen(area.tx * TILE + 1, area.ty * TILE - lift + 1);
-        const [right, bottom] = toScreen(
-            (area.tx + area.width) * TILE - 1,
-            (area.ty + area.height) * TILE - lift - 1,
-        );
 
-        context.fillStyle = color;
-        context.fillRect(left, top, right - left, bottom - top);
+        preview.fills.push({
+            x: area.tx * TILE + 0.5,
+            y: area.ty * TILE - lift + 0.5,
+            width: area.width * TILE - 1,
+            height: area.height * TILE - 1,
+            color,
+            alpha,
+        });
     }
 
-    private drawGrid(context: CanvasRenderingContext2D, toScreen: ToScreen, center: Tile) {
+    private addGrid(preview: Preview, center: Tile) {
         for (let dy = -GRID_REACH; dy <= GRID_REACH; dy++) {
             for (let dx = -GRID_REACH; dx <= GRID_REACH; dx++) {
                 const strength = 1 - Math.hypot(dx, dy) / GRID_REACH;
@@ -173,25 +183,28 @@ export class BuildTool {
 
                 const tx = center.tx + dx;
                 const ty = center.ty + dy;
-                const [x, y] = toScreen(tx * TILE, ty * TILE - this.liftOf(tx, ty));
 
-                context.fillStyle = `rgba(248, 242, 230, ${(strength * 0.55).toFixed(2)})`;
-                context.fillRect(x - 1, y - 1, 2, 2);
+                preview.dots.push({
+                    x: tx * TILE,
+                    y: ty * TILE - this.liftOf(tx, ty),
+                    alpha: strength * 0.6,
+                });
             }
         }
     }
 
-    draw(context: CanvasRenderingContext2D, toScreen: ToScreen, zoom: number, time: number, delta: number) {
+    preview(time: number, delta: number): Preview | null {
         const hover = this.hover;
 
         if (!hover || !this.active) {
-            return;
+            return null;
         }
 
         const { settlement } = this.world();
         const cursor = { ...hover, width: 1, height: 1 };
+        const preview: Preview = { fills: [], dots: [], ghost: null };
 
-        this.drawGrid(context, toScreen, hover);
+        this.addGrid(preview, hover);
 
         switch (this.tool.kind) {
             case "build": {
@@ -199,9 +212,9 @@ export class BuildTool {
 
                 for (let ty = area.ty; ty < area.ty + area.height; ty++) {
                     for (let tx = area.tx; tx < area.tx + area.width; tx++) {
-                        const color = settlement.canBuildOn(tx, ty) ? VALID : INVALID;
+                        const color = settlement.canBuildOn(tx, ty, this.tool.type) ? VALID : INVALID;
 
-                        this.fill(context, toScreen, { tx, ty, width: 1, height: 1 }, color);
+                        this.fill(preview, { tx, ty, width: 1, height: 1 }, color);
                     }
                 }
 
@@ -216,13 +229,14 @@ export class BuildTool {
                     x: smooth(this.ghost.x, target.x, GHOST_RATE, delta),
                     y: smooth(this.ghost.y, target.y, GHOST_RATE, delta),
                 };
-
-                const image = animationFrames(this.tool.type)[0]!;
-                const [x, y] = toScreen(this.ghost.x - image.width / 2, this.ghost.y - image.height + 3);
-
-                context.globalAlpha = settlement.canBuild(area) ? 0.7 + Math.sin(time * 5) * 0.08 : 0.35;
-                context.drawImage(image, x, y, image.width * zoom, image.height * zoom);
-                context.globalAlpha = 1;
+                preview.ghost = {
+                    type: this.tool.type,
+                    x: this.ghost.x,
+                    footY: this.ghost.y,
+                    alpha: settlement.canBuild(area, this.tool.type)
+                        ? 0.72 + Math.sin(time * 5) * 0.08
+                        : 0.35,
+                };
                 break;
             }
 
@@ -232,33 +246,39 @@ export class BuildTool {
                 for (const tile of tiles) {
                     const color = settlement.canPave(tile.tx, tile.ty) ? ROAD : INVALID;
 
-                    this.fill(context, toScreen, { ...tile, width: 1, height: 1 }, color);
+                    this.fill(preview, { ...tile, width: 1, height: 1 }, color, 0.6);
                 }
 
                 const end = this.route.at(-1);
 
                 if (this.anchor && (end?.tx !== hover.tx || end.ty !== hover.ty)) {
-                    this.fill(context, toScreen, cursor, INVALID);
+                    this.fill(preview, cursor, INVALID);
                 }
 
                 break;
             }
 
+            case "foundation":
+                this.fill(preview, cursor, settlement.canLay(hover.tx, hover.ty) ? VALID : INVALID, 0.55);
+                break;
+
             case "clear":
                 this.fill(
-                    context,
-                    toScreen,
+                    preview,
                     { tx: hover.tx - 1, ty: hover.ty - 1, width: 3, height: 3 },
                     CLEARING,
+                    0.35,
                 );
                 break;
 
             case "demolish": {
                 const building = settlement.buildingAt(hover.tx, hover.ty);
 
-                this.fill(context, toScreen, building ?? cursor, INVALID);
+                this.fill(preview, building ?? cursor, INVALID);
                 break;
             }
         }
+
+        return preview;
     }
 }

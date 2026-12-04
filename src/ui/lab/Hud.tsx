@@ -76,7 +76,7 @@ export function Hud({ rendererRef }: { rendererRef: RefObject<WorldRenderer | nu
                 <div>
                     <div style={{ fontWeight: 600 }}>{eraInfo?.name} Age</div>
                     <div className="dim" style={{ fontSize: 13, textTransform: "capitalize" }}>
-                        {season}, year 41
+                        {season}, <Clock rendererRef={rendererRef} />
                     </div>
                 </div>
             </div>
@@ -171,6 +171,7 @@ export function Hud({ rendererRef }: { rendererRef: RefObject<WorldRenderer | nu
 const TOOLS = [
     { kind: "select", label: "Look", key: "Esc", hint: "Drag to pan" },
     { kind: "road", label: "Road", key: "R", hint: "Drag from start to end. Trees in the way are felled" },
+    { kind: "foundation", label: "Foundation", key: "F", hint: "Drag to lay bare foundation to build on" },
     { kind: "clear", label: "Clear", key: "C", hint: "Drag to fell trees and clear undergrowth" },
     { kind: "demolish", label: "Remove", key: "X", hint: "Drag to remove roads and buildings" },
 ] as const;
@@ -180,8 +181,9 @@ function BuildBar() {
     const tool = useLab((state) => state.tool);
     const set = useLab((state) => state.set);
     const current = BUILDABLE.find((building) => tool.kind === "build" && building.id === tool.type);
+    const needs = current?.placement === "street" ? "on a road or foundation" : "click to place";
     const hint = current
-        ? `${current.name}, ${current.footprint?.join(" × ")} tiles. Click to place, right click to stop`
+        ? `${current.name}, ${current.footprint?.join(" × ")} tiles: ${needs}. Right click to stop`
         : TOOLS.find((entry) => entry.kind === tool.kind)?.hint;
 
     return (
@@ -258,8 +260,26 @@ function SpeedIcon({ speed }: { speed: number }) {
     );
 }
 
+function Clock({ rendererRef }: { rendererRef: RefObject<WorldRenderer | null> }) {
+    const [text, setText] = useState("");
+
+    useEffect(() => {
+        const timer = window.setInterval(() => {
+            const stats = rendererRef.current?.stats;
+
+            if (stats) {
+                setText(`${stats.clock}, ${stats.weather}`);
+            }
+        }, 500);
+
+        return () => window.clearInterval(timer);
+    }, [rendererRef]);
+
+    return <span style={{ textTransform: "none" }}>{text}</span>;
+}
+
 function DebugReadout({ rendererRef }: { rendererRef: RefObject<WorldRenderer | null> }) {
-    const [stats, setStats] = useState({ fps: 0, chunks: 0, pending: 0 });
+    const [stats, setStats] = useState({ fps: 0, chunks: 0, pending: 0, clock: "", weather: "" });
 
     useEffect(() => {
         const timer = window.setInterval(() => {

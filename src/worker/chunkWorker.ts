@@ -35,5 +35,6 @@ self.onmessage = (event: MessageEvent<ChunkRequest>) => {
         chunk.rgba.buffer,
         chunk.rift.buffer,
         chunk.lift.buffer,
+        chunk.glints.buffer,
     ]);
 };

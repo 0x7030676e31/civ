@@ -1,34 +1,109 @@
 import * as art from "../../render/art/buildings";
-import type { KeyGrid } from "../../render/pixels";
 import type { SpriteDef } from "./types";
+
+type Extras = Pick<SpriteDef, "door" | "lights" | "placement" | "fps">;
+
+/** Light colours: hearth fire, window glow and raw Flux. */
+const FIRE = 0xff8a3c;
+const WINDOW = 0xffc97a;
+const FLUX = 0xe86ad8;
 
 function structure(
     id: string,
     name: string,
     era: number,
     footprint: [number, number],
-    paint: () => KeyGrid[],
-    fps = 7,
+    paint: SpriteDef["build"],
+    extras: Partial<Extras> = {},
     kind: "building" | "prop" = "building",
 ): SpriteDef {
-    return { id, name, kind, era, footprint, fps, build: () => ({ idle: paint() }) };
+    return { id, name, kind, era, footprint, fps: 7, placement: "foundation", build: paint, ...extras };
 }
 
+const idle = (paint: () => ReturnType<typeof art.well>) => () => ({ idle: paint() });
+
 export const BUILDING_SPRITES: SpriteDef[] = [
-    structure("campfire", "Campfire", 1, [2, 1], art.campfire, 9),
-    structure("hide-tent", "Hide Tent", 1, [3, 2], art.hideTent),
-    structure("round-hut", "Thatched Hut", 2, [3, 2], art.roundHut),
-    structure("cottage", "Cottage", 3, [3, 2], art.cottage, 5),
-    structure("smithy", "Bronze Smithy", 3, [4, 2], art.smithy, 6),
-    structure("temple", "Temple", 3, [4, 2], art.temple),
-    structure("flux-altar", "Flux Altar", 3, [3, 2], art.fluxAltar, 7),
-    structure("windmill", "Windmill", 5, [4, 2], art.windmill, 7),
-    structure("workshop", "Steam Workshop", 7, [5, 2], art.workshop, 5),
+    structure("campfire", "Campfire", 1, [2, 1], idle(art.campfire), {
+        fps: 9,
+        placement: "ground",
+        lights: [{ x: 0, up: 10, radius: 70, color: FIRE, flicker: 1 }],
+    }),
+    structure("hide-tent", "Hide Tent", 1, [3, 2], idle(art.hideTent), {
+        door: -5,
+        lights: [{ x: -5, up: 8, radius: 30, color: FIRE, flicker: 0.6 }],
+    }),
+    structure("round-hut", "Thatched Hut", 2, [3, 2], idle(art.roundHut), {
+        door: -3,
+        lights: [{ x: -3, up: 10, radius: 34, color: WINDOW }],
+    }),
+    structure("cottage", "Cottage", 3, [3, 2], idle(art.cottage), {
+        door: 0,
+        fps: 5,
+        lights: [
+            { x: -15, up: 17, radius: 40, color: WINDOW },
+            { x: 17, up: 17, radius: 30, color: WINDOW },
+        ],
+    }),
+    structure("smithy", "Bronze Smithy", 3, [4, 2], idle(art.smithy), {
+        door: -2,
+        fps: 6,
+        lights: [
+            { x: -23, up: 8, radius: 58, color: FIRE, flicker: 1 },
+            { x: 12, up: 13, radius: 30, color: WINDOW },
+        ],
+    }),
+    structure("temple", "Temple", 3, [4, 2], idle(art.temple), {
+        door: -6,
+        lights: [{ x: -6, up: 14, radius: 62, color: FIRE, flicker: 0.5 }],
+    }),
+    structure("flux-altar", "Flux Altar", 3, [3, 2], idle(art.fluxAltar), {
+        door: 0,
+        lights: [{ x: 0, up: 34, radius: 72, color: FLUX, flicker: 0.8 }],
+    }),
+    structure("windmill", "Windmill", 5, [4, 2], idle(art.windmill), {
+        door: -2,
+        lights: [{ x: 0, up: 24, radius: 32, color: WINDOW }],
+    }),
+    structure("workshop", "Steam Workshop", 7, [5, 2], idle(art.workshop), {
+        door: 1,
+        fps: 5,
+        lights: [
+            { x: -27, up: 12, radius: 36, color: WINDOW },
+            { x: -15, up: 12, radius: 36, color: WINDOW },
+            { x: 18, up: 12, radius: 36, color: WINDOW },
+        ],
+    }),
 ];
 
 export const PROP_SPRITES: SpriteDef[] = [
-    structure("well", "Well", 2, [2, 1], art.well, 1, "prop"),
-    structure("woodpile", "Woodpile", 1, [2, 1], art.woodpile, 1, "prop"),
-    structure("lantern", "Lantern", 3, [1, 1], art.lantern, 5, "prop"),
-    structure("crop-plot", "Wheat Plot", 2, [4, 2], art.cropPlot, 3, "prop"),
+    structure("well", "Well", 2, [2, 1], idle(art.well), { fps: 1 }, "prop"),
+    structure("woodpile", "Woodpile", 1, [2, 1], idle(art.woodpile), { fps: 1, placement: "ground" }, "prop"),
+    structure(
+        "crop-plot",
+        "Wheat Plot",
+        2,
+        [4, 2],
+        idle(art.cropPlot),
+        { fps: 3, placement: "ground" },
+        "prop",
+    ),
+    structure(
+        "lantern",
+        "Lantern",
+        3,
+        [1, 1],
+        idle(art.lantern),
+        { fps: 5, placement: "street", lights: [{ x: 0, up: 21, radius: 70, color: FIRE, flicker: 0.5 }] },
+        "prop",
+    ),
+    structure(
+        "market-stall",
+        "Market Stall",
+        2,
+        [2, 1],
+        idle(art.marketStall),
+        { fps: 1, placement: "street", lights: [{ x: -3, up: 16, radius: 32, color: WINDOW }] },
+        "prop",
+    ),
+    structure("signpost", "Signpost", 1, [1, 1], idle(art.signpost), { fps: 1, placement: "street" }, "prop"),
 ];

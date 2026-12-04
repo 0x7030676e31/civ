@@ -33,6 +33,51 @@ describe("vegetation", () => {
     });
 });
 
+describe("world generation", () => {
+    test("gives the same land whatever order it is looked at in", () => {
+        const forwards = new WorldGen("civ");
+        const backwards = new WorldGen("civ");
+        const spots = Array.from(
+            { length: 400 },
+            (_, i) => [((i * 97) % 600) - 300, ((i * 53) % 600) - 300] as const,
+        );
+        const expected = spots.map(([x, y]) => forwards.fields(x, y));
+        const actual = [...spots].reverse().map(([x, y]) => backwards.fields(x, y));
+
+        expect(actual.reverse()).toEqual(expected);
+    });
+
+    test("has no sudden steps, which would show as straight edges", () => {
+        const gen = new WorldGen("civ");
+        const near = {} as Fields;
+        const far = {} as Fields;
+
+        for (let i = 0; i < 20000; i++) {
+            const x = ((i * 37.37) % 500) - 250;
+            const y = ((i * 11.91) % 500) - 250;
+
+            gen.fields(x, y, near);
+            gen.fields(x + 0.01, y + 0.01, far);
+            expect(Math.abs(far.elevation - near.elevation)).toBeLessThan(0.02);
+            expect(Math.abs(far.flow - near.flow)).toBeLessThan(0.15);
+        }
+    });
+
+    test("has rivers and lakes", () => {
+        const gen = new WorldGen("civ");
+        const kinds = new Set<string>();
+
+        for (let y = -250; y < 250; y += 3) {
+            for (let x = -250; x < 250; x += 3) {
+                kinds.add(gen.biomeAt(x, y));
+            }
+        }
+
+        expect(kinds).toContain("river");
+        expect(kinds).toContain("lake");
+    });
+});
+
 describe("exponential smoothing", () => {
     test("gives the same result however the time is sliced", () => {
         const once = smooth(0, 100, 5, 0.5);

@@ -50,7 +50,7 @@
   - *Moisture:* noise + distance to water + a rough rain-shadow effect behind mountains.
   - *Rarity:* sparse noise for volcanic areas, oases, hot springs.
 - **Biome** = a lookup on (temperature × moisture), with elevation and water overrides.
-- **Water:** ocean (deep/shallow) below sea level; **lakes** in elevation basins; **rivers** from ridge-noise channels masked by elevation and moisture (seamless across chunks). This can be upgraded later to drainage-traced rivers on a coarse region grid.
+- **Water:** ocean below sea level. Rivers and lakes come from a **drainage network** (`src/world/hydrology.ts`): points on a coarse jittered grid drain to their steepest lower neighbour, gathered water decides where rivers appear and how wide they are, and basins fill as lakes. The land is carved to fit.
 - **Features:** forest density (moisture × temperature noise), resource deposits (Worley-noise clusters: stone, clay, ores), berry bushes, reeds, flint, salt flats.
 - **Saves** store only the *seed + changed tiles + entities*. The rest regenerates.
 
@@ -115,9 +115,10 @@ Spring / summer / autumn / winter, with biome-specific weather (blizzards, monso
 
 ### 3.6 Grid, movement and building (decided)
 - **Everything built sits on the 16 px tile grid.** Buildings cover rectangular footprints on level, dry ground. Roads run in **8 directions** and are drawn with rounded, slightly ragged edges.
+- **Foundations** are laid automatically under buildings (they will cost resources) and can also be laid on their own. **Street items** (lantern, stall, signpost) need a road or foundation. Buildings should be reached by a road at their entrance.
 - **Trees on a tile are felled** automatically when a road or building takes it. Clearing is also a separate action.
 - **Walking:** water and steep rock are impassable. Forest slows everyone; **large animals** (mammoth, boar) cannot enter dense forest. Roads are fastest.
-- **Mountains** carry no vegetation and can only be crossed through **passes**, winding low valleys that can be paved. Controlling a pass should matter later.
+- **Mountains** carry no vegetation and can only be crossed through **passes**, low saddles in the ranges that can be paved. Controlling a pass should matter later.
 - **Water** (sea, rivers, lakes) is one connected shape; permanently frozen water is **pack ice**, separate from glacier land.
 
 ## 4. Eras
@@ -389,6 +390,9 @@ The live reference is the **Style Lab**: run `bun run dev` and open the World / 
 - **Terrain is smooth:** ground colours blend continuously by climate (`src/content/terrain.ts`), with no speckle or dithering. Water has depth gradients and a foam line.
 - **Mountains are structures:** a height field pushed up the screen, lit from the north-west, with cliffs, strata and snow caps.
 - **Forests are dense:** clustered by a grove noise field, with thinning edges and clearings. Open biomes get groves.
+- **Renderer:** WebGL through PixiJS; the world is drawn outside React.
+- **Buildings** are drawn in a **three-quarter view**: front and right side, depth running up and to the right.
+- **Sky:** day and night (5 real minutes a day), weather by season, lamplight, moving shadows. Visual only so far; gameplay effects are undecided.
 - **Motion uses exponential smoothing** (`smooth` in `src/world/math.ts`) for the camera, turning, pace, chaos and fades, so it feels the same at any frame rate.
 - **Sprites are composed in code** with a small painter (`src/render/art/`): buildings, props, plants, citizens and animals. Icons remain hand-authored grids. All sprite pixels come from one palette.
 - **Everything alive is animated:** citizens walk in three directions, idle and work; animals walk and graze; birds and butterflies fly; fish swim as shadows and leap.

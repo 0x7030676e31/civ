@@ -1,8 +1,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { findPath, standingTrees, walkCost } from "../src/settlement/navigation";
-import { footprintAt } from "../src/settlement/settlement";
+import { doorOf, footprintAt, placementOf } from "../src/settlement/settlement";
 import { tileOf, type Tile } from "../src/settlement/tiles";
-import { doorOf } from "../src/settlement/village";
 import { World } from "../src/settlement/world";
 
 let world: World;
@@ -32,21 +31,17 @@ describe("starting village", () => {
     test("places every building and connects the doors by road", () => {
         const buildings = [...world.settlement.buildings.values()];
 
-        expect(buildings.length).toBe(17);
+        expect(buildings.length).toBe(19);
 
-        const homes = buildings.filter((building) => building.type === "cottage");
-
-        for (const home of homes) {
-            const door = doorOf(home);
-
-            expect(world.settlement.hasRoad(door.tx, door.ty)).toBe(true);
+        for (const building of buildings) {
+            expect(world.settlement.isConnected(building)).toBe(true);
         }
     });
 });
 
 describe("founding", () => {
     test("finds room for the whole village even on awkward seeds", () => {
-        expect(new World("27g0x").settlement.buildings.size).toBe(17);
+        expect(new World("27g0x").settlement.buildings.size).toBe(19);
     });
 });
 
@@ -60,6 +55,34 @@ describe("grid rules", () => {
 
         expect(world.settlement.build("lantern", footprintAt("lantern", water))).toBeNull();
         expect(world.settlement.pave([water])).toBe(0);
+    });
+
+    test("structures bring their foundation, which stays when they are removed", () => {
+        const [cottage] = [...world.settlement.buildings.values()].filter(
+            (entry) => entry.type === "cottage",
+        );
+
+        expect(world.settlement.hasFoundation(cottage!.tx, cottage!.ty)).toBe(true);
+        expect(placementOf("campfire")).toBe("ground");
+
+        const door = doorOf(cottage!);
+
+        expect(world.settlement.entrancesOnto(door.tx, door.ty)).toContain(cottage!);
+        world.settlement.demolish(cottage!.tx, cottage!.ty);
+        expect(world.settlement.hasFoundation(cottage!.tx, cottage!.ty)).toBe(true);
+        expect(world.settlement.build("cottage", cottage!)).not.toBeNull();
+    });
+
+    test("street items need paving and do not block the way", () => {
+        const bare = search((tile) => world.settlement.canBuildOn(tile.tx, tile.ty, "campfire"));
+
+        expect(world.settlement.build("lantern", footprintAt("lantern", bare))).toBeNull();
+        expect(world.settlement.lay([bare])).toBe(1);
+
+        const lantern = world.settlement.build("lantern", footprintAt("lantern", bare));
+
+        expect(lantern).not.toBeNull();
+        expect(walkCost(world.settlement, "small")(bare.tx, bare.ty)).toBeLessThan(1);
     });
 
     test("laying a road fells the trees on its tile, and removing it leaves the ground clear", () => {
@@ -118,7 +141,7 @@ describe("life", () => {
                 const { tx, ty } = tileOf(walker.x, walker.y);
                 const terrain = world.terrain.at(tx, ty);
 
-                if (terrain.water || terrain.steep || world.settlement.buildingAt(tx, ty)) {
+                if (terrain.water || terrain.steep || world.settlement.obstacleAt(tx, ty)) {
                     trespass.push(`${tx},${ty}`);
                 }
             }

@@ -1,6 +1,6 @@
 # CiV — Chaos is Vital
 
-Settlement-builder roguelite: React + Vite + Bun. Design: [docs/design.md](docs/design.md).
+Settlement-builder roguelite: React + Vite + Bun, drawn with PixiJS. Design: [docs/design.md](docs/design.md).
 
 ```sh
 bun install
@@ -16,8 +16,8 @@ bun scripts/preview-terrain.ts out.png <seed> <cx> <cy> <w> <h> [season] [chaos]
 
 ## Controls
 
-Drag or WASD to pan, wheel to zoom. `1` to `9` pick a building, `R` road, `C` clear, `X` remove, `Esc` or right
-click to put the tool away.
+Drag or WASD to pan, wheel to zoom. `1` to `9` pick a building, `R` road, `F` foundation, `C` clear, `X` remove, `Esc` or right
+click to put the tool away. `F` lays foundations. Time of day and weather can be fixed from the top bar.
 
 ## Playing a release (offline)
 
@@ -37,8 +37,9 @@ To build a package locally: `bun run export:assets && bun run build && bun run p
 
 ```
 src/core      deterministic RNG
-src/world     noise, world fields, biome classification, chunk generation (pure TS)
+src/world     noise, drainage, world fields, biome classification, chunk generation (pure TS)
 src/content   data: palette, biomes, sprites, sfx, music
+src/atmosphere time of day and weather (pure TS)
 src/settlement the tile grid, pathfinding and everything that lives on it (no drawing code)
 src/render    pixel painter, sprite art, canvas world renderer, camera, building tool
 src/worker    chunk generation worker

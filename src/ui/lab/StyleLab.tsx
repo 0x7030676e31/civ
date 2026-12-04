@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { TimeMode, WeatherMode } from "../../atmosphere/sky";
 import { SEASONS, type Season } from "../../content/palette";
 import { Logo } from "../Logo";
 import { chaosBand, ERAS, useLab } from "./labStore";
@@ -8,6 +9,8 @@ import { SpriteGallery } from "./SpriteGallery";
 import { SoundLab } from "./SoundLab";
 import { UiKit } from "./UiKit";
 
+const TIMES: TimeMode[] = ["cycle", "dawn", "noon", "dusk", "night"];
+const WEATHERS: WeatherMode[] = ["auto", "clear", "cloudy", "rain", "storm", "snow", "fog"];
 const TABS = ["World", "Sprites", "Sound", "UI Kit"] as const;
 type Tab = (typeof TABS)[number];
 
@@ -16,6 +19,8 @@ export function StyleLab() {
     const chaos = useLab((state) => state.chaos);
     const season = useLab((state) => state.season);
     const era = useLab((state) => state.era);
+    const time = useLab((state) => state.time);
+    const weather = useLab((state) => state.weather);
     const set = useLab((state) => state.set);
 
     // expose chaos to CSS so the UI itself can glitch
@@ -65,6 +70,28 @@ export function StyleLab() {
                             onChange={(event) => set({ season: event.target.value as Season })}
                         >
                             {SEASONS.map((option) => (
+                                <option key={option}>{option}</option>
+                            ))}
+                        </select>
+                    </label>
+                    <label className="row" style={{ gap: 6 }}>
+                        <span className="dim">Time</span>
+                        <select
+                            value={time}
+                            onChange={(event) => set({ time: event.target.value as TimeMode })}
+                        >
+                            {TIMES.map((option) => (
+                                <option key={option}>{option}</option>
+                            ))}
+                        </select>
+                    </label>
+                    <label className="row" style={{ gap: 6 }}>
+                        <span className="dim">Weather</span>
+                        <select
+                            value={weather}
+                            onChange={(event) => set({ weather: event.target.value as WeatherMode })}
+                        >
+                            {WEATHERS.map((option) => (
                                 <option key={option}>{option}</option>
                             ))}
                         </select>

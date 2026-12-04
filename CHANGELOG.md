@@ -1,5 +1,47 @@
 # Changelog
 
+## v0.3.0: A living world
+
+A rebuilt world generator and renderer. There is still no economy: building costs nothing yet.
+
+### World
+
+- **Rivers flow downhill** from springs, join one another, widen into lakes and reach the sea
+- **Mountain passes** are natural low saddles, and flat uplands stay green
+- No more river channels across the sea, carved grooves, clipped lakes or straight edges in the ground
+
+### Graphics
+
+- Drawing moved to **WebGL** (PixiJS)
+- **Day and night**, with lamps, fires, windows and fireflies
+- **Weather:** clouds, rain, storms with lightning, snow and fog, plus falling leaves and blossom
+- Trees and grass **sway in the wind**, water glints, and shadows move with the sun
+- Buildings redrawn in a **three-quarter view**
+
+### Building
+
+- Buildings bring their own **foundation**; you can also lay foundations yourself (`F`)
+- Paths now run **up to each door**, and a yellow sign marks buildings no road reaches
+- Lanterns and the new **market stall** and **signpost** must stand on a road or foundation
+
+### Fixed
+
+- Walking animations flickering, more the longer the game ran
+- Hats, tools, ears and tails cut off at the edge of sprites
+- Hares looking as if they walked on two legs
+
+### Controls
+
+Drag or WASD to pan, wheel to zoom. `1` to `9` pick a building, `R` road, `F` foundation, `C` clear,
+`X` remove, `Esc` or right click to put the tool away. Time and weather can be fixed from the top bar.
+
+Weather and time of day are visual only for now. A browser with WebGL is required.
+
+### How to run (no internet needed)
+
+Download the archive for your system below, extract it and start `civ` (`civ.exe` on Windows). The game opens
+in your web browser. Details are in the included `HOW-TO-RUN.txt`.
+
 ## v0.2.0: Building on the grid
 
 You can now shape the village yourself. There is still no economy: building costs nothing yet.

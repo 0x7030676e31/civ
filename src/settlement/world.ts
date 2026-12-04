@@ -1,3 +1,4 @@
+import { Sky } from "../atmosphere/sky";
 import { createRng } from "../core/rng";
 import { WorldGen } from "../world/worldgen";
 import { spawnFish, type Fish } from "./fish";
@@ -39,6 +40,7 @@ export class World {
     readonly villagers: Villager[];
     readonly creatures: Creature[];
     readonly fish: Fish[];
+    readonly sky: Sky;
     /** Where the camera was left, so that it can be restored. */
     view: { x: number; y: number; zoom: number } | null = null;
 
@@ -46,6 +48,7 @@ export class World {
 
     constructor(readonly seed: string) {
         this.gen = new WorldGen(seed);
+        this.sky = new Sky(this.gen.seed);
         this.site = findSite(this.gen);
         this.terrain = new TerrainMap(this.gen, [siteClearing(this.site)]);
         this.settlement = new Settlement(this.terrain);

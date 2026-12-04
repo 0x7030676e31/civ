@@ -55,11 +55,11 @@ export function walkCost(settlement: Settlement, size: Size): CostOf {
     return (tx, ty) => {
         const terrain = settlement.terrain.at(tx, ty);
 
-        if (terrain.water || terrain.steep || settlement.buildingAt(tx, ty)) {
+        if (terrain.water || terrain.steep || settlement.obstacleAt(tx, ty)) {
             return Infinity;
         }
 
-        if (settlement.hasRoad(tx, ty)) {
+        if (settlement.isPaved(tx, ty)) {
             return ROAD_COST;
         }
 
@@ -78,7 +78,7 @@ export function roadCost(settlement: Settlement): CostOf {
             return Infinity;
         }
 
-        if (settlement.hasRoad(tx, ty)) {
+        if (settlement.isPaved(tx, ty)) {
             return 0.6;
         }
 
@@ -234,7 +234,7 @@ export function waypoint(settlement: Settlement, tx: number, ty: number): { x: n
     const y = (ty + 0.5) * TILE;
     const trunks = settlement.terrain.at(tx, ty).plants.filter((plant) => !settlement.isRemoved(plant));
 
-    if (!trunks.length || settlement.hasRoad(tx, ty)) {
+    if (!trunks.length || settlement.isPaved(tx, ty)) {
         return { x, y };
     }
 

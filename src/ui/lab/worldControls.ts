@@ -21,7 +21,7 @@ function isTyping(target: EventTarget | null) {
 }
 
 /** Mouse: drag to pan, wheel to zoom, and use the selected tool on the grid. */
-function attachPointer(canvas: HTMLCanvasElement, renderer: WorldRenderer, signal: AbortSignal) {
+function attachPointer(canvas: HTMLElement, renderer: WorldRenderer, signal: AbortSignal) {
     let panning: { x: number; y: number } | null = null;
 
     canvas.addEventListener(
@@ -85,7 +85,7 @@ function attachPointer(canvas: HTMLCanvasElement, renderer: WorldRenderer, signa
     );
 }
 
-/** Keyboard: WASD or arrows pan, numbers pick a building, R, C and X pick a tool. */
+/** Keyboard: WASD or arrows pan, numbers pick a building, R, F, C and X pick a tool. */
 function attachKeyboard(renderer: WorldRenderer, signal: AbortSignal) {
     const held = new Set<string>();
 
@@ -109,6 +109,8 @@ function attachKeyboard(renderer: WorldRenderer, signal: AbortSignal) {
             set({ tool: { kind: "build", type: building.id } });
         } else if (event.code === "KeyR") {
             set({ tool: { kind: "road" } });
+        } else if (event.code === "KeyF") {
+            set({ tool: { kind: "foundation" } });
         } else if (event.code === "KeyC") {
             set({ tool: { kind: "clear" } });
         } else if (event.code === "KeyX") {
@@ -161,7 +163,7 @@ function attachKeyboard(renderer: WorldRenderer, signal: AbortSignal) {
 }
 
 /** Connects input to the renderer. Returns a function that disconnects it again. */
-export function attachWorldControls(canvas: HTMLCanvasElement, renderer: WorldRenderer) {
+export function attachWorldControls(canvas: HTMLElement, renderer: WorldRenderer) {
     const listeners = new AbortController();
 
     attachPointer(canvas, renderer, listeners.signal);

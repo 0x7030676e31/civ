@@ -9,24 +9,28 @@ import { attachWorldControls } from "./worldControls";
  * direct subscription, so moving the chaos slider never re-renders this tree.
  */
 export function WorldView() {
-    const canvasRef = useRef<HTMLCanvasElement>(null);
+    const hostRef = useRef<HTMLDivElement>(null);
     const rendererRef = useRef<WorldRenderer | null>(null);
     const seed = useLab((state) => state.seed);
     const set = useLab((state) => state.set);
     const [seedDraft, setSeedDraft] = useState(seed);
 
     useEffect(() => {
-        const canvas = canvasRef.current!;
-        const { seed, season, chaos } = labStore.getState();
-        const renderer = new WorldRenderer(canvas, { seed, season, chaos });
+        const host = hostRef.current!;
+
+        const settings = () => {
+            const { seed, season, chaos, time, weather } = labStore.getState();
+
+            return { seed, season, chaos, time, weather };
+        };
+
+        const renderer = new WorldRenderer(host, settings());
 
         rendererRef.current = renderer;
-        renderer.start();
+        void renderer.start();
 
-        const unsubscribe = labStore.subscribe((state) =>
-            renderer.update({ seed: state.seed, season: state.season, chaos: state.chaos }),
-        );
-        const stopControls = attachWorldControls(canvas, renderer);
+        const unsubscribe = labStore.subscribe(() => renderer.update(settings()));
+        const stopControls = attachWorldControls(host, renderer);
 
         return () => {
             unsubscribe();
@@ -37,7 +41,7 @@ export function WorldView() {
 
     return (
         <div className="world">
-            <canvas ref={canvasRef} />
+            <div ref={hostRef} className="world-view" />
             <Hud rendererRef={rendererRef} />
             <form
                 className="panel"

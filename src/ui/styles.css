@@ -159,8 +159,9 @@ p {
 }
 .lab-header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 24px;
+    gap: 10px 20px;
     padding: 10px 20px;
     background: var(--shadow);
     box-shadow:
@@ -177,7 +178,7 @@ p {
     margin-left: auto;
     display: flex;
     align-items: center;
-    gap: 18px;
+    gap: 14px;
 }
 .lab-body {
     overflow: auto;
@@ -345,18 +346,22 @@ input[type="text"] {
     overflow: hidden;
     background: var(--ink);
 }
-.world > canvas {
+.world-view {
     position: absolute;
     inset: 0;
-    width: 100%;
-    height: 100%;
+    overflow: hidden;
     cursor: grab;
     touch-action: none;
 }
-.world > canvas:active {
+.world-view > canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+.world-view:active {
     cursor: grabbing;
 }
-.world > canvas[data-tool]:not([data-tool="select"]) {
+.world-view[data-tool]:not([data-tool="select"]) {
     cursor: crosshair;
 }
 .hud {

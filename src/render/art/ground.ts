@@ -4,6 +4,9 @@ import { TILE } from "../../world/worldgen";
 
 export interface RoadGrid {
     hasRoad(tx: number, ty: number): boolean;
+    hasFoundation(tx: number, ty: number): boolean;
+    /** Where entrances open onto a tile, in world pixels. */
+    entrances(tx: number, ty: number): { x: number; y: number }[];
 }
 
 type Segment = [number, number, number, number];
@@ -64,12 +67,25 @@ interface Neighbourhood {
     plazas: [number, number][];
 }
 
+/** A short path from a road up to the doorway it serves. */
+function approaches(grid: RoadGrid, tx: number, ty: number): Segment[] {
+    if (!grid.hasRoad(tx, ty)) {
+        return [];
+    }
+
+    const x = (tx + 0.5) * TILE;
+    const y = (ty + 0.5) * TILE;
+
+    return grid.entrances(tx, ty).map((door) => [x, y, door.x, door.y - 2]);
+}
+
 function neighbourhood(grid: RoadGrid, tx: number, ty: number): Neighbourhood | null {
     const found: Neighbourhood = { segments: [], plazas: [] };
 
     for (let dy = -1; dy <= 1; dy++) {
         for (let dx = -1; dx <= 1; dx++) {
             found.segments.push(...segmentsFrom(grid, tx + dx, ty + dy));
+            found.segments.push(...approaches(grid, tx + dx, ty + dy));
 
             if (isPlaza(grid, tx + dx, ty + dy)) {
                 found.plazas.push([(tx + dx + 0.5) * TILE, (ty + dy + 0.5) * TILE]);
@@ -167,6 +183,121 @@ export function paintRoads(
                 const at = index * 4 + channel;
 
                 rgba[at] = rgba[at]! + (color[channel]! - rgba[at]!) * alpha;
+            }
+        }
+    }
+}
+
+const SLAB = hexToRgb("#bfad8c");
+const SLAB_ALT = hexToRgb("#b4a182");
+const SLAB_LIGHT = hexToRgb("#d9c9a4");
+const SEAM = hexToRgb("#9d8a6e");
+const FACE = hexToRgb("#87715d");
+const FACE_DARK = hexToRgb("#5e4842");
+const STEP_STONE = hexToRgb("#d2c19d");
+
+/** How far a platform reaches beyond its tiles, and how tall its front edge is. */
+const APRON = 2;
+const PLATFORM = 3;
+
+function onPlatform(grid: RoadGrid, x: number, y: number): boolean {
+    for (const [dx, dy] of [
+        [0, 0],
+        [-APRON, 0],
+        [APRON, 0],
+        [0, -APRON],
+        [0, APRON],
+    ] as const) {
+        if (grid.hasFoundation(Math.floor((x + dx) / TILE), Math.floor((y + dy) / TILE))) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/** Whether a pixel belongs to the stone step below a doorway. */
+function onDoorstep(grid: RoadGrid, x: number, y: number): boolean {
+    const tx = Math.floor(x / TILE);
+
+    // Steps hang over from the tile in front of the building.
+    return [Math.floor(y / TILE), Math.floor(y / TILE) + 1].some((ty) =>
+        [-1, 0, 1].some((dx) =>
+            grid
+                .entrances(tx + dx, ty)
+                .some((door) => Math.abs(x - door.x) <= 5 && y >= door.y - 1 && y < door.y + 5),
+        ),
+    );
+}
+
+/** The colour of a foundation pixel, or null where there is none. */
+function platformColor(grid: RoadGrid, x: number, y: number) {
+    if (onPlatform(grid, x, y)) {
+        if (!onPlatform(grid, x, y - 1) || !onPlatform(grid, x - 1, y)) {
+            return SLAB_LIGHT;
+        }
+
+        const course = Math.floor(y / 6);
+        const shifted = x + (course % 2) * 5;
+
+        if (y % 6 === 0 || shifted % 11 === 0) {
+            return SEAM;
+        }
+
+        return hash01(Math.floor(shifted / 11), course, 31) > 0.5 ? SLAB : SLAB_ALT;
+    }
+
+    // The front edge of the platform, which gives it height.
+    for (let drop = 1; drop <= PLATFORM; drop++) {
+        if (onPlatform(grid, x, y - drop)) {
+            return drop === PLATFORM ? FACE_DARK : FACE;
+        }
+    }
+
+    return null;
+}
+
+/** Paints foundations and doorsteps over a ground picture. */
+export function paintFoundations(
+    rgba: Uint8ClampedArray,
+    lift: Uint8Array,
+    size: number,
+    originX: number,
+    originY: number,
+    grid: RoadGrid,
+) {
+    const nearby = new Map<number, boolean>();
+    const columns = size / TILE + 1;
+
+    for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+            const index = y * size + x;
+            const worldX = originX + x;
+            const worldY = originY + y + lift[index]!;
+            const tx = Math.floor(worldX / TILE);
+            const ty = Math.floor(worldY / TILE);
+            const key = (ty - Math.floor(originY / TILE)) * columns + (tx - Math.floor(originX / TILE));
+            let any = nearby.get(key);
+
+            if (any === undefined) {
+                any = [-1, 0, 1].some((dy) => [-1, 0, 1].some((dx) => grid.hasFoundation(tx + dx, ty + dy)));
+                nearby.set(key, any);
+            }
+
+            if (!any) {
+                continue;
+            }
+
+            let color = platformColor(grid, worldX, worldY);
+
+            if (worldY % TILE < 6 || worldY % TILE >= 15) {
+                if (onDoorstep(grid, worldX, worldY)) {
+                    color = worldY % 3 === 0 ? SEAM : STEP_STONE;
+                }
+            }
+
+            if (color) {
+                rgba.set(color, index * 4);
             }
         }
     }

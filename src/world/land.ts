@@ -1,7 +1,7 @@
 import { MOUNTAIN_LEVEL, type Fields, type WorldGen } from "./worldgen";
 
 /** Above this elevation the ground is bare rock: nothing grows there. */
-export const ROCK_LINE = 0.53;
+export const ROCK_LINE = 0.56;
 
 /** Terrain below this elevation is level: buildings can stand on it. */
 export const LEVEL_GROUND = 0.44;

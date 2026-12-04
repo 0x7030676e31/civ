@@ -1,11 +1,11 @@
 import { clamp01, smoothstep } from "./math";
-import { LAKE_LEVEL, type Fields, type WorldGen } from "./worldgen";
-
-/** Lakes only form below this elevation. */
-const LAKE_CEILING = 0.34;
+import type { Fields } from "./worldgen";
 
 /** How strongly neighbouring shores melt into each other, in shore units. */
 const MELT = 1.5;
+
+/** Width of the foam line along a river or lake, in tiles. */
+const FRESH_FOAM = 0.32;
 
 export interface Water {
     /** Distance inside the shore: 0 at the waterline, 1 where the foam ends. */
@@ -26,27 +26,25 @@ function meet(a: number, b: number): number {
  * shapes. This is what keeps shorelines from being drawn across river mouths.
  * Returns false on dry land.
  */
-export function waterAt(gen: WorldGen, fields: Fields, out: Water): boolean {
-    const { elevation, moisture } = fields;
-    const sea = -elevation / 0.008;
-    const width = gen.riverWidth(elevation, moisture);
-    const across = width > 0 ? Math.abs(fields.river) / width : 2;
-    const river = width > 0 ? (1 - across) / 0.14 : -10;
-    const basin = fields.lake - LAKE_LEVEL;
-    const lake = Math.max(-10, Math.min(basin / 0.012, (LAKE_CEILING - elevation) / 0.008));
+export function waterAt(fields: Fields, out: Water): boolean {
+    const { elevation, flow, still } = fields;
+    const sea = Math.max(-10, -elevation / 0.008);
+    const fresh = Math.max(-10, flow / FRESH_FOAM);
 
-    out.shore = meet(meet(Math.max(-10, sea), Math.max(-10, river)), lake);
+    out.shore = meet(sea, fresh);
 
     if (out.shore <= 0) {
         return false;
     }
 
+    const running = Math.min(0.42, flow * 0.36);
+    const standing = smoothstep(0.2, 4.5, flow) * 0.55;
+
     out.depth = Math.max(
         0,
         sea > 0 ? clamp01(-elevation / 0.4) : 0,
-        // A river channel is not a deeper trench once it has joined the sea.
-        river > 0 ? (1 - across) * 0.42 * smoothstep(-0.015, 0, elevation) : 0,
-        lake > 0 ? smoothstep(0, 0.2, basin) * 0.55 * smoothstep(0, 6, lake) : 0,
+        // A river is not a deeper trench once it has joined the sea.
+        fresh > 0 ? (running + (standing - running) * still) * smoothstep(-0.015, 0, elevation) : 0,
     );
 
     return true;

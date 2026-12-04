@@ -84,7 +84,7 @@ function standsDry(gen: WorldGen, x: number, y: number, reach: number): boolean 
     return around.every(([dx, dy]) => {
         gen.fields((x + dx) / TILE, (y + dy) / TILE, probe);
 
-        return !waterAt(gen, probe, probeWater);
+        return !waterAt(probe, probeWater);
     });
 }
 

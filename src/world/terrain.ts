@@ -135,7 +135,7 @@ export function terrainColor(out: Rgb, gen: WorldGen, sample: SurfaceSample, sea
     const biome = BIOMES[biomeId];
     const winter = season === "winter";
 
-    if (biome.water && waterAt(gen, fields, waterScratch)) {
+    if (biome.water && waterAt(fields, waterScratch)) {
         const frozen = Math.max(
             1 - smoothstep(ICE_TEMPERATURE - 0.008, ICE_TEMPERATURE + 0.008, temperature),
             winter && elevation > 0 ? 1 - smoothstep(0.3, 0.4, temperature) : 0,
@@ -192,11 +192,8 @@ export function terrainColor(out: Rgb, gen: WorldGen, sample: SurfaceSample, sea
         mix(out, ground.beach, sand);
     }
 
-    const riverWidth = gen.riverWidth(elevation, moisture);
-
-    if (riverWidth > 0) {
-        mix(out, ground.bank, 1 - smoothstep(riverWidth * 1.15, riverWidth * 1.75, Math.abs(fields.river)));
-    }
+    // Damp, silty banks along rivers and lakes.
+    mix(out, ground.bank, smoothstep(-0.75, -0.15, fields.flow) * 0.9);
 
     if (biomeId === "volcanic") {
         mix(out, ground.volcanic, 0.85);
@@ -206,8 +203,12 @@ export function terrainColor(out: Rgb, gen: WorldGen, sample: SurfaceSample, sea
         }
     }
 
-    // Rock takes over as the land rises, lit from the north-west.
-    const rockiness = smoothstep(0.515, 0.66, elevation + grain * 0.025);
+    // Rock takes over on high ground and on steep faces, lit from the north-west. Flat uplands stay green.
+    const steepness = Math.hypot(slopeX, slopeY);
+    const rockiness = Math.max(
+        smoothstep(0.575, 0.68, elevation + grain * 0.012),
+        smoothstep(0.014, 0.03, steepness) * smoothstep(0.46, 0.55, elevation),
+    );
     const light = slopeX * 9 + slopeY * 7 + grain * 0.12 * rockiness;
 
     if (rockiness > 0) {

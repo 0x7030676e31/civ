@@ -23,7 +23,7 @@ describe("vegetation", () => {
 
                     plants++;
                     gen.fields(plant.x / TILE, plant.y / TILE, probe);
-                    expect(waterAt(gen, probe, { shore: 0, depth: 0 })).toBe(false);
+                    expect(waterAt(probe, { shore: 0, depth: 0 })).toBe(false);
                     expect(probe.elevation).toBeLessThanOrEqual(ROCK_LINE);
                 }
             }

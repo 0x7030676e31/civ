@@ -55,18 +55,14 @@ export class TerrainMap {
     isOpenWater(x: number, y: number): boolean {
         const fields = this.gen.fields(x / TILE, y / TILE, this.fields);
 
-        return (
-            fields.temperature >= ICE_TEMPERATURE &&
-            waterAt(this.gen, fields, this.water) &&
-            this.water.shore > 1
-        );
+        return fields.temperature >= ICE_TEMPERATURE && waterAt(fields, this.water) && this.water.shore > 1;
     }
 
     private survey(tx: number, ty: number): TileTerrain {
         const water = PROBES.some(([dx, dy]) => {
             this.gen.fields(tx + dx, ty + dy, this.fields);
 
-            return waterAt(this.gen, this.fields, this.water);
+            return waterAt(this.fields, this.water);
         });
 
         const { elevation, temperature } = this.gen.fields(tx + 0.5, ty + 0.5, this.fields);

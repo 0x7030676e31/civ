@@ -5,7 +5,7 @@ import type { Conditions } from "./conditions";
 import { doorOf, type Building } from "./settlement";
 import { tileCenter, type Tile } from "./tiles";
 import { Walker } from "./walker";
-import { decide, deliver, homes, type Plan } from "./work";
+import { decide, deliver, homes, nearestFire, standBy, type Plan } from "./work";
 import type { World } from "./world";
 
 export interface Load {
@@ -19,6 +19,18 @@ export interface Load {
 const NIGHT_JOBS: Job[] = ["flux-weaver"];
 
 export const NAMES = [
+    "Aldo",
+    "Brida",
+    "Cai",
+    "Edda",
+    "Garrit",
+    "Ilse",
+    "Kerr",
+    "Linnet",
+    "Odo",
+    "Sela",
+    "Torin",
+    "Ysolde",
     "Ada",
     "Bram",
     "Cleo",
@@ -54,6 +66,12 @@ export class Villager {
     /** What they are up to, in words. */
     activity = "Looking around";
 
+    /** Seconds of rest still needed to get over an injury. */
+    hurt = 0;
+    /** The building whose fire they are fighting, if any. */
+    fighting: number | null = null;
+
+    private sulking = 0;
     private plan: Plan | null = null;
     /** Seconds left of the work at the destination; null while still walking there. */
     private remaining: number | null = null;
@@ -97,7 +115,68 @@ export class Villager {
         this.walker.stop();
     }
 
+    /** Stops work for a while. */
+    sulk(seconds: number, activity = "Sulking after a quarrel") {
+        this.drop();
+        this.sulking = seconds;
+        this.activity = activity;
+    }
+
+    wound(seconds: number) {
+        this.drop();
+        this.hurt = seconds;
+        this.pause = 0;
+        this.refuge = null;
+        this.indoors = null;
+    }
+
+    /** Drops everything to fight the nearest fire, if there is one and this is their business. */
+    private respond(world: World, delta: number): boolean {
+        const willing = this.job === "warden" || this.job === "idle" || this.job === "builder";
+        const fire = willing && !this.hurt && !this.load ? nearestFire(world, this.walker.tile) : null;
+
+        if (!fire) {
+            if (this.fighting !== null) {
+                this.fighting = null;
+                this.working = false;
+                this.pause = 0.5;
+            }
+
+            return false;
+        }
+
+        const spot = standBy(world, fire);
+        const here = this.walker.tile;
+
+        if (Math.abs(here.tx - spot.tx) <= 1 && Math.abs(here.ty - spot.ty) <= 1 && !this.walker.moving) {
+            this.fighting = fire.id;
+            this.working = true;
+            this.walker.facing = "up";
+            this.activity = "Fighting the fire";
+
+            return true;
+        }
+
+        if (!this.walker.moving) {
+            this.drop();
+            this.pause -= delta;
+
+            if (this.pause <= 0 && !this.walker.goTo(world.settlement, spot, 7000)) {
+                this.pause = 3;
+            }
+        }
+
+        this.activity = "Running to the fire";
+        this.walker.update(world.settlement, delta);
+
+        return true;
+    }
+
     private wantsCover(conditions: Conditions): boolean {
+        if (this.hurt > 0) {
+            return true;
+        }
+
         return conditions.storm || (conditions.night && !NIGHT_JOBS.includes(this.job));
     }
 
@@ -105,7 +184,26 @@ export class Villager {
         const { conditions } = world;
         const vigour = world.hunger > 0.25 ? 0.8 : 1;
 
-        this.walker.footing = { pace: conditions.pace * vigour, pavedPace: conditions.pavedPace * vigour };
+        const limp = this.hurt > 0 ? 0.6 : 1;
+
+        this.walker.footing = {
+            pace: conditions.pace * vigour * limp,
+            pavedPace: conditions.pavedPace * vigour * limp,
+        };
+        this.hurt = Math.max(0, this.hurt - delta);
+
+        if (this.respond(world, delta)) {
+            this.indoors = null;
+            this.refuge = null;
+
+            return;
+        }
+
+        if (this.sulking > 0) {
+            this.sulking -= delta;
+
+            return;
+        }
 
         if (this.wantsCover(conditions)) {
             this.takeCover(world, delta);
@@ -255,7 +353,11 @@ export class Villager {
                 this.activity = world.conditions.night ? "Dozing by the fire" : "Huddled by the fire";
             } else {
                 this.indoors = this.refuge;
-                this.activity = world.conditions.night ? "Asleep" : "Sheltering indoors";
+                this.activity = this.hurt
+                    ? "Recovering"
+                    : world.conditions.night
+                      ? "Asleep"
+                      : "Sheltering indoors";
             }
 
             return;

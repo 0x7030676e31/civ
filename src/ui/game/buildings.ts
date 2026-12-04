@@ -1,25 +1,16 @@
 import { BUILDING_SPRITES, PROP_SPRITES } from "../../content/sprites/buildings";
 
-/** The order of the build bar. The first nine have number keys. */
-const ORDER = [
-    "campfire",
-    "storehouse",
-    "hide-tent",
-    "round-hut",
-    "cottage",
-    "crop-plot",
-    "lantern",
-    "temple",
-    "flux-altar",
-    "well",
-    "woodpile",
-    "signpost",
-    "market-stall",
-    "smithy",
-    "windmill",
-    "workshop",
+/** The build panel, by purpose. */
+export const GROUPS = [
+    { name: "Camp", ids: ["campfire", "storehouse", "hide-tent", "round-hut", "cottage"] },
+    { name: "Work", ids: ["crop-plot", "temple", "flux-altar"] },
+    { name: "Calm and safety", ids: ["lantern", "shrine", "well"] },
+    { name: "Trimmings", ids: ["woodpile", "signpost", "market-stall", "smithy", "windmill", "workshop"] },
 ];
 
 const ALL = [...BUILDING_SPRITES, ...PROP_SPRITES];
 
-export const BUILDABLE = ORDER.map((id) => ALL.find((sprite) => sprite.id === id)!);
+/** In panel order. The first nine have number keys. */
+export const BUILDABLE = GROUPS.flatMap((group) => group.ids).map((id) =>
+    ALL.find((sprite) => sprite.id === id)!,
+);

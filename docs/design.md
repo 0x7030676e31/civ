@@ -259,6 +259,16 @@ The visuals escalate too. Calm palette in I–II, small shifts in III–V, disto
 
 ---
 
+### 5.5 First version (decided and built)
+- **A balance to steer:** Stagnation below 20% (no knowledge), Flow to 60% (most knowledge), Turmoil to 85%, then Collapse.
+- **One meter plus local heat** in 8×8 tile districts; troubles favour hot ones.
+- **Events mix:** small ones simply happen; big ones pause the game with a choice.
+- **Real losses** after the grace period: fire destroys, people are injured, and a second injury before healing kills.
+- The level drifts towards a target set by `src/chaos/pressure.ts`; events push it for a while. Numbers live in `src/chaos/`.
+- The Grand Chaos clock advances 3.5–8.5% a day. **The trials are not built yet.** Era-specific phases (5.4) come with eras.
+
+---
+
 ## 6. The Grand Chaos
 
 Triggered when the Chaos Clock reaches 100%. Four trials, ~10–15 minutes, each testing one pillar of the run:

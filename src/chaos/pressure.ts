@@ -1,0 +1,77 @@
+import { rulesFor } from "../game/resources";
+import type { World } from "../settlement/world";
+
+/** One thing pushing chaos up or holding it down. */
+export interface Force {
+    label: string;
+    value: number;
+    hint: string;
+}
+
+export interface Pressure {
+    sources: Force[];
+    sinks: Force[];
+    /** The level things are drifting towards. */
+    target: number;
+}
+
+/** How much each calming building holds chaos down, and how many of a kind still count. */
+const CALMING: Record<string, { each: number; most: number }> = {
+    campfire: { each: 3, most: 2 },
+    lantern: { each: 0.8, most: 8 },
+    well: { each: 2, most: 3 },
+    shrine: { each: 7, most: 5 },
+    temple: { each: 13, most: 2 },
+};
+
+const force = (label: string, value: number, hint: string): Force => ({ label, value, hint });
+
+export function pressureOn(world: World): Pressure {
+    const { settlement } = world;
+    const built = [...settlement.buildings.values()].filter((building) => !building.site);
+    const crowded = Math.max(
+        0,
+        world.villagers.length - built.reduce((sum, entry) => sum + (rulesFor(entry.type).beds ?? 0), 0),
+    );
+    const kinds = new Set(built.map((building) => building.type)).size;
+
+    const sources = [
+        force("The world itself", 5, "There is always some chaos"),
+        force("People", world.villagers.length * 1.2, "Every mind adds its own"),
+        force("Buildings", built.length * 0.8, "More to run, more to go wrong"),
+        force("Variety", kinds * 1.1, "Each new kind of thing complicates life"),
+        force(
+            "Roads and paving",
+            (settlement.roads.size + settlement.foundations.size) * 0.045,
+            "Connections carry trouble",
+        ),
+        force(
+            "Stripped land",
+            settlement.felled.size * 0.3,
+            "Felled woods and broken rock, until they recover",
+        ),
+        force("Hunger", Math.min(1, world.hunger) * 24 + (world.hunger > 0.08 ? 6 : 0), "Empty bellies"),
+        force("Crowding", crowded * 3, "People without a bed"),
+        force("Hoarded Flux", world.stock.flux * 0.45, "Flux hums with chaos while it sits in store"),
+        force("Storm", world.conditions.storm ? 8 : 0, "Wild weather"),
+        force("Fires", world.chaos.burning.length * 7, "Buildings ablaze"),
+    ];
+
+    const sinks = Object.entries(CALMING).map(([type, { each, most }]) => {
+        const count = Math.min(most, built.filter((building) => building.type === type).length);
+        const name = type.charAt(0).toUpperCase() + type.slice(1) + "s";
+
+        return force(name, count * each, `${each} each, up to ${most}`);
+    });
+
+    sinks.push(force("Wardens", world.jobCount("warden") * 4.5, "People keeping order"));
+    sinks.push(force("Priests", world.jobCount("priest") * 2.5, "Counsel and ritual"));
+
+    const total = (forces: Force[]) => forces.reduce((sum, entry) => sum + entry.value, 0);
+
+    return {
+        sources: sources.filter((entry) => entry.value > 0.05),
+        sinks: sinks.filter((entry) => entry.value > 0.05),
+        target: Math.max(0, Math.min(100, total(sources) - total(sinks))),
+    };
+}

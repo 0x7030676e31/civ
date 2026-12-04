@@ -1,101 +1,25 @@
 import { useEffect, useState } from "react";
-import type { TimeMode, WeatherMode } from "../../atmosphere/sky";
-import { SEASONS, type Season } from "../../content/palette";
-import type { Quality } from "../../render/detail";
 import { GameView } from "../game/GameView";
+import { useGame } from "../game/gameStore";
 import { Logo } from "../Logo";
-import { chaosBand, useLab } from "./labStore";
+import { useLab } from "./labStore";
 import { playSfx } from "./audioBridge";
 import { SpriteGallery } from "./SpriteGallery";
 import { SoundLab } from "./SoundLab";
 import { UiKit } from "./UiKit";
 
-const SEASON_CHOICES: (Season | "auto")[] = ["auto", ...SEASONS];
-const TIMES: TimeMode[] = ["cycle", "dawn", "noon", "dusk", "night"];
-const WEATHERS: WeatherMode[] = ["auto", "clear", "cloudy", "rain", "storm", "snow", "fog"];
-const QUALITIES: Quality[] = ["auto", "high", "low"];
-const TABS = ["Game", "Sprites", "Sound", "UI Kit"] as const;
+const TABS = ["Sprites", "Sound", "UI Kit"] as const;
 type Tab = (typeof TABS)[number];
 
-interface ChoiceProps<T extends string> {
-    label: string;
-    value: T;
-    options: T[];
-    onChange: (value: T) => void;
-}
-
-function Choice<T extends string>({ label, value, options, onChange }: ChoiceProps<T>) {
-    return (
-        <label className="row">
-            <span className="dim">{label}</span>
-            <select value={value} onChange={(event) => onChange(event.target.value as T)}>
-                {options.map((option) => (
-                    <option key={option}>{option}</option>
-                ))}
-            </select>
-        </label>
-    );
-}
-
-/** Overrides for trying out the looks without waiting for them. */
-function DebugControls() {
-    const chaos = useLab((state) => state.chaos);
-    const season = useLab((state) => state.season);
-    const time = useLab((state) => state.time);
-    const weather = useLab((state) => state.weather);
+/** The gallery of art and sound, reached from the game's menu. */
+function Gallery() {
+    const [tab, setTab] = useState<Tab>("Sprites");
     const set = useLab((state) => state.set);
-
-    return (
-        <>
-            <div className="slider">
-                <label>
-                    <span>Chaos look</span>
-                    <span className={`num ${chaos > 0.85 ? "glitch" : ""}`}>
-                        {Math.round(chaos * 100)}% · {chaosBand(chaos).label}
-                    </span>
-                </label>
-                <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.01}
-                    value={chaos}
-                    onChange={(event) => set({ chaos: Number(event.target.value) })}
-                />
-            </div>
-            <Choice
-                label="Season"
-                value={season}
-                options={SEASON_CHOICES}
-                onChange={(next) => set({ season: next })}
-            />
-            <Choice label="Time" value={time} options={TIMES} onChange={(next) => set({ time: next })} />
-            <Choice
-                label="Weather"
-                value={weather}
-                options={WEATHERS}
-                onChange={(next) => set({ weather: next })}
-            />
-        </>
-    );
-}
-
-export function StyleLab() {
-    const [tab, setTab] = useState<Tab>("Game");
-    const chaos = useLab((state) => state.chaos);
-    const quality = useLab((state) => state.quality);
-    const set = useLab((state) => state.set);
-    const [debug, setDebug] = useState(false);
-
-    // expose chaos to CSS so the UI itself can glitch
-    useEffect(() => {
-        document.documentElement.style.setProperty("--chaos", String(chaos));
-    }, [chaos]);
 
     return (
         <div className="lab">
             <header className="lab-header">
-                <Logo sub="Chaos is Vital" />
+                <Logo sub="gallery" />
                 <nav className="lab-tabs">
                     {TABS.map((name) => (
                         <button
@@ -110,28 +34,29 @@ export function StyleLab() {
                         </button>
                     ))}
                 </nav>
-                <div className="lab-controls">
-                    {debug ? <DebugControls /> : null}
-                    <Choice
-                        label="Detail"
-                        value={quality}
-                        options={QUALITIES}
-                        onChange={(next) => set({ quality: next })}
-                    />
-                    <button
-                        className={`btn sm ${debug ? "active" : "ghost"}`}
-                        onClick={() => setDebug(!debug)}
-                    >
-                        Test controls
-                    </button>
-                </div>
+                <button className="btn sm primary back" onClick={() => set({ view: "game" })}>
+                    Back to the game
+                </button>
             </header>
             <main className="lab-body">
-                {tab === "Game" && <GameView />}
                 {tab === "Sprites" && <SpriteGallery />}
                 {tab === "Sound" && <SoundLab />}
                 {tab === "UI Kit" && <UiKit />}
             </main>
         </div>
     );
+}
+
+export function StyleLab() {
+    const view = useLab((state) => state.view);
+    const override = useLab((state) => state.chaos);
+    const level = useGame((state) => state.snapshot?.chaos.level ?? 0);
+    const chaos = override ?? level / 100;
+
+    // Chaos is exposed to CSS, so that the interface itself can glitch.
+    useEffect(() => {
+        document.documentElement.style.setProperty("--chaos", String(chaos));
+    }, [chaos]);
+
+    return view === "game" ? <GameView /> : <Gallery />;
 }

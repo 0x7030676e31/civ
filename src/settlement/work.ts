@@ -9,6 +9,7 @@ import { doorOf, plantKey, type Building, type Site } from "./settlement";
 import { tileCenter, type Tile } from "./tiles";
 import type { Facing } from "./walker";
 import type { Villager } from "./people";
+import { DISTRICT } from "../chaos/heat";
 import type { World } from "./world";
 
 /** One piece of work: go somewhere, spend some time there, and have something come of it. */
@@ -420,13 +421,15 @@ export function decide(world: World, villager: Villager, job: Job): Decision {
             return hunt(world, villager, home);
         case "builder":
             return build(world, villager);
+        case "warden":
+            return patrol(world);
         case "priest":
             return attend(
                 world,
                 "temple",
                 "Studying at the temple",
                 () => {
-                    world.stock.knowledge += 1;
+                    world.stock.knowledge += world.chaos.band.study;
                 },
                 "There is no temple",
             );
@@ -436,13 +439,41 @@ export function decide(world: World, villager: Villager, job: Job): Decision {
                 "flux-altar",
                 "Drawing Flux",
                 () => {
-                    villager.load = { resource: "flux" as Resource, amount: YIELD.flux };
+                    // Wilder times give up more Flux, and drawing it off takes some of the edge away.
+                    const amount = YIELD.flux + Math.floor(world.chaos.level / 35);
+
+                    villager.load = { resource: "flux" as Resource, amount };
+                    world.chaos.stir(-1);
                 },
                 "There is no Flux altar",
             );
         case "idle":
             return "Waiting for work";
     }
+}
+
+export function nearestFire(world: World, from: Tile): Building | null {
+    return (
+        nearest(
+            world.chaos.burning.filter((building) => building.fire),
+            from,
+        ) ?? null
+    );
+}
+
+/** Wardens walk the most heated district, cooling it as they go. */
+function patrol(world: World): Decision {
+    const hot = world.chaos.heat.hottest;
+    const middle = hot
+        ? { tx: hot.column * DISTRICT + DISTRICT / 2, ty: hot.row * DISTRICT + DISTRICT / 2 }
+        : world.site;
+    const target = { tx: middle.tx + world.rng.int(-3, 3), ty: middle.ty + world.rng.int(-3, 3) };
+
+    if (!canStand(world, target)) {
+        return "Looking for a way through";
+    }
+
+    return simple("Keeping order", target, 6, () => world.chaos.scar(target.tx, target.ty, -0.12), "down");
 }
 
 /** Buildings people can sleep in. */

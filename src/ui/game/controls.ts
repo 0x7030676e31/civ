@@ -1,7 +1,7 @@
 import type { WorldRenderer } from "../../render/worldRenderer";
 import { playSfx } from "../lab/audioBridge";
 import { BUILDABLE } from "./buildings";
-import { gameStore } from "./gameStore";
+import { gameStore, togglePanel } from "./gameStore";
 
 const PAN_KEYS: Record<string, [number, number]> = {
     KeyW: [0, -1],
@@ -156,17 +156,30 @@ function commandFor(code: string): (() => void) | null {
             return () => set({ tool: { kind: "clear" } });
         case "KeyX":
             return () => set({ tool: { kind: "demolish" } });
+        case "KeyB":
+            return () => togglePanel("build");
         case "KeyV":
-            return () => set({ showVillagers: !state.showVillagers });
+            return () => togglePanel("people");
+        case "KeyK":
+            return () => togglePanel("chaos");
+        case "KeyM":
+            return () => togglePanel("menu");
+        case "KeyH":
+            return () => set({ heat: !state.heat });
         case "Space":
             return () => set({ speed: state.speed ? 0 : 1 });
+
         case "Escape":
-            return () =>
-                set(
-                    state.tool.kind === "select"
-                        ? { selected: null, follow: false }
-                        : { tool: { kind: "select" } },
-                );
+            // Puts away one thing at a time: the tool, then the panel, then whoever is selected.
+            return () => {
+                if (state.tool.kind !== "select") {
+                    set({ tool: { kind: "select" } });
+                } else if (state.panel) {
+                    set({ panel: null });
+                } else {
+                    set({ selected: null, follow: false });
+                }
+            };
 
         default: {
             const building = /^Digit[1-9]$/.test(code) ? BUILDABLE[Number(code.slice(5)) - 1] : undefined;

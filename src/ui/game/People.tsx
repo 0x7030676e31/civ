@@ -3,12 +3,11 @@ import type { World } from "../../settlement/world";
 import { SpriteCanvas } from "../SpriteCanvas";
 import { playSfx } from "../lab/audioBridge";
 import { useGame } from "./gameStore";
+import { Tip, TipText } from "./Tooltip";
 
 /** How many people work each job. Workers move to and from the unassigned. */
-export function JobsPanel({ world }: { world: World }) {
+function Jobs({ world }: { world: World }) {
     const jobs = useGame((state) => state.snapshot?.jobs);
-    const showVillagers = useGame((state) => state.showVillagers);
-    const set = useGame((state) => state.set);
 
     if (!jobs) {
         return null;
@@ -19,15 +18,17 @@ export function JobsPanel({ world }: { world: World }) {
     };
 
     return (
-        <div className="panel hud-jobs">
+        <div className="jobs">
             <div className="row spread">
                 <b>Jobs</b>
                 <span className={`num ${jobs.idle ? "" : "dim"}`}>{jobs.idle} unassigned</span>
             </div>
 
             {JOBS.filter((job) => job !== "idle").map((job) => (
-                <div className="job" key={job} title={JOB_HINTS[job]}>
-                    <span>{JOB_NAMES[job]}</span>
+                <div className="job" key={job}>
+                    <Tip block content={<TipText title={JOB_NAMES[job]}>{JOB_HINTS[job]}</TipText>}>
+                        <span>{JOB_NAMES[job]}</span>
+                    </Tip>
                     <button
                         className="btn sm"
                         disabled={!jobs[job]}
@@ -47,39 +48,21 @@ export function JobsPanel({ world }: { world: World }) {
                     </button>
                 </div>
             ))}
-
-            <button
-                className={`btn sm ${showVillagers ? "active" : ""}`}
-                onClick={() => set({ showVillagers: !showVillagers })}
-            >
-                Villagers <span className="num dim">V</span>
-            </button>
         </div>
     );
 }
 
-/** Everyone by name, and a closer look at whoever is selected. */
-export function VillagerPanel({ onLook }: { onLook: (id: number) => void }) {
+export function PeoplePanel({ world, onLook }: { world: World; onLook: (id: number) => void }) {
     const villagers = useGame((state) => state.snapshot?.villagers);
-    const open = useGame((state) => state.showVillagers);
     const selected = useGame((state) => state.selected);
     const set = useGame((state) => state.set);
 
-    if (!open || !villagers) {
-        return null;
-    }
-
     return (
-        <div className="panel hud-villagers">
-            <div className="row spread">
-                <b>Villagers</b>
-                <button className="btn sm ghost" onClick={() => set({ showVillagers: false })}>
-                    Close
-                </button>
-            </div>
+        <div className="panel drop people-panel">
+            <Jobs world={world} />
 
             <div className="villager-list">
-                {villagers.map((villager) => (
+                {villagers?.map((villager) => (
                     <button
                         key={villager.id}
                         className={`villager ${villager.id === selected ? "active" : ""}`}
@@ -97,6 +80,7 @@ export function VillagerPanel({ onLook }: { onLook: (id: number) => void }) {
                         />
                         <span>
                             <b>{villager.name}</b> <span className="dim">{JOB_NAMES[villager.job]}</span>
+                            {villager.hurt ? <span className="warn"> injured</span> : null}
                             <span className="dim doing">{villager.activity}</span>
                         </span>
                     </button>
@@ -135,6 +119,10 @@ export function VillagerCard({ world, onLook }: { world: World; onLook: (id: num
                 <dd>{villager.activity}</dd>
                 <dt>Carrying</dt>
                 <dd>{villager.carrying ?? "nothing"}</dd>
+                <dt>Health</dt>
+                <dd className={villager.hurt ? "warn" : ""}>
+                    {villager.hurt ? "Injured: another blow could be the last" : "Well"}
+                </dd>
                 <dt>Job</dt>
                 <dd>
                     <select

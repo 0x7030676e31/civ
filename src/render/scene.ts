@@ -6,7 +6,7 @@ import type { World } from "../settlement/world";
 import { TILE } from "../world/worldgen";
 import { animationFrames, frameAt, gridToCanvas } from "./canvasSprites";
 import { scaffold } from "./art/buildings";
-import { bundleGrid } from "./art/goods";
+import { blazeFrames, bundleGrid } from "./art/goods";
 import { parseGrid } from "./pixels";
 
 /** Something to draw this frame. */
@@ -132,6 +132,42 @@ function addBuildings(scene: Scene, world: World, time: number) {
     }
 }
 
+let blaze: HTMLCanvasElement[] | null = null;
+
+/** Where on a footprint flames break out: shares of its width, and heights. */
+const FLAMES: [number, number][] = [
+    [0.3, 8],
+    [0.72, 14],
+    [0.5, 26],
+    [0.15, 22],
+    [0.88, 4],
+];
+
+function addFires(scene: Scene, world: World, time: number) {
+    blaze ??= blazeFrames().map((grid) => gridToCanvas(grid));
+
+    for (const building of world.chaos.burning) {
+        const { fire } = building;
+
+        if (!fire) {
+            continue;
+        }
+
+        const count = 1 + Math.round(fire.strength * (FLAMES.length - 1));
+
+        for (let i = 0; i < count; i++) {
+            const [across, up] = FLAMES[i]!;
+
+            scene.air.push({
+                image: blaze[Math.floor(time * 9 + i * 2) % blaze.length]!,
+                x: (building.tx + across * building.width) * TILE,
+                footY: (building.ty + building.height) * TILE - 2,
+                altitude: up,
+            });
+        }
+    }
+}
+
 function addPeople(scene: Scene, world: World, time: number, selected: number | null) {
     for (const villager of world.villagers) {
         const { walker, working, phase, load, indoors } = villager;
@@ -168,7 +204,9 @@ function addPeople(scene: Scene, world: World, time: number, selected: number | 
             flip: walker.flip,
         });
 
-        if (load) {
+        if (villager.hurt > 0) {
+            scene.air.push({ image: frameAt("icon-hurt", 0), x: walker.x, footY, altitude: 24 });
+        } else if (load) {
             scene.air.push({
                 image: bundleImage(load.resource),
                 x: walker.x,
@@ -321,6 +359,7 @@ export function buildScene(world: World, time: number, selected: number | null):
 
     addFlyers(scene, world, time, world.season);
     addSleepers(scene, world, time);
+    addFires(scene, world, time);
 
     return scene;
 }

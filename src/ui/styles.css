@@ -346,6 +346,83 @@ input[type="text"] {
     box-shadow: 0 0 0 2px var(--stone-dark);
 }
 
+/* ── game shell ── */
+.game {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    height: 100%;
+}
+.top-bar {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 8px 16px;
+    background: var(--shadow);
+    box-shadow:
+        0 2px 0 var(--ink),
+        0 4px 0 var(--stone-dark);
+    position: relative;
+    z-index: 3;
+    min-width: 0;
+}
+.tabs {
+    display: flex;
+    gap: 6px;
+}
+.btn.tab {
+    gap: 8px;
+    padding: 6px 12px 7px;
+}
+.tab canvas {
+    width: 16px !important;
+    height: 16px !important;
+}
+.bar-resources {
+    margin-left: auto;
+    display: flex;
+    gap: 14px;
+    align-items: center;
+}
+.bar-chaos {
+    width: 190px;
+    display: grid;
+    gap: 5px;
+    padding: 2px 2px 4px;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+}
+.lab-header .back {
+    margin-left: auto;
+}
+
+.tip {
+    display: inline-flex;
+}
+.tip.block {
+    display: grid;
+}
+.tooltip {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 20;
+    display: grid;
+    gap: 3px;
+    max-width: 280px;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    pointer-events: none;
+}
+.tooltip b {
+    color: var(--amber);
+    font-size: 13.5px;
+}
+
 /* ── world view + HUD ── */
 .world {
     position: relative;
@@ -382,30 +459,34 @@ input[type="text"] {
     pointer-events: auto;
     position: absolute;
 }
-.hud-day {
+.hud-left {
     top: 12px;
     left: 12px;
     width: 270px;
     display: grid;
-    gap: 2px;
+    gap: 8px;
+}
+.hud-day {
+    display: grid;
+    gap: 6px;
     font-size: 13px;
 }
 .hud-day b {
-    font-size: 17px;
+    font-size: 16px;
+}
+.sky-line {
+    display: grid;
+    border-top: 2px solid var(--ink);
+    padding-top: 5px;
+}
+.sky-line b {
+    font-size: 14px;
 }
 .grace {
     color: var(--meadow);
 }
 .warn {
     color: var(--ember);
-}
-.hud-res {
-    top: 12px;
-    left: 50%;
-    transform: translateX(-50%);
-    display: flex;
-    gap: 14px;
-    padding: 8px 14px;
 }
 .res {
     display: flex;
@@ -416,117 +497,77 @@ input[type="text"] {
     width: 16px !important;
     height: 16px !important;
 }
-.res .delta {
-    font-size: 10px;
-}
-.delta.up {
-    color: var(--meadow);
-}
-.delta.down {
-    color: var(--ember);
-}
-.hud-jobs {
-    top: 12px;
-    right: 12px;
-    width: 232px;
+.band {
+    position: relative;
     display: grid;
-    gap: 5px;
-    font-size: 13px;
+    grid-template-columns: 20fr 40fr 25fr 15fr;
+    height: 10px;
+    box-shadow: 0 0 0 2px var(--ink);
 }
-.job {
-    display: grid;
-    grid-template-columns: 1fr 24px 20px 24px;
-    align-items: center;
-    gap: 4px;
-    text-align: center;
+.band > i:nth-child(1) {
+    background: var(--stone-dark);
 }
-.job > span:first-child {
-    text-align: left;
+.band > i:nth-child(2) {
+    background: var(--grass);
 }
-.job .btn {
-    justify-content: center;
-    padding: 0 0 2px;
+.band > i:nth-child(3) {
+    background: var(--amber);
 }
-.hud-villagers {
-    top: 66px;
-    right: 256px;
-    width: 292px;
-    max-height: calc(100% - 244px);
-    display: grid;
-    grid-template-rows: auto 1fr;
-    gap: 8px;
+.band > i:nth-child(4) {
+    background: var(--rift);
 }
-.villager-list {
-    overflow: auto;
-    display: grid;
-    gap: 3px;
-    align-content: start;
+.band .marker,
+.band .heading {
+    position: absolute;
+    top: -4px;
+    width: 4px;
+    height: 18px;
+    margin-left: -2px;
+    background: var(--bone);
+    box-shadow: 0 0 0 2px var(--ink);
 }
-.villager {
-    display: grid;
-    grid-template-columns: 30px 1fr;
-    gap: 8px;
-    align-items: center;
-    padding: 3px 6px;
-    border: 0;
-    background: transparent;
-    color: var(--text);
-    text-align: left;
-    font-size: 13px;
-    cursor: pointer;
+.band .heading {
+    top: 2px;
+    height: 6px;
+    background: var(--ink);
+    box-shadow: 0 0 0 1px var(--bone);
 }
-.villager:hover,
-.villager.active {
-    background: var(--panel-hi);
-}
-.villager .doing {
+.clock {
     display: block;
-    font-size: 12px;
+    height: 8px;
+    background: var(--ink);
+    box-shadow: 0 0 0 2px var(--ink);
 }
-.hud-card {
-    bottom: 64px;
-    right: 12px;
-    width: 270px;
-    display: grid;
-    gap: 8px;
+.clock > i {
+    display: block;
+    height: 100%;
+    background: repeating-linear-gradient(90deg, var(--flux) 0 6px, var(--void) 6px 8px);
+}
+
+/* panels that drop from the top bar */
+.drop {
+    top: 12px;
+    left: 294px;
+    max-height: calc(100% - 90px);
+    overflow: auto;
     font-size: 13px;
 }
-.hud-menu {
-    top: 112px;
-    left: 12px;
-    width: 270px;
+.build-panel {
     display: grid;
-    gap: 4px;
-    padding: 8px 10px;
-    font-size: 12px;
+    gap: 10px;
+    max-width: calc(100% - 306px);
 }
-.hud-build {
-    bottom: 12px;
-    left: 50%;
-    transform: translateX(-50%);
-    display: grid;
-    justify-items: center;
-    gap: 8px;
-    pointer-events: none;
-}
-.hud-build > * {
-    pointer-events: auto;
-}
-.hud-hint {
-    font-size: 13px;
-    color: var(--bone);
-    background: rgba(20, 16, 26, 0.75);
-    padding: 2px 10px;
-    pointer-events: none;
-}
-.hud-tools,
-.hud-buildings {
+.groups {
     display: flex;
-    gap: 6px;
-    padding: 8px;
+    flex-wrap: wrap;
+    gap: 10px 18px;
 }
-.build-btn.poor {
-    opacity: 0.45;
+.group {
+    display: grid;
+    gap: 6px;
+}
+.group .row {
+    gap: 6px;
 }
 .build-btn {
     position: relative;
@@ -544,20 +585,136 @@ input[type="text"] {
     font-size: 9px;
     color: var(--stone-pale);
 }
-.build-btn .era-tag {
-    position: absolute;
-    bottom: 1px;
-    right: 4px;
-    font-family: var(--font-num);
-    font-size: 9px;
-    color: var(--amber);
+.build-btn.poor {
+    opacity: 0.45;
 }
-.hud-log {
-    top: 196px;
-    left: 12px;
+.people-panel {
+    display: grid;
+    grid-template-columns: 222px 290px;
+    gap: 18px;
+    overflow: hidden;
+    height: min(430px, calc(100% - 90px));
+}
+.jobs {
+    display: grid;
+    gap: 5px;
+    align-content: start;
+    overflow: auto;
+}
+.job {
+    display: grid;
+    grid-template-columns: 1fr 24px 20px 24px;
+    align-items: center;
+    gap: 4px;
+    text-align: center;
+}
+.job > .tip {
+    text-align: left;
+}
+.job .btn {
+    justify-content: center;
+    padding: 0 0 2px;
+}
+.villager-list {
+    overflow: auto;
+    display: grid;
+    gap: 3px;
+    align-content: start;
+}
+.villager {
+    display: grid;
+    grid-template-columns: 30px 1fr;
+    gap: 8px;
+    align-items: center;
+    padding: 3px 6px;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+.villager:hover,
+.villager.active {
+    background: var(--panel-hi);
+}
+.villager .doing {
+    display: block;
+    font-size: 12px;
+}
+.chaos-panel {
+    width: 440px;
+    display: grid;
+    gap: 12px;
+}
+.columns {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+}
+.forces {
+    display: grid;
+    gap: 2px;
+    align-content: start;
+}
+.forces .row {
+    gap: 8px;
+}
+.menu-panel {
+    width: 270px;
+    display: grid;
+    gap: 9px;
+}
+
+/* the dialog for big events */
+.veil {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: grid;
+    place-items: center;
+    background: rgba(20, 16, 26, 0.55);
+}
+.dilemma {
+    width: 460px;
+    display: grid;
+    gap: 10px;
+    padding: 18px 20px;
+}
+.dilemma h2 {
+    font-size: 38px;
+    color: var(--rift-glow);
+}
+.btn.choice .dim {
+    color: var(--sand);
+    font-size: 13px;
+}
+.btn.choice {
+    display: grid;
+    justify-items: start;
+    gap: 2px;
+    text-align: left;
+    padding: 8px 12px 10px;
+}
+
+.hud-card {
+    bottom: 64px;
+    right: 12px;
     width: 270px;
     display: grid;
     gap: 8px;
+    font-size: 13px;
+}
+.hud-hint {
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 13px;
+    color: var(--bone);
+    background: rgba(20, 16, 26, 0.8);
+    padding: 4px 12px;
+    white-space: nowrap;
 }
 .hud-speed {
     bottom: 12px;

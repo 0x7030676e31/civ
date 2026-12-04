@@ -56,6 +56,11 @@ export const BUILDING_SPRITES: SpriteDef[] = [
             { x: 22, up: 14, radius: 30, color: WINDOW },
         ],
     }),
+    structure("shrine", "Shrine", 2, [2, 1], idle(art.shrine), {
+        fps: 3,
+        door: 0,
+        lights: [{ x: 0, up: 8, radius: 38, color: FLUX, flicker: 0.4 }],
+    }),
     structure("temple", "Temple", 3, [4, 2], idle(art.temple), {
         door: 0,
         lights: [{ x: 0, up: 16, radius: 60, color: FIRE, flicker: 0.5 }],

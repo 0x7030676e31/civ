@@ -25,6 +25,7 @@ export const ROLES: Record<string, Appearance> = {
     stonecutter: { tunic: "G", tunicShade: "g", hair: "k", skin: "j", hat: "cap", tool: "hammer" },
     farmer: { tunic: "4", tunicShade: "3", hair: "b", skin: "H", hat: "straw", tool: "basket" },
     idle: { tunic: "c", tunicShade: "s", hair: "n", skin: "h", hat: "band", tool: "none" },
+    warden: { tunic: "u", tunicShade: "O", hair: "k", skin: "h", hat: "cap", tool: "staff" },
     builder: { tunic: "E", tunicShade: "e", hair: "B", skin: "j", hat: "band", tool: "hammer" },
     priest: { tunic: "W", tunicShade: "w", hair: "w", skin: "h", hat: "hood", tool: "staff" },
     smith: { tunic: "g", tunicShade: "K", hair: "k", skin: "H", hat: "band", tool: "hammer" },

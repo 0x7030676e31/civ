@@ -3,21 +3,35 @@ import { takeSnapshot } from "../../game/snapshot";
 import { WorldRenderer, type RenderSettings } from "../../render/worldRenderer";
 import { currentWorld, newGame, type World } from "../../settlement/world";
 import { labStore } from "../lab/labStore";
-import { BuildBar } from "./BuildBar";
+import { BuildPanel, ToolHint } from "./BuildPanel";
 import { BUILDABLE } from "./buildings";
+import { ChaosPanel, DilemmaDialog } from "./ChaosPanel";
 import { attachControls } from "./controls";
-import { gameStore } from "./gameStore";
-import { GameMenu, Hud } from "./Hud";
-import { JobsPanel, VillagerCard, VillagerPanel } from "./People";
+import { gameStore, useGame } from "./gameStore";
+import { Hud } from "./Hud";
+import { MenuPanel } from "./MenuPanel";
+import { PeoplePanel, VillagerCard } from "./People";
+import { TooltipLayer } from "./Tooltip";
+import { TopBar } from "./TopBar";
 
 const SNAPSHOT_MS = 250;
 const TYPES = BUILDABLE.map((building) => building.id);
 
 function settings(): RenderSettings {
     const { season, chaos, time, weather, quality } = labStore.getState();
-    const { speed, selected, follow } = gameStore.getState();
+    const { speed, selected, follow, heat, panel } = gameStore.getState();
 
-    return { season, chaos, time, weather, quality, speed, selected, follow };
+    return {
+        season,
+        chaos,
+        time,
+        weather,
+        quality,
+        speed,
+        selected,
+        follow,
+        heat: heat || panel === "chaos",
+    };
 }
 
 /**
@@ -30,6 +44,7 @@ export function GameView() {
     const rendererRef = useRef<WorldRenderer | null>(null);
     const [world, setWorld] = useState<World>(currentWorld);
     const [fps, setFps] = useState(60);
+    const panel = useGame((state) => state.panel);
 
     useEffect(() => {
         const host = hostRef.current!;
@@ -86,27 +101,37 @@ export function GameView() {
     const look = useCallback((id: number) => rendererRef.current?.lookAt(id), []);
 
     return (
-        <div className="world">
-            <div ref={hostRef} className="world-view" />
-            <div className="hud">
-                <Hud />
-                <JobsPanel world={world} />
-                <VillagerPanel onLook={look} />
-                <VillagerCard world={world} onLook={look} />
-                <BuildBar />
-                <GameMenu
-                    key={world.seed}
-                    seed={world.seed}
-                    onSave={() => rendererRef.current?.save() ?? false}
-                    onNew={(seed) => {
-                        // The old renderer must not write its world over the new save on the way out.
-                        rendererRef.current?.abandon();
-                        gameStore.getState().set({ selected: null, follow: false, speed: 1 });
-                        setWorld(newGame(seed));
-                    }}
-                />
-                <div className="hud-debug">{fps} fps</div>
+        <div className="game">
+            <TopBar />
+            <div className="world">
+                <div ref={hostRef} className="world-view" />
+                <div className="hud">
+                    <Hud />
+                    {panel === "build" ? <BuildPanel /> : null}
+                    {panel === "people" ? <PeoplePanel world={world} onLook={look} /> : null}
+                    {panel === "chaos" ? <ChaosPanel world={world} /> : null}
+                    {panel === "menu" ? (
+                        <MenuPanel
+                            key={world.seed}
+                            seed={world.seed}
+                            onSave={() => rendererRef.current?.save() ?? false}
+                            onNew={(seed) => {
+                                // The old renderer must not write its world over the new save on the way out.
+                                rendererRef.current?.abandon();
+                                gameStore
+                                    .getState()
+                                    .set({ selected: null, follow: false, speed: 1, panel: null });
+                                setWorld(newGame(seed));
+                            }}
+                        />
+                    ) : null}
+                    <VillagerCard world={world} onLook={look} />
+                    <ToolHint />
+                    <div className="hud-debug">{fps} fps</div>
+                </div>
+                <DilemmaDialog world={world} />
             </div>
+            <TooltipLayer />
         </div>
     );
 }

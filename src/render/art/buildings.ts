@@ -795,6 +795,30 @@ export function storehouse(): KeyGrid[] {
     return [painter.grid];
 }
 
+/** A small standing stone under a roof, with an offering flame. */
+export function shrine(): KeyGrid[] {
+    return Array.from({ length: 4 }, (_, frame) => {
+        const painter = new Painter(32, 36, MARGIN);
+
+        painter.rect(4, 30, 24, 3, "G");
+        painter.rect(5, 28, 22, 2, "w");
+        painter.rect(6, 12, 2, 18, "B");
+        painter.rect(24, 12, 2, 18, "b");
+        painter.ball(16, 21, 6, 9, ["g", "G", "G", "w"]);
+        painter.rect(15, 16, 2, 5, "P");
+        painter.rect(13, 18, 6, 1, "P");
+        painter.set(16, 18, frame < 2 ? "M" : "m");
+        painter.rect(13, 27, 6, 2, "n");
+        painter.rect(15, 25, 2, 2, "E");
+        painter.set(15, frame % 2 === 0 ? 24 : 23, "Y");
+        frontGableRoof(painter, 3, 12, 26, 7, 6, TILES, "B");
+        painter.outline("k");
+        painter.shadow(18, 32, 14, 3);
+
+        return painter.grid;
+    });
+}
+
 /** The posts and beams around a building that is going up, sized to its footprint. */
 export function scaffold(tiles: number): KeyGrid {
     const width = tiles * 16;

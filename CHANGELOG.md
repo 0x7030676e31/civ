@@ -1,5 +1,37 @@
 # Changelog
 
+## v0.7.0: Chaos
+
+### Chaos
+
+- **A meter to steer.** People, buildings, variety, roads, stripped land, hunger, crowding, storms, fires and
+  hoarded Flux push it up. Campfires, lanterns, wells, the new **shrine**, temples, priests and the new
+  **warden** job pull it down
+- **Bands:** _Stagnation_ (no new knowledge), _Flow_ (knowledge comes fastest), _Turmoil_ and _Collapse_
+  (more and harsher trouble)
+- **Local heat:** chaos gathers where building is dense and land is stripped. The overlay (`H`) shows it, and
+  troubles favour hot places
+- **Events** after the grace period: fires that spread, blight, rotting stores, accidents, quarrels, cracking
+  ground, wolves, and bigger moments that pause the game and ask you to choose
+- **Real losses:** buildings burn down, people are injured, and a second injury before healing kills
+- **Deeds:** hold a gathering to settle things, or a night of misrule to stir them and catch Flux
+- **The Grand Chaos clock** fills as the days pass. Its final trials are not in the game yet
+
+### Interface
+
+- Everything is reached from tabs in the top bar: **Build** (`B`), **People** (`V`), **Chaos** (`K`) and
+  **Menu** (`M`)
+- Resources and the chaos meter sit in the top bar
+- Custom tooltips explain resources, jobs, buildings, tools, forces on chaos and more
+- The art and sound gallery and the test controls moved into the menu
+
+Saves from v0.6.0 still load.
+
+### How to run (no internet needed)
+
+Download the archive for your system below, extract it and start `civ` (`civ.exe` on Windows). The game opens
+in your web browser, which needs WebGL. Details are in the included `HOW-TO-RUN.txt`.
+
 ## v0.6.0: First settlement
 
 CiV is now playable: you run a small camp and keep it fed and growing.

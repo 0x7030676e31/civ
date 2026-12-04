@@ -4,7 +4,7 @@ import { chaosBand, useLab } from "./labStore";
 import { playSfx } from "./audioBridge";
 
 export function UiKit() {
-    const chaos = useLab((s) => s.chaos);
+    const chaos = useLab((s) => s.chaos ?? 0.1);
     const band = chaosBand(chaos);
 
     return (

@@ -39,16 +39,17 @@ const rules = (wood: number, stone: number, use: string, beds?: number): Buildin
 });
 
 export const BUILDING_RULES: Record<string, BuildingRules> = {
-    campfire: rules(4, 0, "A place to gather. Goods are dropped here if there is no storehouse"),
+    campfire: rules(4, 0, "A place to gather, which calms. Goods are dropped here if there is no storehouse"),
     storehouse: rules(30, 3, "Gatherers carry their goods to the nearest one"),
     "hide-tent": rules(10, 0, "A home for 3", 3),
     "round-hut": rules(20, 3, "A home for 4", 4),
     cottage: rules(30, 13, "A home for 5", 5),
     "crop-plot": rules(8, 0, "Farmers grow grain here from spring to autumn"),
-    temple: rules(30, 60, "A priest here gathers knowledge"),
+    shrine: rules(8, 12, "Calms chaos around it"),
+    temple: rules(30, 60, "Calms chaos far around, and a priest here gathers knowledge"),
     "flux-altar": rules(5, 35, "A flux-weaver draws Flux from it, by day or night"),
-    lantern: rules(4, 0, "Lights the way, and keeps wolves wary"),
-    well: rules(4, 12, "No use yet"),
+    lantern: rules(4, 0, "Lights the way, keeps wolves wary and calms a little"),
+    well: rules(4, 12, "Water to fight fires nearby, and a little calm"),
     woodpile: rules(3, 0, "No use yet"),
     smithy: rules(40, 34, "No use yet"),
     windmill: rules(50, 24, "No use yet"),

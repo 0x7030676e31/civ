@@ -1,3 +1,5 @@
+import { ACTIONS, type ChaosAction } from "../chaos/chaos";
+import type { Force } from "../chaos/pressure";
 import { homes } from "../settlement/work";
 import { APPETITE, type Message, type World } from "../settlement/world";
 import { JOBS, type Job } from "./jobs";
@@ -10,6 +12,23 @@ export interface VillagerInfo {
     job: Job;
     activity: string;
     carrying: string | null;
+    hurt: boolean;
+}
+
+export interface ChaosInfo {
+    level: number;
+    target: number;
+    summary: string;
+    clock: number;
+    grace: boolean;
+    sources: Force[];
+    sinks: Force[];
+    actions: (ChaosAction & { ready: boolean; wait: string })[];
+    dilemma: {
+        title: string;
+        text: string;
+        options: { label: string; detail: string; cost: string; available: boolean }[];
+    } | null;
 }
 
 /** A plain copy of what the interface shows, taken a few times a second. */
@@ -29,6 +48,47 @@ export interface Snapshot {
     villagers: VillagerInfo[];
     messages: Message[];
     affordable: Record<string, boolean>;
+    /** Knowledge people come upon in a day. */
+    insight: number;
+    chaos: ChaosInfo;
+}
+
+function chaosInfo(world: World): ChaosInfo {
+    const { chaos } = world;
+    const { pending } = chaos;
+
+    return {
+        level: chaos.level,
+        target: Math.max(0, Math.min(100, chaos.pressure.target + chaos.push)),
+        summary: chaos.band.summary,
+        clock: chaos.clock,
+        grace: world.graceDaysLeft > 0,
+        sources: chaos.pressure.sources,
+        sinks: chaos.pressure.sinks,
+        actions: ACTIONS.map((action) => {
+            const wait = chaos.waitFor(world, action);
+
+            return {
+                ...action,
+                ready: !wait && world.food >= action.food,
+                wait: wait ? `${Math.ceil(wait)}s` : "",
+            };
+        }),
+        dilemma: pending
+            ? {
+                  title: pending.title,
+                  text: pending.text,
+                  options: pending.options.map((option) => ({
+                      label: option.label,
+                      detail: option.detail,
+                      cost: Object.entries(option.cost ?? {})
+                          .map(([name, amount]) => `${amount} ${name}`)
+                          .join(", "),
+                      available: chaos.canPay(world, option),
+                  })),
+              }
+            : null,
+    };
 }
 
 export function takeSnapshot(world: World, buildings: string[]): Snapshot {
@@ -45,13 +105,16 @@ export function takeSnapshot(world: World, buildings: string[]): Snapshot {
         free: world.available,
         beds: homes(world).reduce((sum, home) => sum + (rulesFor(home.type).beds ?? 0), 0),
         jobs: Object.fromEntries(JOBS.map((job) => [job, world.jobCount(job)])) as Record<Job, number>,
-        villagers: world.villagers.map(({ id, name, job, activity, load }) => ({
+        villagers: world.villagers.map(({ id, name, job, activity, load, hurt }) => ({
             id,
             name,
             job,
             activity,
+            hurt: hurt > 0,
             carrying: load ? `${load.amount} ${load.resource}` : null,
         })),
+        insight: world.villagers.length * world.chaos.band.insight,
+        chaos: chaosInfo(world),
         // Old news is not worth showing.
         messages: world.messages.filter((message) => world.elapsed - message.at < 90).slice(-4),
         affordable: Object.fromEntries(buildings.map((type) => [type, world.canAfford(type)])),

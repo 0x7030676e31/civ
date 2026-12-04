@@ -31,16 +31,19 @@ export function ensureAudio() {
 
     const apply = (state = labStore.getState()) => {
         music.setEra(state.era);
-        music.setChaos(state.chaos);
+        const chaos = state.chaos ?? (gameStore.getState().snapshot?.chaos.level ?? 15) / 100;
+
+        music.setChaos(chaos);
         ambience.season =
             state.season === "auto" ? (gameStore.getState().snapshot?.season ?? "spring") : state.season;
-        ambience.setChaos(state.chaos);
+        ambience.setChaos(chaos);
         toggle(music, state.musicOn);
         toggle(ambience, state.ambienceOn);
     };
 
     apply();
     labStore.subscribe((state) => apply(state));
+    gameStore.subscribe(() => apply(labStore.getState()));
 
     return bridge;
 }

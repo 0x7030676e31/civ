@@ -28,7 +28,7 @@ export function SoundLab() {
     const musicOn = useLab((state) => state.musicOn);
     const ambienceOn = useLab((state) => state.ambienceOn);
     const era = useLab((state) => state.era);
-    const chaos = useLab((state) => state.chaos);
+    const chaos = useLab((state) => state.chaos ?? 0.1);
     const set = useLab((state) => state.set);
     const theme = ERA_MUSIC.find((music) => music.era === era)!;
 

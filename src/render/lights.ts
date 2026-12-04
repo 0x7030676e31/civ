@@ -36,5 +36,17 @@ export function buildingLights(
         }
     }
 
+    for (const building of world.chaos.burning) {
+        if (building.fire) {
+            lights.push({
+                x: (building.tx + building.width / 2) * TILE,
+                y: (building.ty + building.height) * TILE - 18,
+                radius: 40 + building.fire.strength * 50,
+                color: 0xff8a3c,
+                flicker: 1.6,
+            });
+        }
+    }
+
     return lights;
 }

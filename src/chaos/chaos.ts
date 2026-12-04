@@ -1,0 +1,337 @@
+import { DAY_SECONDS } from "../atmosphere/sky";
+import { inGrace } from "../game/calendar";
+import { smooth } from "../world/math";
+import type { Building } from "../settlement/settlement";
+import type { World } from "../settlement/world";
+import { bandAt, BANDS, type Band } from "./bands";
+import { buildingName, DILEMMAS, flammable, TROUBLES, type Dilemma, type Option } from "./events";
+import { districtOf, HeatMap } from "./heat";
+import { pressureOn, type Pressure } from "./pressure";
+
+/** Level moves towards its target at this rate per second: about half the way in half a day. */
+const DRIFT = 0.69 / (DAY_SECONDS * 0.5);
+/** Stirred-up or soothed chaos wears off over about a day. */
+const FADE = 0.69 / DAY_SECONDS;
+const HEAT_SECONDS = 2;
+/** How much of the Grand Chaos clock passes in a day, calm and wild. */
+const CLOCK_PER_DAY = { base: 3.5, wild: 5 };
+const DILEMMA_SHARE = 0.35;
+
+/** Fire: how fast it grows, damages, and is beaten back, per second. */
+const FIRE = { start: 0.35, grow: 0.012, damage: 1 / 55, fought: 0.075, rained: 0.025, spread: 0.02 };
+
+export interface ChaosAction {
+    id: "gathering" | "misrule";
+    name: string;
+    detail: string;
+    food: number;
+    effect: number;
+    flux: number;
+}
+
+export const ACTIONS: ChaosAction[] = [
+    {
+        id: "gathering",
+        name: "Hold a gathering",
+        detail: "Songs by the fire settle people",
+        food: 15,
+        effect: -12,
+        flux: 0,
+    },
+    {
+        id: "misrule",
+        name: "Night of misrule",
+        detail: "Stir things up on purpose, and catch the Flux",
+        food: 15,
+        effect: 16,
+        flux: 3,
+    },
+];
+
+export interface ChaosData {
+    level: number;
+    push: number;
+    clock: number;
+    nextTrouble: number;
+    cooldowns: Record<string, number>;
+    residue: [string, number][];
+    pending: string | null;
+}
+
+/**
+ * The heart of the game: a meter that growth pushes up and calm pulls down, a map
+ * of where it gathers, the troubles it brings and the clock running towards the
+ * Grand Chaos.
+ */
+export class Chaos {
+    /** 0 to 100. */
+    level = 0;
+    /** The part stirred up or soothed by events, which wears off. */
+    push = 0;
+    /** 0 to 100: how near the Grand Chaos is. */
+    clock = 0;
+    readonly heat = new HeatMap();
+    pressure: Pressure = { sources: [], sinks: [], target: 0 };
+    /** A choice waiting for the player. The game stands still until it is made. */
+    pending: Dilemma | null = null;
+    burning: Building[] = [];
+
+    private nextTrouble = 1;
+    private cooldowns: Record<string, number> = {};
+    /** Heat left behind by troubles, by district. */
+    private residue = new Map<string, number>();
+    private sinceHeat = HEAT_SECONDS;
+    private clockSpoken = false;
+
+    get band(): Band {
+        return bandAt(this.level);
+    }
+
+    /** Pushes chaos up or down for a while. */
+    stir(amount: number) {
+        this.push += amount;
+        this.level = Math.max(0, Math.min(100, this.level + amount * 0.6));
+    }
+
+    /** Leaves heat behind where something went wrong. */
+    scar(tx: number, ty: number, amount: number) {
+        const { column, row } = districtOf(tx, ty);
+        const id = `${column},${row}`;
+
+        this.residue.set(id, (this.residue.get(id) ?? 0) + amount);
+    }
+
+    /** Sets the starting level to where things stand, without any drift. */
+    settle(world: World) {
+        this.heat.rebuild(world, this.residue);
+        this.pressure = pressureOn(world);
+        this.level = this.pressure.target;
+    }
+
+    ignite(world: World, building: Building) {
+        building.fire = { strength: FIRE.start, damage: 0 };
+        this.burning.push(building);
+        this.scar(building.tx, building.ty, 0.4);
+        world.log(
+            `Fire! The ${buildingName(building)} is burning. Wardens and idle hands will fight it.`,
+            "bad",
+        );
+    }
+
+    update(world: World, delta: number) {
+        const days = delta / DAY_SECONDS;
+
+        this.sinceHeat += delta;
+
+        if (this.sinceHeat >= HEAT_SECONDS) {
+            this.sinceHeat = 0;
+            this.heat.rebuild(world, this.residue);
+            this.pressure = pressureOn(world);
+
+            for (const [id, amount] of this.residue) {
+                const left = amount * Math.exp(-FADE * HEAT_SECONDS);
+
+                if (left < 0.02) {
+                    this.residue.delete(id);
+                } else {
+                    this.residue.set(id, left);
+                }
+            }
+        }
+
+        this.push = smooth(this.push, 0, FADE, delta);
+        this.level = smooth(
+            this.level,
+            Math.max(0, Math.min(100, this.pressure.target + this.push)),
+            DRIFT,
+            delta,
+        );
+        world.stock.knowledge += world.villagers.length * this.band.insight * days;
+        this.clock = Math.min(
+            100,
+            this.clock + (CLOCK_PER_DAY.base + (this.level / 100) * CLOCK_PER_DAY.wild) * days,
+        );
+
+        if (this.clock >= 100 && !this.clockSpoken) {
+            this.clockSpoken = true;
+            world.log(
+                "The sky holds its breath: the Grand Chaos is due. Its trials are yet to be written.",
+                "bad",
+            );
+        }
+
+        this.burn(world, delta);
+        this.brew(world, days);
+    }
+
+    private burn(world: World, delta: number) {
+        this.burning = this.burning.filter(
+            (building) => building.fire && world.settlement.buildings.has(building.id),
+        );
+
+        for (const building of this.burning) {
+            const fire = building.fire!;
+            const fighters = world.villagers.filter((villager) => villager.fighting === building.id).length;
+            const watered = world.settlement
+                .finished("well")
+                .some((well) => Math.hypot(well.tx - building.tx, well.ty - building.ty) < 9);
+            const beaten = fighters * FIRE.fought * (watered ? 1.7 : 1) + world.sky.now.rain * FIRE.rained;
+
+            fire.strength = Math.min(1, fire.strength + (FIRE.grow - beaten) * delta);
+            fire.damage += Math.max(0, fire.strength) * FIRE.damage * delta;
+
+            if (fire.strength <= 0) {
+                building.fire = undefined;
+                world.log(`The fire at the ${buildingName(building)} is out.`, "good");
+            } else if (fire.damage >= 1) {
+                building.fire = undefined;
+                world.ruin(building);
+            } else if (fire.strength > 0.8 && world.rng.chance(FIRE.spread * delta)) {
+                const near = [...world.settlement.buildings.values()].find(
+                    (other) =>
+                        other !== building &&
+                        flammable(other) &&
+                        Math.hypot(other.tx - building.tx, other.ty - building.ty) < 5,
+                );
+
+                if (near) {
+                    this.ignite(world, near);
+
+                    return;
+                }
+            }
+        }
+    }
+
+    /** Lets trouble ripen. Nothing happens during the grace period. */
+    private brew(world: World, days: number) {
+        if (inGrace(world.elapsed) || this.pending || !world.villagers.length) {
+            return;
+        }
+
+        const { troubleEvery } = this.band;
+
+        // Even stagnation brings a question now and then.
+        this.nextTrouble -= days / (troubleEvery ?? 1.6);
+
+        if (this.nextTrouble > 0) {
+            return;
+        }
+
+        this.nextTrouble = world.rng.range(0.7, 1.35);
+
+        const rank = (id: string) => BANDS.findIndex((band) => band.id === id);
+        const reached = rank(this.band.id);
+
+        if (!troubleEvery || world.rng.chance(DILEMMA_SHARE)) {
+            const options = DILEMMAS.filter(
+                (entry) => rank(entry.from) <= reached && (entry.applies?.(world) ?? true),
+            );
+
+            this.pending = pickWeighted(world, options);
+
+            return;
+        }
+
+        const troubles = TROUBLES.filter((entry) => rank(entry.from) <= reached);
+
+        // A trouble with nothing to strike passes the turn to another.
+        for (let attempt = 0; attempt < 4; attempt++) {
+            if (pickWeighted(world, troubles)?.strike(world)) {
+                return;
+            }
+        }
+    }
+
+    // ───────────── answers and deeds ─────────────
+
+    canPay(world: World, option: Option): boolean {
+        const { wood = 0, stone = 0, food = 0 } = option.cost ?? {};
+        const free = world.available;
+
+        return (
+            (!wood || free.wood >= wood) && (!stone || free.stone >= stone) && (!food || world.food >= food)
+        );
+    }
+
+    answer(world: World, index: number): boolean {
+        const option = this.pending?.options[index];
+
+        if (!option || !this.canPay(world, option)) {
+            return false;
+        }
+
+        world.stock.wood -= option.cost?.wood ?? 0;
+        world.stock.stone -= option.cost?.stone ?? 0;
+        world.loseFood(option.cost?.food ?? 0);
+        world.log(`${this.pending!.title}: ${option.label.toLowerCase()}.`);
+        this.pending = null;
+        option.take(world);
+
+        return true;
+    }
+
+    /** Seconds until a deed can be done again; 0 when ready. */
+    waitFor(world: World, action: ChaosAction): number {
+        return Math.max(0, (this.cooldowns[action.id] ?? 0) - world.elapsed);
+    }
+
+    perform(world: World, id: ChaosAction["id"]): boolean {
+        const action = ACTIONS.find((entry) => entry.id === id)!;
+
+        if (this.waitFor(world, action) > 0 || world.food < action.food) {
+            return false;
+        }
+
+        world.loseFood(action.food);
+        world.stock.flux += action.flux;
+        this.stir(action.effect);
+        this.cooldowns[action.id] = world.elapsed + DAY_SECONDS;
+        world.log(`${action.name}: chaos ${action.effect > 0 ? "rises" : "settles"}.`);
+
+        return true;
+    }
+
+    toData(): ChaosData {
+        return {
+            level: this.level,
+            push: this.push,
+            clock: this.clock,
+            nextTrouble: this.nextTrouble,
+            cooldowns: this.cooldowns,
+            residue: [...this.residue],
+            pending: this.pending?.id ?? null,
+        };
+    }
+
+    restore(world: World, data: ChaosData) {
+        this.level = data.level;
+        this.push = data.push;
+        this.clock = data.clock;
+        this.clockSpoken = data.clock >= 100;
+        this.nextTrouble = data.nextTrouble;
+        this.cooldowns = { ...data.cooldowns };
+        this.residue = new Map(data.residue);
+        this.pending = DILEMMAS.find((entry) => entry.id === data.pending) ?? null;
+        this.burning = [...world.settlement.buildings.values()].filter((building) => building.fire);
+        this.heat.rebuild(world, this.residue);
+        this.pressure = pressureOn(world);
+    }
+}
+
+function pickWeighted<T extends { weight: number }>(world: World, options: T[]): T | null {
+    let roll = world.rng.range(
+        0,
+        options.reduce((sum, option) => sum + option.weight, 0),
+    );
+
+    for (const option of options) {
+        roll -= option.weight;
+
+        if (roll <= 0) {
+            return option;
+        }
+    }
+
+    return options[options.length - 1] ?? null;
+}

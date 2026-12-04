@@ -1,5 +1,6 @@
 import { Container, Graphics, Sprite, type Application } from "pixi.js";
 import type { TimeMode, WeatherMode } from "../atmosphere/sky";
+import { DISTRICT } from "../chaos/heat";
 import type { Season } from "../content/palette";
 import { saveGame, type World } from "../settlement/world";
 import { tileOf, type Tile, type TileArea } from "../settlement/tiles";
@@ -32,7 +33,10 @@ export interface RenderSettings {
     /** The villager being looked at, and whether the camera keeps with them. */
     selected: number | null;
     follow: boolean;
-    chaos: number;
+    /** Whether districts are tinted by their chaos. */
+    heat: boolean;
+    /** Overrides how chaotic things look; null follows the game. */
+    chaos: number | null;
     time: TimeMode;
     weather: WeatherMode;
     quality: Quality;
@@ -148,7 +152,7 @@ export class WorldRenderer {
         readonly world: World,
         private settings: RenderSettings,
     ) {
-        this.chaos = settings.chaos;
+        this.chaos = this.chaosTarget(settings, world);
         this.tool = new BuildTool(() => this.world);
 
         const workerCount = Math.min(6, Math.max(1, (navigator.hardwareConcurrency ?? 4) - 1));
@@ -171,6 +175,11 @@ export class WorldRenderer {
         const { view, site } = world;
 
         this.camera.jumpTo(view?.x ?? site.tx * TILE, view?.y ?? site.ty * TILE, view?.zoom ?? 2);
+    }
+
+    /** How chaotic the picture should look. The game's early chaos is shown gently. */
+    private chaosTarget(settings: RenderSettings, world: World): number {
+        return settings.chaos ?? (world.chaos.level / 100) * 0.8;
     }
 
     private applySettings() {
@@ -244,7 +253,10 @@ export class WorldRenderer {
     }
 
     private advance(delta: number) {
-        for (let left = delta * this.settings.speed; left > 0; left -= STEP) {
+        // A waiting choice stops time.
+        const speed = this.world.chaos.pending ? 0 : this.settings.speed;
+
+        for (let left = delta * speed; left > 0; left -= STEP) {
             this.world.update(Math.min(STEP, left));
         }
 
@@ -291,7 +303,7 @@ export class WorldRenderer {
             this.delta = delta;
             this.time += delta;
             this.stats.fps = smooth(this.stats.fps, 1 / Math.max(delta, 0.001), 3, delta);
-            this.chaos = smooth(this.chaos, this.settings.chaos, CHAOS_RATE, delta);
+            this.chaos = smooth(this.chaos, this.chaosTarget(this.settings, this.world), CHAOS_RATE, delta);
             this.advance(delta);
             this.camera.update(delta);
             this.render();
@@ -628,6 +640,30 @@ export class WorldRenderer {
         layers.shadows.alpha = this.world.sky.shadow.strength;
     }
 
+    /** Tints each district by how much chaos gathers in it. */
+    private drawHeat(marks: Graphics, view: View) {
+        const size = DISTRICT * TILE;
+
+        for (const { column, row, heat } of this.world.chaos.heat.districts) {
+            const x = column * size;
+            const y = row * size;
+
+            if (
+                Math.abs(heat) < 0.05 ||
+                x > view.left + view.width ||
+                x + size < view.left ||
+                y > view.top + view.height ||
+                y + size < view.top
+            ) {
+                continue;
+            }
+
+            const color = heat > 0 ? 0xdf499d : 0x74c2bd;
+
+            marks.rect(x + 1, y + 1, size - 2, size - 2).fill({ color, alpha: 0.08 + Math.abs(heat) * 0.34 });
+        }
+    }
+
     private drawPreview(preview: Preview | null, view: View) {
         const { overlay, marks, ghost } = this.layers!;
         const { zoom } = this.camera;
@@ -636,6 +672,10 @@ export class WorldRenderer {
         overlay.scale.set(zoom);
         marks.clear();
         ghost.visible = false;
+
+        if (this.settings.heat) {
+            this.drawHeat(marks, view);
+        }
 
         if (!preview) {
             return;

@@ -15,6 +15,13 @@ export interface Site {
     progress: number;
 }
 
+export interface Fire {
+    /** 0 (out) to 1 (raging). */
+    strength: number;
+    /** At 1 the building is lost. */
+    damage: number;
+}
+
 export interface Crop {
     /** 0 (sown) to 1 (ripe). */
     growth: number;
@@ -28,6 +35,7 @@ export interface Building extends TileArea {
     /** Present until the building is finished. */
     site?: Site;
     crop?: Crop;
+    fire?: Fire;
 }
 
 export function plantKey(plant: { x: number; y: number }): string {

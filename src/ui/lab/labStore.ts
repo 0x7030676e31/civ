@@ -7,8 +7,10 @@ import type { Quality } from "../../render/detail";
 export interface LabState {
     /** The season shown, or "auto" to follow the calendar. */
     season: Season | "auto";
-    /** 0 … 1 */
-    chaos: number;
+    /** Overrides how chaotic things look, 0 to 1; null follows the game. */
+    chaos: number | null;
+    /** The game itself, or the gallery of art and sound. */
+    view: "game" | "lab";
     era: number;
     time: TimeMode;
     weather: WeatherMode;
@@ -24,7 +26,8 @@ export interface LabState {
  */
 export const labStore = createStore<LabState>((set) => ({
     season: "auto",
-    chaos: 0.1,
+    chaos: null,
+    view: "game",
     era: 1,
     time: "cycle",
     weather: "auto",

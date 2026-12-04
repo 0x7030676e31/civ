@@ -1,5 +1,7 @@
 import { DAY_SECONDS, Sky } from "../atmosphere/sky";
+import { Chaos, type ChaosData } from "../chaos/chaos";
 import { createRng, type Rng } from "../core/rng";
+import { isTree } from "../world/vegetation";
 import { getSpriteDef } from "../render/sprites";
 import type { Season } from "../content/palette";
 import { dayNumber, FIRST_HOUR, GRACE_DAYS, inGrace, seasonAt } from "../game/calendar";
@@ -71,6 +73,7 @@ export interface WorldData {
     settlement: SettlementData;
     villagers: VillagerData[];
     view: { x: number; y: number; zoom: number } | null;
+    chaos?: ChaosData;
 }
 
 /**
@@ -88,6 +91,7 @@ export class World {
     villagers: Villager[] = [];
     readonly creatures: Creature[];
     readonly fish: Fish[];
+    readonly chaos = new Chaos();
     /** What the sky is doing to life in the world right now. */
     conditions: Conditions = CALM;
     /** Seconds since the founding. */
@@ -111,6 +115,7 @@ export class World {
     private tick = 0;
     private wasNight = false;
     private wasHungry = false;
+    private toldHunger = -DAY_SECONDS;
 
     constructor(
         readonly seed: string,
@@ -136,6 +141,12 @@ export class World {
 
         this.creatures = spawnCreatures(this.settlement, this.site, this.rng);
         this.fish = spawnFish(this.terrain, this.site, this.rng);
+
+        if (saved?.chaos) {
+            this.chaos.restore(this, saved.chaos);
+        } else {
+            this.chaos.settle(this);
+        }
     }
 
     private found() {
@@ -199,6 +210,7 @@ export class World {
                 load,
             })),
             view: this.view,
+            chaos: this.chaos.toData(),
         });
     }
 
@@ -433,6 +445,100 @@ export class World {
         }
     }
 
+    // ───────────── misfortune and fortune ─────────────
+
+    get food(): number {
+        return foodIn(this.stock);
+    }
+
+    /** Takes food from the stores, spoiling kinds first. Returns how much there was to take. */
+    loseFood(amount: number): number {
+        let left = amount;
+
+        for (const food of FOODS) {
+            const taken = Math.min(left, this.stock[food]);
+
+            this.stock[food] -= taken;
+            left -= taken;
+        }
+
+        return amount - left;
+    }
+
+    /** A second injury before the first has healed is fatal. */
+    injure(villager: Villager, how: string) {
+        if (villager.hurt > 0) {
+            this.remove(villager, `${villager.name} ${how} and did not survive.`);
+
+            return;
+        }
+
+        villager.wound(DAY_SECONDS);
+        this.log(`${villager.name} ${how} and must rest.`, "bad");
+    }
+
+    depart(why: string) {
+        if (this.villagers.length > 1) {
+            const leaver = this.rng.pick(this.villagers);
+
+            this.remove(leaver, `${leaver.name} ${why}.`);
+        }
+    }
+
+    private remove(villager: Villager, news: string) {
+        villager.drop();
+        this.villagers = this.villagers.filter((entry) => entry !== villager);
+        this.log(news, "bad");
+
+        if (!this.villagers.length) {
+            this.log("The settlement has been abandoned. Start a new game.", "bad");
+        }
+    }
+
+    /** A newcomer joins, without work as yet. */
+    arrive() {
+        const taken = new Set(this.villagers.map((villager) => villager.name));
+        const spare = NAMES.filter((name) => !taken.has(name));
+        const id = Math.max(0, ...this.villagers.map((villager) => villager.id)) + 1;
+        const name = spare.length ? this.rng.pick(spare) : `Newcomer ${id}`;
+        const start = { tx: this.site.tx + this.rng.int(-2, 2), ty: this.site.ty + 2 };
+
+        this.villagers.push(new Villager(id, name, "idle", start, this.rng.range(0, 6), this.rng));
+        this.log(`${name} has joined you.`, "good");
+    }
+
+    /** A building lost to fire, with whoever was caught inside. */
+    ruin(building: Building) {
+        this.log(`The ${getSpriteDef(building.type).name} has burned to the ground.`, "bad");
+
+        for (const villager of this.villagers.filter((entry) => entry.indoors?.id === building.id)) {
+            if (this.rng.chance(0.2)) {
+                this.remove(villager, `${villager.name} died in the fire.`);
+            } else {
+                this.injure(villager, "escaped the flames, burned");
+            }
+        }
+
+        this.chaos.stir(6);
+        this.settlement.demolish(building.tx, building.ty);
+    }
+
+    /** Fire takes the trees nearest the camp. */
+    burnWoods(count: number) {
+        let burned = 0;
+
+        searchOutward(this.site, Math.min(30, this.surveyed), (tile) => {
+            for (const plant of this.terrain.at(tile.tx, tile.ty).plants) {
+                if (isTree(plant.kind) && !this.settlement.isRemoved(plant)) {
+                    this.settlement.fell(plant, this.elapsed + 4 * DAY_SECONDS);
+                    burned++;
+                }
+            }
+
+            return burned >= count ? true : null;
+        });
+    }
+
     // ───────────── the passing of time ─────────────
 
     update(delta: number) {
@@ -454,6 +560,7 @@ export class World {
         }
 
         this.updateFish(delta);
+        this.chaos.update(this, delta);
         this.eat(delta);
         this.growCrops(delta);
         this.hazards(delta);
@@ -501,7 +608,9 @@ export class World {
 
         const hungry = this.hunger > 0.08;
 
-        if (hungry && !this.wasHungry) {
+        // Said once a day at most, however often the stores run dry and fill again.
+        if (hungry && !this.wasHungry && this.elapsed - this.toldHunger > DAY_SECONDS) {
+            this.toldHunger = this.elapsed;
             this.log(
                 inGrace(this.elapsed)
                     ? "The food has run out. Nobody leaves yet, but act soon."
@@ -523,14 +632,8 @@ export class World {
             const leaver =
                 this.villagers.find((villager) => villager.job === "idle") ?? this.rng.pick(this.villagers);
 
-            leaver.drop();
-            this.villagers = this.villagers.filter((villager) => villager !== leaver);
             this.hunger -= 0.5;
-            this.log(`${leaver.name} has left: there was nothing to eat.`, "bad");
-
-            if (!this.villagers.length) {
-                this.log("The settlement has been abandoned. Start a new game.", "bad");
-            }
+            this.remove(leaver, `${leaver.name} has left: there was nothing to eat.`);
         }
     }
 
@@ -565,7 +668,7 @@ export class World {
             return;
         }
 
-        if (this.conditions.storm && this.settlement.roads.size && this.rng.chance(delta / 45)) {
+        if (this.conditions.storm && this.settlement.roads.size && this.rng.chance(delta / 100)) {
             const roads = [...this.settlement.roads];
             const key = roads[this.rng.int(0, roads.length - 1)]!;
 
@@ -580,15 +683,13 @@ export class World {
         ) {
             const lanterns = this.settlement.finished("lantern").length;
 
-            if (this.rng.chance(0.6 / (1 + lanterns * 0.25)) && foodIn(this.stock) > 1) {
-                let taken = 8;
-
-                for (const food of ["meat", "fish", "grain", "berries"] as const) {
-                    const lost = Math.min(taken, this.stock[food]);
-
-                    this.stock[food] -= lost;
-                    taken -= lost;
-                }
+            if (
+                this.rng.chance(
+                    this.chaos.level / 130 / (1 + lanterns * 0.25 + this.jobCount("warden") * 0.5),
+                ) &&
+                foodIn(this.stock) > 1
+            ) {
+                this.loseFood(8);
 
                 this.log("Wolves raided the stores in the night. Lanterns keep them wary.", "bad");
             }

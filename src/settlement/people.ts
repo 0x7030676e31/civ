@@ -35,6 +35,7 @@ export class Villager {
         private rng: Rng,
     ) {
         this.walker = new Walker(tileCenter(start.tx, start.ty), rng.range(20, 28), "small");
+        this.walker.gait = phase;
         this.timer = rng.range(0, 3);
     }
 

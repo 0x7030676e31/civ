@@ -2,7 +2,7 @@ import type { PaletteKey } from "../../content/palette";
 import type { KeyGrid } from "../pixels";
 import { Painter } from "./painter";
 
-type Feature = "antlers" | "tusks" | "wool" | "longEars" | "bristles";
+type Feature = "antlers" | "tusks" | "wool" | "bristles";
 
 /** Body measurements of a four-legged animal, drawn facing right. */
 interface Anatomy {
@@ -73,17 +73,6 @@ const SPECIES: Record<string, Anatomy> = {
         tail: { length: 4, rise: -3 },
         features: ["tusks"],
     },
-    hare: {
-        canvas: [20, 22],
-        body: { length: 8, height: 6 },
-        legLength: 2,
-        legWidth: 2,
-        stride: 2,
-        head: { radius: 2.8, forward: 2, rise: 3, snout: 1 },
-        coat: { dark: "n", mid: "N", light: "s", belly: "c" },
-        tail: { length: 1, rise: 2 },
-        features: ["longEars"],
-    },
 };
 
 interface Pose {
@@ -95,13 +84,11 @@ interface Pose {
 
 function drawQuadruped(anatomy: Anatomy, pose: Pose): KeyGrid {
     const [width, height] = anatomy.canvas;
-    const painter = new Painter(width, height);
+    const painter = new Painter(width, height, 6);
     const { body, coat, head, legLength } = anatomy;
     const ground = height - 4;
     const moving = pose.step !== null;
-    // Long-eared animals hop; the others only bob gently.
-    const bounce = anatomy.features.includes("longEars") ? 4 : 1;
-    const bob = moving ? Math.round(Math.abs(Math.sin(pose.step! * Math.PI * 2)) * bounce) : 0;
+    const bob = moving ? Math.round(Math.abs(Math.sin(pose.step! * Math.PI * 2))) : 0;
     const centerX = width / 2 - head.forward / 2 - 1;
     const centerY = ground - legLength - body.height / 2 + 1 - bob;
     const front = centerX + body.length / 2 - anatomy.legWidth - 1;
@@ -201,19 +188,14 @@ function drawQuadruped(anatomy: Anatomy, pose: Pose): KeyGrid {
 
     painter.set(headX + 1, headY - 1, "k");
 
-    if (anatomy.features.includes("longEars")) {
-        painter.line(headX - 1, headY - 2, headX - 3, headY - 7, coat.mid, 2);
-        painter.line(headX + 1, headY - 2, headX + 1, headY - 7, coat.light, 2);
-    } else {
-        painter.polygon(
-            [
-                [headX - 3, headY - 1],
-                [headX - 2, headY - head.radius - 3],
-                [headX + 1, headY - head.radius + 1],
-            ],
-            anatomy.features.includes("wool") ? "K" : coat.dark,
-        );
-    }
+    painter.polygon(
+        [
+            [headX - 3, headY - 1],
+            [headX - 2, headY - head.radius - 3],
+            [headX + 1, headY - head.radius + 1],
+        ],
+        anatomy.features.includes("wool") ? "K" : coat.dark,
+    );
 
     if (anatomy.features.includes("antlers")) {
         painter.line(headX, headY - 3, headX - 2, headY - 11, "s");
@@ -241,10 +223,88 @@ function drawQuadruped(anatomy: Anatomy, pose: Pose): KeyGrid {
     return painter.grid;
 }
 
+interface Hop {
+    /** Height above the ground. */
+    lift: number;
+    /** 0 gathered into a ball, 1 stretched out in mid-leap. */
+    stretch: number;
+    /** Head and chest raised (negative) or dipped (positive). */
+    tilt: number;
+}
+
+/** One bound: gather, push off, fly stretched out, land on the forepaws, gather again. */
+const BOUND: Hop[] = [
+    { lift: 0, stretch: 0, tilt: 0 },
+    { lift: 0, stretch: 0.35, tilt: -1 },
+    { lift: 2, stretch: 0.8, tilt: -2 },
+    { lift: 4, stretch: 1, tilt: -1 },
+    { lift: 4, stretch: 1, tilt: 0 },
+    { lift: 2, stretch: 0.7, tilt: 2 },
+    { lift: 0, stretch: 0.3, tilt: 1 },
+    { lift: 0, stretch: 0, tilt: 0 },
+];
+
+/** A hare, long and low, drawn facing right. */
+function drawHare({ lift, stretch, tilt }: Hop, nibble = 0): KeyGrid {
+    const painter = new Painter(24, 20, 5);
+    const ground = 17;
+    const x = 10;
+    const y = ground - 5 - lift;
+    const headX = x + 6 + stretch * 1.5;
+    const headY = y - 3 + tilt + nibble * 3;
+    const flying = stretch > 0.5;
+
+    // Far legs
+    if (flying) {
+        painter.line(x - 4, y + 1, x - 8 - stretch * 2, y + 2, "B", 2);
+        painter.line(x + 4, y + 1, x + 8, y + 4, "B", 2);
+    }
+
+    // Ears lie back in flight and stand up at rest.
+    painter.line(headX - 1, headY - 1, headX - 3 - stretch * 4, headY - 7 + stretch * 4, "n", 2);
+    painter.line(headX, headY - 1, headX - 1 - stretch * 4, headY - 7 + stretch * 3.5, "N", 2);
+
+    painter.ball(x - 7 - stretch, y - 0.5, 1.8, 1.8, ["c", "W", "W"]);
+    painter.ball(x + 1, y + 0.5, 5.5 + stretch * 1.2, 3.4 - stretch * 0.5, ["n", "N", "N", "s"]);
+    painter.ball(x - 3 - stretch, y, 4.2 - stretch * 0.6, 3.8 - stretch * 0.9, ["n", "N", "N", "s"]);
+    painter.ellipse(x + 2, y + 2.4, 3.6, 1.1, "c");
+
+    // Near legs: long hind feet flat on the ground, or reaching in flight.
+    if (flying) {
+        painter.line(x - 4, y + 2, x - 8 - stretch, y + 4, "n", 2);
+        painter.line(x + 4, y + 2, x + 7, y + 5, "N", 2);
+    } else {
+        painter.ball(x - 3, y + 2, 2.8, 2.4, ["B", "n", "N"]);
+        painter.rect(x - 4 - stretch * 4, ground - lift, 6, 1, "n");
+        painter.line(x + 4, y + 2, x + 4 + stretch * 3, ground - lift, "N", 2);
+    }
+
+    painter.ball(headX, headY, 3, 2.7, ["n", "N", "N", "s"]);
+    painter.set(headX + 1, headY - 1, "k");
+    painter.set(headX + 3, headY, "R");
+    painter.outline("k");
+    painter.shadow(x + 1, ground + 1, 7.5 - lift * 0.6, 1.8);
+
+    return painter.grid;
+}
+
+function hareAnimations(): Record<string, KeyGrid[]> {
+    const sit: Hop = { lift: 0, stretch: 0, tilt: -1 };
+
+    return {
+        walk: BOUND.map((hop) => drawHare(hop)),
+        idle: [0, 0, 0, 0.5, 1, 0.7, 1, 0].map((nibble) => drawHare(sit, nibble)),
+    };
+}
+
 const WALK_FRAMES = 8;
 
 /** Walk and graze cycles for a species. Frames face right; mirror them to face left. */
 export function animalAnimations(species: string): Record<string, KeyGrid[]> {
+    if (species === "hare") {
+        return hareAnimations();
+    }
+
     const anatomy = SPECIES[species]!;
     const grazeCycle = [0, 0, 0.5, 1, 0.9, 1, 0.5, 0];
 
@@ -258,7 +318,7 @@ export function animalAnimations(species: string): Record<string, KeyGrid[]> {
 
 export function chickenAnimations(): Record<string, KeyGrid[]> {
     const draw = (stepping: number, peck: number): KeyGrid => {
-        const painter = new Painter(16, 16);
+        const painter = new Painter(16, 16, 3);
         const headY = 5 + peck * 5;
         const headX = 10 + peck;
 
@@ -294,7 +354,7 @@ export function birdAnimations(): Record<string, KeyGrid[]> {
 
     return {
         walk: wingHeights.map((wing) => {
-            const painter = new Painter(16, 12);
+            const painter = new Painter(16, 12, 3);
 
             painter.ball(8, 6, 3.6, 2, ["K", "g", "G"]);
             painter.ball(11, 5, 1.8, 1.8, ["K", "g", "G"]);
@@ -319,7 +379,7 @@ export function butterflyAnimations(): Record<string, KeyGrid[]> {
 
     return {
         walk: spreads.map((spread) => {
-            const painter = new Painter(9, 7);
+            const painter = new Painter(9, 7, 2);
 
             for (const side of [-1, 1]) {
                 painter.ellipse(4.5 + side * (spread / 2 + 0.5), 2.5, spread / 2 + 0.4, 2, "E");
@@ -335,7 +395,7 @@ export function butterflyAnimations(): Record<string, KeyGrid[]> {
 
 /** The body of a fish seen from the side, nose raised or lowered by `pitch` pixels. */
 function leapingFish(pitch: number, flick: number): KeyGrid {
-    const painter = new Painter(20, 18);
+    const painter = new Painter(20, 18, 3);
     const slope = pitch / 8;
     const at = (x: number, y: number): [number, number] => [x, y - (x - 10) * slope];
 

@@ -20,6 +20,10 @@ export class Walker {
     flipX = false;
     /** Current speed as a share of top speed, eased towards what the ground allows. */
     pace = 0;
+    /** Seconds of walking animation played. It only ever moves forward, at a rate set by the pace. */
+    gait = 0;
+    /** For gaits that do not move evenly, such as hopping: how far each moment of the cycle carries. */
+    stride: (gait: number) => number = () => 1;
 
     private path: { x: number; y: number; tile: Tile }[] = [];
     private headingX = 0;
@@ -82,11 +86,12 @@ export class Walker {
         const ease = cost === Infinity ? 1 : 1 / Math.max(0.75, Math.min(2.6, cost));
 
         this.pace = smooth(this.pace, ease, PACE_RATE, delta);
+        this.gait += delta * (0.45 + this.pace * 0.55);
 
         const dx = next.x - this.x;
         const dy = next.y - this.y;
         const distance = Math.hypot(dx, dy);
-        const step = this.speed * this.pace * delta;
+        const step = this.speed * this.pace * this.stride(this.gait) * delta;
 
         if (distance <= Math.max(step, 0.5)) {
             this.x = next.x;
@@ -110,7 +115,10 @@ export class Walker {
             this.flipX = this.headingX < 0;
         }
 
-        if (Math.abs(this.headingX) > Math.abs(this.headingY) * 0.8) {
+        // A margin in favour of the current view stops diagonal walkers from flickering between two.
+        const bias = this.facing === "side" ? 0.65 : 1.05;
+
+        if (Math.abs(this.headingX) > Math.abs(this.headingY) * bias) {
             this.facing = "side";
 
             if (Math.abs(this.headingX) > 0.15) {

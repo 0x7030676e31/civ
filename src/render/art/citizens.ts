@@ -131,7 +131,7 @@ function drawHat(painter: Painter, look: Appearance, headY: number, facing: Faci
 }
 
 function drawCitizen(look: Appearance, facing: Facing, pose: Pose): KeyGrid {
-    const painter = new Painter(WIDTH, HEIGHT);
+    const painter = new Painter(WIDTH, HEIGHT, 7);
     const hip = GROUND - 6 + pose.bob;
     const shoulder = hip - 6;
     const headY = shoulder - 4;

@@ -30,6 +30,13 @@ const BY_BIOME: Partial<Record<BiomeId, string[]>> = {
     tundra: ["mammoth", "wolf"],
 };
 
+/** A hare covers ground while airborne and barely moves while gathering (see its eight frames). */
+function hopStride(gait: number): number {
+    const frame = Math.floor(gait * 12) % 8;
+
+    return frame >= 2 && frame <= 5 ? 1.8 : 0.2;
+}
+
 export class Creature {
     readonly walker: Walker;
     private rest: number;
@@ -44,6 +51,12 @@ export class Creature {
         const { speed, size } = SPECIES[species]!;
 
         this.walker = new Walker(tileCenter(home.tx, home.ty), speed, size);
+        this.walker.gait = phase;
+
+        if (species === "hare") {
+            this.walker.stride = hopStride;
+        }
+
         this.rest = rng.range(0, 4);
     }
 

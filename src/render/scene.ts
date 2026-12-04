@@ -40,12 +40,12 @@ function addPeople(scene: Scene, world: World, time: number) {
         const animation = working ? "work" : `${moving ? "walk" : "idle"}-${walker.facing}`;
 
         scene.ground.push({
-            image: frameAt("citizen", time, {
+            // Walking frames follow the walker's own gait, which slows among the trees without skipping.
+            image: frameAt("citizen", moving ? walker.gait : time, {
                 variant: role,
                 animation,
                 phase,
-                // Steps keep pace with the ground: slower among the trees.
-                speed: moving ? 0.55 + walker.pace * 0.55 : working ? 0.7 : 0.3,
+                speed: moving ? 1 : working ? 0.7 : 0.3,
             }),
             x: walker.x,
             footY: walker.y + 3,
@@ -57,11 +57,9 @@ function addPeople(scene: Scene, world: World, time: number) {
         const moving = walker.moving;
 
         scene.ground.push({
-            image: frameAt(species, time, {
-                animation: moving ? "walk" : "idle",
-                phase,
-                speed: moving ? 0.45 + walker.pace * 0.55 : 0.3,
-            }),
+            image: moving
+                ? frameAt(species, walker.gait, { animation: "walk" })
+                : frameAt(species, time, { animation: "idle", phase, speed: 0.3 }),
             x: walker.x,
             footY: walker.y + 3,
             flip: walker.flipX,

@@ -13,20 +13,32 @@ export type Point = readonly [number, number];
 export class Painter {
     readonly grid: KeyGrid;
 
-    constructor(width: number, height: number) {
-        this.grid = createGrid(width, height);
+    /**
+     * `margin` adds spare room left, right and above the stated size, so that
+     * swinging tools, tall hats and stretched legs are never cut off. The bottom
+     * and the horizontal centre stay where they were.
+     */
+    constructor(
+        width: number,
+        height: number,
+        private margin = 0,
+    ) {
+        this.grid = createGrid(width + margin * 2, height + margin);
     }
 
     set(x: number, y: number, key: PaletteKey) {
-        const px = Math.floor(x);
-        const py = Math.floor(y);
+        const px = Math.floor(x) + this.margin;
+        const py = Math.floor(y) + this.margin;
 
         if (px >= 0 && py >= 0 && px < this.grid.width && py < this.grid.height) {
             this.grid.pixels[py * this.grid.width + px] = key.charCodeAt(0);
         }
     }
 
-    isFilled(x: number, y: number): boolean {
+    isFilled(atX: number, atY: number): boolean {
+        const x = atX + this.margin;
+        const y = atY + this.margin;
+
         if (x < 0 || y < 0 || x >= this.grid.width || y >= this.grid.height) {
             return false;
         }
@@ -100,8 +112,8 @@ export class Painter {
         const { width, height } = this.grid;
         const edge: Point[] = [];
 
-        for (let y = 0; y < height; y++) {
-            for (let x = 0; x < width; x++) {
+        for (let y = -this.margin; y < height - this.margin; y++) {
+            for (let x = -this.margin; x < width - this.margin; x++) {
                 const touches =
                     this.isFilled(x - 1, y) ||
                     this.isFilled(x + 1, y) ||

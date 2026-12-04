@@ -8,7 +8,7 @@ import { doorOf, footprintOf, placementOf, type Settlement } from "./settlement"
 import type { Tile } from "./tiles";
 
 const BUILDABLE: BiomeId[] = ["grassland", "forest", "savanna", "steppe", "taiga"];
-const WATER: BiomeId[] = ["river", "lake", "shallows", "ocean", "deepOcean"];
+const WATER: BiomeId[] = ["lake", "shallows", "ocean", "deepOcean"];
 
 /** The showcase village: building type and the top left tile of its footprint, from the centre. */
 const LAYOUT: [string, number, number][] = [

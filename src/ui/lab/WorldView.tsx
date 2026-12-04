@@ -56,6 +56,7 @@ export function WorldView() {
                 onSubmit={(event) => {
                     event.preventDefault();
                     set({ seed: seedDraft.trim() || "civ" });
+                    (document.activeElement as HTMLElement | null)?.blur();
                 }}
             >
                 <span className="dim">Seed</span>

@@ -244,13 +244,13 @@ export class ChunkView {
     }
 
     /** Wind in the leaves, leaning shadows and sunlight on the water. */
-    animate(time: number, wind: number, lean: number, light: number) {
+    animate(time: number, swayPhase: number, wind: number, lean: number, light: number) {
         for (const { plant, sprite, shadow, sways } of this.plants) {
             if (!sways) {
                 continue;
             }
 
-            const gust = Math.sin(time * (1.4 + wind) + plant.x * 0.021 + plant.y * 0.013);
+            const gust = Math.sin(swayPhase + plant.x * 0.021 + plant.y * 0.013);
             const skew = (gust + wind * 0.8) * (0.006 + wind * 0.03) * sways;
 
             sprite.skew.x = -skew;

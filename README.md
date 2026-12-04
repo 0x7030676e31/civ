@@ -37,7 +37,7 @@ To build a package locally: `bun run export:assets && bun run build && bun run p
 
 ```
 src/core      deterministic RNG
-src/world     noise, drainage, world fields, biome classification, chunk generation (pure TS)
+src/world     noise, lakes, world fields, biome classification, chunk generation (pure TS)
 src/content   data: palette, biomes, sprites, sfx, music
 src/atmosphere time of day and weather (pure TS)
 src/settlement the tile grid, pathfinding and everything that lives on it (no drawing code)

@@ -188,76 +188,62 @@ export function paintRoads(
     }
 }
 
-const SLAB = hexToRgb("#bfad8c");
-const SLAB_ALT = hexToRgb("#b4a182");
-const SLAB_LIGHT = hexToRgb("#d9c9a4");
-const SEAM = hexToRgb("#9d8a6e");
-const FACE = hexToRgb("#87715d");
-const FACE_DARK = hexToRgb("#5e4842");
-const STEP_STONE = hexToRgb("#d2c19d");
+const EARTH = hexToRgb("#bd9e70");
+const EARTH_SHADE = hexToRgb("#b29366");
+const EARTH_EDGE = hexToRgb("#9c8058");
+const STONE = hexToRgb("#c2b6a0");
+const STONE_SHADE = hexToRgb("#877a6c");
 
-/** How far a platform reaches beyond its tiles, and how tall its front edge is. */
-const APRON = 2;
-const PLATFORM = 3;
+/** How far trodden ground spreads beyond the tiles of a foundation. */
+const APRON = 1.5;
 
-function onPlatform(grid: RoadGrid, x: number, y: number): boolean {
-    for (const [dx, dy] of [
-        [0, 0],
-        [-APRON, 0],
-        [APRON, 0],
-        [0, -APRON],
-        [0, APRON],
-    ] as const) {
-        if (grid.hasFoundation(Math.floor((x + dx) / TILE), Math.floor((y + dy) / TILE))) {
-            return true;
-        }
-    }
-
-    return false;
-}
-
-/** Whether a pixel belongs to the stone step below a doorway. */
-function onDoorstep(grid: RoadGrid, x: number, y: number): boolean {
+/** Signed distance to the nearest foundation tile around a pixel, negative inside. */
+function foundationEdge(grid: RoadGrid, x: number, y: number): number {
     const tx = Math.floor(x / TILE);
+    const ty = Math.floor(y / TILE);
+    let nearest = Infinity;
 
-    // Steps hang over from the tile in front of the building.
-    return [Math.floor(y / TILE), Math.floor(y / TILE) + 1].some((ty) =>
-        [-1, 0, 1].some((dx) =>
-            grid
-                .entrances(tx + dx, ty)
-                .some((door) => Math.abs(x - door.x) <= 5 && y >= door.y - 1 && y < door.y + 5),
-        ),
-    );
-}
+    if (grid.hasFoundation(tx, ty)) {
+        // Inside: how close is the nearest open side?
+        let inside = TILE;
 
-/** The colour of a foundation pixel, or null where there is none. */
-function platformColor(grid: RoadGrid, x: number, y: number) {
-    if (onPlatform(grid, x, y)) {
-        if (!onPlatform(grid, x, y - 1) || !onPlatform(grid, x - 1, y)) {
-            return SLAB_LIGHT;
+        if (!grid.hasFoundation(tx - 1, ty)) {
+            inside = Math.min(inside, x - tx * TILE);
         }
 
-        const course = Math.floor(y / 6);
-        const shifted = x + (course % 2) * 5;
-
-        if (y % 6 === 0 || shifted % 11 === 0) {
-            return SEAM;
+        if (!grid.hasFoundation(tx + 1, ty)) {
+            inside = Math.min(inside, (tx + 1) * TILE - x);
         }
 
-        return hash01(Math.floor(shifted / 11), course, 31) > 0.5 ? SLAB : SLAB_ALT;
+        if (!grid.hasFoundation(tx, ty - 1)) {
+            inside = Math.min(inside, y - ty * TILE);
+        }
+
+        if (!grid.hasFoundation(tx, ty + 1)) {
+            inside = Math.min(inside, (ty + 1) * TILE - y);
+        }
+
+        return -inside - APRON;
     }
 
-    // The front edge of the platform, which gives it height.
-    for (let drop = 1; drop <= PLATFORM; drop++) {
-        if (onPlatform(grid, x, y - drop)) {
-            return drop === PLATFORM ? FACE_DARK : FACE;
+    for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+            if (grid.hasFoundation(tx + dx, ty + dy)) {
+                const outsideX = Math.max((tx + dx) * TILE - x, 0, x - (tx + dx + 1) * TILE);
+                const outsideY = Math.max((ty + dy) * TILE - y, 0, y - (ty + dy + 1) * TILE);
+
+                nearest = Math.min(nearest, Math.hypot(outsideX, outsideY) - APRON);
+            }
         }
     }
 
-    return null;
+    return nearest;
 }
 
-/** Paints foundations and doorsteps over a ground picture. */
+/**
+ * Paints foundations over a ground picture: soft patches of packed earth, edged
+ * here and there with stones, that run together with the paths.
+ */
 export function paintFoundations(
     rgba: Uint8ClampedArray,
     lift: Uint8Array,
@@ -288,16 +274,30 @@ export function paintFoundations(
                 continue;
             }
 
-            let color = platformColor(grid, worldX, worldY);
+            const wobble =
+                Math.sin(worldX * 0.37 + worldY * 0.13) * 0.9 + Math.sin(worldY * 0.43 - worldX * 0.11) * 0.7;
+            const edge = foundationEdge(grid, worldX + 0.5, worldY + 0.5) + wobble;
 
-            if (worldY % TILE < 6 || worldY % TILE >= 15) {
-                if (onDoorstep(grid, worldX, worldY)) {
-                    color = worldY % 3 === 0 ? SEAM : STEP_STONE;
-                }
+            if (edge > 2) {
+                continue;
             }
 
-            if (color) {
-                rgba.set(color, index * 4);
+            // Edging stones, a few pixels across, scattered along the rim.
+            const stone = edge < 0.5 && edge > -3.5 && hash01(worldX >> 2, worldY >> 1, 31) > 0.74;
+
+            if (stone) {
+                rgba.set(worldY % 2 === 1 ? STONE_SHADE : STONE, index * 4);
+                continue;
+            }
+
+            const color =
+                edge > -1 ? EARTH_EDGE : hash01(worldX >> 2, worldY >> 2, 47) > 0.62 ? EARTH_SHADE : EARTH;
+            const alpha = edge > 1 ? 0.3 : edge > 0 ? 0.55 : edge > -3 ? 0.75 : 0.88;
+
+            for (let channel = 0; channel < 3; channel++) {
+                const at = index * 4 + channel;
+
+                rgba[at] = rgba[at]! + (color[channel]! - rgba[at]!) * alpha;
             }
         }
     }

@@ -1,7 +1,7 @@
 import { Container, Sprite, TilingSprite, type Texture } from "pixi.js";
 import type { Sky } from "../../atmosphere/sky";
 import type { Season } from "../../content/palette";
-import { hash01 } from "../../core/rng";
+import { hash01, hash3 } from "../../core/rng";
 import { SpritePool } from "./lighting";
 import { effectTextures } from "./textures";
 
@@ -18,6 +18,33 @@ export interface Frame {
 
 const wrap = (value: number, size: number) => ((value % size) + size) % size;
 
+/**
+ * Calls back for particles fixed to a grid over the world, covering the view. A
+ * particle keeps its place in the world however the camera moves or zooms.
+ */
+function overWorld(
+    { width, height, zoom, left, top }: Frame,
+    cell: number,
+    perCell: number,
+    visit: (roll: (salt: number) => number, originX: number, originY: number) => void,
+) {
+    const lastColumn = Math.floor((left + width / zoom) / cell) + 1;
+    const lastRow = Math.floor((top + height / zoom) / cell) + 1;
+
+    for (let row = Math.floor(top / cell) - 1; row <= lastRow; row++) {
+        for (let column = Math.floor(left / cell) - 1; column <= lastColumn; column++) {
+            // The fraction of a particle becomes the chance of one more.
+            const count = Math.floor(perCell + hash01(column, row, 977));
+
+            for (let i = 0; i < count; i++) {
+                const id = hash3(column, row, i);
+
+                visit((salt) => hash01(id, salt, 31), column * cell, row * cell);
+            }
+        }
+    }
+}
+
 function particle(texture: Texture) {
     return () => {
         const sprite = new Sprite(texture);
@@ -30,8 +57,8 @@ function particle(texture: Texture) {
 
 /**
  * Everything that moves in the air: cloud shadows, fog, rain, snow, drifting
- * leaves and fireflies. Particle positions are pure functions of time, so none of
- * them has to be remembered from frame to frame.
+ * leaves and fireflies. All of it lives in world coordinates, and particle
+ * positions are pure functions of time, so nothing is remembered between frames.
  */
 export class WeatherEffects {
     /** Lies on the world, under the light map. */
@@ -78,125 +105,121 @@ export class WeatherEffects {
     }
 
     private drift(sky: Sky, { width, height, zoom, left, top, time }: Frame) {
-        const { cloud, fog, wind } = sky.now;
+        const { cloud, fog } = sky.now;
 
         this.shade.width = this.fog.width = width;
         this.shade.height = this.fog.height = height;
         this.shade.tileScale.set(zoom * 3.2);
-        this.shade.tilePosition.set(-(left - time * (6 + wind * 22)) * zoom, -(top - time * 3) * zoom);
+        this.shade.tilePosition.set((time * 7 + sky.blown * 22 - left) * zoom, (time * 3 - top) * zoom);
         this.shade.alpha = sky.sunlight * (0.13 + cloud * 0.17) * (1 - fog * 0.6);
         this.fog.tileScale.set(zoom * 1.7);
-        this.fog.tilePosition.set(-(left * 1.1 - time * 9) * zoom, -(top * 1.1) * zoom);
+        this.fog.tilePosition.set((time * 8 - left) * zoom, -top * zoom);
         this.fog.alpha = fog * (0.25 + sky.sunlight * 0.45);
         this.fog.visible = fog > 0.02;
     }
 
-    private rain(sky: Sky, { width, height, zoom, left, top, time }: Frame) {
-        const strength = sky.now.rain;
-        const count = Math.round((strength * width * height) / 2600);
-        const slant = 0.12 + sky.now.wind * 0.3;
-        const scale = Math.max(1, zoom * 0.8);
+    private rain(sky: Sky, frame: Frame) {
+        const { zoom, left, top, time } = frame;
+        const { rain, wind } = sky.now;
+        const cell = 96;
+        const slant = Math.atan(0.12 + wind * 0.3);
 
-        for (let i = 0; i < count; i++) {
-            const speed = 620 + hash01(i, 1, 5) * 260;
-            const fall = hash01(i, 2, 5) * height + time * speed;
+        overWorld(frame, cell, rain * 13, (roll, originX, originY) => {
+            const fall = roll(1) * cell + time * (300 + roll(2) * 130);
+            const x = originX + wrap(roll(3) * cell + sky.blown * 110 + wrap(fall, cell) * 0.3 * wind, cell);
             const drop = this.drops.next();
 
-            drop.position.set(
-                wrap(hash01(i, 3, 5) * width + fall * slant - left * zoom, width),
-                wrap(fall - top * zoom, height),
-            );
-            drop.rotation = -Math.atan(slant);
-            drop.scale.set(scale);
+            drop.position.set((x - left) * zoom, (originY + wrap(fall, cell) - top) * zoom);
+            drop.rotation = -slant;
+            drop.scale.set(zoom * 0.65);
             drop.tint = 0xbfd8f0;
-            drop.alpha = 0.3 + hash01(i, 4, 5) * 0.35;
-        }
+            drop.alpha = 0.3 + roll(4) * 0.35;
+        });
 
-        // Rings where drops land, fixed to the ground.
-        for (let i = 0; i < count / 4; i++) {
-            const life = time * 3 + hash01(i, 5, 6);
+        // Rings where drops land.
+        overWorld(frame, cell, rain * 2.2, (roll, originX, originY) => {
+            const life = time * 2.4 + roll(5);
             const round = Math.floor(life);
             const splash = this.splashes.next();
 
             splash.position.set(
-                wrap(hash01(i, round, 7) * width - left * zoom, width),
-                wrap(hash01(i, round, 8) * height - top * zoom, height),
+                (originX + hash01(round, 1, roll(6) * 1e6) * cell - left) * zoom,
+                (originY + hash01(round, 2, roll(7) * 1e6) * cell - top) * zoom,
             );
-            splash.scale.set(zoom * (0.4 + (life - round) * 0.9), zoom * 0.5);
+            splash.scale.set(zoom * (0.4 + (life - round) * 0.8), zoom * 0.45);
             splash.tint = 0xcfe6f6;
             splash.alpha = 0.5 * (1 - (life - round));
-        }
+        });
 
         this.drops.finish();
         this.splashes.finish();
     }
 
-    private snow(sky: Sky, { width, height, zoom, left, top, time }: Frame) {
-        const count = Math.round((sky.now.snow * width * height) / 2400);
+    private snow(sky: Sky, frame: Frame) {
+        const { zoom, left, top, time } = frame;
+        const cell = 96;
 
-        for (let i = 0; i < count; i++) {
-            const depth = 0.5 + hash01(i, 1, 9) * 0.8;
-            const fall = hash01(i, 2, 9) * height + time * 55 * depth;
-            const sway = Math.sin(time * (0.8 + depth) + i) * 14;
+        overWorld(frame, cell, sky.now.snow * 9, (roll, originX, originY) => {
+            const depth = 0.5 + roll(1) * 0.8;
+            const fall = roll(2) * cell + time * 24 * depth;
+            const sway = Math.sin(time * (0.5 + depth * 0.6) + roll(5) * 7) * 7;
+            const x = originX + wrap(roll(3) * cell + sway + sky.blown * 38 * depth, cell);
             const flake = this.flakes.next();
 
-            flake.position.set(
-                wrap(hash01(i, 3, 9) * width + sway + time * sky.now.wind * 90 - left * zoom * depth, width),
-                wrap(fall - top * zoom * depth, height),
-            );
-            flake.scale.set(depth * Math.max(1, zoom * 0.7));
+            flake.position.set((x - left) * zoom, (originY + wrap(fall, cell) - top) * zoom);
+            flake.scale.set(depth * zoom * 0.55);
             flake.alpha = 0.55 + depth * 0.3;
-        }
+        });
 
         this.flakes.finish();
     }
 
     /** Falling leaves in autumn and blossom in spring, livelier in wind. */
-    private foliage(sky: Sky, { width, height, zoom, left, top, time, season }: Frame) {
+    private foliage(sky: Sky, frame: Frame) {
+        const { zoom, left, top, time, season } = frame;
         const colours =
             season === "autumn"
                 ? [0xdf8b37, 0xbf5b2f, 0xf2bc4c]
                 : season === "spring"
                   ? [0xf1b4bd, 0xfcdfe1]
                   : [];
-        const count = colours.length ? Math.round((width * height) / 52000) : 0;
+        const cell = 150;
 
-        for (let i = 0; i < count; i++) {
-            const travel = time * (18 + hash01(i, 1, 11) * 20 + sky.now.wind * 90) + hash01(i, 2, 11) * width;
-            const fall = time * (16 + hash01(i, 3, 11) * 18) + hash01(i, 4, 11) * height;
+        overWorld(frame, cell, colours.length ? 0.8 : 0, (roll, originX, originY) => {
+            const phase = roll(5) * 7;
+            const travel = roll(2) * cell + time * (7 + roll(1) * 8) + sky.blown * 36;
+            const fall = roll(4) * cell + time * (7 + roll(3) * 8);
             const leaf = this.leaves.next();
+            const x = originX + wrap(travel + Math.sin(time * 1.3 + phase) * 7, cell);
+            const y = originY + wrap(fall + Math.cos(time * 1.1 + phase) * 4, cell);
 
-            leaf.position.set(
-                wrap(travel + Math.sin(time * 2 + i) * 16 - left * zoom, width),
-                wrap(fall + Math.cos(time * 1.6 + i * 2) * 9 - top * zoom, height),
-            );
-            leaf.scale.set(zoom * (0.8 + Math.abs(Math.sin(time * 3 + i)) * 0.4), zoom * 0.9);
-            leaf.rotation = Math.sin(time * 2.4 + i) * 1.2;
-            leaf.tint = colours[i % colours.length]!;
+            leaf.position.set((x - left) * zoom, (y - top) * zoom);
+            leaf.scale.set(zoom * (0.7 + Math.abs(Math.sin(time * 2 + phase)) * 0.35), zoom * 0.75);
+            leaf.rotation = Math.sin(time * 1.5 + phase) * 1.1;
+            leaf.tint = colours[Math.floor(roll(6) * colours.length)]!;
             leaf.alpha = 0.9;
-        }
+        });
 
         this.leaves.finish();
     }
 
-    private glowflies(sky: Sky, { width, height, zoom, left, top, time, season }: Frame) {
+    private glowflies(sky: Sky, frame: Frame) {
+        const { zoom, left, top, time, season } = frame;
         const warm = season === "summer" || season === "spring";
         const dark = Math.max(0, 1 - sky.sunlight * 2) * (1 - sky.now.rain);
-        const count = warm && dark > 0.05 ? Math.round((width * height) / 26000) : 0;
-        const spanX = width / zoom + 80;
-        const spanY = height / zoom + 80;
 
-        for (let i = 0; i < count; i++) {
-            const homeX = hash01(i, 1, 13) * spanX + Math.sin(time * 0.5 + i) * 22;
-            const homeY = hash01(i, 2, 13) * spanY + Math.cos(time * 0.37 + i * 3) * 16;
+        overWorld(frame, 150, warm && dark > 0.05 ? 1.1 : 0, (roll, originX, originY) => {
+            const phase = roll(3) * 40;
+            const x = originX + roll(1) * 150 + Math.sin(time * 0.35 + phase) * 18;
+            const y = originY + roll(2) * 150 + Math.cos(time * 0.27 + phase * 3) * 13;
             const fly = this.fireflies.next();
 
-            fly.position.set((wrap(homeX - left, spanX) - 40) * zoom, (wrap(homeY - top, spanY) - 40) * zoom);
+            fly.position.set((x - left) * zoom, (y - top) * zoom);
             fly.scale.set((zoom * 7) / 64);
             fly.tint = 0xe8ff8a;
             fly.blendMode = "add";
-            fly.alpha = dark * Math.max(0, Math.sin(time * 1.8 + i * 5)) ** 2;
-        }
+            fly.alpha = dark * Math.max(0, Math.sin(time * 1.1 + phase * 5)) ** 2;
+        });
 
         this.fireflies.finish();
     }

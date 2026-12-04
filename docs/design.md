@@ -50,7 +50,7 @@
   - *Moisture:* noise + distance to water + a rough rain-shadow effect behind mountains.
   - *Rarity:* sparse noise for volcanic areas, oases, hot springs.
 - **Biome** = a lookup on (temperature × moisture), with elevation and water overrides.
-- **Water:** ocean below sea level. Rivers and lakes come from a **drainage network** (`src/world/hydrology.ts`): points on a coarse jittered grid drain to their steepest lower neighbour, gathered water decides where rivers appear and how wide they are, and basins fill as lakes. The land is carved to fit.
+- **Water:** ocean below sea level, and **lakes** in low damp country (`src/world/lakes.ts`), with the land carved to meet them. **There are no rivers** (decided: they never looked convincing).
 - **Features:** forest density (moisture × temperature noise), resource deposits (Worley-noise clusters: stone, clay, ores), berry bushes, reeds, flint, salt flats.
 - **Saves** store only the *seed + changed tiles + entities*. The rest regenerates.
 
@@ -78,7 +78,7 @@
 Biomes change **rules**, not just yields: cold adds a *warmth* need, deserts add a *water* need, jungles and swamps add *disease*, grasslands have *wildfire*, coasts have *sea raids*.
 
 ### 3.3 Water & terrain features
-Ocean (shallow/deep) · lakes · rivers (fordable streams → wide navigable rivers) · marsh · oasis · hot springs (warmth/health) · waterfalls (watermill bonus) · cliffs · caves (shelter in era I, later mines).
+Ocean (shallow/deep) · lakes · marsh · oasis · hot springs (warmth/health) · cliffs · caves (shelter in era I, later mines).
 
 ### 3.4 Seasons & weather
 Spring / summer / autumn / winter, with biome-specific weather (blizzards, monsoons, droughts, sandstorms, heatwaves). Seasons keep the economy moving: preserve food for winter, plan around floods, time the harvest.
@@ -101,12 +101,12 @@ Spring / summer / autumn / winter, with biome-specific weather (blizzards, monso
 | Big cat | savanna, jungle | fur | predator |
 | Elephant | savanna, jungle | — | tame (IV) → heavy labor |
 | Camel | desert | milk | **domesticate (III) → caravans** |
-| Crocodile | swamp, jungle rivers | hide | river hazard |
+| Crocodile | swamp, jungle lakes | hide | shore hazard |
 | Monkey | jungle | — | steals food from stockpiles |
 | Fowl / ducks | wetlands | meat, eggs, feathers | passive |
 | Bees | temperate, scrub | honey, wax | apiary (III) |
 | Seal | cold coast | fat, fur | coastal |
-| Fish shoals | rivers, lakes, ocean | fish | **salmon runs** in rivers each season |
+| Fish shoals | lakes, ocean | fish | seasonal **spawning runs** along shores |
 | Whale | ocean | oil, bone | era VI whaling |
 
 **Ecology:** animal populations are simulated per chunk (counts, not agents, except visible individuals). Overhunting and deforestation deplete them and produce **ecological chaos**. Forests regrow slowly and fish stocks recover. Herds migrate.
@@ -119,7 +119,7 @@ Spring / summer / autumn / winter, with biome-specific weather (blizzards, monso
 - **Trees on a tile are felled** automatically when a road or building takes it. Clearing is also a separate action.
 - **Walking:** water and steep rock are impassable. Forest slows everyone; **large animals** (mammoth, boar) cannot enter dense forest. Roads are fastest.
 - **Mountains** carry no vegetation and can only be crossed through **passes**, low saddles in the ranges that can be paved. Controlling a pass should matter later.
-- **Water** (sea, rivers, lakes) is one connected shape; permanently frozen water is **pack ice**, separate from glacier land.
+- **Water** (sea and lakes) is drawn as one shape; permanently frozen water is **pack ice**, separate from glacier land.
 
 ## 4. Eras
 
@@ -155,7 +155,7 @@ Mud-brick house · Copper & tin mine · Smelter · Bronzesmith · Quarry · Irri
 Stone house · Iron mine · Bloomery · Sawmill · Aqueduct · Courthouse (quotas) · Library · Watchtower · Bathhouse · Tavern · Cart depot · Bridge · Stone wall · Stone road
 
 **V · Crown**
-Keep / castle · Cathedral · Windmill · Watermill · Bakery · Tannery · Guild hall · University · Hospital (plague) · Monastery · Harbor · Lighthouse · Market hall
+Keep / castle · Cathedral · Windmill · Bakery · Tannery · Guild hall · University · Hospital (plague) · Monastery · Harbor · Lighthouse · Market hall
 
 **VI · Sail**
 Shipyard · Trading company · Customs house · Bank · Observatory · Printing press · Powder mill · Star fort · Plantation (warm biomes) · Whaling station (cold coast) · Glassworks · Overseas outpost
@@ -300,7 +300,7 @@ A book of past civilizations. Every run becomes a page: seed, origin, map thumbn
 **Origins:**
 | Origin | Start | Perk |
 |---|---|---|
-| Riverfolk *(default)* | river valley | fishing & farming bonus |
+| Lakefolk *(default)* | lake shore | fishing & farming bonus |
 | Highland Clans | hills / mountains | stone and ore bonus, natural defense |
 | Steppe Riders | steppe | horses in era I, fast scouts |
 | Forest Kin | temperate forest / taiga | wood and hunting bonus, less ecological chaos |
@@ -349,7 +349,7 @@ Recommended for v1: **no rival AI civilizations.** Conflict comes from animals, 
 ```
 src/
   core/        sim, systems, rng, types (no DOM, no React)
-  world/       noise, chunk gen, biomes, rivers
+  world/       noise, chunk gen, biomes, lakes
   content/     eras, buildings, resources, biomes, animals, events
   worker/      sim worker entry, comlink API
   render/      pixi stage, chunk cache, sprites, filters
@@ -364,7 +364,7 @@ src/
 | Milestone | Goal | Playable result |
 |---|---|---|
 | **M0** Scaffold | Vite/React/Bun, Pixi, worker, tests, lint | empty canvas + HUD |
-| **M1** World | infinite seeded chunks, biomes, water, rivers, forests, mountains, camera, minimap | **explore any seed** |
+| **M1** World | infinite seeded chunks, biomes, water, forests, mountains, camera, minimap | **explore any seed** |
 | **M2** Settlement | citizens, roles, gathering (wood/berries/fish/hunt), stockpile, placement, roads, hauling | era I economy |
 | **M3** Growth | needs, seasons, research, eras I–III, animals & ecology | a small town |
 | **M4** Chaos v1 | local and global chaos, events, Flux | the chaos band works |
@@ -391,7 +391,8 @@ The live reference is the **Style Lab**: run `bun run dev` and open the World / 
 - **Mountains are structures:** a height field pushed up the screen, lit from the north-west, with cliffs, strata and snow caps.
 - **Forests are dense:** clustered by a grove noise field, with thinning edges and clearings. Open biomes get groves.
 - **Renderer:** WebGL through PixiJS; the world is drawn outside React.
-- **Buildings** are drawn in a **three-quarter view**: front and right side, depth running up and to the right.
+- **Buildings face the viewer squarely**: a straight front wall and a deep roof seen from above, with no diagonal side walls.
+- **Foundations** look like soft packed earth edged with stones, running together with paths.
 - **Sky:** day and night (5 real minutes a day), weather by season, lamplight, moving shadows. Visual only so far; gameplay effects are undecided.
 - **Motion uses exponential smoothing** (`smooth` in `src/world/math.ts`) for the camera, turning, pace, chaos and fades, so it feels the same at any frame rate.
 - **Sprites are composed in code** with a small painter (`src/render/art/`): buildings, props, plants, citizens and animals. Icons remain hand-authored grids. All sprite pixels come from one palette.

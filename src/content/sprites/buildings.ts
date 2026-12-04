@@ -29,8 +29,8 @@ export const BUILDING_SPRITES: SpriteDef[] = [
         lights: [{ x: 0, up: 10, radius: 70, color: FIRE, flicker: 1 }],
     }),
     structure("hide-tent", "Hide Tent", 1, [3, 2], idle(art.hideTent), {
-        door: -5,
-        lights: [{ x: -5, up: 8, radius: 30, color: FIRE, flicker: 0.6 }],
+        door: 0,
+        lights: [{ x: 0, up: 8, radius: 30, color: FIRE, flicker: 0.6 }],
     }),
     structure("round-hut", "Thatched Hut", 2, [3, 2], idle(art.roundHut), {
         door: -3,
@@ -40,21 +40,21 @@ export const BUILDING_SPRITES: SpriteDef[] = [
         door: 0,
         fps: 5,
         lights: [
-            { x: -15, up: 17, radius: 40, color: WINDOW },
-            { x: 17, up: 17, radius: 30, color: WINDOW },
+            { x: -13, up: 14, radius: 34, color: WINDOW },
+            { x: 13, up: 14, radius: 34, color: WINDOW },
         ],
     }),
     structure("smithy", "Bronze Smithy", 3, [4, 2], idle(art.smithy), {
-        door: -2,
+        door: 4,
         fps: 6,
         lights: [
-            { x: -23, up: 8, radius: 58, color: FIRE, flicker: 1 },
-            { x: 12, up: 13, radius: 30, color: WINDOW },
+            { x: -21, up: 10, radius: 52, color: FIRE, flicker: 1 },
+            { x: 22, up: 14, radius: 30, color: WINDOW },
         ],
     }),
     structure("temple", "Temple", 3, [4, 2], idle(art.temple), {
-        door: -6,
-        lights: [{ x: -6, up: 14, radius: 62, color: FIRE, flicker: 0.5 }],
+        door: 0,
+        lights: [{ x: 0, up: 16, radius: 60, color: FIRE, flicker: 0.5 }],
     }),
     structure("flux-altar", "Flux Altar", 3, [3, 2], idle(art.fluxAltar), {
         door: 0,
@@ -65,12 +65,13 @@ export const BUILDING_SPRITES: SpriteDef[] = [
         lights: [{ x: 0, up: 24, radius: 32, color: WINDOW }],
     }),
     structure("workshop", "Steam Workshop", 7, [5, 2], idle(art.workshop), {
-        door: 1,
+        door: 2,
         fps: 5,
         lights: [
-            { x: -27, up: 12, radius: 36, color: WINDOW },
-            { x: -15, up: 12, radius: 36, color: WINDOW },
-            { x: 18, up: 12, radius: 36, color: WINDOW },
+            { x: -25, up: 14, radius: 34, color: WINDOW },
+            { x: -12, up: 14, radius: 34, color: WINDOW },
+            { x: 16, up: 14, radius: 34, color: WINDOW },
+            { x: 29, up: 14, radius: 34, color: WINDOW },
         ],
     }),
 ];
@@ -93,7 +94,7 @@ export const PROP_SPRITES: SpriteDef[] = [
         3,
         [1, 1],
         idle(art.lantern),
-        { fps: 5, placement: "street", lights: [{ x: 0, up: 21, radius: 70, color: FIRE, flicker: 0.5 }] },
+        { fps: 2, placement: "street", lights: [{ x: 0, up: 21, radius: 70, color: FIRE, flicker: 0.5 }] },
         "prop",
     ),
     structure(

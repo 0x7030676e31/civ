@@ -139,7 +139,7 @@ export function UiKit() {
                     <div className="panel event nature">
                         <div>
                             <b>Salmon run</b>
-                            <span className="dim">The river teems. Fishers +50% for one season.</span>
+                            <span className="dim">The lake teems. Fishers +50% for one season.</span>
                         </div>
                     </div>
                     <div className="panel event society">
@@ -167,11 +167,11 @@ export function UiKit() {
                 <div className="panel parchment stack">
                     <span className="tag">The Chronicle · page 7</span>
                     <h2 className="title" style={{ fontSize: 44 }}>
-                        The Riverfolk of “civ”
+                        The Lakefolk of “civ”
                     </h2>
                     <dl className="kv" style={{ color: "var(--bark)" }}>
                         <dt style={{ color: "var(--wood)" }}>Origin</dt>
-                        <dd>Riverfolk, temperate river valley</dd>
+                        <dd>Lakefolk, temperate lake shore</dd>
                         <dt style={{ color: "var(--wood)" }}>Reached</dt>
                         <dd>Era V · Crown</dd>
                         <dt style={{ color: "var(--wood)" }}>Ending</dt>

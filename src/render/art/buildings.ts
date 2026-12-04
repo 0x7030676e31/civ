@@ -5,22 +5,25 @@ import { Painter } from "./painter";
 
 // ───────────────────────── shared parts ─────────────────────────
 
-/**
- * Buildings are seen from the front and a little from the right: every depth line
- * runs up and to the right by this much, and side faces are in shade.
+/*
+ * Buildings face the viewer squarely and are seen from above and in front: a
+ * straight front wall, and a deep roof that reaches back over the footprint.
+ * Depth comes from the roof, its shading and the shadow under the eaves.
  */
-const DEPTH_X = 12;
-const DEPTH_Y = 10;
 
 /** Spare room around building canvases, for smoke, sails and outlines. */
 const MARGIN = 3;
 
 interface Colours {
-    front: PaletteKey;
-    frontLine: PaletteKey;
-    side: PaletteKey;
-    sideLine: PaletteKey;
+    face: PaletteKey;
+    line: PaletteKey;
+    shade: PaletteKey;
 }
+
+const STONE: Colours = { face: "G", line: "g", shade: "g" };
+const PLASTER: Colours = { face: "c", line: "s", shade: "s" };
+const TIMBER: Colours = { face: "n", line: "B", shade: "B" };
+const BRICK: Colours = { face: "R", line: "r", shade: "r" };
 
 interface RoofColours {
     dark: PaletteKey;
@@ -28,148 +31,144 @@ interface RoofColours {
     light: PaletteKey;
 }
 
-const STONE: Colours = { front: "G", frontLine: "g", side: "g", sideLine: "K" };
-const PLASTER: Colours = { front: "c", frontLine: "s", side: "N", sideLine: "n" };
-const TIMBER: Colours = { front: "n", frontLine: "B", side: "B", sideLine: "b" };
-const BRICK: Colours = { front: "R", frontLine: "r", side: "r", sideLine: "b" };
+const TILES: RoofColours = { dark: "r", mid: "R", light: "t" };
+const SLATE: RoofColours = { dark: "k", mid: "g", light: "G" };
 
-interface Box {
-    left: number;
-    bottom: number;
-    width: number;
-    height: number;
-    depthX?: number;
-    depthY?: number;
-}
-
-/** The side face of a box: a parallelogram receding from its front right edge. */
-function sideFace(painter: Painter, box: Box, colour: PaletteKey) {
-    const { left, bottom, width, height, depthX = DEPTH_X, depthY = DEPTH_Y } = box;
-    const edge = left + width;
-
-    painter.polygon(
-        [
-            [edge, bottom],
-            [edge + depthX, bottom - depthY],
-            [edge + depthX, bottom - depthY - height],
-            [edge, bottom - height],
-        ],
-        colour,
-    );
-}
-
-/** A masonry course line along the receding side. */
-function sideCourse(painter: Painter, box: Box, rise: number, colour: PaletteKey) {
-    const { left, bottom, width, depthX = DEPTH_X, depthY = DEPTH_Y } = box;
-
-    painter.line(left + width, bottom - rise, left + width + depthX - 1, bottom - rise - depthY, colour);
-}
-
-/** A front and a side face with courses of stone, brick or boards. */
-function walls(painter: Painter, box: Box, colours: Colours, course = 4) {
-    const { left, bottom, width, height } = box;
-
-    sideFace(painter, box, colours.side);
-    painter.rect(left, bottom - height, width, height, colours.front);
+/** A front wall with courses of stone, brick or boards, shaded towards the right. */
+function frontWall(
+    painter: Painter,
+    left: number,
+    bottom: number,
+    width: number,
+    height: number,
+    colours: Colours,
+    course = 4,
+) {
+    painter.rect(left, bottom - height, width, height, colours.face);
+    painter.rect(left + width - 3, bottom - height, 3, height, colours.shade);
 
     for (let rise = course; rise < height; rise += course) {
-        painter.rect(left, bottom - rise, width, 1, colours.frontLine);
-        sideCourse(painter, box, rise, colours.sideLine);
+        painter.rect(left, bottom - rise, width, 1, colours.line);
 
         for (let x = (rise / course) % 2 === 0 ? 3 : 7; x < width - 1; x += 8) {
-            painter.rect(left + x, bottom - rise, 1, course, colours.frontLine);
+            painter.rect(left + x, bottom - rise, 1, course, colours.line);
         }
     }
-
-    // The front corner catches the light.
-    painter.line(left + width, bottom - 1, left + width, bottom - height, colours.sideLine);
 }
 
-/** A flat-topped block, for plinths, steps and chimneys. */
-function block(painter: Painter, box: Box, front: PaletteKey, side: PaletteKey, top: PaletteKey) {
-    const { left, bottom, width, height, depthX = DEPTH_X, depthY = DEPTH_Y } = box;
-    const roof = bottom - height;
-
-    sideFace(painter, box, side);
-    painter.rect(left, roof, width, height, front);
-    painter.polygon(
-        [
-            [left, roof],
-            [left + depthX, roof - depthY],
-            [left + width + depthX, roof - depthY],
-            [left + width, roof],
-        ],
-        top,
-    );
+/** An upright block seen from above and in front: its face and its top. */
+function post(
+    painter: Painter,
+    left: number,
+    bottom: number,
+    width: number,
+    height: number,
+    colours: Colours,
+    top: PaletteKey,
+    cap = 3,
+) {
+    frontWall(painter, left, bottom, width, height, colours, 5);
+    painter.rect(left, bottom - height - cap, width, cap, top);
+    painter.rect(left, bottom - height, width, 1, colours.line);
 }
 
 /**
- * A pitched roof whose eaves face the front, with its gable end showing on the
- * right side. The broad front slope is shingled.
+ * A roof whose ridge runs from side to side: a short shaded slope falling away at
+ * the back and a long shingled slope coming down to the eaves in front.
  */
-function pitchedRoof(painter: Painter, box: Box, rise: number, colours: RoofColours, gable: PaletteKey) {
-    const { left, bottom, width, height, depthX = DEPTH_X, depthY = DEPTH_Y } = box;
-    const eave = bottom - height + 1;
-    const edge = left + width;
-    const ridge = eave - rise - depthY / 2;
-    const overhang = 2;
+function sideRidgeRoof(
+    painter: Painter,
+    left: number,
+    eave: number,
+    width: number,
+    depth: number,
+    colours: RoofColours,
+) {
+    const top = eave - depth;
+    const ridge = top + Math.round(depth * 0.32);
 
-    painter.polygon(
-        [
-            [edge, eave],
-            [edge + depthX, eave - depthY],
-            [edge + depthX / 2, ridge],
-        ],
-        gable,
-    );
+    for (let y = top; y <= eave; y++) {
+        const inset = y === top ? 1 : 0;
 
-    const ridgeLeft = left - overhang + depthX / 2 + 1;
-    const ridgeRight = edge + depthX / 2 + 1;
+        for (let x = left + inset; x < left + width - inset; x++) {
+            if (y < ridge) {
+                painter.set(x, y, (y - top) % 3 === 2 ? colours.dark : colours.mid);
+            } else {
+                const row = Math.floor((y - ridge) / 4);
+                const course = (y - ridge) % 4;
+                const seam = (x + row * 3) % 6 === 0;
 
-    for (let y = Math.ceil(ridge); y <= eave; y++) {
-        const t = (y - ridge) / (eave - ridge);
-        const from = Math.round(ridgeLeft + (left - overhang - ridgeLeft) * t);
-        const to = Math.round(ridgeRight + (edge + overhang - ridgeRight) * t);
-        const row = Math.floor((y - ridge) / 3);
-
-        for (let x = from; x <= to; x++) {
-            const course = (y - Math.ceil(ridge)) % 3;
-            const key =
-                course === 2 || (x + row * 3) % 6 === 0
-                    ? colours.dark
-                    : course === 0
-                      ? colours.light
-                      : colours.mid;
-
-            painter.set(x, y, key);
+                painter.set(
+                    x,
+                    y,
+                    course === 3 || seam ? colours.dark : course === 0 ? colours.light : colours.mid,
+                );
+            }
         }
     }
 
-    painter.line(ridgeLeft, ridge - 1, ridgeRight, ridge - 1, colours.light, 1);
-    painter.rect(left - overhang, eave + 1, width + overhang * 2 + 1, 1, "b");
-    // Barge boards frame the gable, front and back.
-    painter.line(ridgeRight, ridge - 1, edge + overhang, eave, colours.dark, 2);
-    painter.line(ridgeRight, ridge - 1, edge + depthX + 1, eave - depthY, colours.dark, 2);
+    painter.rect(left + 1, ridge - 1, width - 2, 2, colours.light);
+    painter.rect(left + 1, ridge + 1, width - 2, 1, colours.dark);
+    // Verge boards at both ends, and the shadow the eaves throw on the wall.
+    painter.rect(left, top + 1, 2, depth, colours.dark);
+    painter.rect(left + width - 2, top + 1, 2, depth, colours.dark);
+    painter.rect(left, eave + 1, width, 1, "b");
+    painter.rect(left + 2, eave + 2, width - 4, 1, "B");
 }
 
-/** A window on the receding side, slanted with the wall. */
-function sideWindow(painter: Painter, box: Box, along: number, rise: number) {
-    const { left, bottom, width, depthX = DEPTH_X, depthY = DEPTH_Y } = box;
-    const x = left + width + along;
-    const y = bottom - rise - (along * depthY) / depthX;
-    const slant = (4 * depthY) / depthX;
+/**
+ * A roof whose ridge runs from front to back, with a gable facing the viewer:
+ * a lit slope to the left of the ridge and a shaded one to the right.
+ */
+function frontGableRoof(
+    painter: Painter,
+    left: number,
+    eave: number,
+    width: number,
+    rise: number,
+    depth: number,
+    colours: RoofColours,
+    gable: PaletteKey,
+) {
+    const middle = left + width / 2;
+    const right = left + width;
+    const peak = eave - rise;
 
     painter.polygon(
         [
-            [x, y],
-            [x + 4, y - slant],
-            [x + 4, y - slant - 5],
-            [x, y - 5],
+            [left, eave],
+            [middle, peak],
+            [middle, peak - depth],
+            [left, eave - depth],
         ],
-        "E",
+        colours.light,
     );
-    painter.line(x, y, x + 4, y - slant, "b");
-    painter.line(x, y - 5, x + 4, y - slant - 5, "b");
+    painter.polygon(
+        [
+            [middle, peak],
+            [right, eave],
+            [right, eave - depth],
+            [middle, peak - depth],
+        ],
+        colours.mid,
+    );
+
+    for (let back = 4; back < depth; back += 4) {
+        painter.line(left, eave - back, middle - 1, peak - back, colours.mid);
+        painter.line(middle, peak - back, right - 1, eave - back, colours.dark);
+    }
+
+    painter.polygon(
+        [
+            [left + 2, eave],
+            [middle, peak + 2],
+            [right - 2, eave],
+        ],
+        gable,
+    );
+    painter.line(left, eave, middle, peak, colours.dark, 2);
+    painter.line(middle, peak, right - 1, eave, colours.dark, 2);
+    painter.line(middle, peak - depth, middle, peak, colours.light, 1);
 }
 
 /** A round wall seen from slightly above: lit on the left, shaded on the right. */
@@ -344,59 +343,33 @@ export function campfire(): KeyGrid[] {
 export function hideTent(): KeyGrid[] {
     const painter = new Painter(48, 42, MARGIN);
 
-    // The long side of the tent runs back from the right edge of its door face.
+    frontGableRoof(painter, 5, 38, 38, 22, 13, { dark: "B", mid: "n", light: "N" }, "s");
     painter.polygon(
         [
-            [19, 8],
-            [31, 1],
-            [46, 29],
-            [34, 38],
-        ],
-        "n",
-    );
-    painter.line(25, 5, 40, 33, "B");
-    painter.line(31, 1, 46, 29, "b");
-    painter.polygon(
-        [
-            [19, 8],
-            [34, 38],
-            [3, 38],
-        ],
-        "N",
-    );
-    painter.polygon(
-        [
-            [19, 8],
-            [10, 38],
-            [3, 38],
-        ],
-        "s",
-    );
-    painter.polygon(
-        [
-            [19, 20],
-            [25, 38],
-            [13, 38],
+            [24, 21],
+            [31, 38],
+            [17, 38],
         ],
         "b",
     );
     painter.polygon(
         [
-            [19, 22],
-            [15, 38],
-            [13, 38],
+            [24, 23],
+            [20, 38],
+            [17, 38],
         ],
         "c",
     );
-    painter.ellipse(19, 35, 2.5, 2.5, "e");
+    painter.ellipse(24, 35, 3, 2.5, "e");
 
-    for (let x = 12; x < 28; x += 3) {
-        painter.rect(x, 18, 2, 2, "R");
+    for (let x = 14; x < 35; x += 4) {
+        painter.rect(x, 32 - Math.max(0, 10 - Math.abs(x - 23)), 2, 2, "R");
     }
 
-    painter.line(19, 8, 15, 0, "B", 2);
-    painter.line(19, 8, 24, 0, "B", 2);
-    painter.line(31, 2, 34, -2, "B");
+    painter.line(24, 16, 19, 9, "B", 2);
+    painter.line(24, 16, 28, 9, "B", 2);
+    painter.line(24, 5, 22, -1, "b");
+    painter.line(24, 5, 27, -1, "b");
     painter.outline("k");
     painter.shadow(27, 38, 21, 3);
 
@@ -424,151 +397,92 @@ export function roundHut(): KeyGrid[] {
 }
 
 export function cottage(): KeyGrid[] {
-    const painter = new Painter(48, 54, MARGIN);
-    const house: Box = { left: 2, bottom: 51, width: 31, height: 18 };
+    const painter = new Painter(48, 56, MARGIN);
 
-    // Chimney, rising behind the roof.
-    block(painter, { left: 31, bottom: 24, width: 5, height: 15, depthX: 4, depthY: 3 }, "G", "g", "w");
-    walls(painter, house, PLASTER, 20);
+    frontWall(painter, 4, 52, 40, 17, PLASTER, 20);
 
-    for (const x of [2, 12, 31]) {
-        painter.rect(x, 33, 2, 18, "B");
+    for (const x of [4, 15, 31, 42]) {
+        painter.rect(x, 35, 2, 17, "B");
     }
 
-    painter.rect(2, 41, 11, 1, "B");
-    painter.line(33, 42, 44, 33, "B");
-    stoneBase(painter, 2, 48, 31, 3);
-    sideWindow(painter, house, 4, 7);
-    door(painter, 20, 50, 8, 12);
-    litWindow(painter, 6, 36, 5, 5);
-    flowerBox(painter, 5, 43, 7);
-    pitchedRoof(painter, house, 13, { dark: "r", mid: "R", light: "t" }, "N");
-    painter.ball(18, 22, 3, 3, ["b", "B", "n"]);
-    painter.ellipse(18, 22, 1.6, 1.6, "Y");
+    stoneBase(painter, 4, 49, 40, 3);
+    door(painter, 20, 51, 8, 12);
+    litWindow(painter, 8, 39, 5, 5);
+    litWindow(painter, 35, 39, 5, 5);
+    flowerBox(painter, 7, 46, 7);
+    flowerBox(painter, 34, 46, 7);
+    sideRidgeRoof(painter, 2, 35, 44, 25, TILES);
+    post(painter, 31, 18, 7, 9, STONE, "w");
+    painter.ball(15, 27, 3.2, 3.2, ["b", "B", "n"]);
+    painter.ellipse(15, 27, 1.7, 1.7, "Y");
     painter.outline("k");
-    painter.ball(4, 49, 4, 3, ["F", "v", "V"]);
-    painter.shadow(27, 51, 22, 3);
+    painter.ball(3, 50, 3, 3, ["F", "v", "V"]);
+    painter.shadow(26, 52, 23, 3);
 
-    return withSmoke(painter.grid, 36, 7);
+    return withSmoke(painter.grid, 34, 5);
 }
 
 export function smithy(): KeyGrid[] {
     const base = new Painter(64, 56, MARGIN);
-    const house: Box = { left: 17, bottom: 53, width: 32, height: 18 };
 
-    // The great forge chimney stands to the left.
-    walls(base, { left: 3, bottom: 53, width: 11, height: 36, depthX: 7, depthY: 6 }, STONE);
-    block(base, { left: 2, bottom: 18, width: 13, height: 3, depthX: 8, depthY: 6 }, "w", "G", "w");
-    base.ellipse(8.5, 46, 4, 5.5, "b");
-    base.ellipse(8.5, 48, 3, 3.5, "e");
-    base.ellipse(8.5, 49, 1.8, 2, "Y");
+    frontWall(base, 19, 52, 41, 18, TIMBER);
+    base.rect(24, 38, 23, 14, "b");
+    base.rect(28, 46, 10, 2, "G");
+    base.rect(30, 48, 6, 4, "g");
+    base.rect(27, 45, 4, 1, "w");
+    base.ellipse(43, 50, 2.5, 2, "e");
+    litWindow(base, 51, 40, 5, 5);
+    base.rect(23, 35, 2, 17, "B");
+    base.rect(46, 35, 2, 17, "B");
+    sideRidgeRoof(base, 17, 34, 45, 23, SLATE);
 
-    walls(base, house, TIMBER, 4);
-    base.rect(21, 38, 18, 15, "b");
-    base.rect(24, 47, 9, 2, "G");
-    base.rect(26, 49, 5, 4, "g");
-    base.rect(23, 46, 4, 1, "w");
-    base.ellipse(35, 51, 2, 2, "e");
-    litWindow(base, 42, 40, 4, 5);
-    base.rect(21, 36, 2, 17, "B");
-    base.rect(39, 36, 2, 17, "B");
-    sideWindow(base, house, 4, 7);
-    pitchedRoof(base, house, 12, { dark: "k", mid: "g", light: "G" }, "B");
+    // The great forge chimney stands to the left, in front of the roof.
+    post(base, 3, 52, 15, 36, STONE, "w", 4);
+    base.rect(2, 13, 17, 3, "w");
+    base.ellipse(10.5, 44, 4.5, 6, "b");
+    base.ellipse(10.5, 46, 3.5, 3.5, "e");
+    base.ellipse(10.5, 47, 2, 2, "Y");
     base.outline("k");
-    base.ball(52, 49, 4, 4.5, ["b", "B", "n"]);
-    base.ellipse(52, 45, 3.4, 1.4, "u");
-    base.shadow(37, 53, 26, 3.5);
+    base.ball(60, 49, 3.5, 4, ["b", "B", "n"]);
+    base.ellipse(60, 45.5, 3, 1.3, "u");
+    base.shadow(36, 53, 28, 3);
 
-    return withSmoke(base.grid, 12, 10).map((grid, frame) => {
-        const painter = new Painter(grid.width, grid.height);
-
-        painter.grid.pixels.set(grid.pixels);
-        painter.set(11 + MARGIN + (frame % 3), 49 + MARGIN - (frame % 2), "q");
-        painter.set(30 + MARGIN + (frame % 4), 45 + MARGIN - (frame % 3), frame % 2 === 0 ? "Y" : "E");
-
-        return painter.grid;
-    });
+    return withSmoke(base.grid, 10, 9);
 }
 
 export function temple(): KeyGrid[] {
-    const painter = new Painter(64, 60, MARGIN);
+    const painter = new Painter(64, 62, MARGIN);
 
-    // Two broad steps up to the platform.
-    block(painter, { left: 1, bottom: 59, width: 49, height: 3, depthX: 13, depthY: 11 }, "G", "g", "w");
-    block(painter, { left: 4, bottom: 55, width: 43, height: 3, depthX: 12, depthY: 10 }, "G", "g", "w");
+    // Steps: each tier shows its riser and the tread above it.
+    for (const [left, bottom, width] of [
+        [2, 60, 60],
+        [5, 55, 54],
+    ] as const) {
+        painter.rect(left, bottom - 3, width, 3, "G");
+        painter.rect(left, bottom - 5, width, 2, "w");
+    }
 
-    const hall: Box = { left: 8, bottom: 50, width: 35, height: 18, depthX: 11, depthY: 9 };
+    painter.rect(9, 33, 46, 17, "K");
+    painter.rect(27, 37, 10, 13, "b");
+    painter.ellipse(32, 45, 3.6, 4, "E");
+    painter.ellipse(32, 47, 1.8, 2, "q");
 
-    sideFace(painter, hall, "g");
-    painter.rect(8, 32, 35, 18, "K");
-    painter.rect(21, 37, 9, 13, "b");
-    painter.ellipse(25.5, 45, 3.2, 4, "E");
-    painter.ellipse(25.5, 47, 1.6, 2, "q");
-
-    for (const x of [8, 15, 31, 38]) {
-        painter.rect(x, 32, 5, 18, "W");
-        painter.rect(x + 3, 32, 2, 18, "w");
-        painter.rect(x - 1, 32, 7, 2, "c");
+    for (const x of [9, 18, 41, 50]) {
+        painter.rect(x, 33, 5, 17, "W");
+        painter.rect(x + 3, 33, 2, 17, "w");
+        painter.rect(x - 1, 33, 7, 2, "c");
         painter.rect(x - 1, 48, 7, 2, "c");
     }
 
-    // Columns along the side.
-    for (const along of [4, 9]) {
-        const x = 43 + along;
-        const y = 50 - along * 0.8;
-
-        painter.rect(x, y - 18, 2, 18, "w");
-        painter.rect(x + 1, y - 18, 1, 18, "G");
-    }
-
-    block(painter, { left: 6, bottom: 32, width: 39, height: 4, depthX: 11, depthY: 9 }, "c", "s", "c");
-
-    // The roof runs back from the pediment.
-    painter.polygon(
-        [
-            [25, 12],
-            [36, 3],
-            [57, 18],
-            [46, 28],
-        ],
-        "R",
-    );
-    painter.polygon(
-        [
-            [25, 12],
-            [36, 3],
-            [18, 18],
-            [6, 28],
-        ],
-        "t",
-    );
-
-    for (let step = 1; step < 4; step++) {
-        painter.line(25 + step * 5, 12 + step * 3.8, 36 + step * 5, 3 + step * 3.7, "r");
-    }
-
-    painter.line(25, 12, 36, 3, "s", 2);
-    painter.polygon(
-        [
-            [25, 12],
-            [47, 29],
-            [4, 29],
-        ],
-        "t",
-    );
-    painter.polygon(
-        [
-            [25, 16],
-            [40, 27],
-            [11, 27],
-        ],
-        "c",
-    );
-    painter.ball(25, 23, 3, 3, ["e", "E", "Y", "q"]);
-    painter.rect(24, 8, 3, 4, "Y");
+    painter.rect(6, 28, 52, 5, "c");
+    painter.rect(6, 32, 52, 1, "s");
+    frontGableRoof(painter, 5, 28, 54, 14, 13, TILES, "c");
+    painter.ball(32, 22, 3.4, 3.4, ["e", "E", "Y", "q"]);
+    painter.rect(31, -1, 3, 4, "Y");
     painter.outline("k");
-    painter.ball(2, 52, 3, 5, ["f", "F", "v"]);
-    painter.shadow(36, 57, 28, 3.5);
+    painter.ball(3, 52, 3, 5, ["f", "F", "v"]);
+    painter.ball(61, 52, 3, 5, ["f", "F", "v"]);
+    painter.shadow(35, 60, 30, 3);
 
     return [painter.grid];
 }
@@ -587,18 +501,13 @@ export function fluxAltar(): KeyGrid[] {
         painter.ellipse(24, 28, 6.5, 2.4, "w");
 
         for (const [x, y] of [
-            [8, 33],
-            [40, 33],
-            [34, 28],
+            [7, 35],
+            [41, 35],
+            [13, 27],
+            [35, 27],
         ] as const) {
-            block(
-                painter,
-                { left: x - 2, bottom: y + 3, width: 4, height: 13, depthX: 3, depthY: 2 },
-                "G",
-                "g",
-                "w",
-            );
-            painter.set(x, y - 5, frame % 4 < 2 ? "M" : "m");
+            post(painter, x - 2, y + 3, 5, 12, STONE, "w", 2);
+            painter.set(x, y - 5, frame < 4 ? "M" : "m");
         }
 
         painter.polygon(
@@ -636,7 +545,7 @@ export function fluxAltar(): KeyGrid[] {
             painter.rect(24 + Math.cos(angle) * 15, 14 + Math.sin(angle) * 7, 2, 3, shard === 0 ? "M" : "m");
         }
 
-        painter.shadow(30, 44, 19, 4);
+        painter.shadow(27, 43, 20, 4);
 
         return painter.grid;
     });
@@ -692,81 +601,55 @@ export function windmill(): KeyGrid[] {
 }
 
 export function workshop(): KeyGrid[] {
-    const painter = new Painter(80, 64, MARGIN);
-    const hall: Box = { left: 3, bottom: 61, width: 63, height: 21 };
+    const painter = new Painter(80, 62, MARGIN);
 
-    for (const left of [20, 32]) {
-        walls(painter, { left, bottom: 34, width: 6, height: 25, depthX: 4, depthY: 3 }, BRICK, 5);
-        block(
-            painter,
-            { left: left - 1, bottom: 12, width: 8, height: 3, depthX: 5, depthY: 3 },
-            "g",
-            "K",
-            "G",
-        );
+    frontWall(painter, 4, 58, 72, 21, BRICK, 3);
+
+    // A broad flat roof seen from above, with a parapet and long skylights.
+    painter.rect(4, 14, 72, 23, "g");
+    painter.rect(6, 16, 68, 19, "G");
+
+    for (const x of [28, 44, 60]) {
+        painter.rect(x, 19, 10, 13, "K");
+        painter.rect(x + 1, 20, 8, 11, "O");
+        painter.line(x + 2, 28, x + 7, 21, "U");
+        painter.rect(x + 1, 25, 8, 1, "K");
     }
 
-    walls(painter, hall, BRICK, 3);
+    painter.rect(3, 12, 74, 2, "t");
+    painter.rect(3, 36, 74, 2, "t");
+    painter.rect(3, 38, 74, 1, "b");
+    painter.rect(3, 12, 2, 26, "R");
+    painter.rect(75, 12, 2, 26, "r");
 
-    // Saw-tooth roof: each tooth has a lit window face and a slate slope running back.
-    for (let bay = 0; bay < 3; bay++) {
-        const x = 3 + bay * 21;
-        const back: [number, number] = [7, -11];
-
-        painter.polygon(
-            [
-                [x, 40],
-                [x + 21, 29],
-                [x + 21 + back[0], 29 + back[1]],
-                [x + back[0], 40 + back[1]],
-            ],
-            "G",
-        );
-        painter.line(x + 2, 37, x + 21 + 2, 26, "g");
-        painter.line(x + 5, 33, x + 21 + 5, 22, "g");
-        painter.line(x + back[0], 40 + back[1], x + 21 + back[0], 29 + back[1], "w");
-        painter.polygon(
-            [
-                [x, 40],
-                [x + 21, 29],
-                [x + 21, 40],
-            ],
-            "r",
-        );
-        painter.rect(x + 16, 33, 3, 6, "Y");
-        painter.line(x, 40, x + 21, 29, "w");
+    for (const x of [8, 18]) {
+        post(painter, x, 27, 7, 23, BRICK, "g", 2);
+        painter.rect(x - 1, 4, 9, 3, "g");
     }
 
-    stoneBase(painter, 3, 57, 63, 4);
-    litWindow(painter, 9, 46, 7, 7);
-    litWindow(painter, 21, 46, 7, 7);
-    litWindow(painter, 54, 46, 7, 7);
-    sideWindow(painter, hall, 4, 8);
-    door(painter, 36, 60, 10, 14);
+    stoneBase(painter, 4, 54, 72, 4);
+    litWindow(painter, 11, 43, 8, 8);
+    litWindow(painter, 24, 43, 8, 8);
+    litWindow(painter, 52, 43, 8, 8);
+    litWindow(painter, 65, 43, 8, 8);
+    door(painter, 36, 57, 11, 15);
     painter.outline("k");
-    painter.ball(72, 53, 4, 4, ["b", "B", "n"]);
-    painter.shadow(45, 61, 34, 3.5);
+    painter.shadow(43, 58, 38, 3);
 
-    return withSmoke(painter.grid, 24, 8);
+    return withSmoke(painter.grid, 11, 4);
 }
 
 export function well(): KeyGrid[] {
     const painter = new Painter(32, 38, MARGIN);
 
-    painter.rect(21, 7, 2, 21, "b");
-    drum(painter, 15, 29, 11, 6, ["g", "G", "w"]);
-    painter.ellipse(15, 23, 11.5, 4.4, "w");
-    painter.ellipse(15, 23, 8.5, 2.8, "o");
-    painter.line(15, 12, 15, 21, "s");
-    painter.rect(13, 19, 5, 4, "n");
-    painter.rect(7, 10, 2, 20, "B");
-    pitchedRoof(
-        painter,
-        { left: 4, bottom: 23, width: 18, height: 12, depthX: 8, depthY: 6 },
-        7,
-        { dark: "r", mid: "R", light: "t" },
-        "B",
-    );
+    painter.rect(7, 12, 2, 19, "B");
+    painter.rect(23, 12, 2, 19, "b");
+    drum(painter, 16, 29, 11, 6, ["g", "G", "w"]);
+    painter.ellipse(16, 23, 11.5, 4.4, "w");
+    painter.ellipse(16, 23, 8.5, 2.8, "o");
+    painter.line(16, 12, 16, 21, "s");
+    painter.rect(14, 19, 5, 4, "n");
+    frontGableRoof(painter, 3, 14, 26, 7, 7, TILES, "B");
     painter.outline("k");
     painter.shadow(19, 33, 13, 3);
 
@@ -777,18 +660,17 @@ export function woodpile(): KeyGrid[] {
     const painter = new Painter(32, 28, MARGIN);
 
     for (const [x, y] of [
-        [6, 22],
-        [14, 22],
-        [22, 22],
-        [10, 16],
-        [18, 16],
-        [14, 10],
+        [8, 22],
+        [16, 22],
+        [24, 22],
+        [12, 17],
+        [20, 17],
+        [16, 12],
     ] as const) {
-        // The length of each log runs back from the cut end.
-        for (let offset = -3; offset <= 3; offset++) {
-            painter.line(x + offset, y - 2, x + offset + 7, y - 8, offset < 0 ? "n" : "B");
-        }
-
+        // The length of each log runs straight back from the cut end.
+        painter.rect(x - 4, y - 7, 8, 7, "B");
+        painter.rect(x - 4, y - 7, 3, 7, "n");
+        painter.rect(x - 4, y - 7, 8, 1, "N");
         painter.ball(x, y, 4, 3.6, ["b", "B", "n"]);
         painter.ellipse(x - 0.5, y, 2.4, 2.2, "N");
         painter.set(x - 1, y, "n");
@@ -802,37 +684,37 @@ export function woodpile(): KeyGrid[] {
 
 export function marketStall(): KeyGrid[] {
     const painter = new Painter(32, 34, MARGIN);
-    const counter: Box = { left: 2, bottom: 31, width: 21, height: 8, depthX: 8, depthY: 6 };
 
-    painter.rect(9, 7, 1, 16, "b");
-    painter.rect(30, 7, 1, 16, "b");
-    walls(painter, counter, TIMBER, 4);
-    block(painter, { ...counter, bottom: 23, height: 2 }, "N", "n", "s");
+    painter.rect(4, 9, 1, 20, "b");
+    painter.rect(27, 9, 1, 20, "b");
+    frontWall(painter, 4, 31, 24, 8, TIMBER, 4);
+    painter.rect(3, 18, 26, 5, "s");
+    painter.rect(3, 22, 26, 1, "n");
 
-    for (const [x, y, key] of [
-        [7, 19, "R"],
-        [11, 19, "R"],
-        [15, 18, "E"],
-        [19, 19, "V"],
-        [22, 17, "4"],
-        [13, 16, "u"],
+    for (const [x, key] of [
+        [8, "R"],
+        [12, "R"],
+        [17, "E"],
+        [21, "V"],
+        [25, "u"],
     ] as const) {
-        painter.ball(x, y, 2.2, 2, [key, key, "c"]);
+        painter.ball(x, 19, 2.2, 2, [key, key, "c"]);
     }
 
-    painter.rect(3, 11, 1, 20, "B");
-    painter.rect(23, 11, 1, 20, "B");
+    painter.rect(2, 22, 1, 9, "B");
+    painter.rect(29, 22, 1, 9, "B");
 
-    // Striped awning.
-    for (let x = 0; x < 24; x++) {
-        const key: PaletteKey = Math.floor(x / 4) % 2 === 0 ? "R" : "c";
+    // A striped awning, seen from above, with a scalloped front edge.
+    for (let x = 0; x < 28; x++) {
+        const red = Math.floor(x / 4) % 2 === 0;
 
-        painter.line(x + 1, 11, x + 9, 4, key);
-        painter.rect(x + 1, 11, 1, 3 - (x % 4 === 3 ? 1 : 0), key);
+        painter.rect(2 + x, 3, 1, 7, red ? "R" : "c");
+        painter.rect(2 + x, 3, 1, 2, red ? "r" : "s");
+        painter.rect(2 + x, 10, 1, x % 4 === 0 || x % 4 === 3 ? 1 : 2, red ? "r" : "s");
     }
 
     painter.outline("k");
-    painter.shadow(19, 31, 15, 2.5);
+    painter.shadow(18, 31, 15, 2.5);
 
     return [painter.grid];
 }

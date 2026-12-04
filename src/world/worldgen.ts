@@ -1,7 +1,7 @@
 import { hashSeed } from "../core/rng";
 import type { BiomeId } from "../content/biomes";
 import { createNoise2D, fbm, ridged, type Noise2D } from "./noise";
-import { Hydrology, VALLEY, type Fresh } from "./hydrology";
+import { Lakes, SHORE_REACH, type LakeSample } from "./lakes";
 import { clamp01, lerp, smoothstep } from "./math";
 import { waterAt, type Water } from "./water";
 
@@ -13,7 +13,7 @@ export const BEACH_LEVEL = 0.035;
 export const HILL_LEVEL = 0.4;
 export const MOUNTAIN_LEVEL = 0.62;
 
-/** The lowest that a river or lake carves the land. */
+/** The lowest that a lake carves the land. */
 const INLAND_FLOOR = 0.068;
 
 /** Water colder than this is frozen solid all year. */
@@ -29,25 +29,15 @@ export interface Fields {
     temperature: number;
     /** 0 (arid) to 1 (drenched). */
     moisture: number;
-    /** Tiles inside the edge of a river or lake; negative on dry land. */
-    flow: number;
-    /** 1 in a lake, 0 in running water. */
-    still: number;
+    /** Tiles inside the edge of a lake; negative on dry land. */
+    lake: number;
     /** Rare features such as volcanic ground. */
     rare: number;
     /** Clumping of trees: positive in woods, negative in clearings. */
     grove: number;
 }
 
-export const FIELD_NAMES = [
-    "elevation",
-    "temperature",
-    "moisture",
-    "flow",
-    "still",
-    "rare",
-    "grove",
-] as const;
+export const FIELD_NAMES = ["elevation", "temperature", "moisture", "lake", "rare", "grove"] as const;
 
 /**
  * Every field is a pure function of the seed and a position in tile units, so any
@@ -63,11 +53,10 @@ export class WorldGen {
     private saddle: Noise2D;
     private temperature: Noise2D;
     private moisture: Noise2D;
-    private warp: Noise2D;
     private rare: Noise2D;
     private grove: Noise2D;
-    private hydrology: Hydrology;
-    private fresh: Fresh = { flow: 0, still: 0, level: 0 };
+    private lakes: Lakes;
+    private lakeSample: LakeSample = { inside: 0, level: 0 };
     private water: Water = { shore: 0, depth: 0 };
 
     constructor(seed: string | number) {
@@ -82,12 +71,11 @@ export class WorldGen {
         this.saddle = stream(0xe00e);
         this.temperature = stream(0x4004);
         this.moisture = stream(0x5005);
-        this.warp = stream(0x7007);
         this.rare = stream(0x9009);
         this.grove = stream(0xc00c);
-        this.hydrology = new Hydrology(this.seed, {
-            height: (x, y) => this.drainageHeight(x, y),
-            rain: (x, y) => 0.25 + this.humidity(x, y),
+        this.lakes = new Lakes(this.seed, {
+            height: (x, y) => this.landBase(x, y).elevation,
+            humidity: (x, y) => this.humidity(x, y),
             shore: stream(0x8008),
         });
     }
@@ -96,7 +84,13 @@ export class WorldGen {
         const continent = fbm(this.continent, x / 260, y / 260, 4);
         const detail = fbm(this.detail, x / 60, y / 60, 3, 0.45);
 
-        return { continent, detail, elevation: continent * 0.75 + detail * 0.2 + 0.1 };
+        const rough = continent * 0.75 + detail * 0.2 + 0.1;
+        // Well inland, hollows level off above beach height, so that no stray puddles or sand appear.
+        const inland = smoothstep(-0.12, 0.03, continent);
+        // A maximum with a rounded join: a sharp one would show as a lit crease.
+        const levelled = (rough + INLAND_FLOOR + Math.hypot(rough - INLAND_FLOOR, 0.02)) / 2;
+
+        return { continent, detail, elevation: lerp(rough, levelled, inland) };
     }
 
     /** How strongly a mountain range runs through here, and how tall it stands. */
@@ -112,17 +106,6 @@ export class WorldGen {
         const stature = 0.08 + 0.92 * smoothstep(-0.42, 0.12, this.saddle(x / 46, y / 46));
 
         return belt * stature;
-    }
-
-    /** The smoothed shape of the land that decides which way water runs. */
-    private drainageHeight(x: number, y: number): number {
-        const { continent, detail, elevation } = this.landBase(x, y);
-
-        if (elevation < 0) {
-            return elevation;
-        }
-
-        return Math.max(0.001, elevation - detail * 0.12 + this.mountainBelt(x, y, continent) * 0.45);
     }
 
     private humidity(x: number, y: number): number {
@@ -141,24 +124,19 @@ export class WorldGen {
             elevation += belt * (0.22 + peaks * peaks * 0.95);
         }
 
-        // Water is looked up through a gentle warp, which makes rivers meander.
-        const warpedX = x + fbm(this.warp, x / 26, y / 26, 2) * 3.4;
-        const warpedY = y + fbm(this.warp, y / 26 + 91, x / 26 + 37, 2) * 3.4;
-        const fresh = this.hydrology.sample(warpedX, warpedY, this.fresh);
+        const lake = this.lakes.sample(x, y, this.lakeSample);
 
-        // Rivers and lakes carve the land around them down to their own level.
-        if (elevation > 0 && fresh.flow > -VALLEY) {
-            const pull = smoothstep(-VALLEY, -0.3, fresh.flow);
-
-            // Inland valleys stop short of beach height: sand belongs to the sea.
-            const floor = Math.max(fresh.level + 0.005, INLAND_FLOOR);
+        // Lakes carve the land around them down to their own level.
+        if (elevation > 0 && lake.inside > -SHORE_REACH) {
+            const pull = smoothstep(-SHORE_REACH, -0.3, lake.inside);
+            // Inland shores stop short of beach height: sand belongs to the sea.
+            const floor = Math.max(lake.level + 0.005, INLAND_FLOOR);
 
             elevation = lerp(elevation, Math.min(elevation, floor), pull);
         }
 
         out.elevation = elevation;
-        out.flow = fresh.flow;
-        out.still = fresh.still;
+        out.lake = lake.inside;
 
         const climate = fbm(this.temperature, x / 380, y / 380, 3);
 
@@ -167,9 +145,9 @@ export class WorldGen {
 
         out.temperature = clamp01(0.56 + climate + ragged - Math.max(0, elevation - 0.2) * 0.35);
 
-        // Low ground and river banks are damper. The extra fades in, or a line would show where it starts.
+        // Low ground and lake shores are damper. The extra fades in, or a line would show where it starts.
         const damp =
-            0.08 * (1 - smoothstep(0.06, 0.18, elevation)) + 0.05 * smoothstep(-VALLEY, 0, fresh.flow);
+            0.08 * (1 - smoothstep(0.06, 0.18, elevation)) + 0.05 * smoothstep(-SHORE_REACH, 0, lake.inside);
 
         out.moisture = clamp01(this.humidity(x, y) + damp);
         out.rare = this.rare(x / 90, y / 90);
@@ -194,7 +172,7 @@ export class WorldGen {
                 return elevation < -0.07 ? "ocean" : "shallows";
             }
 
-            return fields.still > 0.5 ? "lake" : "river";
+            return "lake";
         }
 
         if (elevation < BEACH_LEVEL) {

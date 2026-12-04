@@ -180,7 +180,7 @@ export function terrainColor(out: Rgb, gen: WorldGen, sample: SurfaceSample, sea
 
     mix(out, ground.hills, smoothstep(0.3, 0.46, elevation) * 0.55 * smoothstep(0.2, 0.32, temperature));
 
-    // Sandy shores and damp river banks.
+    // Sandy sea shores.
     if (elevation < BEACH_LEVEL + 0.02) {
         // Marshes and frozen coasts have no sand. Both fade out, so the sand never ends in a line.
         const marsh = smoothstep(0.74, 0.82, moisture) * smoothstep(0.3, 0.38, temperature);
@@ -192,8 +192,8 @@ export function terrainColor(out: Rgb, gen: WorldGen, sample: SurfaceSample, sea
         mix(out, ground.beach, sand);
     }
 
-    // Damp, silty banks along rivers and lakes.
-    mix(out, ground.bank, smoothstep(-0.75, -0.15, fields.flow) * 0.9);
+    // A damp, silty rim around lakes.
+    mix(out, ground.bank, smoothstep(-0.75, -0.15, fields.lake) * 0.9);
 
     if (biomeId === "volcanic") {
         mix(out, ground.volcanic, 0.85);

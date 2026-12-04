@@ -16,8 +16,38 @@ const PAN_KEYS: Record<string, [number, number]> = {
     ArrowRight: [1, 0],
 };
 
+/** Whether keys pressed here are meant as text. Sliders and drop-down lists do not count. */
 function isTyping(target: EventTarget | null) {
-    return target instanceof HTMLInputElement || target instanceof HTMLSelectElement;
+    return (
+        target instanceof HTMLTextAreaElement ||
+        (target instanceof HTMLInputElement && target.type === "text")
+    );
+}
+
+/**
+ * Buttons, sliders and lists would hold on to the keyboard after being used. They
+ * give it back at once, so that the game's keys keep working.
+ */
+function returnFocus(signal: AbortSignal) {
+    const release = () => {
+        const focused = document.activeElement;
+
+        if (focused instanceof HTMLElement && !isTyping(focused)) {
+            focused.blur();
+        }
+    };
+
+    // A drop-down keeps focus while it is open, and is released once a choice is made.
+    document.addEventListener("change", release, { signal });
+    document.addEventListener(
+        "pointerup",
+        (event) => {
+            if (!(event.target instanceof HTMLSelectElement)) {
+                release();
+            }
+        },
+        { signal },
+    );
 }
 
 /** Mouse: drag to pan, wheel to zoom, and use the selected tool on the grid. */
@@ -28,6 +58,11 @@ function attachPointer(canvas: HTMLElement, renderer: WorldRenderer, signal: Abo
         "pointerdown",
         (event) => {
             canvas.setPointerCapture(event.pointerId);
+
+            // Clicking the world also leaves the seed box.
+            if (document.activeElement instanceof HTMLElement) {
+                document.activeElement.blur();
+            }
 
             // The right button puts the tool away; the middle button always pans.
             if (event.button === 2 && renderer.tool.active) {
@@ -132,7 +167,13 @@ function attachKeyboard(renderer: WorldRenderer, signal: AbortSignal) {
             }
 
             if (PAN_KEYS[event.code]) {
+                // Stops a focused list or slider from reacting to the same key.
                 event.preventDefault();
+
+                if (event.target instanceof HTMLElement) {
+                    event.target.blur();
+                }
+
                 held.add(event.code);
                 steer();
             } else if (!event.repeat) {
@@ -168,6 +209,7 @@ export function attachWorldControls(canvas: HTMLElement, renderer: WorldRenderer
 
     attachPointer(canvas, renderer, listeners.signal);
     attachKeyboard(renderer, listeners.signal);
+    returnFocus(listeners.signal);
 
     renderer.tool.onEffect = playSfx;
     renderer.tool.select(labStore.getState().tool);

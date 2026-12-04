@@ -107,10 +107,11 @@ export class Lighting {
 
         if (night > 0.02) {
             lights.forEach((light, index) => {
+                // A slow, slight breathing: fires should glow, not strobe.
                 const waver =
                     1 +
                     light.flicker *
-                        (Math.sin(time * 11 + index) * 0.06 + Math.sin(time * 23 + index * 7) * 0.04);
+                        (Math.sin(time * 1.9 + index) * 0.022 + Math.sin(time * 3.3 + index * 7) * 0.012);
                 const lamp = this.lampPool.next();
                 const halo = this.haloPool.next();
 

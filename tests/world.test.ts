@@ -59,11 +59,11 @@ describe("world generation", () => {
             gen.fields(x, y, near);
             gen.fields(x + 0.01, y + 0.01, far);
             expect(Math.abs(far.elevation - near.elevation)).toBeLessThan(0.02);
-            expect(Math.abs(far.flow - near.flow)).toBeLessThan(0.15);
+            expect(Math.abs(far.lake - near.lake)).toBeLessThan(0.15);
         }
     });
 
-    test("has rivers and lakes", () => {
+    test("has seas and lakes, and no rivers", () => {
         const gen = new WorldGen("civ");
         const kinds = new Set<string>();
 
@@ -73,8 +73,9 @@ describe("world generation", () => {
             }
         }
 
-        expect(kinds).toContain("river");
+        expect(kinds).toContain("ocean");
         expect(kinds).toContain("lake");
+        expect(kinds).not.toContain("river");
     });
 });
 

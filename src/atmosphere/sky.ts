@@ -101,6 +101,12 @@ export class Sky {
     readonly now: Conditions = { ...WEATHER.clear };
     /** A lightning flash, decaying from 1. */
     flash = 0;
+    /*
+     * Distances travelled by wind-blown things. They are summed up step by step:
+     * multiplying the clock by a changing wind would make everything jump.
+     */
+    blown = 0;
+    swayPhase = 0;
 
     private rng: Rng;
     private untilChange = 25;
@@ -156,6 +162,8 @@ export class Sky {
         }
 
         this.flash = smooth(this.flash, 0, 7, delta);
+        this.blown += this.now.wind * delta;
+        this.swayPhase += (1.1 + this.now.wind * 0.9) * delta;
 
         if (this.now.storm > 0.6 && this.rng.chance(delta * 0.14)) {
             this.flash = 1;

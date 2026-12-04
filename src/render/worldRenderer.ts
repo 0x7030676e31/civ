@@ -424,7 +424,7 @@ export class WorldRenderer {
             }
 
             chunk.shadowLength = length;
-            chunk.animate(this.time, sky.now.wind, lean * 0.9, 0.25 + sky.sunlight * 0.75);
+            chunk.animate(this.time, sky.swayPhase, sky.now.wind, lean * 0.9, 0.25 + sky.sunlight * 0.75);
         }
 
         wanted.sort((a, b) => a.distance - b.distance).forEach(({ cx, cy }) => this.request(cx, cy));

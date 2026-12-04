@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.4.0: Straighter and calmer
+
+### Changed
+
+- **Rivers are gone.** Water is now the sea and lakes
+- **Buildings redrawn** to face you squarely, with deep roofs seen from above instead of slanted side walls
+- **Foundations** are soft patches of packed earth that run together with the paths
+
+### Fixed
+
+- Rain, snow, leaves, fireflies and fog shifting oddly while zooming
+- Weather and swaying plants jumping as the wind changed
+- Lamp and fire light flickering too fast
+- `W` `A` `S` `D` not working after using a menu, slider or button
+- Stray puddles and sandy patches inland
+
+### How to run (no internet needed)
+
+Download the archive for your system below, extract it and start `civ` (`civ.exe` on Windows). The game opens
+in your web browser, which needs WebGL. Details are in the included `HOW-TO-RUN.txt`.
+
 ## v0.3.0: A living world
 
 A rebuilt world generator and renderer. There is still no economy: building costs nothing yet.

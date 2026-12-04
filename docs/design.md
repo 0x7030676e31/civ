@@ -121,6 +121,13 @@ Spring / summer / autumn / winter, with biome-specific weather (blizzards, monso
 - **Mountains** carry no vegetation and can only be crossed through **passes**, low saddles in the ranges that can be paved. Controlling a pass should matter later.
 - **Water** (sea and lakes) is drawn as one shape; permanently frozen water is **pack ice**, separate from glacier land.
 
+### 3.7 The settlement economy (decided, first version)
+- **Jobs by number:** the player sets how many work each job; a villager list allows looking at, following and reassigning individuals.
+- **Goods are carried** by hand to the nearest storehouse, and from it to building sites, so distance and roads matter. Dirt roads are free; foundations cost stone.
+- **Grace period (5 days):** nobody starves or leaves, nothing is raided or wrecked. Afterwards hunger drives people away, wolves raid at night (lanterns deter them) and storms wash out roads.
+- **Calendar:** a day is 5 real minutes, a season 3 days. Nothing grows or ripens in winter and the water freezes.
+- Numbers live in `src/game/resources.ts`, `src/settlement/work.ts` and `world.ts`; saving is browser storage.
+
 ## 4. Eras
 
 Ten eras, numbered in Roman numerals (CIV = 104: the Grand Chaos tears through in "year 104" of the final age). Chaos goes through four phases across them.

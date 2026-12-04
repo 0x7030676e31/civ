@@ -10,35 +10,26 @@ import type { Tile } from "./tiles";
 const BUILDABLE: BiomeId[] = ["grassland", "forest", "savanna", "steppe", "taiga"];
 const WATER: BiomeId[] = ["lake", "shallows", "ocean", "deepOcean"];
 
-/** The showcase village: building type and the top left tile of its footprint, from the centre. */
+/** The founding camp: building type and the top left tile of its footprint, from the centre. */
 const LAYOUT: [string, number, number][] = [
     ["campfire", -1, 0],
-    ["well", 2, 0],
-    ["temple", -2, -6],
-    ["flux-altar", -7, -8],
-    ["smithy", 4, -3],
-    ["workshop", 10, -3],
-    ["windmill", 12, 3],
-    ["cottage", -6, -3],
-    ["cottage", -11, 1],
-    ["round-hut", -6, 4],
-    ["hide-tent", -12, -4],
-    ["woodpile", 8, -3],
-    ["crop-plot", 3, 5],
-    ["crop-plot", 8, 5],
+    ["storehouse", 3, -3],
+    ["hide-tent", -7, -3],
+    ["hide-tent", -9, 2],
+    ["hide-tent", -3, -5],
+    ["woodpile", 7, -2],
+    ["crop-plot", 4, 4],
+    ["crop-plot", 9, 4],
 ];
 
 /** Street items, placed on whatever road ends up nearest the wanted spot. */
 const STREET: [string, number, number][] = [
     ["lantern", -3, 3],
     ["lantern", 2, 3],
-    ["lantern", -3, 1],
-    ["market-stall", -2, 3],
-    ["signpost", 6, 1],
 ];
 
-/** The paved square around the campfire: corner tiles. */
-const SQUARE = { left: -3, top: 1, right: 2, bottom: 3 };
+/** The trodden ground around the campfire: corner tiles. */
+const SQUARE = { left: -2, top: 1, right: 1, bottom: 2 };
 
 /** Whether the whole village fits here on level, buildable ground. */
 function isOpenSite(gen: WorldGen, x: number, y: number): boolean {

@@ -1,5 +1,36 @@
 # Changelog
 
+## v0.6.0: First settlement
+
+CiV is now playable: you run a small camp and keep it fed and growing.
+
+### The economy
+
+- **Jobs:** set how many of your people cut wood, break stone, forage, farm, fish, hunt, build, study or
+  draw Flux
+- **Villagers:** a list of everyone by name. Look at one, follow them, or give them a different job
+- **Gathering and carrying:** people walk to trees, boulders, bushes, the shore, wheat plots and game, and
+  carry what they get back to the nearest storehouse. Trees and rocks grow back in time
+- **Building costs materials:** place a site, and builders carry wood and stone to it and put it up
+- **Food** is eaten every day. Seasons now pass by themselves, three days each, and nothing grows in winter
+- **A grace period of 5 days:** nobody starves or leaves, and nothing is raided or wrecked. After it, hungry
+  people leave, wolves can raid the stores (lanterns help) and storms can wash out roads
+- **Saving:** automatic, plus a Save button and New game
+
+### Controls
+
+Drag or `WASD` to pan, wheel to zoom, click a person to look at them. `1` to `9` pick a building, `R` road,
+`F` foundation, `C` clear, `X` remove, `V` villagers, `Space` pause, `Esc` back.
+
+The weather, time and chaos sliders are now under **Test controls**. Chaos is still only a look.
+
+Your save is kept by your web browser, so use the same browser to continue.
+
+### How to run (no internet needed)
+
+Download the archive for your system below, extract it and start `civ` (`civ.exe` on Windows). The game opens
+in your web browser, which needs WebGL. Details are in the included `HOW-TO-RUN.txt`.
+
 ## v0.5.0: Weather matters
 
 ### Weather and night now change what happens

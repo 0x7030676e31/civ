@@ -1,107 +1,640 @@
-import { Sky } from "../atmosphere/sky";
-import { createRng } from "../core/rng";
-import { WorldGen } from "../world/worldgen";
+import { DAY_SECONDS, Sky } from "../atmosphere/sky";
+import { createRng, type Rng } from "../core/rng";
+import { getSpriteDef } from "../render/sprites";
 import type { Season } from "../content/palette";
+import { dayNumber, FIRST_HOUR, GRACE_DAYS, inGrace, seasonAt } from "../game/calendar";
+import { JOB_NAMES, type Job } from "../game/jobs";
+import {
+    emptyStock,
+    foodIn,
+    FOODS,
+    FOUNDATION_STONE,
+    rulesFor,
+    type Cost,
+    type Stock,
+} from "../game/resources";
+import { WorldGen } from "../world/worldgen";
 import { CALM, conditionsOf, type Conditions } from "./conditions";
 import { spawnFish, type Fish } from "./fish";
-import { spawnVillagers, type Villager } from "./people";
-import { Settlement } from "./settlement";
+import { NAMES, Villager, type Load } from "./people";
+import { searchOutward } from "./search";
+import { Settlement, type Building, type SettlementData, type Site } from "./settlement";
 import { TerrainMap } from "./terrainMap";
-import type { Tile } from "./tiles";
+import { tileKey, type Tile, type TileArea } from "./tiles";
 import { findSite, foundVillage, siteClearing } from "./village";
 import { spawnCreatures, type Creature } from "./wildlife";
 
-/** Water tiles beside dry land, where fishers can stand. */
-function findShore(terrain: TerrainMap, center: Tile): Tile[] {
-    const shore: Tile[] = [];
+/** Food each person eats in a day. */
+export const APPETITE = 3.5;
 
-    for (let dy = -22; dy <= 22; dy++) {
-        for (let dx = -30; dx <= 30; dx++) {
-            const tx = center.tx + dx;
-            const ty = center.ty + dy;
-            const land = terrain.at(tx, ty);
+/** How far around the camp the land is looked over, and how many tiles in one step. */
+const SURVEY_RADIUS = 40;
+/** Surveyed before the game begins, so that the first searches find something. */
+const SURVEY_AT_ONCE = 16;
+const SURVEY_PER_STEP = 24;
 
-            if (!land.water && !land.steep && terrain.at(tx, ty + 1).water) {
-                shore.push({ tx, ty });
-            }
-        }
-    }
+/** The jobs of the first eight settlers. */
+const FOUNDERS: Job[] = [
+    "woodcutter",
+    "woodcutter",
+    "forager",
+    "forager",
+    "farmer",
+    "fisher",
+    "builder",
+    "stonecutter",
+];
 
-    return shore;
+export interface Message {
+    id: number;
+    text: string;
+    tone: "good" | "bad" | "plain";
+    /** Seconds since the founding. */
+    at: number;
+}
+
+export interface VillagerData {
+    id: number;
+    name: string;
+    job: Job;
+    x: number;
+    y: number;
+    phase: number;
+    load: Load | null;
+}
+
+export interface WorldData {
+    seed: string;
+    elapsed: number;
+    stock: Stock;
+    hunger: number;
+    settlement: SettlementData;
+    villagers: VillagerData[];
+    view: { x: number; y: number; zoom: number } | null;
 }
 
 /**
- * One generated world and everything living in it. It lives outside React and the
- * renderer, so buildings survive switching between views.
+ * One generated world, the settlement in it and everything living there: the whole
+ * of the game's rules. It lives outside React and the renderer.
  */
 export class World {
     readonly gen: WorldGen;
     readonly terrain: TerrainMap;
     readonly settlement: Settlement;
     readonly site: Tile;
-    readonly villagers: Villager[];
+    readonly sky: Sky;
+    readonly rng: Rng;
+    readonly stock: Stock = emptyStock();
+    villagers: Villager[] = [];
     readonly creatures: Creature[];
     readonly fish: Fish[];
-    readonly sky: Sky;
     /** What the sky is doing to life in the world right now. */
     conditions: Conditions = CALM;
+    /** Seconds since the founding. */
+    elapsed = 0;
+    /** Days' worth of missed meals. */
+    hunger = 0;
+    messages: Message[] = [];
+    /** Overrides the calendar's season, for looking at the seasons in turn. */
+    forcedSeason: Season | null = null;
     /** Where the camera was left, so that it can be restored. */
     view: { x: number; y: number; zoom: number } | null = null;
 
-    private shore: Tile[];
+    /** The radius around the camp that has been looked over and can be searched cheaply. */
+    surveyed = 0;
 
-    constructor(readonly seed: string) {
+    private surveyColumn = 0;
+    private claims = new Map<string, number>();
+    private fruitless = new Map<string, number>();
+    private shores = new Map<number, Tile[]>();
+    private nextMessage = 1;
+    private tick = 0;
+    private wasNight = false;
+    private wasHungry = false;
+
+    constructor(
+        readonly seed: string,
+        saved?: WorldData,
+    ) {
         this.gen = new WorldGen(seed);
         this.sky = new Sky(this.gen.seed);
+        this.sky.hour = FIRST_HOUR;
         this.site = findSite(this.gen);
         this.terrain = new TerrainMap(this.gen, [siteClearing(this.site)]);
         this.settlement = new Settlement(this.terrain);
+        this.rng = createRng(this.gen.seed ^ 0x5e77);
 
-        const rng = createRng(this.gen.seed ^ 0x5e77);
+        if (saved) {
+            this.restore(saved);
+        } else {
+            this.found();
+        }
 
-        foundVillage(this.settlement, this.site, rng);
-        this.villagers = spawnVillagers(this.settlement, this.site, rng);
-        this.creatures = spawnCreatures(this.settlement, this.site, rng);
-        this.fish = spawnFish(this.terrain, this.site, rng);
-        this.shore = findShore(this.terrain, this.site);
+        while (this.surveyed < SURVEY_AT_ONCE) {
+            this.survey(64);
+        }
+
+        this.creatures = spawnCreatures(this.settlement, this.site, this.rng);
+        this.fish = spawnFish(this.terrain, this.site, this.rng);
     }
 
-    update(delta: number, season: Season) {
-        this.sky.update(delta, season);
+    private found() {
+        foundVillage(this.settlement, this.site, this.rng);
 
-        const conditions = conditionsOf(this.sky);
+        for (const plot of this.settlement.finished("crop-plot")) {
+            plot.crop!.growth = 0.6;
+        }
 
-        this.conditions = conditions;
+        Object.assign(this.stock, { wood: 50, stone: 20, berries: 30, grain: 40 });
+
+        const spare = [...NAMES];
+
+        this.villagers = FOUNDERS.map((job, index) => {
+            const name = spare.splice(this.rng.int(0, spare.length - 1), 1)[0]!;
+            const start = {
+                tx: this.site.tx - 3 + (index % 6),
+                ty: this.site.ty + 2 + Math.floor(index / 6),
+            };
+
+            return new Villager(index + 1, name, job, start, this.rng.range(0, 6), this.rng);
+        });
+        this.log(`Your people make camp. For ${GRACE_DAYS} days nobody will starve or leave.`, "good");
+    }
+
+    private restore(data: WorldData) {
+        this.elapsed = data.elapsed;
+        this.hunger = data.hunger;
+        this.view = data.view;
+        this.sky.hour = (FIRST_HOUR + (data.elapsed / DAY_SECONDS) * 24) % 24;
+        Object.assign(this.stock, data.stock);
+        this.settlement.restore(data.settlement);
+        this.villagers = data.villagers.map((saved) => {
+            const villager = new Villager(saved.id, saved.name, saved.job, this.site, saved.phase, this.rng);
+
+            villager.walker.x = saved.x;
+            villager.walker.y = saved.y;
+            villager.load = saved.load;
+
+            return villager;
+        });
+
+        // Loads that were on their way to a site are still counted there.
+        this.log("Your settlement is as you left it.", "plain");
+    }
+
+    save(): WorldData {
+        return structuredClone({
+            seed: this.seed,
+            elapsed: this.elapsed,
+            stock: this.stock,
+            hunger: this.hunger,
+            settlement: this.settlement.toData(),
+            villagers: this.villagers.map(({ id, name, job, walker, phase, load }) => ({
+                id,
+                name,
+                job,
+                x: walker.x,
+                y: walker.y,
+                phase,
+                load,
+            })),
+            view: this.view,
+        });
+    }
+
+    get season(): Season {
+        return this.forcedSeason ?? seasonAt(this.elapsed);
+    }
+
+    get day(): number {
+        return dayNumber(this.elapsed);
+    }
+
+    get graceDaysLeft(): number {
+        return Math.max(0, GRACE_DAYS - this.day + 1);
+    }
+
+    log(text: string, tone: Message["tone"] = "plain") {
+        this.messages.push({ id: this.nextMessage++, text, tone, at: this.elapsed });
+        this.messages = this.messages.slice(-12);
+    }
+
+    /**
+     * Looks over the land ring by ring, a little at a time. Doing it all the first
+     * time somebody searches would stall the game.
+     */
+    private survey(budget: number) {
+        while (budget > 0 && this.surveyed < SURVEY_RADIUS) {
+            const ring = this.surveyed + 1;
+            const side = ring * 2;
+            const index = this.surveyColumn++;
+
+            if (index >= side * 4) {
+                this.surveyColumn = 0;
+                this.surveyed = ring;
+                continue;
+            }
+
+            const along = (index % side) - ring;
+            const edge = Math.floor(index / side);
+            const [dx, dy] = [
+                [along, -ring],
+                [ring, along],
+                [-along, ring],
+                [-ring, -along],
+            ][edge]!;
+
+            this.terrain.at(this.site.tx + dx!, this.site.ty + dy!);
+            budget--;
+        }
+    }
+
+    // ───────────── shared targets ─────────────
+
+    claim(key: string, seconds = 90) {
+        this.claims.set(key, this.elapsed + seconds);
+    }
+
+    release(key: string) {
+        this.claims.delete(key);
+    }
+
+    shun(key: string) {
+        this.claim(key, 45);
+    }
+
+    isClaimed(key: string): boolean {
+        return (this.claims.get(key) ?? 0) > this.elapsed;
+    }
+
+    /** Runs a search of the land, and does not repeat one that found nothing for a while. */
+    searchFor<T>(sort: string, search: () => T | null): T | null {
+        if ((this.fruitless.get(sort) ?? 0) > this.elapsed) {
+            return null;
+        }
+
+        const found = search();
+
+        // While the land is still being looked over, finding nothing means little.
+        if (found === null && this.surveyed >= SURVEY_RADIUS) {
+            this.fruitless.set(sort, this.elapsed + 25);
+        }
+
+        return found;
+    }
+
+    /** Land tiles with water just south of them, nearest first. */
+    shoreNear(center: Tile): Tile[] {
+        const key = tileKey(center.tx, center.ty);
+        let shore = this.shores.get(key);
+        const reach = Math.min(34, this.surveyed);
+
+        if (!shore) {
+            const found: Tile[] = [];
+
+            searchOutward(center, reach, (tile) => {
+                const land = this.terrain.at(tile.tx, tile.ty);
+
+                if (!land.water && !land.steep && this.terrain.at(tile.tx, tile.ty + 1).water) {
+                    found.push(tile);
+                }
+
+                return found.length >= 24 ? true : null;
+            });
+            shore = found;
+
+            // An empty or short list is looked for again once more land is known.
+            if (shore.length >= 24 || this.surveyed >= SURVEY_RADIUS) {
+                this.shores.set(key, shore);
+            }
+        }
+
+        return shore.filter((tile) => !this.settlement.obstacleAt(tile.tx, tile.ty));
+    }
+
+    // ───────────── building ─────────────
+
+    /** Stores not already promised to building sites. */
+    get available(): Cost {
+        const free = { wood: this.stock.wood, stone: this.stock.stone };
+
+        for (const { site } of this.settlement.buildings.values()) {
+            if (site) {
+                free.wood -= site.need.wood - site.delivered.wood - site.coming.wood;
+                free.stone -= site.need.stone - site.delivered.stone - site.coming.stone;
+            }
+        }
+
+        return free;
+    }
+
+    canAfford(type: string): boolean {
+        const { cost } = rulesFor(type);
+        const free = this.available;
+
+        // Whatever a building does not need never stands in its way.
+        return (!cost.wood || free.wood >= cost.wood) && (!cost.stone || free.stone >= cost.stone);
+    }
+
+    /** Marks out a building site. Builders fetch the materials and put it up. */
+    place(type: string, area: TileArea): Building | null {
+        if (!this.canAfford(type)) {
+            return null;
+        }
+
+        const { cost } = rulesFor(type);
+        const site: Site = {
+            need: { ...cost },
+            delivered: { wood: 0, stone: 0 },
+            coming: { wood: 0, stone: 0 },
+            progress: 0,
+        };
+        const building = this.settlement.build(type, area, site);
+
+        if (building && !this.villagers.some((villager) => villager.job === "builder")) {
+            this.log("Nobody is assigned to build. Add a builder.", "bad");
+        }
+
+        return building;
+    }
+
+    /** A builder's labour on a site, in seconds. */
+    workOn(building: Building, seconds: number) {
+        const { site } = building;
+
+        if (!site) {
+            return;
+        }
+
+        site.progress += seconds / rulesFor(building.type).work;
+
+        if (site.progress >= 1) {
+            building.site = undefined;
+            this.settlement.touch(building);
+            this.log(`${getSpriteDef(building.type).name} finished.`, "good");
+        }
+    }
+
+    /** Lays foundation by hand, for as far as the stone lasts. */
+    lay(tiles: Tile[]): number {
+        let laid = 0;
+
+        for (const tile of tiles) {
+            if (this.available.stone >= FOUNDATION_STONE && this.settlement.lay([tile])) {
+                this.stock.stone -= FOUNDATION_STONE;
+                laid++;
+            }
+        }
+
+        return laid;
+    }
+
+    /** Pulls down what is on a tile. Half the materials of a finished building are recovered. */
+    demolish(tx: number, ty: number): boolean {
+        const building = this.settlement.buildingAt(tx, ty);
+
+        if (building) {
+            const { site } = building;
+            const back = site ? site.delivered : rulesFor(building.type).cost;
+            const share = site ? 1 : 0.5;
+
+            this.stock.wood += Math.floor(back.wood * share);
+            this.stock.stone += Math.floor(back.stone * share);
+        }
+
+        return this.settlement.demolish(tx, ty);
+    }
+
+    // ───────────── people ─────────────
+
+    jobCount(job: Job): number {
+        return this.villagers.filter((villager) => villager.job === job).length;
+    }
+
+    /** Moves one person into a job from the unassigned, or out of it again. */
+    changeJob(job: Job, by: 1 | -1): boolean {
+        const from: Job = by > 0 ? "idle" : job;
+        const to: Job = by > 0 ? job : "idle";
+        const candidates = this.villagers.filter((villager) => villager.job === from);
+        // Whoever has their hands free moves first.
+        const chosen = candidates.find((villager) => !villager.load) ?? candidates[0];
+
+        chosen?.assign(to);
+
+        return chosen !== undefined;
+    }
+
+    assign(id: number, job: Job) {
+        const villager = this.villagers.find((entry) => entry.id === id);
+
+        if (villager && villager.job !== job) {
+            villager.assign(job);
+            this.log(`${villager.name} is now: ${JOB_NAMES[job]}.`);
+        }
+    }
+
+    // ───────────── the passing of time ─────────────
+
+    update(delta: number) {
+        this.elapsed += delta;
+        this.survey(SURVEY_PER_STEP);
+        this.sky.update(delta, this.season);
+        this.conditions = conditionsOf(this.sky);
 
         for (const villager of this.villagers) {
-            villager.update(this.settlement, this.shore, this.site, conditions, delta);
+            villager.update(this, delta);
         }
 
         for (const creature of this.creatures) {
-            creature.update(this.settlement, conditions, delta);
+            if (!creature.deadUntil) {
+                creature.update(this.settlement, this.conditions, delta);
+            } else if (creature.deadUntil <= this.elapsed) {
+                creature.revive();
+            }
         }
 
+        this.updateFish(delta);
+        this.eat(delta);
+        this.growCrops(delta);
+        this.hazards(delta);
+
+        this.tick += delta;
+
+        if (this.tick > 2) {
+            this.tick = 0;
+            this.settlement.regrow(this.elapsed);
+        }
+    }
+
+    private updateFish(delta: number) {
         // At most a couple of fish are ever out of the water at once.
         let airborne = this.fish.filter((fish) => fish.leap !== null).length;
 
         for (const fish of this.fish) {
             const was = fish.leap;
 
-            fish.update(this.terrain, conditions.leaping, airborne < 2, delta);
+            fish.update(this.terrain, this.conditions.leaping, airborne < 2, delta);
 
             if (was === null && fish.leap !== null) {
                 airborne++;
             }
         }
     }
+
+    private eat(delta: number) {
+        let wanted = (this.villagers.length * APPETITE * delta) / DAY_SECONDS;
+        const needed = wanted;
+
+        for (const food of FOODS) {
+            const eaten = Math.min(wanted, this.stock[food]);
+
+            this.stock[food] -= eaten;
+            wanted -= eaten;
+        }
+
+        const days = delta / DAY_SECONDS;
+
+        this.hunger =
+            wanted > needed * 0.01
+                ? this.hunger + days * (wanted / needed)
+                : Math.max(0, this.hunger - days * 2);
+
+        const hungry = this.hunger > 0.08;
+
+        if (hungry && !this.wasHungry) {
+            this.log(
+                inGrace(this.elapsed)
+                    ? "The food has run out. Nobody leaves yet, but act soon."
+                    : "The food has run out!",
+                "bad",
+            );
+        }
+
+        this.wasHungry = hungry;
+
+        if (inGrace(this.elapsed)) {
+            // Hunger is never banked up against the day the grace ends.
+            this.hunger = Math.min(this.hunger, 0.5);
+
+            return;
+        }
+
+        if (this.hunger > 1 && this.villagers.length) {
+            const leaver =
+                this.villagers.find((villager) => villager.job === "idle") ?? this.rng.pick(this.villagers);
+
+            leaver.drop();
+            this.villagers = this.villagers.filter((villager) => villager !== leaver);
+            this.hunger -= 0.5;
+            this.log(`${leaver.name} has left: there was nothing to eat.`, "bad");
+
+            if (!this.villagers.length) {
+                this.log("The settlement has been abandoned. Start a new game.", "bad");
+            }
+        }
+    }
+
+    private growCrops(delta: number) {
+        const rate = { spring: 0.5, summer: 0.65, autumn: 0.4, winter: 0 }[this.season];
+        const rained = this.sky.now.rain > 0.3 ? 1.5 : 1;
+        const battered = this.conditions.storm && !inGrace(this.elapsed) ? 0.4 : 0;
+
+        for (const { crop } of this.settlement.finished("crop-plot")) {
+            if (!crop || crop.loads > 0) {
+                continue;
+            }
+
+            const change = ((battered ? -battered : rate * rained) * delta) / DAY_SECONDS;
+
+            crop.growth = Math.max(0, crop.growth + change);
+
+            if (crop.growth >= 1) {
+                crop.growth = 0;
+                crop.loads = 4;
+            }
+        }
+    }
+
+    /** Troubles that only begin once the grace period is over. */
+    private hazards(delta: number) {
+        const nightfall = this.conditions.night && !this.wasNight;
+
+        this.wasNight = this.conditions.night;
+
+        if (inGrace(this.elapsed)) {
+            return;
+        }
+
+        if (this.conditions.storm && this.settlement.roads.size && this.rng.chance(delta / 45)) {
+            const roads = [...this.settlement.roads];
+            const key = roads[this.rng.int(0, roads.length - 1)]!;
+
+            if (this.settlement.washOut(key)) {
+                this.log("The storm washed out a stretch of road.", "bad");
+            }
+        }
+
+        if (
+            nightfall &&
+            this.creatures.some((creature) => creature.species === "wolf" && !creature.deadUntil)
+        ) {
+            const lanterns = this.settlement.finished("lantern").length;
+
+            if (this.rng.chance(0.6 / (1 + lanterns * 0.25)) && foodIn(this.stock) > 1) {
+                let taken = 8;
+
+                for (const food of ["meat", "fish", "grain", "berries"] as const) {
+                    const lost = Math.min(taken, this.stock[food]);
+
+                    this.stock[food] -= lost;
+                    taken -= lost;
+                }
+
+                this.log("Wolves raided the stores in the night. Lanterns keep them wary.", "bad");
+            }
+        }
+    }
+}
+
+const SAVE_KEY = "civ.save.v1";
+
+/** Browser storage may be missing or refuse to be used. */
+export function loadGame(): WorldData | null {
+    try {
+        const stored = localStorage.getItem(SAVE_KEY);
+
+        return stored ? (JSON.parse(stored) as WorldData) : null;
+    } catch {
+        return null;
+    }
+}
+
+export function saveGame(world: World): boolean {
+    try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify(world.save()));
+
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 let current: World | null = null;
 
-export function openWorld(seed: string): World {
-    if (current?.seed !== seed) {
-        current = new World(seed);
+/** The world being played: the one in memory, else the saved one, else a new one. */
+export function currentWorld(): World {
+    if (!current) {
+        const saved = loadGame();
+
+        current = saved ? new World(saved.seed, saved) : new World("civ");
     }
+
+    return current;
+}
+
+export function newGame(seed: string): World {
+    current = new World(seed);
+    saveGame(current);
 
     return current;
 }

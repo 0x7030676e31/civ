@@ -28,6 +28,10 @@ export const BUILDING_SPRITES: SpriteDef[] = [
         placement: "ground",
         lights: [{ x: 0, up: 10, radius: 70, color: FIRE, flicker: 1 }],
     }),
+    structure("storehouse", "Storehouse", 1, [3, 2], idle(art.storehouse), {
+        door: 0,
+        lights: [{ x: 0, up: 22, radius: 30, color: WINDOW }],
+    }),
     structure("hide-tent", "Hide Tent", 1, [3, 2], idle(art.hideTent), {
         door: 0,
         lights: [{ x: 0, up: 8, radius: 30, color: FIRE, flicker: 0.6 }],
@@ -84,7 +88,11 @@ export const PROP_SPRITES: SpriteDef[] = [
         "Wheat Plot",
         2,
         [4, 2],
-        idle(art.cropPlot),
+        () => ({
+            idle: art.cropStage("ripe"),
+            growing: art.cropStage("growing"),
+            sown: art.cropStage("sown"),
+        }),
         { fps: 3, placement: "ground" },
         "prop",
     ),

@@ -1,5 +1,6 @@
 import { getAudio, type AudioEngine } from "../../audio/engine";
 import { Ambience, MusicDirector } from "../../audio/music";
+import { gameStore } from "../game/gameStore";
 import { labStore } from "./labStore";
 
 /**
@@ -31,7 +32,8 @@ export function ensureAudio() {
     const apply = (state = labStore.getState()) => {
         music.setEra(state.era);
         music.setChaos(state.chaos);
-        ambience.season = state.season;
+        ambience.season =
+            state.season === "auto" ? (gameStore.getState().snapshot?.season ?? "spring") : state.season;
         ambience.setChaos(state.chaos);
         toggle(music, state.musicOn);
         toggle(ambience, state.ambienceOn);

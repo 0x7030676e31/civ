@@ -1,8 +1,12 @@
 import type { Season } from "../content/palette";
+import type { Resource } from "../game/resources";
+import type { Building } from "../settlement/settlement";
 import { isFrozen, LEAP_HEIGHT, RIPPLE_SECONDS, SPLASH_SECONDS, type Fish } from "../settlement/fish";
 import type { World } from "../settlement/world";
 import { TILE } from "../world/worldgen";
 import { animationFrames, frameAt, gridToCanvas } from "./canvasSprites";
+import { scaffold } from "./art/buildings";
+import { bundleGrid } from "./art/goods";
 import { parseGrid } from "./pixels";
 
 /** Something to draw this frame. */
@@ -49,13 +53,73 @@ function noRoadMarker() {
     return noRoad;
 }
 
+const scaffolds = new Map<number, HTMLCanvasElement>();
+const bundles = new Map<Resource, HTMLCanvasElement>();
+
+function scaffoldImage(tiles: number) {
+    let image = scaffolds.get(tiles);
+
+    if (!image) {
+        image = gridToCanvas(scaffold(tiles));
+        scaffolds.set(tiles, image);
+    }
+
+    return image;
+}
+
+function bundleImage(resource: Resource) {
+    let image = bundles.get(resource);
+
+    if (!image) {
+        image = gridToCanvas(bundleGrid(resource));
+        bundles.set(resource, image);
+    }
+
+    return image;
+}
+
+/** A pointer that hangs over the person being looked at. */
+let pointer: HTMLCanvasElement | null = null;
+
+function pointerImage() {
+    pointer ??= gridToCanvas(parseGrid(["kkkkkkk", "kYYYYYk", ".kYYYk.", "..kYk..", "...k..."]));
+
+    return pointer;
+}
+
+function cropAnimation(building: Building): string {
+    const { growth, loads } = building.crop!;
+
+    return loads > 0 ? "idle" : growth < 0.35 ? "sown" : "growing";
+}
+
 function addBuildings(scene: Scene, world: World, time: number) {
     for (const building of world.settlement.buildings.values()) {
-        const image = frameAt(building.type, time, { phase: building.id * 1.7 });
+        const animation = building.crop && !building.site ? cropAnimation(building) : "idle";
+        const image = frameAt(building.type, time, { phase: building.id * 1.7, animation });
         const x = (building.tx + building.width / 2) * TILE;
         const footY = (building.ty + building.height) * TILE - 2;
+        const flat = building.type === "crop-plot";
+        const { site } = building;
 
-        scene.ground.push({ image, x, footY, flat: building.type === "crop-plot" });
+        if (site) {
+            // The building shows faintly through its scaffolding, clearer as it nears completion.
+            scene.ground.push({ image, x, footY, flat: true, opacity: 0.18 + site.progress * 0.6 });
+            scene.ground.push({ image: scaffoldImage(building.width), x, footY: footY + 0.5, flat: true });
+
+            (["wood", "stone"] as const).forEach((material, index) => {
+                if (site.delivered[material] > 0) {
+                    scene.ground.push({
+                        image: bundleImage(material),
+                        x: x - 8 + index * 14,
+                        footY: footY + 1,
+                        flat: true,
+                    });
+                }
+            });
+        } else {
+            scene.ground.push({ image, x, footY, flat });
+        }
 
         if (!world.settlement.isConnected(building)) {
             scene.air.push({
@@ -68,8 +132,22 @@ function addBuildings(scene: Scene, world: World, time: number) {
     }
 }
 
-function addPeople(scene: Scene, world: World, time: number) {
-    for (const { walker, role, working, phase, indoors } of world.villagers) {
+function addPeople(scene: Scene, world: World, time: number, selected: number | null) {
+    for (const villager of world.villagers) {
+        const { walker, working, phase, load, indoors } = villager;
+        const footY = walker.y + 3;
+
+        if (villager.id === selected) {
+            const hover = indoors ? 44 : 30;
+
+            scene.air.push({
+                image: pointerImage(),
+                x: walker.x,
+                footY,
+                altitude: hover + Math.sin(time * 4) * 2,
+            });
+        }
+
         if (indoors) {
             continue;
         }
@@ -80,18 +158,33 @@ function addPeople(scene: Scene, world: World, time: number) {
         scene.ground.push({
             // Walking frames follow the walker's own gait, which slows among the trees without skipping.
             image: frameAt("citizen", moving ? walker.gait : time, {
-                variant: role,
+                variant: villager.look,
                 animation,
                 phase,
                 speed: moving ? 1 : working ? 0.7 : 0.3,
             }),
             x: walker.x,
-            footY: walker.y + 3,
+            footY,
             flip: walker.flip,
         });
+
+        if (load) {
+            scene.air.push({
+                image: bundleImage(load.resource),
+                x: walker.x,
+                footY,
+                altitude: 23 + (moving ? Math.abs(Math.sin((walker.gait + phase) * 9)) : 0),
+            });
+        }
     }
 
-    for (const { walker, species, phase } of world.creatures) {
+    for (const creature of world.creatures) {
+        const { walker, species, phase } = creature;
+
+        if (creature.deadUntil) {
+            continue;
+        }
+
         const moving = walker.moving;
 
         scene.ground.push({
@@ -214,19 +307,19 @@ function addSleepers(scene: Scene, world: World, time: number) {
     }
 }
 
-export function buildScene(world: World, time: number, season: Season): Scene {
+export function buildScene(world: World, time: number, selected: number | null): Scene {
     const scene: Scene = { water: [], ground: [], air: [] };
 
     addBuildings(scene, world, time);
-    addPeople(scene, world, time);
+    addPeople(scene, world, time, selected);
 
     for (const fish of world.fish) {
-        if (!isFrozen(world.terrain, fish.x, fish.y, season)) {
+        if (!isFrozen(world.terrain, fish.x, fish.y, world.season)) {
             addFish(scene, fish, time);
         }
     }
 
-    addFlyers(scene, world, time, season);
+    addFlyers(scene, world, time, world.season);
     addSleepers(scene, world, time);
 
     return scene;

@@ -49,6 +49,13 @@ export class Camera {
         return { x: this.targetX, y: this.targetY, zoom: this.targetZoom };
     }
 
+    /** Keeps gliding towards something that moves. */
+    follow(x: number, y: number) {
+        this.anchor = null;
+        this.targetX = x;
+        this.targetY = y;
+    }
+
     /** Drags the view by a distance in screen pixels. */
     drag(dx: number, dy: number) {
         this.anchor = null;

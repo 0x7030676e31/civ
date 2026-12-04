@@ -27,13 +27,17 @@ function search(accept: (tile: Tile) => boolean): Tile {
     throw new Error("no such tile near the village");
 }
 
-describe("starting village", () => {
-    test("places every building and connects the doors by road", () => {
-        const buildings = [...world.settlement.buildings.values()];
+describe("founding camp", () => {
+    test("has somewhere to sleep, store and farm, all reached by road", () => {
+        const types = [...world.settlement.buildings.values()].map((building) => building.type);
 
-        expect(buildings.length).toBe(19);
+        for (const needed of ["campfire", "storehouse", "hide-tent", "crop-plot"]) {
+            expect(types).toContain(needed);
+        }
 
-        for (const building of buildings) {
+        expect(world.villagers.length).toBe(8);
+
+        for (const building of world.settlement.buildings.values()) {
             expect(world.settlement.isConnected(building)).toBe(true);
         }
     });
@@ -41,7 +45,7 @@ describe("starting village", () => {
 
 describe("founding", () => {
     test("finds room for the whole village even on awkward seeds", () => {
-        expect(new World("27g0x").settlement.buildings.size).toBe(19);
+        expect(new World("27g0x").settlement.buildings.size).toBeGreaterThanOrEqual(10);
     });
 });
 
@@ -58,9 +62,10 @@ describe("grid rules", () => {
     });
 
     test("structures bring their foundation, which stays when they are removed", () => {
-        const [cottage] = [...world.settlement.buildings.values()].filter(
-            (entry) => entry.type === "cottage",
+        const spot = search((tile) =>
+            world.settlement.canBuild({ ...footprintAt("cottage", tile), height: 3 }, "cottage"),
         );
+        const cottage = world.settlement.build("cottage", footprintAt("cottage", spot));
 
         expect(world.settlement.hasFoundation(cottage!.tx, cottage!.ty)).toBe(true);
         expect(placementOf("campfire")).toBe("ground");
@@ -123,6 +128,140 @@ describe("grid rules", () => {
     });
 });
 
+/** Runs the rules forward by a number of seconds. */
+function pass(village: World, seconds: number, step = 0.1) {
+    for (let i = 0; i < seconds / step; i++) {
+        village.update(step);
+    }
+}
+
+describe("economy", () => {
+    test("people gather, carry and store what they find", () => {
+        const village = new World("civ");
+        const before = { ...village.stock };
+        const carried = new Set<string>();
+
+        for (let i = 0; i < 2200; i++) {
+            village.update(0.1);
+
+            for (const { load } of village.villagers) {
+                if (load) {
+                    carried.add(load.resource);
+                }
+            }
+        }
+
+        expect(village.stock.wood).toBeGreaterThan(before.wood + 10);
+        expect(carried).toContain("wood");
+        expect(carried).toContain("grain");
+    });
+
+    test("builders carry the materials to a site and put the building up", () => {
+        const village = new World("civ");
+        const spot = search((tile) =>
+            village.settlement.canBuild({ ...footprintAt("hide-tent", tile), height: 3 }, "hide-tent"),
+        );
+        const stored = village.stock.wood;
+        const tent = village.place("hide-tent", footprintAt("hide-tent", spot))!;
+
+        expect(tent.site).toBeDefined();
+        expect(village.stock.wood).toBe(stored);
+        expect(village.available.wood).toBe(stored - 10);
+
+        // Nobody else adds to the wood, so what leaves the store is what went into the tent.
+        village.changeJob("woodcutter", -1);
+        village.changeJob("woodcutter", -1);
+        village.sky.timeMode = "noon";
+        village.sky.weatherMode = "clear";
+        pass(village, 150);
+
+        expect(tent.site).toBeUndefined();
+        expect(village.stock.wood).toBeLessThanOrEqual(stored - 10 + 6);
+    });
+
+    test("nothing is begun without the materials, and pulling down returns half", () => {
+        const village = new World("civ");
+        const spot = search((tile) =>
+            village.settlement.canBuild({ ...footprintAt("temple", tile), height: 3 }, "temple"),
+        );
+
+        expect(village.place("temple", footprintAt("temple", spot))).toBeNull();
+
+        const store = village.settlement.finished("storehouse")[0]!;
+        const wood = village.stock.wood;
+
+        village.demolish(store.tx, store.ty);
+        expect(village.stock.wood).toBe(wood + 15);
+    });
+
+    test("job numbers move people to and from the unassigned", () => {
+        const village = new World("civ");
+
+        expect(village.changeJob("hunter", 1)).toBe(false);
+        expect(village.changeJob("woodcutter", -1)).toBe(true);
+        expect(village.jobCount("idle")).toBe(1);
+        expect(village.changeJob("hunter", 1)).toBe(true);
+        expect(village.jobCount("hunter")).toBe(1);
+    });
+
+    test("nobody leaves during the grace period, and the hungry do leave after it", () => {
+        const village = new World("civ");
+
+        const starve = () => {
+            Object.assign(village.stock, { berries: 0, grain: 0, fish: 0, meat: 0 });
+        };
+
+        for (const villager of village.villagers) {
+            villager.assign("idle");
+        }
+
+        for (let i = 0; i < 600; i++) {
+            starve();
+            village.update(1);
+        }
+
+        expect(village.villagers.length).toBe(8);
+
+        village.elapsed = 6 * 300;
+
+        for (let i = 0; i < 600; i++) {
+            starve();
+            village.update(1);
+        }
+
+        expect(village.villagers.length).toBeLessThan(8);
+    });
+
+    test("a saved game comes back as it was", () => {
+        const village = new World("civ");
+
+        pass(village, 90);
+        village.assign(village.villagers[0]!.id, "hunter");
+
+        const saved = JSON.parse(JSON.stringify(village.save()));
+        const loaded = new World(saved.seed, saved);
+
+        expect(loaded.stock).toEqual(village.stock);
+        expect(loaded.elapsed).toBe(village.elapsed);
+        expect(loaded.villagers.map((entry) => [entry.name, entry.job])).toEqual(
+            village.villagers.map((entry) => [entry.name, entry.job]),
+        );
+
+        // The order in which tiles are remembered does not matter.
+        const comparable = (world: World) => {
+            const data = JSON.parse(JSON.stringify(world.settlement.toData()));
+
+            for (const tiles of [data.roads, data.foundations, data.cleared]) {
+                tiles.sort();
+            }
+
+            return data;
+        };
+
+        expect(comparable(loaded)).toEqual(comparable(village));
+    });
+});
+
 describe("weather and night", () => {
     /** Runs a fresh world under one fixed sky and reports how it ends up. */
     function live(time: "noon" | "night", weather: "clear" | "storm" | "snow", seconds: number) {
@@ -130,10 +269,8 @@ describe("weather and night", () => {
 
         village.sky.timeMode = time;
         village.sky.weatherMode = weather;
-
-        for (let step = 0; step < seconds * 20; step++) {
-            village.update(0.05, weather === "snow" ? "winter" : "summer");
-        }
+        village.villagers[0]!.assign("flux-weaver");
+        pass(village, seconds, 0.05);
 
         return village;
     }
@@ -146,8 +283,8 @@ describe("weather and night", () => {
         const village = live("night", "clear", 90);
 
         expect(village.conditions.night).toBe(true);
-        expect(indoors(village)).toBeGreaterThanOrEqual(9);
-        expect(village.villagers.find((villager) => villager.role === "flux-weaver")!.indoors).toBeNull();
+        expect(indoors(village)).toBeGreaterThanOrEqual(6);
+        expect(village.villagers[0]!.indoors).toBeNull();
         expect(
             village.creatures.every((creature) => creature.resting === (creature.species !== "wolf")),
         ).toBe(true);
@@ -156,13 +293,10 @@ describe("weather and night", () => {
     test("a storm sends everyone to shelter, and they come out afterwards", () => {
         const village = live("noon", "storm", 90);
 
-        expect(indoors(village)).toBeGreaterThanOrEqual(10);
+        expect(indoors(village)).toBeGreaterThanOrEqual(7);
 
         village.sky.weatherMode = "clear";
-
-        for (let step = 0; step < 400; step++) {
-            village.update(0.05, "summer");
-        }
+        pass(village, 20, 0.05);
 
         expect(indoors(village)).toBe(0);
     });
@@ -181,11 +315,11 @@ describe("life", () => {
         const trespass: string[] = [];
 
         for (let step = 0; step < 4000; step++) {
-            world.update(0.05, "summer");
+            world.update(0.05);
 
             for (const villager of world.villagers) {
                 if (villager.working) {
-                    worked.add(villager.role);
+                    worked.add(villager.job);
                 }
             }
 
@@ -204,6 +338,6 @@ describe("life", () => {
         }
 
         expect(trespass).toEqual([]);
-        expect(worked.size).toBeGreaterThanOrEqual(5);
+        expect(worked.size).toBeGreaterThanOrEqual(4);
     });
 });

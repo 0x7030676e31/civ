@@ -38,6 +38,7 @@ export interface PlantSprite {
     shadow: Sprite | null;
     /** Trees and tall grasses move with the wind. */
     sways: number;
+    state: "standing" | "stump" | "gone";
 }
 
 const SWAY: Partial<Record<PlantArt, number>> = {
@@ -72,6 +73,8 @@ export class ChunkView {
     readonly plants: PlantSprite[] = [];
     /** Needs composing again because the grid changed. */
     stale = true;
+    /** Only vegetation changed: the ground picture still holds. */
+    plantsStale = false;
     /** Which chaos level the ground was last painted with. */
     paintedKey = "";
     lastSeen = 0;
@@ -129,7 +132,7 @@ export class ChunkView {
 
             this.place(sprite, plant, sprite.texture);
             standing.add(sprite, plant.y);
-            this.plants.push({ plant, sprite, shadow, sways: SWAY[plant.kind] ?? 0 });
+            this.plants.push({ plant, sprite, shadow, sways: SWAY[plant.kind] ?? 0, state: "standing" });
         }
     }
 
@@ -141,30 +144,35 @@ export class ChunkView {
     }
 
     /** Shows each plant as the settlement has left it: standing, felled to a stump, or gone. */
-    private refreshPlants(settlement: Settlement) {
+    refreshPlants(settlement: Settlement) {
+        this.plantsStale = false;
+
         for (const entry of this.plants) {
             const { plant, sprite, shadow } = entry;
+            const removed = settlement.isRemoved(plant);
+            // Only some felled trees leave a stump behind, or old woods would be paved with them.
+            const stump =
+                removed && isTree(plant.kind) && plant.variant % 2 === 0 && settlement.leavesStump(plant);
+            const state = !removed ? "standing" : stump ? "stump" : "gone";
 
-            if (!settlement.isRemoved(plant)) {
+            if (state === entry.state) {
                 continue;
             }
 
-            // Only some felled trees leave a stump behind, or old woods would be paved with them.
-            const stump = isTree(plant.kind) && plant.variant % 2 === 0 && settlement.leavesStump(plant);
+            entry.state = state;
+            sprite.visible = state !== "gone";
+            sprite.skew.x = 0;
+            entry.sways = state === "standing" ? (SWAY[plant.kind] ?? 0) : 0;
 
-            if (stump) {
-                const texture = plantTexture("stump", plant.variant, this.data.season);
-
-                sprite.texture = texture;
+            if (state === "stump") {
+                sprite.texture = plantTexture("stump", plant.variant, this.data.season);
                 sprite.position.set(plant.x - 6, plant.y - plant.lift + 2);
-                sprite.skew.x = 0;
+            } else if (state === "standing") {
+                this.place(sprite, plant, plantTexture(plant.kind, plant.variant, this.data.season));
             }
 
-            sprite.visible = stump;
-            entry.sways = 0;
-
             if (shadow) {
-                shadow.visible = false;
+                shadow.visible = state === "standing";
             }
         }
     }

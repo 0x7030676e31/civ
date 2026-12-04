@@ -120,7 +120,7 @@ function Wildlife() {
 }
 
 function Nature() {
-    const season = useLab((state) => state.season);
+    const season = useLab((state) => (state.season === "auto" ? "summer" : state.season));
     const [page, setPage] = useState(0);
 
     const rows = useMemo(

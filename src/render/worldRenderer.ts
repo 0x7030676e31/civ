@@ -1,7 +1,7 @@
 import { Container, Graphics, Sprite, type Application } from "pixi.js";
 import type { TimeMode, WeatherMode } from "../atmosphere/sky";
 import type { Season } from "../content/palette";
-import { openWorld, type World } from "../settlement/world";
+import { saveGame, type World } from "../settlement/world";
 import { tileOf, type Tile, type TileArea } from "../settlement/tiles";
 import { CHUNK_PX, type ChunkData } from "../world/chunk";
 import { smooth } from "../world/math";
@@ -25,8 +25,13 @@ import { buildScene, type Drawable } from "./scene";
 import { canvasTexture } from "./textures";
 
 export interface RenderSettings {
-    seed: string;
-    season: Season;
+    /** The season to show, or "auto" to follow the calendar. */
+    season: Season | "auto";
+    /** How fast the settlement's time runs: 0 is paused. */
+    speed: number;
+    /** The villager being looked at, and whether the camera keeps with them. */
+    selected: number | null;
+    follow: boolean;
     chaos: number;
     time: TimeMode;
     weather: WeatherMode;
@@ -39,6 +44,9 @@ const FADE_RATE = 5;
 const CHAOS_RATE = 4;
 /** How far outside the view a chunk's plants may still reach into it. */
 const OVERHANG = 90;
+const AUTOSAVE_SECONDS = 5;
+/** The longest step the rules are advanced by at once, so that nothing is skipped over at speed. */
+const STEP = 0.05;
 
 /** The part of the world on screen, in world pixels. */
 interface View {
@@ -105,9 +113,9 @@ function plainSprite() {
  */
 export class WorldRenderer {
     readonly camera = new Camera();
-    readonly tool = new BuildTool(() => this.world);
+    readonly tool: BuildTool;
     /** Rolling figures for the debug readout. */
-    stats = { fps: 60, chunks: 0, pending: 0, clock: "", weather: "", title: "", notes: [] as string[] };
+    stats = { fps: 60, chunks: 0, pending: 0 };
     /** The cursor over the view, if it is there. */
     pointer: { x: number; y: number } | null = null;
 
@@ -125,20 +133,23 @@ export class WorldRenderer {
     private time = 0;
     private delta = 0;
     private chaos: number;
-    private world!: World;
     private unsubscribe = () => {};
+    private unsaved = 0;
     private paintBuffer = new Uint8ClampedArray(CHUNK_PX * CHUNK_PX * 4);
     private fields = {} as Fields;
     private governor = new QualityGovernor();
     private detail: Detail = detailFor(2, false);
     private lifts = new Map<number, number>();
+    private abandoned = false;
     private destroyed = false;
 
     constructor(
         private host: HTMLElement,
+        readonly world: World,
         private settings: RenderSettings,
     ) {
         this.chaos = settings.chaos;
+        this.tool = new BuildTool(() => this.world);
 
         const workerCount = Math.min(6, Math.max(1, (navigator.hardwareConcurrency ?? 4) - 1));
 
@@ -152,36 +163,39 @@ export class WorldRenderer {
             return worker;
         });
 
-        this.loadSeed(settings.seed);
-    }
+        this.applySettings();
+        this.unsubscribe = world.settlement.subscribe((area, plantsOnly) =>
+            this.invalidate(area, plantsOnly),
+        );
 
-    private loadSeed(seed: string) {
-        this.saveView();
-        this.unsubscribe();
-        this.settings.seed = seed;
-        this.world = openWorld(seed);
-        this.applySky();
-        this.unsubscribe = this.world.settlement.subscribe((area) => this.invalidate(area));
-        this.clearChunks();
-        this.pending.clear();
-        this.lifts.clear();
-        this.tool.cancel();
-        this.tool.leave();
-
-        const { view, site } = this.world;
+        const { view, site } = world;
 
         this.camera.jumpTo(view?.x ?? site.tx * TILE, view?.y ?? site.ty * TILE, view?.zoom ?? 2);
     }
 
-    private applySky() {
-        this.world.sky.timeMode = this.settings.time;
-        this.world.sky.weatherMode = this.settings.weather;
+    private applySettings() {
+        const { time, weather, season } = this.settings;
+
+        this.world.sky.timeMode = time;
+        this.world.sky.weatherMode = weather;
+        this.world.forcedSeason = season === "auto" ? null : season;
     }
 
-    private saveView() {
-        if (this.world) {
-            this.world.view = this.camera.destination;
+    /** Stops this view from saving: its world has been given up for a new one. */
+    abandon() {
+        this.abandoned = true;
+    }
+
+    /** Remembers the camera and writes the game to browser storage. */
+    save(): boolean {
+        if (this.abandoned) {
+            return false;
         }
+
+        this.world.view = this.camera.destination;
+        this.unsaved = 0;
+
+        return saveGame(this.world);
     }
 
     private clearChunks() {
@@ -193,15 +207,60 @@ export class WorldRenderer {
     }
 
     update(patch: Partial<RenderSettings>) {
-        const reseed = patch.seed !== undefined && patch.seed !== this.settings.seed;
+        Object.assign(this.settings, patch);
+        this.applySettings();
+    }
 
-        Object.assign(this.settings, patch, reseed ? { seed: this.settings.seed } : {});
+    /** Moves the camera to a villager. */
+    lookAt(id: number) {
+        const villager = this.world.villagers.find((entry) => entry.id === id);
 
-        if (reseed) {
-            this.loadSeed(patch.seed!);
+        if (villager) {
+            this.camera.follow(villager.walker.x, villager.walker.y);
+        }
+    }
+
+    /** The villager drawn under a point of the view, if any. */
+    villagerAt(viewX: number, viewY: number): number | null {
+        const { x, y, zoom } = this.camera;
+        const worldX = x + (viewX - this.host.clientWidth / 2) / zoom;
+        const worldY = y + (viewY - this.host.clientHeight / 2) / zoom;
+        let best: { id: number; distance: number } | null = null;
+
+        for (const { id, walker, indoors } of this.world.villagers) {
+            if (indoors) {
+                continue;
+            }
+
+            const middle = walker.y - this.groundLift(walker.x, walker.y) - 9;
+            const distance = Math.hypot(worldX - walker.x, (worldY - middle) * 0.7);
+
+            if (distance < 11 && (!best || distance < best.distance)) {
+                best = { id, distance };
+            }
         }
 
-        this.applySky();
+        return best?.id ?? null;
+    }
+
+    private advance(delta: number) {
+        for (let left = delta * this.settings.speed; left > 0; left -= STEP) {
+            this.world.update(Math.min(STEP, left));
+        }
+
+        const followed = this.settings.follow
+            ? this.world.villagers.find((villager) => villager.id === this.settings.selected)
+            : undefined;
+
+        if (followed) {
+            this.camera.follow(followed.walker.x, followed.walker.y);
+        }
+
+        this.unsaved += delta;
+
+        if (this.unsaved > AUTOSAVE_SECONDS) {
+            this.save();
+        }
     }
 
     async start() {
@@ -233,8 +292,8 @@ export class WorldRenderer {
             this.time += delta;
             this.stats.fps = smooth(this.stats.fps, 1 / Math.max(delta, 0.001), 3, delta);
             this.chaos = smooth(this.chaos, this.settings.chaos, CHAOS_RATE, delta);
+            this.advance(delta);
             this.camera.update(delta);
-            this.world.update(delta, this.settings.season);
             this.render();
         };
 
@@ -244,7 +303,7 @@ export class WorldRenderer {
     destroy() {
         this.destroyed = true;
         cancelAnimationFrame(this.animationFrame);
-        this.saveView();
+        this.world.view = this.camera.destination;
         this.unsubscribe();
 
         for (const worker of this.workers) {
@@ -310,7 +369,7 @@ export class WorldRenderer {
     // ───────────── chunks ─────────────
 
     private request(cx: number, cy: number) {
-        const { seed, season } = this.settings;
+        const { seed, season } = this.world;
         const key = `${cx},${cy},${season}`;
 
         // Keep the queue short, so that chunks near the camera are never stuck behind old requests.
@@ -328,7 +387,7 @@ export class WorldRenderer {
     private receive({ seed, chunk }: { seed: string; chunk: ChunkData }) {
         this.pending.delete(`${chunk.cx},${chunk.cy},${chunk.season}`);
 
-        if (seed !== this.settings.seed || !this.layers) {
+        if (seed !== this.world.seed || !this.layers) {
             return;
         }
 
@@ -353,7 +412,7 @@ export class WorldRenderer {
     }
 
     /** Marks every chunk that shows part of a changed area of the grid. */
-    private invalidate({ tx, ty, width, height }: TileArea) {
+    private invalidate({ tx, ty, width, height }: TileArea, plantsOnly: boolean) {
         const margin = 3 * TILE;
         const first = {
             x: Math.floor((tx * TILE - margin) / CHUNK_PX),
@@ -368,7 +427,13 @@ export class WorldRenderer {
             for (let cx = first.x; cx <= last.x; cx++) {
                 const chunk = this.chunks.get(`${cx},${cy}`);
 
-                if (chunk) {
+                if (!chunk) {
+                    continue;
+                }
+
+                if (plantsOnly) {
+                    chunk.plantsStale = true;
+                } else {
                     chunk.stale = true;
                 }
             }
@@ -376,7 +441,7 @@ export class WorldRenderer {
     }
 
     private updateChunks(view: View) {
-        const { season } = this.settings;
+        const { season } = this.world;
         const first = {
             x: Math.floor((view.left - OVERHANG) / CHUNK_PX),
             y: Math.floor((view.top - OVERHANG) / CHUNK_PX),
@@ -423,6 +488,10 @@ export class WorldRenderer {
                     chunk.paint(this.world.settlement, this.chaos, this.paintBuffer, paintKey);
                     repaints++;
                 }
+            }
+
+            if (shown && chunk.plantsStale && !chunk.stale) {
+                chunk.refreshPlants(this.world.settlement);
             }
 
             const ready = shown && chunk.paintedKey !== "";
@@ -512,7 +581,7 @@ export class WorldRenderer {
     private drawScene(view: View) {
         const layers = this.layers!;
         const pools = this.pools!;
-        const scene = buildScene(this.world, this.time, this.settings.season);
+        const scene = buildScene(this.world, this.time, this.settings.selected);
         const onScreen = (item: Drawable) =>
             item.x > view.left - 80 &&
             item.x < view.left + view.width + 80 &&
@@ -648,7 +717,7 @@ export class WorldRenderer {
             left: view.left,
             top: view.top,
             time: this.time,
-            season: this.settings.season,
+            season: this.world.season,
             detail: this.detail,
         });
         layers.lighting.update(
@@ -673,9 +742,5 @@ export class WorldRenderer {
 
         this.stats.chunks = this.chunks.size;
         this.stats.pending = this.pending.size;
-        this.stats.clock = sky.clock;
-        this.stats.weather = sky.kind;
-        this.stats.title = this.world.conditions.title;
-        this.stats.notes = this.world.conditions.notes;
     }
 }

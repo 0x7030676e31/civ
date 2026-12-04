@@ -89,7 +89,12 @@ export class BuildTool {
 
         switch (this.tool.kind) {
             case "build": {
-                const built = settlement.build(this.tool.type, footprintAt(this.tool.type, tile));
+                const world = this.world();
+                const built = world.place(this.tool.type, footprintAt(this.tool.type, tile));
+
+                if (!built && !world.canAfford(this.tool.type)) {
+                    world.log("Not enough materials for that yet.", "bad");
+                }
 
                 this.onEffect(built ? "place-building" : "ui-error");
                 this.anchor = null;
@@ -139,7 +144,7 @@ export class BuildTool {
                 this.route = [start, ...path];
             }
         } else if (this.tool.kind === "foundation") {
-            if (settlement.lay(stroke)) {
+            if (this.world().lay(stroke)) {
                 this.onEffect("place-building");
             }
         } else if (this.tool.kind === "clear") {
@@ -147,7 +152,7 @@ export class BuildTool {
                 this.onEffect("chop-wood");
             }
         } else if (this.tool.kind === "demolish") {
-            if (stroke.map(({ tx, ty }) => settlement.demolish(tx, ty)).some(Boolean)) {
+            if (stroke.map(({ tx, ty }) => this.world().demolish(tx, ty)).some(Boolean)) {
                 this.onEffect("mine-stone");
             }
         }
@@ -233,9 +238,10 @@ export class BuildTool {
                     type: this.tool.type,
                     x: this.ghost.x,
                     footY: this.ghost.y,
-                    alpha: settlement.canBuild(area, this.tool.type)
-                        ? 0.72 + Math.sin(time * 5) * 0.08
-                        : 0.35,
+                    alpha:
+                        settlement.canBuild(area, this.tool.type) && this.world().canAfford(this.tool.type)
+                            ? 0.72 + Math.sin(time * 5) * 0.08
+                            : 0.35,
                 };
                 break;
             }

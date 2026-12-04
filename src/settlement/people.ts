@@ -1,64 +1,114 @@
 import type { Rng } from "../core/rng";
+import type { Job } from "../game/jobs";
+import type { Resource } from "../game/resources";
 import type { Conditions } from "./conditions";
-import { standingTrees, walkCost } from "./navigation";
-import { doorOf, placementOf, type Building, type Settlement } from "./settlement";
+import { doorOf, type Building } from "./settlement";
 import { tileCenter, type Tile } from "./tiles";
-import { Walker, type Facing } from "./walker";
+import { Walker } from "./walker";
+import { decide, deliver, homes, type Plan } from "./work";
+import type { World } from "./world";
 
-/** Where each role goes to work: building types, or a feature of the land. */
-const WORKPLACES: Record<string, string[]> = {
-    forager: ["crop-plot"],
-    woodcutter: ["tree", "woodpile"],
-    hunter: ["wilds"],
-    fisher: ["shore"],
-    builder: ["workshop", "cottage", "round-hut", "hide-tent"],
-    priest: ["temple", "campfire"],
-    smith: ["smithy"],
-    "flux-weaver": ["flux-altar"],
-};
-
-const ROLES = Object.keys(WORKPLACES);
-
-/** Buildings people sleep and shelter in. */
-const HOMES = ["cottage", "round-hut", "hide-tent"];
+export interface Load {
+    resource: Resource;
+    amount: number;
+    /** The building site it is meant for, if any. */
+    site?: number;
+}
 
 /** Flux is worked by night, so its weavers keep other hours. */
-const NIGHT_ROLES = ["flux-weaver"];
+const NIGHT_JOBS: Job[] = ["flux-weaver"];
+
+export const NAMES = [
+    "Ada",
+    "Bram",
+    "Cleo",
+    "Dara",
+    "Edric",
+    "Fenn",
+    "Greta",
+    "Hale",
+    "Iris",
+    "Joren",
+    "Kaia",
+    "Lior",
+    "Mara",
+    "Nils",
+    "Orla",
+    "Perrin",
+    "Quin",
+    "Rhea",
+    "Soren",
+    "Tamsin",
+    "Ulf",
+    "Vera",
+    "Wren",
+    "Yara",
+];
 
 export class Villager {
     readonly walker: Walker;
     working = false;
     /** Asleep or sheltering indoors, and so out of sight. */
     indoors: Building | null = null;
+    load: Load | null = null;
+    /** What they are up to, in words. */
+    activity = "Looking around";
 
-    private timer: number;
-    /** Set while walking to a job, so that arriving starts the work. */
-    private onArrival: { facing: Facing; flip: boolean } | null = null;
-    private atHome = false;
+    private plan: Plan | null = null;
+    /** Seconds left of the work at the destination; null while still walking there. */
+    private remaining: number | null = null;
+    private pause: number;
     private refuge: Building | null = null;
 
     constructor(
-        readonly role: string,
+        readonly id: number,
+        readonly name: string,
+        public job: Job,
         start: Tile,
         readonly phase: number,
-        private index: number,
         private rng: Rng,
     ) {
-        this.walker = new Walker(tileCenter(start.tx, start.ty), rng.range(20, 28), "small");
+        this.walker = new Walker(tileCenter(start.tx, start.ty), rng.range(22, 29), "small");
         this.walker.gait = phase;
-        this.timer = rng.range(0, 3);
+        this.pause = rng.range(0, 2);
     }
 
-    /** Whether conditions send this person inside. */
+    /** Which sprite shows this person. */
+    get look(): string {
+        return this.job;
+    }
+
+    assign(job: Job) {
+        if (job === this.job) {
+            return;
+        }
+
+        this.job = job;
+        this.drop();
+        this.pause = 0.3;
+    }
+
+    /** Abandons the present plan, releasing anything it had reserved. */
+    drop() {
+        this.plan?.cancel?.();
+        this.plan = null;
+        this.remaining = null;
+        this.working = false;
+        this.walker.stop();
+    }
+
     private wantsCover(conditions: Conditions): boolean {
-        return conditions.storm || (conditions.night && !NIGHT_ROLES.includes(this.role));
+        return conditions.storm || (conditions.night && !NIGHT_JOBS.includes(this.job));
     }
 
-    update(settlement: Settlement, shore: Tile[], center: Tile, conditions: Conditions, delta: number) {
-        this.walker.footing = conditions;
+    update(world: World, delta: number) {
+        const { conditions } = world;
+        const vigour = world.hunger > 0.25 ? 0.8 : 1;
+
+        this.walker.footing = { pace: conditions.pace * vigour, pavedPace: conditions.pavedPace * vigour };
 
         if (this.wantsCover(conditions)) {
-            this.takeCover(settlement, delta);
+            this.takeCover(world, delta);
 
             return;
         }
@@ -67,41 +117,103 @@ export class Villager {
             this.indoors = null;
             this.refuge = null;
             // People do not all step out of their doors in the same instant.
-            this.timer = this.rng.range(0, 7);
+            this.pause = this.rng.range(0, 6);
         }
 
-        this.walker.update(settlement, delta);
+        this.walker.update(world.settlement, delta);
+
+        if (this.plan) {
+            this.carryOut(this.plan, delta);
+
+            return;
+        }
 
         if (this.walker.moving) {
             return;
         }
 
-        if (this.onArrival) {
-            this.walker.facing = this.onArrival.facing;
-            this.walker.flip = this.onArrival.flip;
-            this.working = true;
-            this.timer = this.rng.range(5, 11);
-            this.onArrival = null;
+        this.pause -= delta;
 
-            return;
-        }
-
-        this.timer -= delta;
-
-        if (this.timer > 0) {
-            return;
-        }
-
-        this.working = false;
-        this.atHome = !this.atHome;
-
-        if (!(this.atHome ? this.visit(settlement, center) : this.goToWork(settlement, shore, center))) {
-            this.timer = this.rng.range(1, 3);
+        if (this.pause <= 0) {
+            this.choose(world);
         }
     }
 
-    /** Heads for home, goes in on arrival, and stays there. */
-    private takeCover(settlement: Settlement, delta: number) {
+    private choose(world: World) {
+        const decision = this.load ? deliver(world, this) : decide(world, this, this.job);
+
+        if (typeof decision === "string") {
+            this.activity = decision;
+            this.pause = this.rng.range(3, 7);
+            this.stroll(world);
+
+            return;
+        }
+
+        const here = this.walker.tile;
+        const alreadyThere = here.tx === decision.tile.tx && here.ty === decision.tile.ty;
+
+        if (!alreadyThere && !this.walker.goTo(world.settlement, decision.tile, 7000)) {
+            decision.cancel?.();
+            this.activity = "Cannot find a way there";
+            this.pause = this.rng.range(2, 5);
+            this.stroll(world);
+
+            return;
+        }
+
+        this.plan = decision;
+        this.remaining = null;
+        this.activity = decision.label;
+    }
+
+    private carryOut(plan: Plan, delta: number) {
+        if (this.walker.moving) {
+            return;
+        }
+
+        if (this.remaining === null) {
+            const here = this.walker.tile;
+
+            // The way was blocked part of the way there.
+            if (Math.abs(here.tx - plan.tile.tx) > 1 || Math.abs(here.ty - plan.tile.ty) > 1) {
+                this.drop();
+                this.pause = 1;
+
+                return;
+            }
+
+            this.remaining = plan.seconds;
+            this.walker.facing = plan.facing;
+            this.walker.flip = false;
+            this.working = plan.busy;
+        }
+
+        this.remaining -= delta;
+
+        if (this.remaining <= 0) {
+            this.plan = null;
+            this.remaining = null;
+            this.working = false;
+            this.pause = 0.2;
+            plan.finish();
+        }
+    }
+
+    /** A short walk near the middle of the settlement while there is nothing to do. */
+    private stroll(world: World) {
+        const target = {
+            tx: world.site.tx + this.rng.int(-6, 6),
+            ty: world.site.ty + this.rng.int(-3, 5),
+        };
+
+        this.walker.goTo(world.settlement, target, 600);
+    }
+
+    /** Heads for home, or the campfire, goes in on arrival and stays there. */
+    private takeCover(world: World, delta: number) {
+        const { settlement } = world;
+
         if (this.indoors) {
             if (settlement.buildings.has(this.indoors.id)) {
                 return;
@@ -113,15 +225,20 @@ export class Villager {
         }
 
         if (!this.refuge || !settlement.buildings.has(this.refuge.id)) {
-            this.walker.stop();
-            this.working = false;
-            this.onArrival = null;
-            this.refuge = this.findHome(settlement);
-            this.timer = 0;
+            this.drop();
 
-            if (!this.refuge) {
-                return;
-            }
+            const open = homes(world);
+            const shelters = open.length ? open : settlement.finished("campfire");
+
+            this.refuge = shelters.length ? shelters[this.id % shelters.length]! : null;
+            this.activity = "Heading for shelter";
+            this.pause = 0;
+        }
+
+        if (!this.refuge) {
+            this.activity = "Has nowhere to shelter";
+
+            return;
         }
 
         this.walker.update(settlement, delta);
@@ -133,108 +250,22 @@ export class Villager {
         const door = doorOf(this.refuge);
         const here = this.walker.tile;
 
-        if (here.tx === door.tx && here.ty === door.ty) {
-            this.indoors = this.refuge;
+        if (Math.abs(here.tx - door.tx) <= 0 && here.ty === door.ty) {
+            if (this.refuge.type === "campfire") {
+                this.activity = world.conditions.night ? "Dozing by the fire" : "Huddled by the fire";
+            } else {
+                this.indoors = this.refuge;
+                this.activity = world.conditions.night ? "Asleep" : "Sheltering indoors";
+            }
 
             return;
         }
 
-        this.timer -= delta;
+        this.pause -= delta;
 
-        if (this.timer <= 0) {
-            // If the way is blocked, try again in a while.
-            this.walker.goTo(settlement, door, 6000);
-            this.timer = this.rng.range(3, 6);
+        if (this.pause <= 0) {
+            this.walker.goTo(settlement, door, 7000);
+            this.pause = this.rng.range(3, 6);
         }
     }
-
-    private findHome(settlement: Settlement): Building | null {
-        const homes = [...settlement.buildings.values()].filter((building) => HOMES.includes(building.type));
-
-        return homes.length ? homes[this.index % homes.length]! : null;
-    }
-
-    /** A stroll to somebody's door between spells of work. */
-    private visit(settlement: Settlement, center: Tile): boolean {
-        const buildings = [...settlement.buildings.values()].filter(
-            (building) => placementOf(building.type) !== "street",
-        );
-
-        if (!buildings.length) {
-            return this.walker.goTo(settlement, this.near(center, 6));
-        }
-
-        this.timer = this.rng.range(1, 4);
-
-        return this.walker.goTo(settlement, doorOf(this.rng.pick(buildings)));
-    }
-
-    private goToWork(settlement: Settlement, shore: Tile[], center: Tile): boolean {
-        const workplaces = WORKPLACES[this.role]!;
-        const choice = this.rng.pick(workplaces);
-
-        if (choice === "tree") {
-            return this.goToTree(settlement, center);
-        }
-
-        if (choice === "shore") {
-            return shore.length > 0 && this.arriveAt(settlement, this.rng.pick(shore), "down");
-        }
-
-        if (choice === "wilds") {
-            return this.walker.goTo(settlement, this.near(center, 24));
-        }
-
-        const options: Building[] = [...settlement.buildings.values()].filter(
-            (building) => building.type === choice,
-        );
-
-        if (!options.length) {
-            return this.visit(settlement, center);
-        }
-
-        return this.arriveAt(settlement, doorOf(this.rng.pick(options)), "up");
-    }
-
-    private goToTree(settlement: Settlement, center: Tile): boolean {
-        for (let attempt = 0; attempt < 40; attempt++) {
-            const tree = this.near(center, 24);
-
-            // Stand beside the tree, facing it.
-            if (standingTrees(settlement, tree.tx + 1, tree.ty) > 0) {
-                if (walkCost(settlement, "small")(tree.tx, tree.ty) < Infinity) {
-                    return this.arriveAt(settlement, tree, "side");
-                }
-            }
-        }
-
-        return false;
-    }
-
-    private arriveAt(settlement: Settlement, tile: Tile, facing: Facing): boolean {
-        const found = this.walker.goTo(settlement, tile, 4000);
-
-        if (found) {
-            this.onArrival = { facing, flip: false };
-        }
-
-        return found;
-    }
-
-    private near(center: Tile, radius: number): Tile {
-        return {
-            tx: center.tx + this.rng.int(-radius, radius),
-            ty: center.ty + this.rng.int(-Math.round(radius * 0.7), Math.round(radius * 0.7)),
-        };
-    }
-}
-
-export function spawnVillagers(settlement: Settlement, center: Tile, rng: Rng): Villager[] {
-    const doors = [...settlement.buildings.values()].map(doorOf);
-
-    return Array.from({ length: 12 }, (_, index) => {
-        const start = doors.length ? doors[index % doors.length]! : center;
-
-        return new Villager(ROLES[index % ROLES.length]!, start, rng.range(0, 6), index, rng);
-    });
 }

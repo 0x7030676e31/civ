@@ -38,9 +38,25 @@ function hopStride(gait: number): number {
     return frame >= 2 && frame <= 5 ? 1.8 : 0.2;
 }
 
+/** Wild animals worth hunting. */
+const GAME = ["deer", "boar", "hare", "mammoth"];
+
+let created = 0;
+
 export class Creature {
+    readonly id = ++created;
+
     readonly walker: Walker;
     private rest: number;
+
+    /** Brings back an animal to where it lived. */
+    revive() {
+        const { x, y } = tileCenter(this.home.tx, this.home.ty);
+
+        this.deadUntil = 0;
+        this.walker.x = x;
+        this.walker.y = y;
+    }
 
     constructor(
         readonly species: string,
@@ -63,8 +79,29 @@ export class Creature {
 
     /** Asleep for the night, or sitting out a storm. */
     resting = false;
+    /** Seconds it stays frozen because a hunter is closing in. */
+    stalked = 0;
+    /** Set when hunted: the time at which another takes its place. */
+    deadUntil = 0;
+
+    /** Whether hunters may go after it. */
+    get isGame(): boolean {
+        return !this.deadUntil && GAME.includes(this.species);
+    }
+
+    kill(until: number) {
+        this.deadUntil = until;
+        this.walker.stop();
+    }
 
     update(settlement: Settlement, conditions: Conditions, delta: number) {
+        if (this.stalked > 0) {
+            this.stalked -= delta;
+            this.walker.stop();
+
+            return;
+        }
+
         const hunter = this.species === "wolf";
 
         this.walker.footing = conditions;

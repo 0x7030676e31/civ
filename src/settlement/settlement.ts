@@ -1,12 +1,47 @@
+import type { Cost } from "../game/resources";
 import { getSpriteDef } from "../render/sprites";
 import { isTree } from "../world/vegetation";
 import { TILE } from "../world/worldgen";
 import type { TerrainMap } from "./terrainMap";
 import { tileKey, tileOf, type Tile, type TileArea } from "./tiles";
 
+/** The state of a building that is still being put up. */
+export interface Site {
+    need: Cost;
+    delivered: Cost;
+    /** Materials already picked up and on their way. */
+    coming: Cost;
+    /** Share of the building work done, 0 to 1. */
+    progress: number;
+}
+
+export interface Crop {
+    /** 0 (sown) to 1 (ripe). */
+    growth: number;
+    /** Loads of grain still standing once ripe. */
+    loads: number;
+}
+
 export interface Building extends TileArea {
     id: number;
     type: string;
+    /** Present until the building is finished. */
+    site?: Site;
+    crop?: Crop;
+}
+
+export function plantKey(plant: { x: number; y: number }): string {
+    return `${plant.x},${plant.y}`;
+}
+
+/** Everything about a settlement that has to be saved. */
+export interface SettlementData {
+    roads: number[];
+    foundations: number[];
+    cleared: number[];
+    felled: [string, number][];
+    buildings: Building[];
+    nextId: number;
 }
 
 export function placementOf(type: string) {
@@ -42,7 +77,8 @@ export function footprintAt(type: string, cursor: Tile): TileArea {
 /** How far north of its foot, in pixels, a tree would cover whatever lies there. */
 const CROWN_REACH = [TILE * 0.6, TILE * 1.35];
 
-type Listener = (area: TileArea) => void;
+/** `plantsOnly` means the ground picture is unchanged and only vegetation differs. */
+type Listener = (area: TileArea, plantsOnly: boolean) => void;
 
 function tilesOf({ tx, ty, width, height }: TileArea): Tile[] {
     return Array.from({ length: width * height }, (_, index) => ({
@@ -64,6 +100,8 @@ export class Settlement {
     readonly foundations = new Set<number>();
     /** Tiles whose vegetation has been removed. */
     readonly cleared = new Set<number>();
+    /** Single plants that were felled or broken up, and when each grows back. */
+    readonly felled = new Map<string, number>();
 
     private solid = new Map<number, number>();
     private street = new Map<number, number>();
@@ -80,9 +118,9 @@ export class Settlement {
         };
     }
 
-    private notify(area: TileArea) {
+    private notify(area: TileArea, plantsOnly = false) {
         for (const listener of this.listeners) {
-            listener(area);
+            listener(area, plantsOnly);
         }
     }
 
@@ -159,30 +197,68 @@ export class Settlement {
     }
 
     /** Places a structure, felling trees and laying its foundation as part of the work. */
-    build(type: string, area: TileArea): Building | null {
+    build(type: string, area: TileArea, site?: Site): Building | null {
         if (!this.canBuild(area, type)) {
             return null;
         }
 
-        const building: Building = { ...area, id: this.nextId++, type };
-        const placement = placementOf(type);
+        const { tx, ty, width, height } = area;
+        const building: Building = { tx, ty, width, height, id: this.nextId++, type, site };
 
-        this.buildings.set(building.id, building);
+        if (type === "crop-plot") {
+            building.crop = { growth: 0, loads: 0 };
+        }
 
-        for (const { tx, ty } of tilesOf(area)) {
-            const key = tileKey(tx, ty);
+        this.occupy(building);
 
-            (placement === "street" ? this.street : this.solid).set(key, building.id);
-            this.cleared.add(key);
-
-            if (placement === "foundation") {
-                this.foundations.add(key);
+        if (placementOf(type) === "foundation") {
+            for (const tile of tilesOf(area)) {
+                this.foundations.add(tileKey(tile.tx, tile.ty));
             }
         }
 
         this.notify(area);
 
         return building;
+    }
+
+    private occupy(building: Building) {
+        const index = placementOf(building.type) === "street" ? this.street : this.solid;
+
+        this.buildings.set(building.id, building);
+
+        for (const { tx, ty } of tilesOf(building)) {
+            index.set(tileKey(tx, ty), building.id);
+            this.cleared.add(tileKey(tx, ty));
+        }
+    }
+
+    /** Tells onlookers that a building changed, for instance by being finished. */
+    touch(building: Building) {
+        this.notify(building);
+    }
+
+    /** Buildings that are finished and of the given type. */
+    finished(type: string): Building[] {
+        return [...this.buildings.values()].filter((building) => building.type === type && !building.site);
+    }
+
+    /** Takes away a single plant until a given time. */
+    fell(plant: { x: number; y: number }, until: number) {
+        this.felled.set(plantKey(plant), until);
+        this.notify({ ...tileOf(plant.x, plant.y), width: 1, height: 1 }, true);
+    }
+
+    /** Lets felled plants grow back. */
+    regrow(now: number) {
+        for (const [key, until] of this.felled) {
+            if (until <= now) {
+                const [x, y] = key.split(",").map(Number) as [number, number];
+
+                this.felled.delete(key);
+                this.notify({ ...tileOf(x, y), width: 1, height: 1 }, true);
+            }
+        }
     }
 
     /** Roads can climb hills and passes, but not cross water or cliffs. */
@@ -269,6 +345,20 @@ export class Settlement {
         return false;
     }
 
+    /** Loses one stretch of road, as to a storm. */
+    washOut(key: number): boolean {
+        if (!this.roads.delete(key)) {
+            return false;
+        }
+
+        const ty = Math.floor(key / (1 << 21)) - (1 << 20);
+        const tx = (key % (1 << 21)) - (1 << 20);
+
+        this.notify({ tx, ty, width: 1, height: 1 });
+
+        return true;
+    }
+
     private isBuiltOver(tx: number, ty: number): boolean {
         const key = tileKey(tx, ty);
 
@@ -279,7 +369,7 @@ export class Settlement {
     isRemoved(plant: { x: number; y: number; kind: Parameters<typeof isTree>[0] }): boolean {
         const { tx, ty } = tileOf(plant.x, plant.y);
 
-        if (this.cleared.has(tileKey(tx, ty))) {
+        if (this.cleared.has(tileKey(tx, ty)) || this.felled.has(plantKey(plant))) {
             return true;
         }
 
@@ -294,6 +384,34 @@ export class Settlement {
     leavesStump(plant: { x: number; y: number }): boolean {
         const { tx, ty } = tileOf(plant.x, plant.y);
 
-        return this.cleared.has(tileKey(tx, ty)) && !this.isBuiltOver(tx, ty);
+        return (
+            (this.cleared.has(tileKey(tx, ty)) || this.felled.has(plantKey(plant))) &&
+            !this.isBuiltOver(tx, ty)
+        );
+    }
+
+    toData(): SettlementData {
+        return {
+            roads: [...this.roads],
+            foundations: [...this.foundations],
+            cleared: [...this.cleared],
+            felled: [...this.felled],
+            buildings: [...this.buildings.values()],
+            nextId: this.nextId,
+        };
+    }
+
+    restore(data: SettlementData) {
+        data.roads.forEach((key) => this.roads.add(key));
+        data.foundations.forEach((key) => this.foundations.add(key));
+
+        for (const building of data.buildings) {
+            this.occupy(structuredClone(building));
+        }
+
+        // Cleared tiles are restored last: occupying a building adds to them.
+        data.cleared.forEach((key) => this.cleared.add(key));
+        data.felled.forEach(([key, until]) => this.felled.set(key, until));
+        this.nextId = data.nextId;
     }
 }

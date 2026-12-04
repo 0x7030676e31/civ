@@ -764,6 +764,112 @@ export function lantern(): KeyGrid[] {
     });
 }
 
+export function storehouse(): KeyGrid[] {
+    const painter = new Painter(48, 52, MARGIN);
+
+    frontWall(painter, 4, 48, 40, 16, TIMBER, 4);
+
+    for (const x of [4, 14, 32, 42]) {
+        painter.rect(x, 32, 2, 16, "b");
+    }
+
+    // Wide open doors, with goods stacked inside.
+    painter.rect(16, 36, 16, 12, "k");
+    painter.rect(14, 36, 2, 12, "N");
+    painter.rect(32, 36, 2, 12, "N");
+    painter.ball(20, 45, 3.5, 3, ["b", "B", "n"]);
+    painter.ball(27, 45, 3.5, 3, ["n", "N", "s"]);
+    painter.rect(21, 39, 6, 4, "N");
+    painter.rect(21, 41, 6, 1, "B");
+    frontGableRoof(painter, 2, 32, 44, 13, 17, { dark: "b", mid: "B", light: "n" }, "N");
+    painter.rect(21, 23, 7, 6, "b");
+    painter.rect(22, 24, 5, 4, "E");
+    painter.outline("k");
+    painter.ball(7, 46, 4, 4, ["b", "B", "n"]);
+    painter.ellipse(7, 43, 3.4, 1.4, "N");
+    painter.rect(38, 42, 7, 6, "N");
+    painter.rect(38, 44, 7, 1, "B");
+    painter.rect(41, 42, 1, 6, "B");
+    painter.shadow(27, 48, 23, 3);
+
+    return [painter.grid];
+}
+
+/** The posts and beams around a building that is going up, sized to its footprint. */
+export function scaffold(tiles: number): KeyGrid {
+    const width = tiles * 16;
+    const painter = new Painter(width, 30, MARGIN);
+    const posts = Math.max(2, Math.round(tiles * 0.8) + 1);
+
+    for (let i = 0; i < posts; i++) {
+        const x = 1 + (i * (width - 4)) / (posts - 1);
+
+        painter.rect(x, 4, 2, 24, "n");
+        painter.rect(x, 4, 1, 24, "N");
+    }
+
+    painter.rect(1, 8, width - 2, 2, "N");
+    painter.rect(1, 18, width - 2, 2, "B");
+
+    for (let i = 0; i < posts - 1; i++) {
+        const from = 2 + (i * (width - 4)) / (posts - 1);
+        const to = 2 + ((i + 1) * (width - 4)) / (posts - 1);
+
+        painter.line(from, 18, to, 9, "B");
+    }
+
+    painter.outline("k");
+
+    return painter.grid;
+}
+
+/** How far along a wheat plot is. */
+export type CropStage = "sown" | "growing" | "ripe";
+
+export function cropStage(stage: CropStage): KeyGrid[] {
+    if (stage === "ripe") {
+        return cropPlot();
+    }
+
+    return Array.from({ length: 4 }, (_, frame) => {
+        const painter = new Painter(66, 40);
+        const rng = createRng(77);
+
+        painter.ellipse(33, 22, 31, 16, "B");
+        painter.rect(5, 9, 56, 26, "B");
+
+        for (let row = 0; row < 5; row++) {
+            const y = 12 + row * 6;
+
+            painter.rect(6, y + 1, 54, 1, "b");
+            painter.rect(6, y - 1, 54, 1, "n");
+
+            for (let x = 8; x < 59; x += 4) {
+                const baseX = x + rng.int(0, 1);
+
+                if (stage === "growing") {
+                    const sway = Math.round(Math.sin((frame / 4) * Math.PI * 2 + x * 0.25 + row) * 0.6);
+
+                    painter.line(baseX, y, baseX + sway, y - 3, "V");
+                    painter.set(baseX + sway - 1, y - 2, "v");
+                    painter.set(baseX + sway + 1, y - 3, "y");
+                } else if (rng.chance(0.6)) {
+                    painter.set(baseX, y, "y");
+                }
+            }
+        }
+
+        painter.outline("b");
+
+        for (const x of [3, 61]) {
+            painter.rect(x, 30, 2, 7, "n");
+            painter.rect(x, 30, 2, 1, "s");
+        }
+
+        return painter.grid;
+    });
+}
+
 export function cropPlot(): KeyGrid[] {
     return Array.from({ length: 4 }, (_, frame) => {
         const painter = new Painter(66, 40);

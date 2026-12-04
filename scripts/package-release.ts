@@ -111,6 +111,7 @@ async function packagePlatform(name: string, entryPath: string) {
             ...platform.instructions,
             "",
             "The game opens in your web browser. No internet connection is needed.",
+            "Your game is saved by that browser, so use the same one to carry on.",
             "",
         ].join("\n"),
     );

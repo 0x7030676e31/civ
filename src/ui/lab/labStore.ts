@@ -2,20 +2,17 @@ import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand";
 import type { Season } from "../../content/palette";
 import type { TimeMode, WeatherMode } from "../../atmosphere/sky";
-import type { Tool } from "../../render/buildTool";
 import type { Quality } from "../../render/detail";
 
 export interface LabState {
-    seed: string;
-    season: Season;
+    /** The season shown, or "auto" to follow the calendar. */
+    season: Season | "auto";
     /** 0 … 1 */
     chaos: number;
     era: number;
     time: TimeMode;
     weather: WeatherMode;
     quality: Quality;
-    /** The selected building tool. */
-    tool: Tool;
     musicOn: boolean;
     ambienceOn: boolean;
     set: (patch: Partial<Omit<LabState, "set">>) => void;
@@ -26,14 +23,12 @@ export interface LabState {
  * renderer and audio subscribe directly without causing React renders.
  */
 export const labStore = createStore<LabState>((set) => ({
-    seed: "civ",
-    season: "summer",
+    season: "auto",
     chaos: 0.1,
-    era: 3,
+    era: 1,
     time: "cycle",
     weather: "auto",
     quality: "auto",
-    tool: { kind: "select" },
     musicOn: false,
     ambienceOn: false,
     set: (patch) => set(patch),

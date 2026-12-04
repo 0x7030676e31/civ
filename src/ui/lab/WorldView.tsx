@@ -19,9 +19,9 @@ export function WorldView() {
         const host = hostRef.current!;
 
         const settings = () => {
-            const { seed, season, chaos, time, weather } = labStore.getState();
+            const { seed, season, chaos, time, weather, quality } = labStore.getState();
 
-            return { seed, season, chaos, time, weather };
+            return { seed, season, chaos, time, weather, quality };
         };
 
         const renderer = new WorldRenderer(host, settings());

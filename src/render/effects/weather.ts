@@ -1,6 +1,7 @@
 import { Container, Sprite, TilingSprite, type Texture } from "pixi.js";
 import type { Sky } from "../../atmosphere/sky";
 import type { Season } from "../../content/palette";
+import type { Detail } from "../detail";
 import { hash01, hash3 } from "../../core/rng";
 import { SpritePool } from "./lighting";
 import { effectTextures } from "./textures";
@@ -14,6 +15,7 @@ export interface Frame {
     top: number;
     time: number;
     season: Season;
+    detail: Detail;
 }
 
 const wrap = (value: number, size: number) => ((value % size) + size) % size;
@@ -23,7 +25,7 @@ const wrap = (value: number, size: number) => ((value % size) + size) % size;
  * particle keeps its place in the world however the camera moves or zooms.
  */
 function overWorld(
-    { width, height, zoom, left, top }: Frame,
+    { width, height, zoom, left, top, detail }: Frame,
     cell: number,
     perCell: number,
     visit: (roll: (salt: number) => number, originX: number, originY: number) => void,
@@ -34,7 +36,7 @@ function overWorld(
     for (let row = Math.floor(top / cell) - 1; row <= lastRow; row++) {
         for (let column = Math.floor(left / cell) - 1; column <= lastColumn; column++) {
             // The fraction of a particle becomes the chance of one more.
-            const count = Math.floor(perCell + hash01(column, row, 977));
+            const count = Math.floor(perCell * detail.particles + hash01(column, row, 977));
 
             for (let i = 0; i < count; i++) {
                 const id = hash3(column, row, i);
@@ -104,7 +106,7 @@ export class WeatherEffects {
         this.glowflies(sky, frame);
     }
 
-    private drift(sky: Sky, { width, height, zoom, left, top, time }: Frame) {
+    private drift(sky: Sky, { width, height, zoom, left, top, time, detail }: Frame) {
         const { cloud, fog } = sky.now;
 
         this.shade.width = this.fog.width = width;
@@ -116,6 +118,7 @@ export class WeatherEffects {
         this.fog.tilePosition.set((time * 8 - left) * zoom, -top * zoom);
         this.fog.alpha = fog * (0.25 + sky.sunlight * 0.45);
         this.fog.visible = fog > 0.02;
+        this.shade.visible = detail.cloudShadows && this.shade.alpha > 0.02;
     }
 
     private rain(sky: Sky, frame: Frame) {
@@ -124,7 +127,7 @@ export class WeatherEffects {
         const cell = 96;
         const slant = Math.atan(0.12 + wind * 0.3);
 
-        overWorld(frame, cell, rain * 13, (roll, originX, originY) => {
+        overWorld(frame, cell, rain * 10, (roll, originX, originY) => {
             const fall = roll(1) * cell + time * (300 + roll(2) * 130);
             const x = originX + wrap(roll(3) * cell + sky.blown * 110 + wrap(fall, cell) * 0.3 * wind, cell);
             const drop = this.drops.next();
@@ -137,7 +140,7 @@ export class WeatherEffects {
         });
 
         // Rings where drops land.
-        overWorld(frame, cell, rain * 2.2, (roll, originX, originY) => {
+        overWorld(frame, cell, rain * 0.8, (roll, originX, originY) => {
             const life = time * 2.4 + roll(5);
             const round = Math.floor(life);
             const splash = this.splashes.next();
@@ -159,7 +162,7 @@ export class WeatherEffects {
         const { zoom, left, top, time } = frame;
         const cell = 96;
 
-        overWorld(frame, cell, sky.now.snow * 9, (roll, originX, originY) => {
+        overWorld(frame, cell, sky.now.snow * 8, (roll, originX, originY) => {
             const depth = 0.5 + roll(1) * 0.8;
             const fall = roll(2) * cell + time * 24 * depth;
             const sway = Math.sin(time * (0.5 + depth * 0.6) + roll(5) * 7) * 7;

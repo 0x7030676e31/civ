@@ -12,6 +12,15 @@ export class StandingLayer {
     readonly container = new Container({ sortableChildren: true });
     private rows = new Map<number, Container>();
 
+    /** Leaves out the rows of scenery that lie above or below the view. */
+    cull(top: number, bottom: number) {
+        for (const [index, row] of this.rows) {
+            const y = index * ROW;
+
+            row.visible = y > top && y < bottom;
+        }
+    }
+
     add(child: Container, footY: number) {
         const index = Math.floor(footY / ROW);
         let row = this.rows.get(index);

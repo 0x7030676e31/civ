@@ -393,7 +393,9 @@ The live reference is the **Style Lab**: run `bun run dev` and open the World / 
 - **Renderer:** WebGL through PixiJS; the world is drawn outside React.
 - **Buildings face the viewer squarely**: a straight front wall and a deep roof seen from above, with no diagonal side walls.
 - **Foundations** look like soft packed earth edged with stones, running together with paths.
-- **Sky:** day and night (5 real minutes a day), weather by season, lamplight, moving shadows. Visual only so far; gameplay effects are undecided.
+- **Sky:** day and night (5 real minutes a day), weather by season, lamplight, moving shadows. **Weather and night affect play** (decided).
+- **Sky rules** (`src/settlement/conditions.ts`): at night people sleep indoors (the flux-weaver works), herds rest and wolves roam; storms send everyone to shelter; rain, snow, fog and darkness slow walking, less on paving; dawn, dusk and rain make fish leap. Economy modifiers (harvests, damage, danger) come with the economy.
+- **Detail levels** (`src/render/detail.ts`): sway, tree shadows and glints are dropped when zoomed out; low detail thins weather and draws at half resolution when zoomed in.
 - **Motion uses exponential smoothing** (`smooth` in `src/world/math.ts`) for the camera, turning, pace, chaos and fades, so it feels the same at any frame rate.
 - **Sprites are composed in code** with a small painter (`src/render/art/`): buildings, props, plants, citizens and animals. Icons remain hand-authored grids. All sprite pixels come from one palette.
 - **Everything alive is animated:** citizens walk in three directions, idle and work; animals walk and graze; birds and butterflies fly; fish swim as shadows and leap.

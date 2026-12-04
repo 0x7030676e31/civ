@@ -128,6 +128,7 @@ export function Hud({ rendererRef }: { rendererRef: RefObject<WorldRenderer | nu
             </div>
 
             <div className="hud-log">
+                <SkyCard rendererRef={rendererRef} />
                 {phasesFor(chaos).map((phase, index) => {
                     const event = EVENTS[phase][index % EVENTS[phase].length]!;
 
@@ -260,6 +261,36 @@ function SpeedIcon({ speed }: { speed: number }) {
     );
 }
 
+/** What the weather and the hour are doing to the world. */
+function SkyCard({ rendererRef }: { rendererRef: RefObject<WorldRenderer | null> }) {
+    const [sky, setSky] = useState({ title: "", notes: [] as string[] });
+
+    useEffect(() => {
+        const timer = window.setInterval(() => {
+            const stats = rendererRef.current?.stats;
+
+            if (stats) {
+                setSky({ title: stats.title, notes: stats.notes });
+            }
+        }, 500);
+
+        return () => window.clearInterval(timer);
+    }, [rendererRef]);
+
+    return (
+        <div className="panel event systems">
+            <div>
+                <b>{sky.title}</b>
+                {sky.notes.map((note) => (
+                    <span className="dim" key={note} style={{ display: "block" }}>
+                        {note}
+                    </span>
+                ))}
+            </div>
+        </div>
+    );
+}
+
 function Clock({ rendererRef }: { rendererRef: RefObject<WorldRenderer | null> }) {
     const [text, setText] = useState("");
 
@@ -279,7 +310,15 @@ function Clock({ rendererRef }: { rendererRef: RefObject<WorldRenderer | null> }
 }
 
 function DebugReadout({ rendererRef }: { rendererRef: RefObject<WorldRenderer | null> }) {
-    const [stats, setStats] = useState({ fps: 0, chunks: 0, pending: 0, clock: "", weather: "" });
+    const [stats, setStats] = useState({
+        fps: 0,
+        chunks: 0,
+        pending: 0,
+        clock: "",
+        weather: "",
+        title: "",
+        notes: [] as string[],
+    });
 
     useEffect(() => {
         const timer = window.setInterval(() => {

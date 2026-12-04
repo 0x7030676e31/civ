@@ -13,8 +13,10 @@ import { Camera } from "./camera";
 import { animationFrames } from "./canvasSprites";
 import { ChunkView } from "./chunkView";
 import { RIFT_ONSET } from "./colorize";
+import { detailFor, QualityGovernor, type Detail, type Quality } from "./detail";
 import { Lighting, SpritePool } from "./effects/lighting";
-import { ScreenFilter } from "./effects/screenFilter";
+import { FILTER_ONSET, ScreenFilter } from "./effects/screenFilter";
+import { effectTextures } from "./effects/textures";
 import { WeatherEffects } from "./effects/weather";
 import { StandingLayer } from "./layers";
 import { buildingLights } from "./lights";
@@ -28,6 +30,7 @@ export interface RenderSettings {
     chaos: number;
     time: TimeMode;
     weather: WeatherMode;
+    quality: Quality;
 }
 
 const MAX_CACHED_CHUNKS = 48;
@@ -65,8 +68,9 @@ function createLayers() {
 
     shadows.addChild(cast);
     world.addChild(ground, water, flat, shadows, standing.container, air);
-    screen.addChild(world, weather.shade, lighting.overlay, lighting.halos, weather.air);
-    screen.filters = [filter.filter];
+    const vignette = new Sprite(effectTextures().vignette);
+
+    screen.addChild(world, weather.shade, lighting.overlay, lighting.halos, weather.air, vignette);
     overlay.addChild(marks, ghost);
 
     return {
@@ -85,6 +89,7 @@ function createLayers() {
         lighting,
         weather,
         filter,
+        vignette,
     };
 }
 
@@ -102,7 +107,7 @@ export class WorldRenderer {
     readonly camera = new Camera();
     readonly tool = new BuildTool(() => this.world);
     /** Rolling figures for the debug readout. */
-    stats = { fps: 60, chunks: 0, pending: 0, clock: "", weather: "" };
+    stats = { fps: 60, chunks: 0, pending: 0, clock: "", weather: "", title: "", notes: [] as string[] };
     /** The cursor over the view, if it is there. */
     pointer: { x: number; y: number } | null = null;
 
@@ -124,6 +129,9 @@ export class WorldRenderer {
     private unsubscribe = () => {};
     private paintBuffer = new Uint8ClampedArray(CHUNK_PX * CHUNK_PX * 4);
     private fields = {} as Fields;
+    private governor = new QualityGovernor();
+    private detail: Detail = detailFor(2, false);
+    private lifts = new Map<number, number>();
     private destroyed = false;
 
     constructor(
@@ -156,6 +164,7 @@ export class WorldRenderer {
         this.unsubscribe = this.world.settlement.subscribe((area) => this.invalidate(area));
         this.clearChunks();
         this.pending.clear();
+        this.lifts.clear();
         this.tool.cancel();
         this.tool.leave();
 
@@ -225,8 +234,7 @@ export class WorldRenderer {
             this.stats.fps = smooth(this.stats.fps, 1 / Math.max(delta, 0.001), 3, delta);
             this.chaos = smooth(this.chaos, this.settings.chaos, CHAOS_RATE, delta);
             this.camera.update(delta);
-            this.world.update(delta);
-            this.world.sky.update(delta, this.settings.season);
+            this.world.update(delta, this.settings.season);
             this.render();
         };
 
@@ -277,8 +285,26 @@ export class WorldRenderer {
         return chunk ? chunk.data.lift[(row - cy * CHUNK_PX) * CHUNK_PX + column - cx * CHUNK_PX]! : 0;
     }
 
+    /** How high the ground stands under a sprite, remembered for each small patch of ground. */
     private groundLift(x: number, y: number): number {
-        return mountainLift(this.world.gen.fields(x / TILE, y / TILE, this.fields).elevation);
+        const column = Math.round(x / 4);
+        const row = Math.round(y / 4);
+        const key = row * 1_000_003 + column;
+        let lift = this.lifts.get(key);
+
+        if (lift === undefined) {
+            lift = mountainLift(
+                this.world.gen.fields((column * 4) / TILE, (row * 4) / TILE, this.fields).elevation,
+            );
+
+            if (this.lifts.size > 20000) {
+                this.lifts.clear();
+            }
+
+            this.lifts.set(key, lift);
+        }
+
+        return lift;
     }
 
     // ───────────── chunks ─────────────
@@ -423,10 +449,23 @@ export class WorldRenderer {
                 chunk.opacity = chunk.fade;
             }
 
-            chunk.shadowLength = length;
-            chunk.animate(this.time, sky.swayPhase, sky.now.wind, lean * 0.9, 0.25 + sky.sunlight * 0.75);
+            chunk.animate({
+                detail: this.detail,
+                time: this.time,
+                count: this.frame,
+                swayPhase: sky.swayPhase,
+                wind: sky.now.wind,
+                lean: lean * 0.9,
+                length,
+                light: sky.sunlight * (1 - sky.now.rain) * (1 - sky.now.cloud * 0.5),
+                left: view.left - 40,
+                right: view.left + view.width + 40,
+                top: view.top - 20,
+                bottom: view.top + view.height + OVERHANG + 40,
+            });
         }
 
+        this.layers!.standing.cull(view.top - 20, view.top + view.height + MAX_LIFT + 60);
         wanted.sort((a, b) => a.distance - b.distance).forEach(({ cx, cy }) => this.request(cx, cy));
         this.evictChunks();
     }
@@ -562,11 +601,20 @@ export class WorldRenderer {
         const screenWidth = Math.max(1, this.host.clientWidth);
         const screenHeight = Math.max(1, this.host.clientHeight);
 
-        if (app.renderer.width !== screenWidth || app.renderer.height !== screenHeight) {
-            app.renderer.resize(screenWidth, screenHeight);
+        const { zoom } = camera;
+
+        this.detail = detailFor(zoom, this.governor.isLow(this.settings.quality, this.stats.fps, this.delta));
+
+        const { resolution } = this.detail;
+
+        if (
+            Math.abs(app.screen.width - screenWidth) >= 1 / resolution ||
+            Math.abs(app.screen.height - screenHeight) >= 1 / resolution ||
+            app.renderer.resolution !== resolution
+        ) {
+            app.renderer.resize(screenWidth, screenHeight, resolution);
         }
 
-        const { zoom } = camera;
         // The camera shakes in collapse.
         const shake = chaos > 0.85 ? (chaos - 0.85) * 40 : 0;
         const width = screenWidth / zoom;
@@ -581,7 +629,6 @@ export class WorldRenderer {
         layers.world.position.set(Math.round(-view.left * zoom), Math.round(-view.top * zoom));
         layers.world.scale.set(zoom);
         layers.screen.filterArea = app.screen;
-
         this.updateChunks(view);
         this.drawScene(view);
 
@@ -602,6 +649,7 @@ export class WorldRenderer {
             top: view.top,
             time: this.time,
             season: this.settings.season,
+            detail: this.detail,
         });
         layers.lighting.update(
             app.renderer,
@@ -612,12 +660,22 @@ export class WorldRenderer {
             screenHeight,
             this.time,
         );
+
+        // The full screen filter costs a whole extra pass, so it is only on while chaos shows.
+        if (chaos > FILTER_ONSET !== !!layers.screen.filters?.length) {
+            layers.screen.filters = chaos > FILTER_ONSET ? [layers.filter.filter] : [];
+        }
+
         layers.filter.update(this.time, chaos);
+        layers.vignette.setSize(screenWidth, screenHeight);
+        layers.vignette.alpha = 0.28 + chaos * 0.2;
         app.render();
 
         this.stats.chunks = this.chunks.size;
         this.stats.pending = this.pending.size;
         this.stats.clock = sky.clock;
         this.stats.weather = sky.kind;
+        this.stats.title = this.world.conditions.title;
+        this.stats.notes = this.world.conditions.notes;
     }
 }

@@ -17,7 +17,7 @@ bun scripts/preview-terrain.ts out.png <seed> <cx> <cy> <w> <h> [season] [chaos]
 ## Controls
 
 Drag or WASD to pan, wheel to zoom. `1` to `9` pick a building, `R` road, `F` foundation, `C` clear, `X` remove, `Esc` or right
-click to put the tool away. `F` lays foundations. Time of day and weather can be fixed from the top bar.
+click to put the tool away. `F` lays foundations. Time of day, weather and level of detail can be set from the top bar.
 
 ## Playing a release (offline)
 

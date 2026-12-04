@@ -56,6 +56,9 @@ function glowSprite() {
     return sprite;
 }
 
+/** The light map is soft, so it is painted at this share of the screen size. */
+const RESOLUTION = 0.5;
+
 /**
  * Day, night and lamplight. The ambient colour of the sky is painted into a light
  * map, lamps and fires are added on top, and the map is multiplied over the world.
@@ -69,7 +72,7 @@ export class Lighting {
     private scene = new Container();
     private ambient = new Graphics();
     private lamps = new Container();
-    private target = RenderTexture.create({ width: 2, height: 2 });
+    private target = RenderTexture.create({ width: 2, height: 2, scaleMode: "linear" });
     private lampPool = new SpritePool(this.lamps, glowSprite);
     private haloPool = new SpritePool(this.halos, glowSprite);
 
@@ -92,16 +95,28 @@ export class Lighting {
         const brightness = (r + g + b) / 765;
         const night = Math.max(0, Math.min(1, (0.92 - brightness) / 0.45));
 
-        if (this.target.width !== width || this.target.height !== height) {
-            this.target.resize(width, height);
+        // In plain daylight the map would change nothing, so it is skipped altogether.
+        this.overlay.visible = brightness < 0.965;
+        this.halos.visible = night > 0.02;
+
+        if (!this.overlay.visible) {
+            return;
         }
 
+        const mapWidth = Math.ceil(width * RESOLUTION);
+        const mapHeight = Math.ceil(height * RESOLUTION);
+
+        if (this.target.width !== mapWidth || this.target.height !== mapHeight) {
+            this.target.resize(mapWidth, mapHeight);
+        }
+
+        this.overlay.scale.set(1 / RESOLUTION);
         this.ambient
             .clear()
-            .rect(0, 0, width, height)
+            .rect(0, 0, mapWidth, mapHeight)
             .fill({ color: (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(b) });
-        this.lamps.position.copyFrom(world.position);
-        this.lamps.scale.copyFrom(world.scale);
+        this.lamps.position.set(world.position.x * RESOLUTION, world.position.y * RESOLUTION);
+        this.lamps.scale.set(world.scale.x * RESOLUTION, world.scale.y * RESOLUTION);
         this.halos.position.copyFrom(world.position);
         this.halos.scale.copyFrom(world.scale);
 

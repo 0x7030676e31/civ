@@ -52,7 +52,7 @@ export class Fish {
         this.x = x;
         this.y = y;
         this.heading = rng.range(0, Math.PI * 2);
-        this.untilLeap = rng.range(2, 14);
+        this.untilLeap = rng.range(5, 40);
     }
 
     get velocity() {
@@ -63,7 +63,8 @@ export class Fish {
         return this.direction;
     }
 
-    update(terrain: TerrainMap, delta: number) {
+    /** `eagerness` scales how soon the next leap comes; at 0 the fish stays down. */
+    update(terrain: TerrainMap, eagerness: number, mayLeap: boolean, delta: number) {
         for (const disturbance of this.disturbances) {
             disturbance.age += delta;
         }
@@ -85,9 +86,9 @@ export class Fish {
         }
 
         this.swim(terrain, delta);
-        this.untilLeap -= delta;
+        this.untilLeap -= delta * eagerness;
 
-        if (this.untilLeap <= 0) {
+        if (this.untilLeap <= 0 && mayLeap) {
             this.tryLeap(terrain);
         }
     }
@@ -120,7 +121,7 @@ export class Fish {
 
     private tryLeap(terrain: TerrainMap) {
         this.direction = Math.cos(this.heading) < 0 ? -1 : 1;
-        this.untilLeap = this.rng.range(6, 18);
+        this.untilLeap = this.rng.range(18, 50);
 
         // Only leap where there is open water the whole way across.
         const clear = [0.25, 0.5, 0.75, 1, 1.3].every((share) =>
@@ -137,7 +138,7 @@ export class Fish {
 export function spawnFish(terrain: TerrainMap, center: Tile, rng: Rng): Fish[] {
     const fish: Fish[] = [];
 
-    for (let attempt = 0; attempt < 2500 && fish.length < 28; attempt++) {
+    for (let attempt = 0; attempt < 2500 && fish.length < 12; attempt++) {
         const home = { tx: center.tx + rng.int(-44, 44), ty: center.ty + rng.int(-30, 30) };
         const { x, y } = tileCenter(home.tx, home.ty);
         const open = [-TILE, 0, TILE].every((offset) => terrain.isOpenWater(x + offset, y));

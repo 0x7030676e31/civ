@@ -5,6 +5,7 @@ import { isTree } from "../world/vegetation";
 import { applyChaos } from "./colorize";
 import { effectTextures } from "./effects/textures";
 import { composeChunk, plantOrigin } from "./compose";
+import type { Detail } from "./detail";
 import type { StandingLayer } from "./layers";
 import { plantTexture, type PlantArt } from "./textures";
 
@@ -12,6 +13,24 @@ import { plantTexture, type PlantArt } from "./textures";
 const BAND = 32;
 /** Ground raised less than this hides nothing worth cutting out. */
 const BARELY_RAISED = 4;
+
+/** What the finer movements of a chunk depend on in one frame. */
+export interface AnimationFrame {
+    detail: Detail;
+    time: number;
+    /** Counts frames. */
+    count: number;
+    swayPhase: number;
+    wind: number;
+    lean: number;
+    length: number;
+    /** How much sunlight there is to glint, 0 to 1. */
+    light: number;
+    left: number;
+    right: number;
+    top: number;
+    bottom: number;
+}
 
 export interface PlantSprite {
     plant: PlacedPlant;
@@ -65,6 +84,10 @@ export class ChunkView {
     private canvas: HTMLCanvasElement;
     private bands: { sprite: Sprite; texture: Texture }[] = [];
     private glints: Sprite[] = [];
+    private glintGroup = new Container();
+    private shadowGroup = new Container();
+    private swaying = false;
+    private lean = Number.NaN;
 
     constructor(
         readonly data: ChunkData,
@@ -83,9 +106,12 @@ export class ChunkView {
 
             glint.position.set(this.ground.x + data.glints[i]! - 2, this.ground.y + data.glints[i + 1]! - 1);
             glint.alpha = 0;
-            water.addChild(glint);
+            this.glintGroup.addChild(glint);
             this.glints.push(glint);
         }
+
+        water.addChild(this.glintGroup);
+        shadows.addChild(this.shadowGroup);
 
         for (const plant of data.plants) {
             const sprite = new Sprite(plantTexture(plant.kind, plant.variant, data.season));
@@ -98,7 +124,7 @@ export class ChunkView {
                 shadow.anchor.set(0.5, 0.92);
                 shadow.tint = 0x000000;
                 shadow.position.set(plant.x, plant.y - plant.lift);
-                shadows.addChild(shadow);
+                this.shadowGroup.addChild(shadow);
             }
 
             this.place(sprite, plant, sprite.texture);
@@ -228,51 +254,84 @@ export class ChunkView {
 
         for (const entry of this.plants) {
             entry.sprite.renderable = shown;
-
-            if (entry.shadow) {
-                entry.shadow.renderable = shown;
-            }
         }
 
         for (const { sprite } of this.bands) {
             sprite.visible = shown;
         }
 
-        for (const glint of this.glints) {
-            glint.visible = shown;
+        if (!shown) {
+            this.glintGroup.visible = false;
+            this.shadowGroup.visible = false;
         }
     }
 
-    /** Wind in the leaves, leaning shadows and sunlight on the water. */
-    animate(time: number, swayPhase: number, wind: number, lean: number, light: number) {
-        for (const { plant, sprite, shadow, sways } of this.plants) {
-            if (!sways) {
+    /** Wind in the leaves, leaning shadows and sunlight on the water, as far as detail allows. */
+    animate(frame: AnimationFrame) {
+        this.sway(frame);
+        this.castShadows(frame);
+        this.sparkle(frame);
+    }
+
+    private sway({ detail, swayPhase, wind, count, left, right, top, bottom }: AnimationFrame) {
+        if (!detail.sway) {
+            if (this.swaying) {
+                this.swaying = false;
+
+                for (const { sprite } of this.plants) {
+                    sprite.skew.x = 0;
+                }
+            }
+
+            return;
+        }
+
+        this.swaying = true;
+
+        // Half the plants move each frame, which cannot be told apart from moving all of them.
+        for (let i = count % 2; i < this.plants.length; i += 2) {
+            const { plant, sprite, sways } = this.plants[i]!;
+
+            if (!sways || plant.x < left || plant.x > right || plant.y < top || plant.y > bottom) {
                 continue;
             }
 
             const gust = Math.sin(swayPhase + plant.x * 0.021 + plant.y * 0.013);
-            const skew = (gust + wind * 0.8) * (0.006 + wind * 0.03) * sways;
 
-            sprite.skew.x = -skew;
-
-            if (shadow) {
-                shadow.skew.x = -lean - skew;
-            }
+            sprite.skew.x = -(gust + wind * 0.8) * (0.006 + wind * 0.03) * sways;
         }
-
-        this.glints.forEach((glint, index) => {
-            const pulse = Math.sin(time * (1.1 + (index % 5) * 0.23) + index * 2.4);
-
-            glint.alpha = pulse > 0.86 ? (pulse - 0.86) * 6 * light : 0;
-        });
     }
 
-    set shadowLength(length: number) {
+    private castShadows({ detail, lean, length }: AnimationFrame) {
+        this.shadowGroup.visible = detail.treeShadows;
+
+        // The sun creeps: shadows are only redrawn when it has visibly moved.
+        if (!detail.treeShadows || Math.abs(lean - this.lean) < 0.015) {
+            return;
+        }
+
+        this.lean = lean;
+
         for (const { shadow } of this.plants) {
             if (shadow) {
+                shadow.skew.x = -lean;
                 shadow.scale.y = length;
             }
         }
+    }
+
+    private sparkle({ detail, time, light }: AnimationFrame) {
+        this.glintGroup.visible = detail.glints && light > 0.5;
+
+        if (!this.glintGroup.visible) {
+            return;
+        }
+
+        this.glints.forEach((glint, index) => {
+            const pulse = Math.sin(time * (0.6 + (index % 5) * 0.12) + index * 2.4);
+
+            glint.alpha = pulse > 0.93 ? (pulse - 0.93) * 10 * light : 0;
+        });
     }
 
     set opacity(value: number) {
@@ -302,15 +361,13 @@ export class ChunkView {
         this.previous = null;
         this.destroyBands();
 
-        for (const { sprite, shadow } of this.plants) {
+        for (const { sprite } of this.plants) {
             this.standing.remove(sprite);
             sprite.destroy();
-            shadow?.destroy();
         }
 
-        for (const glint of this.glints) {
-            glint.destroy();
-        }
+        this.glintGroup.destroy({ children: true });
+        this.shadowGroup.destroy({ children: true });
 
         this.ground.removeFromParent();
         this.ground.destroy({ texture: true, textureSource: true });

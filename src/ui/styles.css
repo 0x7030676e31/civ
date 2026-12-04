@@ -161,7 +161,7 @@ p {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 10px 20px;
+    gap: 10px 14px;
     padding: 10px 20px;
     background: var(--shadow);
     box-shadow:
@@ -178,7 +178,14 @@ p {
     margin-left: auto;
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 10px;
+    font-size: 13px;
+}
+.lab-controls .row {
+    gap: 5px !important;
+}
+.lab-controls select {
+    padding: 3px 4px;
 }
 .lab-body {
     overflow: auto;
@@ -275,11 +282,12 @@ p {
 .slider {
     display: grid;
     gap: 2px;
-    min-width: 200px;
+    min-width: 165px;
 }
 .slider label {
     display: flex;
     justify-content: space-between;
+    gap: 10px;
     font-size: 13px;
 }
 input[type="range"] {

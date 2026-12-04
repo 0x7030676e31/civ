@@ -90,7 +90,23 @@ function leaf(): Texture {
     return paint(3, 2, (x, y) => [255, 255, 255, (x + y) % 3 === 0 && rng.chance(0.5) ? 0 : 255]);
 }
 
+/** Darkening towards the corners of the screen. */
+function vignette(): Texture {
+    return paint(
+        64,
+        64,
+        (x, y) => {
+            const distance = Math.hypot(x / 63 - 0.5, y / 63 - 0.5) * 1.35;
+            const strength = Math.max(0, Math.min(1, (distance - 0.55) / 0.5));
+
+            return [20, 12, 28, Math.round(strength * strength * (3 - 2 * strength) * 255)];
+        },
+        true,
+    );
+}
+
 export interface EffectTextures {
+    vignette: Texture;
     glow: Texture;
     fog: Texture;
     clouds: Texture;
@@ -104,6 +120,7 @@ let textures: EffectTextures | null = null;
 
 export function effectTextures(): EffectTextures {
     textures ??= {
+        vignette: vignette(),
         glow: glow(),
         fog: drift(11, -0.35, 0.8),
         clouds: drift(23, 0.04, 0.35),

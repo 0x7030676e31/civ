@@ -123,13 +123,65 @@ describe("grid rules", () => {
     });
 });
 
+describe("weather and night", () => {
+    /** Runs a fresh world under one fixed sky and reports how it ends up. */
+    function live(time: "noon" | "night", weather: "clear" | "storm" | "snow", seconds: number) {
+        const village = new World("civ");
+
+        village.sky.timeMode = time;
+        village.sky.weatherMode = weather;
+
+        for (let step = 0; step < seconds * 20; step++) {
+            village.update(0.05, weather === "snow" ? "winter" : "summer");
+        }
+
+        return village;
+    }
+
+    const indoors = (village: World) => village.villagers.filter((villager) => villager.indoors).length;
+
+    test("people are out by day, and go home to sleep at night", () => {
+        expect(indoors(live("noon", "clear", 60))).toBe(0);
+
+        const village = live("night", "clear", 90);
+
+        expect(village.conditions.night).toBe(true);
+        expect(indoors(village)).toBeGreaterThanOrEqual(9);
+        expect(village.villagers.find((villager) => villager.role === "flux-weaver")!.indoors).toBeNull();
+        expect(
+            village.creatures.every((creature) => creature.resting === (creature.species !== "wolf")),
+        ).toBe(true);
+    });
+
+    test("a storm sends everyone to shelter, and they come out afterwards", () => {
+        const village = live("noon", "storm", 90);
+
+        expect(indoors(village)).toBeGreaterThanOrEqual(10);
+
+        village.sky.weatherMode = "clear";
+
+        for (let step = 0; step < 400; step++) {
+            village.update(0.05, "summer");
+        }
+
+        expect(indoors(village)).toBe(0);
+    });
+
+    test("snow slows walking, less so on roads", () => {
+        const { conditions } = live("noon", "snow", 20);
+
+        expect(conditions.pace).toBeLessThan(0.75);
+        expect(conditions.pavedPace).toBeGreaterThan(conditions.pace);
+    });
+});
+
 describe("life", () => {
     test("nobody ever walks onto water, cliffs or buildings, and people do get to work", () => {
         const worked = new Set<string>();
         const trespass: string[] = [];
 
         for (let step = 0; step < 4000; step++) {
-            world.update(0.05);
+            world.update(0.05, "summer");
 
             for (const villager of world.villagers) {
                 if (villager.working) {

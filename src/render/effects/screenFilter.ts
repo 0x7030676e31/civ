@@ -1,13 +1,12 @@
 import { defaultFilterVert, Filter, GlProgram } from "pixi.js";
 
-/** The finishing pass over the whole picture: a soft vignette, and chaos tearing at the image. */
+/** Chaos tearing at the whole picture. It is only switched on once there is chaos to show. */
 const FRAGMENT = `
 in vec2 vTextureCoord;
 out vec4 finalColor;
 
 uniform sampler2D uTexture;
 uniform highp vec4 uInputSize;
-uniform highp vec4 uOutputFrame;
 uniform float uTime;
 uniform float uChaos;
 
@@ -24,7 +23,6 @@ vec3 rotateHue(vec3 color, float angle) {
 void main() {
     vec2 uv = vTextureCoord;
     vec2 pixel = uv * uInputSize.xy;
-    vec2 across = pixel / uOutputFrame.zw;
     float tick = floor(uTime * 9.0);
 
     // Strips of the picture slip sideways.
@@ -61,12 +59,12 @@ void main() {
         }
     }
 
-    float edge = smoothstep(0.55, 1.05, length(across - 0.5) * 1.35);
-
-    color.rgb *= 1.0 - edge * (0.26 + uChaos * 0.2);
     finalColor = color;
 }
 `;
+
+/** Chaos below this leaves the picture alone. */
+export const FILTER_ONSET = 0.22;
 
 export class ScreenFilter {
     readonly filter = new Filter({

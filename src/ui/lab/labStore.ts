@@ -3,6 +3,7 @@ import { useStore } from "zustand";
 import type { Season } from "../../content/palette";
 import type { TimeMode, WeatherMode } from "../../atmosphere/sky";
 import type { Tool } from "../../render/buildTool";
+import type { Quality } from "../../render/detail";
 
 export interface LabState {
     seed: string;
@@ -12,6 +13,7 @@ export interface LabState {
     era: number;
     time: TimeMode;
     weather: WeatherMode;
+    quality: Quality;
     /** The selected building tool. */
     tool: Tool;
     musicOn: boolean;
@@ -30,6 +32,7 @@ export const labStore = createStore<LabState>((set) => ({
     era: 3,
     time: "cycle",
     weather: "auto",
+    quality: "auto",
     tool: { kind: "select" },
     musicOn: false,
     ambienceOn: false,

@@ -1,5 +1,6 @@
 import type { Rng } from "../core/rng";
 import type { BiomeId } from "../content/biomes";
+import type { Conditions } from "./conditions";
 import { walkCost, type Size } from "./navigation";
 import type { Settlement } from "./settlement";
 import { tileCenter, type Tile } from "./tiles";
@@ -60,7 +61,21 @@ export class Creature {
         this.rest = rng.range(0, 4);
     }
 
-    update(settlement: Settlement, delta: number) {
+    /** Asleep for the night, or sitting out a storm. */
+    resting = false;
+
+    update(settlement: Settlement, conditions: Conditions, delta: number) {
+        const hunter = this.species === "wolf";
+
+        this.walker.footing = conditions;
+        this.resting = conditions.storm || (conditions.night && !hunter);
+
+        if (this.resting) {
+            this.walker.stop();
+
+            return;
+        }
+
         this.walker.update(settlement, delta);
 
         if (this.walker.moving) {
@@ -73,15 +88,18 @@ export class Creature {
             return;
         }
 
+        // After dark wolves range much further and waste less time.
+        const prowling = hunter && conditions.night;
+        const reach = prowling ? this.roam * 3 : this.roam;
         const target = {
-            tx: this.home.tx + this.rng.int(-this.roam, this.roam),
-            ty: this.home.ty + this.rng.int(-this.roam, this.roam),
+            tx: this.home.tx + this.rng.int(-reach, reach),
+            ty: this.home.ty + this.rng.int(-reach, reach),
         };
 
         // A short search: animals give up rather than take long detours.
-        const found = this.walker.goTo(settlement, target, 160);
+        const found = this.walker.goTo(settlement, target, prowling ? 500 : 160);
 
-        this.rest = found ? this.rng.range(2, 6) : this.rng.range(0.4, 1.2);
+        this.rest = found && !prowling ? this.rng.range(2, 6) : this.rng.range(0.4, 1.2);
     }
 }
 

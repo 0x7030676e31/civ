@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.5.0: Weather matters
+
+### Weather and night now change what happens
+
+- At **night** people walk home and go to sleep (a `z` drifts over their houses), while the flux-weaver keeps
+  working. Herds and game rest; wolves roam further
+- In a **storm** everyone takes shelter and animals hunker down
+- **Rain, snow, fog and darkness slow walking**, much less on roads and foundations
+- **Dawn, dusk and rain** set fish leaping. Birds and butterflies hide at night and in bad weather
+- A card on the left says what the sky is doing right now
+
+### Performance
+
+- Much less work per frame, especially zoomed out
+- Swaying plants, tree shadows and water glints are left out when zoomed out
+- New **Detail** menu: `auto` (drops the finer touches if the frame rate stays low), `high` or `low`
+
+### Calmer water
+
+- Fewer glints and fish, rarer leaps, fainter ripples and fewer rain rings
+
+### How to run (no internet needed)
+
+Download the archive for your system below, extract it and start `civ` (`civ.exe` on Windows). The game opens
+in your web browser, which needs WebGL. Details are in the included `HOW-TO-RUN.txt`.
+
 ## v0.4.0: Straighter and calmer
 
 ### Changed

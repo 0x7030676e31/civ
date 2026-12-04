@@ -1,6 +1,8 @@
 import { Sky } from "../atmosphere/sky";
 import { createRng } from "../core/rng";
 import { WorldGen } from "../world/worldgen";
+import type { Season } from "../content/palette";
+import { CALM, conditionsOf, type Conditions } from "./conditions";
 import { spawnFish, type Fish } from "./fish";
 import { spawnVillagers, type Villager } from "./people";
 import { Settlement } from "./settlement";
@@ -41,6 +43,8 @@ export class World {
     readonly creatures: Creature[];
     readonly fish: Fish[];
     readonly sky: Sky;
+    /** What the sky is doing to life in the world right now. */
+    conditions: Conditions = CALM;
     /** Where the camera was left, so that it can be restored. */
     view: { x: number; y: number; zoom: number } | null = null;
 
@@ -62,17 +66,32 @@ export class World {
         this.shore = findShore(this.terrain, this.site);
     }
 
-    update(delta: number) {
+    update(delta: number, season: Season) {
+        this.sky.update(delta, season);
+
+        const conditions = conditionsOf(this.sky);
+
+        this.conditions = conditions;
+
         for (const villager of this.villagers) {
-            villager.update(this.settlement, this.shore, this.site, delta);
+            villager.update(this.settlement, this.shore, this.site, conditions, delta);
         }
 
         for (const creature of this.creatures) {
-            creature.update(this.settlement, delta);
+            creature.update(this.settlement, conditions, delta);
         }
 
+        // At most a couple of fish are ever out of the water at once.
+        let airborne = this.fish.filter((fish) => fish.leap !== null).length;
+
         for (const fish of this.fish) {
-            fish.update(this.terrain, delta);
+            const was = fish.leap;
+
+            fish.update(this.terrain, conditions.leaping, airborne < 2, delta);
+
+            if (was === null && fish.leap !== null) {
+                airborne++;
+            }
         }
     }
 }

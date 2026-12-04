@@ -103,7 +103,7 @@ function renderGround(
             // A scattered few open water pixels are noted down as places for sunlight to glint.
             if (
                 screenY >= 0 &&
-                hash3(sampler.originX + x, originY + row, gen.seed) % 211 === 0 &&
+                hash3(sampler.originX + x, originY + row, gen.seed) % 640 === 0 &&
                 sample.fields.temperature > 0.2 &&
                 waterAt(sample.fields, water) &&
                 water.shore > 1.6

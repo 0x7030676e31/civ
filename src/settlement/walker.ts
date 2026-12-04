@@ -22,6 +22,8 @@ export class Walker {
     pace = 0;
     /** Seconds of walking animation played. It only ever moves forward, at a rate set by the pace. */
     gait = 0;
+    /** What the weather allows: shares of normal speed on open and on paved ground. */
+    footing = { pace: 1, pavedPace: 1 };
     /** For gaits that do not move evenly, such as hopping: how far each moment of the cycle carries. */
     stride: (gait: number) => number = () => 1;
 
@@ -83,7 +85,8 @@ export class Walker {
 
         const here = this.tile;
         const cost = costOf(here.tx, here.ty);
-        const ease = cost === Infinity ? 1 : 1 / Math.max(0.75, Math.min(2.6, cost));
+        const weather = settlement.isPaved(here.tx, here.ty) ? this.footing.pavedPace : this.footing.pace;
+        const ease = (cost === Infinity ? 1 : 1 / Math.max(0.75, Math.min(2.6, cost))) * weather;
 
         this.pace = smooth(this.pace, ease, PACE_RATE, delta);
         this.gait += delta * (0.45 + this.pace * 0.55);

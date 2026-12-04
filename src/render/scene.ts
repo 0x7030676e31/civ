@@ -69,7 +69,11 @@ function addBuildings(scene: Scene, world: World, time: number) {
 }
 
 function addPeople(scene: Scene, world: World, time: number) {
-    for (const { walker, role, working, phase } of world.villagers) {
+    for (const { walker, role, working, phase, indoors } of world.villagers) {
+        if (indoors) {
+            continue;
+        }
+
         const moving = walker.moving;
         const animation = working ? "work" : `${moving ? "walk" : "idle"}-${walker.facing}`;
 
@@ -116,7 +120,7 @@ function addFish(scene: Scene, fish: Fish, time: number) {
             image: progressFrame("ripple", age / RIPPLE_SECONDS),
             x,
             footY: y + 5,
-            opacity: 0.85 * (1 - age / RIPPLE_SECONDS),
+            opacity: 0.6 * (1 - age / RIPPLE_SECONDS),
         });
 
         if (age < SPLASH_SECONDS) {
@@ -154,8 +158,9 @@ function addFish(scene: Scene, fish: Fish, time: number) {
 function addFlyers(scene: Scene, world: World, time: number, season: Season) {
     const centerX = world.site.tx * TILE;
     const centerY = world.site.ty * TILE;
+    const birds = world.conditions.birds ? 5 : 0;
 
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < birds; i++) {
         const travel = ((time * (14 + i * 2) + i * 260) % 1100) - 550;
 
         scene.air.push({
@@ -166,7 +171,7 @@ function addFlyers(scene: Scene, world: World, time: number, season: Season) {
         });
     }
 
-    const butterflies = season === "winter" ? 0 : 6;
+    const butterflies = season === "winter" || !world.conditions.butterflies ? 0 : 6;
 
     for (let i = 0; i < butterflies; i++) {
         scene.air.push({
@@ -174,6 +179,37 @@ function addFlyers(scene: Scene, world: World, time: number, season: Season) {
             x: centerX - 120 + i * 52 + Math.sin(time * 0.7 + i * 2) * 22,
             footY: centerY + 90 + Math.cos(time * 0.9 + i) * 20 - (i % 3) * 60,
             altitude: 8 + Math.sin(time * 3 + i) * 4,
+        });
+    }
+}
+
+/** A letter z drifting up from a house with someone asleep in it. */
+let snore: HTMLCanvasElement | null = null;
+
+function snoreMarker() {
+    snore ??= gridToCanvas(parseGrid(["WWWWW", "kkkWk", "..Wk.", ".Wk..", "WWWWW", "kkkkk"]));
+
+    return snore;
+}
+
+function addSleepers(scene: Scene, world: World, time: number) {
+    if (!world.conditions.night) {
+        return;
+    }
+
+    const homes = new Set(
+        world.villagers.map((villager) => villager.indoors).filter((home) => home !== null),
+    );
+
+    for (const home of homes) {
+        const drift = (time * 0.35 + home.id * 0.37) % 1;
+
+        scene.air.push({
+            image: snoreMarker(),
+            x: (home.tx + home.width / 2) * TILE + 6 + drift * 9,
+            footY: (home.ty + home.height) * TILE - 2,
+            altitude: 36 + drift * 18,
+            opacity: Math.sin(drift * Math.PI),
         });
     }
 }
@@ -191,6 +227,7 @@ export function buildScene(world: World, time: number, season: Season): Scene {
     }
 
     addFlyers(scene, world, time, season);
+    addSleepers(scene, world, time);
 
     return scene;
 }

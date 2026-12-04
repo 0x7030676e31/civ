@@ -1,0 +1,124 @@
+import { smooth } from "../world/math";
+import { findPath, walkCost, waypoint, type Size } from "./navigation";
+import type { Settlement } from "./settlement";
+import { tileOf, type Tile } from "./tiles";
+
+export type Facing = "down" | "up" | "side";
+
+/** How quickly a walker changes pace and turns, for exponential smoothing. */
+const PACE_RATE = 8;
+const TURN_RATE = 10;
+
+/** Anything that moves over the ground along tile paths. */
+export class Walker {
+    x: number;
+    y: number;
+    facing: Facing = "down";
+    /** Mirrors side views of people, who also have front and back views. */
+    flip = false;
+    /** Mirrors animals, which only have a side view, so it holds while they walk up or down. */
+    flipX = false;
+    /** Current speed as a share of top speed, eased towards what the ground allows. */
+    pace = 0;
+
+    private path: { x: number; y: number; tile: Tile }[] = [];
+    private headingX = 0;
+    private headingY = 1;
+
+    constructor(
+        start: { x: number; y: number },
+        readonly speed: number,
+        readonly size: Size,
+    ) {
+        this.x = start.x;
+        this.y = start.y;
+    }
+
+    get moving() {
+        return this.path.length > 0;
+    }
+
+    get tile(): Tile {
+        return tileOf(this.x, this.y);
+    }
+
+    stop() {
+        this.path = [];
+    }
+
+    /** Plans a route to a tile. Returns false if it cannot be reached. */
+    goTo(settlement: Settlement, target: Tile, budget?: number): boolean {
+        const tiles = findPath(this.tile, target, walkCost(settlement, this.size), budget);
+
+        if (!tiles?.length) {
+            return false;
+        }
+
+        this.path = tiles.map((tile) => ({ ...waypoint(settlement, tile.tx, tile.ty), tile }));
+
+        return true;
+    }
+
+    update(settlement: Settlement, delta: number) {
+        const next = this.path[0];
+
+        if (!next) {
+            this.pace = smooth(this.pace, 0, PACE_RATE, delta);
+
+            return;
+        }
+
+        const costOf = walkCost(settlement, this.size);
+
+        // Something may have been built across the route since it was planned.
+        if (costOf(next.tile.tx, next.tile.ty) === Infinity) {
+            this.stop();
+
+            return;
+        }
+
+        const here = this.tile;
+        const cost = costOf(here.tx, here.ty);
+        const ease = cost === Infinity ? 1 : 1 / Math.max(0.75, Math.min(2.6, cost));
+
+        this.pace = smooth(this.pace, ease, PACE_RATE, delta);
+
+        const dx = next.x - this.x;
+        const dy = next.y - this.y;
+        const distance = Math.hypot(dx, dy);
+        const step = this.speed * this.pace * delta;
+
+        if (distance <= Math.max(step, 0.5)) {
+            this.x = next.x;
+            this.y = next.y;
+            this.path.shift();
+
+            return;
+        }
+
+        this.x += (dx / distance) * step;
+        this.y += (dy / distance) * step;
+        this.face(dx / distance, dy / distance, delta);
+    }
+
+    /** Turns the sprite towards the way it is going, without flickering on zig-zags. */
+    private face(x: number, y: number, delta: number) {
+        this.headingX = smooth(this.headingX, x, TURN_RATE, delta);
+        this.headingY = smooth(this.headingY, y, TURN_RATE, delta);
+
+        if (Math.abs(this.headingX) > 0.2) {
+            this.flipX = this.headingX < 0;
+        }
+
+        if (Math.abs(this.headingX) > Math.abs(this.headingY) * 0.8) {
+            this.facing = "side";
+
+            if (Math.abs(this.headingX) > 0.15) {
+                this.flip = this.headingX < 0;
+            }
+        } else {
+            this.facing = this.headingY < 0 ? "up" : "down";
+            this.flip = false;
+        }
+    }
+}

@@ -1,8 +1,9 @@
 import { BIOMES } from "../content/biomes";
 import { hexToRgb, type Season } from "../content/palette";
 import { GROUND, ROCK, WATER, type GroundColors } from "../content/terrain";
-import { clamp01, smoothstep } from "./math";
-import { BEACH_LEVEL, CLIMATE, LAKE_LEVEL, type Fields, type WorldGen } from "./worldgen";
+import { smoothstep } from "./math";
+import { waterAt, type Water } from "./water";
+import { BEACH_LEVEL, CLIMATE, ICE_TEMPERATURE, type Fields, type WorldGen } from "./worldgen";
 
 export type Rgb = [number, number, number];
 
@@ -30,7 +31,7 @@ const ROCK_RGB = Object.fromEntries(Object.entries(ROCK).map(([key, hex]) => [ke
 const FOREST_FLOOR: Rgb = [44, 74, 52];
 
 /** Width of the soft transition between neighbouring climates. */
-const BLEND = 0.025;
+const BLEND = 0.04;
 
 export function mix(target: Rgb, other: Rgb, amount: number) {
     target[0] += (other[0] - target[0]) * amount;
@@ -84,17 +85,33 @@ function climateColor(out: Rgb, temperature: number, moisture: number, ground: G
     ]);
 }
 
-function waterColor(out: Rgb, depth: number, shoreDistance: number, frozen: number) {
+function waterColor(out: Rgb, water: Water, frozen: number, grain: number) {
+    const { depth, shore } = water;
+
     copy(out, WATER_RGB.shallow);
     mix(out, WATER_RGB.middle, smoothstep(0.05, 0.45, depth));
     mix(out, WATER_RGB.deep, smoothstep(0.4, 0.75, depth));
     mix(out, WATER_RGB.abyss, smoothstep(0.75, 1, depth));
-    mix(out, WATER_RGB.ice, frozen);
 
-    if (shoreDistance < 1) {
-        mix(out, WATER_RGB.foam, 0.8 * (1 - shoreDistance * shoreDistance));
+    if (frozen > 0) {
+        copy(iceScratch, WATER_RGB.ice);
+        mix(iceScratch, WATER_RGB.iceShade, smoothstep(0.1, 0.8, depth) * 0.7);
+
+        // Wind-blown frost lies in soft streaks across the ice.
+        mix(iceScratch, WATER_RGB.frost, smoothstep(0.5, 0.95, grain) * 0.45);
+        mix(out, iceScratch, frozen);
+
+        // Broken floes pile up where the ice meets open water.
+        mix(out, WATER_RGB.frost, (1 - Math.abs(frozen * 2 - 1)) * 0.6);
+    }
+
+    if (shore < 1) {
+        mix(out, frozen > 0.5 ? WATER_RGB.frost : WATER_RGB.foam, 0.8 * (1 - shore * shore));
     }
 }
+
+const iceScratch: Rgb = [0, 0, 0];
+const waterScratch: Water = { shore: 0, depth: 0 };
 
 export interface SurfaceSample {
     fields: Fields;
@@ -118,26 +135,18 @@ export function terrainColor(out: Rgb, gen: WorldGen, sample: SurfaceSample, sea
     const biome = BIOMES[biomeId];
     const winter = season === "winter";
 
-    if (biome.water || (biomeId === "glacier" && (elevation < 0 || Math.abs(fields.river) < 0.04))) {
+    if (biome.water && waterAt(gen, fields, waterScratch)) {
         const frozen = Math.max(
-            1 - smoothstep(0.09, 0.15, temperature),
+            1 - smoothstep(ICE_TEMPERATURE - 0.008, ICE_TEMPERATURE + 0.008, temperature),
             winter && elevation > 0 ? 1 - smoothstep(0.3, 0.4, temperature) : 0,
         );
 
-        if (biomeId === "river" || (biomeId === "glacier" && elevation >= 0)) {
-            const width = gen.riverWidth(elevation, moisture) || 0.02;
-            const across = clamp01(Math.abs(fields.river) / width);
-
-            waterColor(out, (1 - across) * 0.42, (1 - across) / 0.14, frozen);
-        } else if (biomeId === "lake") {
-            const inward = fields.lake - LAKE_LEVEL;
-
-            waterColor(out, smoothstep(0, 0.2, inward) * 0.55, inward / 0.012, frozen);
-        } else {
-            waterColor(out, clamp01(-elevation / 0.4), -elevation / 0.008, frozen);
-        }
-
-        mix(out, variation > 0 ? WATER_RGB.shallow : WATER_RGB.deep, Math.abs(variation) * 0.07);
+        waterColor(out, waterScratch, frozen, grain);
+        mix(
+            out,
+            variation > 0 ? WATER_RGB.shallow : WATER_RGB.deep,
+            Math.abs(variation) * 0.07 * (1 - frozen),
+        );
 
         return;
     }
@@ -145,7 +154,18 @@ export function terrainColor(out: Rgb, gen: WorldGen, sample: SurfaceSample, sea
     climateColor(out, temperature, moisture, ground);
 
     // Sunny meadow patches and darker forest floor, both with soft edges.
-    mix(out, ground.meadow, smoothstep(0.15, 0.5, variation) * 0.5 * smoothstep(0.18, 0.34, temperature));
+    // In winter the meadow tone is drifted snow, which has no place in warm country.
+    const warmLimit = winter ? 1 - smoothstep(0.4, 0.5, temperature) : 1;
+
+    mix(
+        out,
+        ground.meadow,
+        smoothstep(0.15, 0.5, variation) *
+            0.5 *
+            smoothstep(0.18, 0.34, temperature) *
+            smoothstep(0.24, 0.38, moisture) *
+            warmLimit,
+    );
 
     // Darker forest floor. It follows the continuous fields, so it never ends in a hard edge.
     const woodland = smoothstep(0.42, 0.66, moisture) * smoothstep(0.16, 0.34, temperature);
@@ -161,8 +181,15 @@ export function terrainColor(out: Rgb, gen: WorldGen, sample: SurfaceSample, sea
     mix(out, ground.hills, smoothstep(0.3, 0.46, elevation) * 0.55 * smoothstep(0.2, 0.32, temperature));
 
     // Sandy shores and damp river banks.
-    if (elevation < BEACH_LEVEL + 0.02 && temperature > 0.2 && biomeId !== "swamp") {
-        mix(out, ground.beach, 1 - smoothstep(BEACH_LEVEL - 0.006, BEACH_LEVEL + 0.02, elevation));
+    if (elevation < BEACH_LEVEL + 0.02) {
+        // Marshes and frozen coasts have no sand. Both fade out, so the sand never ends in a line.
+        const marsh = smoothstep(0.74, 0.82, moisture) * smoothstep(0.3, 0.38, temperature);
+        const sand =
+            (1 - smoothstep(BEACH_LEVEL - 0.006, BEACH_LEVEL + 0.02, elevation)) *
+            smoothstep(0.17, 0.23, temperature) *
+            (1 - marsh);
+
+        mix(out, ground.beach, sand);
     }
 
     const riverWidth = gen.riverWidth(elevation, moisture);
@@ -180,7 +207,7 @@ export function terrainColor(out: Rgb, gen: WorldGen, sample: SurfaceSample, sea
     }
 
     // Rock takes over as the land rises, lit from the north-west.
-    const rockiness = smoothstep(0.5, 0.66, elevation + grain * 0.025);
+    const rockiness = smoothstep(0.515, 0.66, elevation + grain * 0.025);
     const light = slopeX * 9 + slopeY * 7 + grain * 0.12 * rockiness;
 
     if (rockiness > 0) {

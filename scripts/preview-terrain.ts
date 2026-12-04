@@ -5,6 +5,7 @@
 import { writeFileSync } from "node:fs";
 import type { Season } from "../src/content/palette";
 import { applyChaos } from "../src/render/colorize";
+import { composeChunk } from "../src/render/compose";
 import { CHUNK_PX, generateChunk } from "../src/world/chunk";
 import { WorldGen } from "../src/world/worldgen";
 import { encodePng } from "./png";
@@ -25,6 +26,7 @@ const columns = Number(across);
 const rows = Number(down);
 const width = columns * CHUNK_PX;
 const image = new Uint8ClampedArray(width * rows * CHUNK_PX * 4);
+const picture = new Uint8ClampedArray(CHUNK_PX * CHUNK_PX * 4);
 const buffer = new Uint8ClampedArray(CHUNK_PX * CHUNK_PX * 4);
 
 let elapsed = 0;
@@ -35,7 +37,8 @@ for (let row = 0; row < rows; row++) {
         const chunk = generateChunk(gen, Number(cx) + column, Number(cy) + row, season as Season);
 
         elapsed += performance.now() - started;
-        applyChaos(chunk, Number(chaos), buffer);
+        composeChunk(chunk, null, picture);
+        applyChaos(chunk, picture, Number(chaos), buffer);
 
         for (let y = 0; y < CHUNK_PX; y++) {
             const line = buffer.subarray(y * CHUNK_PX * 4, (y + 1) * CHUNK_PX * 4);

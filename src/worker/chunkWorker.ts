@@ -34,6 +34,6 @@ self.onmessage = (event: MessageEvent<ChunkRequest>) => {
     (self as unknown as Worker).postMessage(response, [
         chunk.rgba.buffer,
         chunk.rift.buffer,
-        chunk.tiles.buffer,
+        chunk.lift.buffer,
     ]);
 };

@@ -2,52 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { WorldRenderer } from "../../render/worldRenderer";
 import { labStore, useLab } from "./labStore";
 import { Hud } from "./Hud";
-
-/** Drag to pan, wheel to zoom. Returns a function that detaches the listeners. */
-function attachCameraControls(canvas: HTMLCanvasElement, renderer: WorldRenderer) {
-    const listeners = new AbortController();
-    const { signal } = listeners;
-    let drag: { x: number; y: number } | null = null;
-
-    canvas.addEventListener(
-        "pointerdown",
-        (event) => {
-            drag = { x: event.clientX, y: event.clientY };
-            canvas.setPointerCapture(event.pointerId);
-        },
-        { signal },
-    );
-
-    canvas.addEventListener(
-        "pointermove",
-        (event) => {
-            if (drag) {
-                renderer.pan(event.clientX - drag.x, event.clientY - drag.y);
-                drag = { x: event.clientX, y: event.clientY };
-            }
-        },
-        { signal },
-    );
-
-    canvas.addEventListener(
-        "pointerup",
-        () => {
-            drag = null;
-        },
-        { signal },
-    );
-
-    canvas.addEventListener(
-        "wheel",
-        (event) => {
-            event.preventDefault();
-            renderer.zoomBy(event.deltaY < 0 ? 1 : -1);
-        },
-        { signal, passive: false },
-    );
-
-    return () => listeners.abort();
-}
+import { attachWorldControls } from "./worldControls";
 
 /**
  * Mounts the imperative renderer once. Settings flow store → renderer through a
@@ -71,7 +26,7 @@ export function WorldView() {
         const unsubscribe = labStore.subscribe((state) =>
             renderer.update({ seed: state.seed, season: state.season, chaos: state.chaos }),
         );
-        const stopControls = attachCameraControls(canvas, renderer);
+        const stopControls = attachWorldControls(canvas, renderer);
 
         return () => {
             unsubscribe();
@@ -91,7 +46,7 @@ export function WorldView() {
                     top: 170,
                     right: 12,
                     display: "flex",
-                    gap: 8,
+                    gap: 6,
                     alignItems: "center",
                 }}
                 onSubmit={(event) => {
@@ -104,7 +59,7 @@ export function WorldView() {
                     type="text"
                     value={seedDraft}
                     onChange={(event) => setSeedDraft(event.target.value)}
-                    style={{ width: 110 }}
+                    style={{ width: 64 }}
                 />
                 <button className="btn sm" type="submit">
                     Generate

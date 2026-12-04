@@ -16,3 +16,12 @@ export function smoothstep(edge0: number, edge1: number, value: number): number 
 
     return amount * amount * (3 - 2 * amount);
 }
+
+/**
+ * Exponential smoothing: moves `current` towards `target` at a rate that does not
+ * depend on the frame rate. The remaining gap halves every 0.69 / speed seconds.
+ * See https://lisyarus.github.io/blog/posts/exponential-smoothing.html
+ */
+export function smooth(current: number, target: number, speed: number, delta: number): number {
+    return target + (current - target) * Math.exp(-speed * delta);
+}

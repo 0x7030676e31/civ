@@ -352,20 +352,46 @@ function flowers(rng: Rng, season: Season, variant: number): Plant {
     return { grid: painter.grid };
 }
 
+/** A low clump of grass: curved blades fanning out of a dark base. */
 function tuft(rng: Rng, season: Season): Plant {
-    const painter = new Painter(9, 6);
+    const painter = new Painter(11, 7);
     const dry = season === "autumn";
     const frosted = season === "winter";
+    const stem: PaletteKey = frosted ? "G" : dry ? "n" : "F";
+    const blade: PaletteKey = frosted ? "z" : dry ? "N" : "v";
+    const tip: PaletteKey = frosted ? "W" : dry ? "s" : "y";
 
-    for (let blade = 0; blade < 4; blade++) {
-        const x = 1 + blade * 2;
+    for (let index = -2; index <= 2; index++) {
+        const lean = index + rng.range(-0.4, 0.4);
+        const height = 4 - Math.abs(index) + rng.int(0, 1);
+        const base = 5 + index * 0.6;
 
-        painter.line(x, 5, x + rng.int(-1, 1), rng.int(1, 3), frosted ? "z" : dry ? "N" : "v");
+        painter.line(base, 5, base + lean * 0.9, 5 - height, blade);
+        painter.set(base + lean * 0.9, 5 - height, tip);
     }
 
-    painter.set(4, 1, frosted ? "W" : dry ? "s" : "y");
+    painter.rect(3, 5, 5, 1, stem);
+    painter.shadow(5.5, 6, 4.5, 1);
 
     return { grid: painter.grid };
+}
+
+/** What is left where a tree has been felled. */
+export function paintStump(variant: number): KeyGrid {
+    const painter = new Painter(12, 9);
+    const width = variant % 2 === 0 ? 6 : 5;
+    const left = Math.floor(6 - width / 2);
+
+    painter.rect(left, 4, width, 3, "b");
+    painter.rect(left, 4, 2, 3, "B");
+    painter.ellipse(left + width / 2, 4, width / 2, 1.6, "n");
+    painter.set(left + width / 2, 3.5, "B");
+    painter.set(left - 1, 6, "b");
+    painter.set(left + width, 6, "b");
+    painter.outline("k");
+    painter.shadow(6.5, 7, 5, 1.4);
+
+    return painter.grid;
 }
 
 /** Draws one variant of a plant. The same arguments always give the same picture. */

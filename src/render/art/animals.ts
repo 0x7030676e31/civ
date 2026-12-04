@@ -333,25 +333,120 @@ export function butterflyAnimations(): Record<string, KeyGrid[]> {
     };
 }
 
+/** The body of a fish seen from the side, nose raised or lowered by `pitch` pixels. */
+function leapingFish(pitch: number, flick: number): KeyGrid {
+    const painter = new Painter(20, 18);
+    const slope = pitch / 8;
+    const at = (x: number, y: number): [number, number] => [x, y - (x - 10) * slope];
+
+    painter.polygon([at(6, 9), at(1, 5 + flick), at(3, 9 + flick), at(1, 13 + flick)], "u");
+
+    for (let x = 5; x <= 15; x++) {
+        const half = 3.4 * Math.sqrt(Math.max(0, 1 - ((x - 10.5) / 6) ** 2));
+        const [, middle] = at(x, 9);
+
+        for (let y = Math.round(middle - half); y < middle + half; y++) {
+            const depth = (y - middle) / half;
+
+            painter.set(x, y, depth < -0.35 ? "O" : depth < 0.25 ? "u" : "i");
+        }
+    }
+
+    painter.line(...at(8, 6), ...at(11, 4), "O");
+    painter.set(...at(14, 8), "k");
+    painter.outline("o");
+
+    return painter.grid;
+}
+
+/** The dim shape of a fish under the surface, drawn translucent. */
+function swimmingShadow(direction: "side" | "down" | "up", flick: number): KeyGrid {
+    const painter = new Painter(16, 16);
+    const sway = flick * 1.4;
+
+    // The shape is described heading right, then turned to face the other ways.
+    const turn = (along: number, across: number): [number, number] => {
+        if (direction === "side") {
+            return [8 + along, 8 + across];
+        }
+
+        return [8 + across, 8 + (direction === "down" ? along : -along)];
+    };
+
+    painter.polygon(
+        [
+            turn(7, 0),
+            turn(4, -2.4),
+            turn(0, -2.6),
+            turn(-3, -0.8),
+            turn(-7, -3 + sway),
+            turn(-5.5, sway * 0.6),
+            turn(-7, 3 + sway),
+            turn(-3, 0.8),
+            turn(0, 2.6),
+            turn(4, 2.4),
+        ],
+        "o",
+    );
+
+    // Side fins.
+    painter.polygon([turn(2, -2), turn(-1, -4.5), turn(-0.5, -2)], "o");
+    painter.polygon([turn(2, 2), turn(-1, 4.5), turn(-0.5, 2)], "o");
+
+    return painter.grid;
+}
+
+/** Water thrown up where a fish breaks the surface. */
+function splash(step: number): KeyGrid {
+    const painter = new Painter(24, 14);
+    const spread = 2 + step * 2.4;
+    const height = [6, 8, 6, 2][step]!;
+
+    for (let drop = -2; drop <= 2; drop++) {
+        const x = 12 + drop * spread * 0.75;
+        const y = 10 - height * (1 - Math.abs(drop) * 0.28);
+
+        painter.rect(x, y, step < 2 ? 2 : 1, step < 2 ? 2 : 1, drop % 2 === 0 ? "W" : "i");
+    }
+
+    if (step < 3) {
+        painter.ellipse(12, 11, 2 + step * 1.6, 1.2, "i");
+        painter.ellipse(12, 11, 0.5 + step, 0.6, "U");
+    }
+
+    return painter.grid;
+}
+
+/** A ring spreading over the water. */
+function ripple(step: number): KeyGrid {
+    const painter = new Painter(34, 20);
+    const radius = 5 + step * 3.2;
+
+    for (let angle = 0; angle < 96; angle++) {
+        // The ring is broken into arcs, which thin out as it fades.
+        if ((angle + 6) % 24 < 3 + step * 4) {
+            continue;
+        }
+
+        const turn = (angle / 96) * Math.PI * 2;
+
+        painter.set(17 + Math.cos(turn) * radius, 10 + Math.sin(turn) * radius * 0.55, step < 2 ? "i" : "U");
+    }
+
+    return painter.grid;
+}
+
 export function fishAnimations(): Record<string, KeyGrid[]> {
+    const beat = [-1, 0, 1, 0];
+
     return {
-        walk: [-1, 0, 1, 0].map((flick) => {
-            const painter = new Painter(18, 12);
-
-            painter.polygon(
-                [
-                    [6, 6],
-                    [1, 2 + flick],
-                    [1, 10 + flick],
-                ],
-                "u",
-            );
-            painter.ball(10, 6, 5.5, 3.2, ["O", "u", "U", "i"]);
-            painter.set(13, 5, "k");
-            painter.line(8, 3, 11, 1, "u");
-            painter.outline("o");
-
-            return painter.grid;
-        }),
+        walk: beat.map((flick) => leapingFish(0, flick)),
+        rise: beat.map((flick) => leapingFish(5, flick)),
+        fall: beat.map((flick) => leapingFish(-5, flick)),
+        "swim-side": beat.map((flick) => swimmingShadow("side", flick)),
+        "swim-down": beat.map((flick) => swimmingShadow("down", flick)),
+        "swim-up": beat.map((flick) => swimmingShadow("up", flick)),
+        splash: [0, 1, 2, 3].map(splash),
+        ripple: [0, 1, 2, 3].map(ripple),
     };
 }

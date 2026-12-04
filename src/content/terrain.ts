@@ -74,7 +74,9 @@ export const WATER = {
     deep: "#2c5780",
     abyss: "#26466d",
     foam: "#d3f0e6",
-    ice: "#cfe4ec",
+    ice: "#bcdbe8",
+    iceShade: "#a3c8dc",
+    frost: "#e8f6f8",
 };
 
 export const ROCK = {

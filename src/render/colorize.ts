@@ -8,9 +8,14 @@ const RIFT_EDGE = hexToRgb(PALETTE.p);
 /** Rifts start to show above this chaos level. */
 export const RIFT_ONSET = 0.45;
 
-/** Copies a chunk picture and tears chaos rifts into it. Cheap enough for the main thread. */
-export function applyChaos(chunk: ChunkData, chaos: number, out: Uint8ClampedArray) {
-    out.set(chunk.rgba);
+/** Copies a composed chunk picture and tears chaos rifts into it. Cheap enough for the main thread. */
+export function applyChaos(
+    chunk: ChunkData,
+    picture: Uint8ClampedArray,
+    chaos: number,
+    out: Uint8ClampedArray,
+) {
+    out.set(picture);
 
     const reveal = Math.max(0, Math.min(1, (chaos - RIFT_ONSET) / (1 - RIFT_ONSET)));
 

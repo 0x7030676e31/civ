@@ -113,6 +113,13 @@ Spring / summer / autumn / winter, with biome-specific weather (blizzards, monso
 
 ---
 
+### 3.6 Grid, movement and building (decided)
+- **Everything built sits on the 16 px tile grid.** Buildings cover rectangular footprints on level, dry ground. Roads run in **8 directions** and are drawn with rounded, slightly ragged edges.
+- **Trees on a tile are felled** automatically when a road or building takes it. Clearing is also a separate action.
+- **Walking:** water and steep rock are impassable. Forest slows everyone; **large animals** (mammoth, boar) cannot enter dense forest. Roads are fastest.
+- **Mountains** carry no vegetation and can only be crossed through **passes**, winding low valleys that can be paved. Controlling a pass should matter later.
+- **Water** (sea, rivers, lakes) is one connected shape; permanently frozen water is **pack ice**, separate from glacier land.
+
 ## 4. Eras
 
 Ten eras, numbered in Roman numerals (CIV = 104: the Grand Chaos tears through in "year 104" of the final age). Chaos goes through four phases across them.
@@ -382,8 +389,9 @@ The live reference is the **Style Lab**: run `bun run dev` and open the World / 
 - **Terrain is smooth:** ground colours blend continuously by climate (`src/content/terrain.ts`), with no speckle or dithering. Water has depth gradients and a foam line.
 - **Mountains are structures:** a height field pushed up the screen, lit from the north-west, with cliffs, strata and snow caps.
 - **Forests are dense:** clustered by a grove noise field, with thinning edges and clearings. Open biomes get groves.
+- **Motion uses exponential smoothing** (`smooth` in `src/world/math.ts`) for the camera, turning, pace, chaos and fades, so it feels the same at any frame rate.
 - **Sprites are composed in code** with a small painter (`src/render/art/`): buildings, props, plants, citizens and animals. Icons remain hand-authored grids. All sprite pixels come from one palette.
-- **Everything alive is animated:** citizens walk in three directions, idle and work; animals walk and graze; birds, butterflies and fish move.
+- **Everything alive is animated:** citizens walk in three directions, idle and work; animals walk and graze; birds and butterflies fly; fish swim as shadows and leap.
 - **Seasons** change ground colours and plant art (autumn colours, spring blossom, snowy winter).
 - **Chaos** tears rift cracks into the terrain (from 45%), then slipping strips, corrupted blocks, colour drift and camera shake.
 - **Pipeline:** `bun run export:assets` writes sprite sheets, nature sheets per season, the favicon and every SFX as WAV.

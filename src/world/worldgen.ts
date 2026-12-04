@@ -1,7 +1,8 @@
 import { hashSeed } from "../core/rng";
 import type { BiomeId } from "../content/biomes";
 import { createNoise2D, fbm, ridged, type Noise2D } from "./noise";
-import { clamp01, smoothstep } from "./math";
+import { clamp, clamp01, lerp, smoothstep } from "./math";
+import { waterAt, type Water } from "./water";
 
 export const TILE = 16;
 export const CHUNK = 32;
@@ -11,6 +12,16 @@ export const BEACH_LEVEL = 0.035;
 export const HILL_LEVEL = 0.4;
 export const MOUNTAIN_LEVEL = 0.62;
 export const LAKE_LEVEL = 0.56;
+
+/** Water colder than this is frozen solid all year. */
+export const ICE_TEMPERATURE = 0.12;
+
+/** Passes only cut ground above this height, and their floors rise at most this much further. */
+const PASS_FLOOR = 0.47;
+const PASS_RISE = 0.04;
+
+/** How far below sea level a river channel reaches before it is gone. */
+const RIVER_MOUTH = -0.1;
 
 /** Temperature thresholds between the frozen, cold, temperate and hot climates. */
 export const CLIMATE = { frozen: 0.14, cold: 0.32, temperate: 0.64 };
@@ -60,6 +71,8 @@ export class WorldGen {
     private lake: Noise2D;
     private rare: Noise2D;
     private grove: Noise2D;
+    private pass: Noise2D;
+    private water: Water = { shore: 0, depth: 0 };
 
     constructor(seed: string | number) {
         this.seed = typeof seed === "number" ? seed >>> 0 : hashSeed(seed);
@@ -77,6 +90,7 @@ export class WorldGen {
         this.lake = stream(0x8008);
         this.rare = stream(0x9009);
         this.grove = stream(0xc00c);
+        this.pass = stream(0xe00e);
     }
 
     fields(x: number, y: number, out: Fields = {} as Fields): Fields {
@@ -95,6 +109,17 @@ export class WorldGen {
             elevation += belt * (0.22 + peaks * peaks * 0.95);
         }
 
+        // Passes: winding low valleys that cut through whatever is high enough to block the way.
+        if (elevation > PASS_FLOOR) {
+            const course = Math.abs(fbm(this.pass, x / 90, y / 90, 2, 0.3));
+            const depth = 1 - smoothstep(0.014, 0.065, course);
+
+            // The valley floor levels off gradually: a sharp bend would show as a lit crease.
+            const floor = PASS_FLOOR + PASS_RISE * (1 - Math.exp(-(elevation - PASS_FLOOR) / PASS_RISE));
+
+            elevation = lerp(elevation, floor, depth);
+        }
+
         out.elevation = elevation;
 
         const climate = fbm(this.temperature, x / 380, y / 380, 3);
@@ -103,7 +128,10 @@ export class WorldGen {
 
         const humidity = fbm(this.moisture, x / 170, y / 170, 3);
 
-        out.moisture = clamp01(0.5 + humidity * 0.8 + (elevation < 0.12 ? 0.08 : 0));
+        // Low ground is damper. The extra fades in, or a line would show where it starts.
+        const damp = 0.08 * (1 - smoothstep(0.06, 0.18, elevation));
+
+        out.moisture = clamp01(0.5 + humidity * 0.8 + damp);
 
         // Rivers meander along the zero crossings of a domain-warped noise field.
         const warpedX = x + fbm(this.warp, x / 45, y / 45, 2) * 18;
@@ -119,37 +147,34 @@ export class WorldGen {
 
     /** Half-width of a river in field units. Rivers widen downstream and in wet land. */
     riverWidth(elevation: number, moisture: number): number {
-        if (elevation < SEA_LEVEL || elevation > 0.5) {
+        if (elevation < RIVER_MOUTH || elevation > 0.5) {
             return 0;
         }
 
-        const taper = 1 - smoothstep(0.32, 0.5, elevation);
+        // Rivers thin out towards their springs, and fade into the sea past the mouth.
+        const taper = (1 - smoothstep(0.32, 0.5, elevation)) * smoothstep(RIVER_MOUTH, SEA_LEVEL, elevation);
+        const downstream = 1 - clamp(elevation, 0, 0.5) / 0.5;
 
-        return (0.012 + 0.022 * (1 - elevation / 0.5)) * (0.55 + moisture * 0.9) * taper;
+        return (0.012 + 0.022 * downstream) * (0.55 + moisture * 0.9) * taper;
     }
 
     classify(fields: Fields): BiomeId {
         const { elevation, temperature, moisture } = fields;
-        const frozen = temperature < CLIMATE.frozen;
 
-        if (elevation < SEA_LEVEL) {
-            if (temperature < 0.1) {
-                return "glacier";
+        if (waterAt(this, fields, this.water)) {
+            if (temperature < ICE_TEMPERATURE) {
+                return "ice";
             }
 
-            if (elevation < -0.28) {
-                return "deepOcean";
+            if (elevation < SEA_LEVEL) {
+                if (elevation < -0.28) {
+                    return "deepOcean";
+                }
+
+                return elevation < -0.07 ? "ocean" : "shallows";
             }
 
-            return elevation < -0.07 ? "ocean" : "shallows";
-        }
-
-        if (Math.abs(fields.river) < this.riverWidth(elevation, moisture)) {
-            return frozen ? "glacier" : "river";
-        }
-
-        if (fields.lake > LAKE_LEVEL && elevation < 0.34) {
-            return frozen ? "glacier" : "lake";
+            return Math.abs(fields.river) < this.riverWidth(elevation, moisture) ? "river" : "lake";
         }
 
         if (elevation < BEACH_LEVEL) {

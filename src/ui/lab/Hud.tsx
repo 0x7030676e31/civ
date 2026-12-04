@@ -1,9 +1,9 @@
 import { useEffect, useState, type RefObject } from "react";
 import type { WorldRenderer } from "../../render/worldRenderer";
-import { BUILDING_SPRITES } from "../../content/sprites/buildings";
 import { SpriteCanvas } from "../SpriteCanvas";
 import { chaosBand, ERAS, useLab } from "./labStore";
 import { playSfx } from "./audioBridge";
+import { BUILDABLE } from "./worldControls";
 
 const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
 
@@ -145,25 +145,7 @@ export function Hud({ rendererRef }: { rendererRef: RefObject<WorldRenderer | nu
                 })}
             </div>
 
-            <div className="panel hud-build">
-                {BUILDING_SPRITES.map((building, index) => {
-                    const locked = (building.era ?? 1) > era;
-
-                    return (
-                        <button
-                            key={building.id}
-                            className="btn build-btn"
-                            title={`${building.name}${locked ? ` (unlocks in era ${ROMAN[building.era!]})` : ""}`}
-                            disabled={locked}
-                            onClick={() => playSfx("place-building")}
-                        >
-                            <span className="key">{index + 1}</span>
-                            <SpriteCanvas id={building.id} scale={2} fit={50} fps={locked ? 0 : undefined} />
-                            <span className="era-tag">{ROMAN[building.era ?? 1]}</span>
-                        </button>
-                    );
-                })}
-            </div>
+            <BuildBar />
 
             <div className="panel hud-speed">
                 {[0, 1, 2, 4].map((option) => (
@@ -182,6 +164,69 @@ export function Hud({ rendererRef }: { rendererRef: RefObject<WorldRenderer | nu
             </div>
 
             <DebugReadout rendererRef={rendererRef} />
+        </div>
+    );
+}
+
+const TOOLS = [
+    { kind: "select", label: "Look", key: "Esc", hint: "Drag to pan" },
+    { kind: "road", label: "Road", key: "R", hint: "Drag from start to end. Trees in the way are felled" },
+    { kind: "clear", label: "Clear", key: "C", hint: "Drag to fell trees and clear undergrowth" },
+    { kind: "demolish", label: "Remove", key: "X", hint: "Drag to remove roads and buildings" },
+] as const;
+
+function BuildBar() {
+    const era = useLab((state) => state.era);
+    const tool = useLab((state) => state.tool);
+    const set = useLab((state) => state.set);
+    const current = BUILDABLE.find((building) => tool.kind === "build" && building.id === tool.type);
+    const hint = current
+        ? `${current.name}, ${current.footprint?.join(" × ")} tiles. Click to place, right click to stop`
+        : TOOLS.find((entry) => entry.kind === tool.kind)?.hint;
+
+    return (
+        <div className="hud-build">
+            <div className="hud-hint">{hint}</div>
+
+            <div className="panel hud-tools">
+                {TOOLS.map((entry) => (
+                    <button
+                        key={entry.kind}
+                        className={`btn sm ${tool.kind === entry.kind ? "active" : ""}`}
+                        onClick={() => {
+                            set({ tool: { kind: entry.kind } });
+                            playSfx("ui-click");
+                        }}
+                    >
+                        {entry.label}
+                        <span className="num dim">{entry.key}</span>
+                    </button>
+                ))}
+            </div>
+
+            <div className="panel hud-buildings">
+                {BUILDABLE.map((building, index) => {
+                    const locked = (building.era ?? 1) > era;
+                    const selected = current?.id === building.id;
+
+                    return (
+                        <button
+                            key={building.id}
+                            className={`btn build-btn ${selected ? "active" : ""}`}
+                            title={`${building.name}${locked ? ` (unlocks in era ${ROMAN[building.era!]})` : ""}`}
+                            disabled={locked}
+                            onClick={() => {
+                                set({ tool: { kind: "build", type: building.id } });
+                                playSfx("ui-click");
+                            }}
+                        >
+                            {index < 9 ? <span className="key">{index + 1}</span> : null}
+                            <SpriteCanvas id={building.id} scale={2} fit={44} fps={locked ? 0 : undefined} />
+                            <span className="era-tag">{ROMAN[building.era ?? 1]}</span>
+                        </button>
+                    );
+                })}
+            </div>
         </div>
     );
 }
@@ -228,8 +273,8 @@ function DebugReadout({ rendererRef }: { rendererRef: RefObject<WorldRenderer | 
 
     return (
         <div className="hud-debug">
-            {Math.round(stats.fps)} fps · {stats.chunks} chunks cached · {stats.pending} generating · drag to
-            pan, wheel to zoom
+            {Math.round(stats.fps)} fps · {stats.chunks} chunks cached · {stats.pending} generating · drag or
+            WASD to pan, wheel to zoom
         </div>
     );
 }

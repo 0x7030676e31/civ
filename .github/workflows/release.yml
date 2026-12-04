@@ -25,6 +25,8 @@ jobs:
 
             - run: bun run lint
 
+            - run: bun test
+
             - run: bun run export:assets
 
             - run: bun run build

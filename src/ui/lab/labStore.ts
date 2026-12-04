@@ -1,6 +1,7 @@
 import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand";
 import type { Season } from "../../content/palette";
+import type { Tool } from "../../render/buildTool";
 
 export interface LabState {
     seed: string;
@@ -8,6 +9,8 @@ export interface LabState {
     /** 0 … 1 */
     chaos: number;
     era: number;
+    /** The selected building tool. */
+    tool: Tool;
     musicOn: boolean;
     ambienceOn: boolean;
     set: (patch: Partial<Omit<LabState, "set">>) => void;
@@ -22,6 +25,7 @@ export const labStore = createStore<LabState>((set) => ({
     season: "summer",
     chaos: 0.1,
     era: 3,
+    tool: { kind: "select" },
     musicOn: false,
     ambienceOn: false,
     set: (patch) => set(patch),

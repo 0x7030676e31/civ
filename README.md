@@ -7,11 +7,17 @@ bun install
 bun run dev            # style lab at http://localhost:5173
 bun run format         # apply code style (Prettier + ESLint)
 bun run lint           # check code style
+bun test               # world generation and settlement rules
 bun run build          # typecheck + production build
 bun run export:assets  # sprites/nature PNGs, favicon, SFX WAVs → public/
 bun scripts/preview-world.ts out.png <seed> [size]          # biome overview, 1 px per tile
 bun scripts/preview-terrain.ts out.png <seed> <cx> <cy> <w> <h> [season] [chaos]
 ```
+
+## Controls
+
+Drag or WASD to pan, wheel to zoom. `1` to `9` pick a building, `R` road, `C` clear, `X` remove, `Esc` or right
+click to put the tool away.
 
 ## Playing a release (offline)
 
@@ -33,11 +39,13 @@ To build a package locally: `bun run export:assets && bun run build && bun run p
 src/core      deterministic RNG
 src/world     noise, world fields, biome classification, chunk generation (pure TS)
 src/content   data: palette, biomes, sprites, sfx, music
-src/render    pixel painter, sprite art, canvas world renderer
+src/settlement the tile grid, pathfinding and everything that lives on it (no drawing code)
+src/render    pixel painter, sprite art, canvas world renderer, camera, building tool
 src/worker    chunk generation worker
 src/audio     offline SFX synth, audio engine, adaptive music & ambience
 src/ui        React: style lab, HUD mock, UI kit
-scripts       Bun scripts: asset export, PNG previews
+scripts       Bun scripts: asset export, PNG previews, release packaging
+tests         Bun tests
 ```
 
 ## Code style

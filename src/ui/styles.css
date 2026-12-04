@@ -356,6 +356,9 @@ input[type="text"] {
 .world > canvas:active {
     cursor: grabbing;
 }
+.world > canvas[data-tool]:not([data-tool="select"]) {
+    cursor: crosshair;
+}
 .hud {
     position: absolute;
     inset: 0;
@@ -458,14 +461,31 @@ input[type="text"] {
     bottom: 12px;
     left: 50%;
     transform: translateX(-50%);
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    pointer-events: none;
+}
+.hud-build > * {
+    pointer-events: auto;
+}
+.hud-hint {
+    font-size: 13px;
+    color: var(--bone);
+    background: rgba(20, 16, 26, 0.75);
+    padding: 2px 10px;
+    pointer-events: none;
+}
+.hud-tools,
+.hud-buildings {
     display: flex;
     gap: 6px;
     padding: 8px;
 }
 .build-btn {
     position: relative;
-    width: 56px;
-    height: 56px;
+    width: 50px;
+    height: 52px;
     display: grid;
     place-items: center;
     padding: 0;
@@ -487,9 +507,9 @@ input[type="text"] {
     color: var(--amber);
 }
 .hud-log {
-    bottom: 12px;
+    top: 122px;
     left: 12px;
-    width: 300px;
+    width: 270px;
     display: grid;
     gap: 8px;
 }

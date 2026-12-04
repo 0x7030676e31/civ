@@ -1,7 +1,9 @@
 import { hash01, hash3 } from "../core/rng";
 import { BIOMES, type BiomeDef } from "../content/biomes";
 import { PLANT_VARIANTS, type PlantKind } from "../render/art/vegetation";
+import { isSteep, ROCK_LINE } from "./land";
 import { smoothstep } from "./math";
+import { waterAt, type Water } from "./water";
 import { TILE, type Fields, type WorldGen } from "./worldgen";
 
 /** Distance between planting spots in world pixels. */
@@ -22,6 +24,8 @@ export interface Planting {
     /** Ground position of the plant's foot in world pixels. */
     x: number;
     y: number;
+    /** Ground elevation at the foot. */
+    elevation: number;
 }
 
 const TREES: Partial<Record<PlantKind, true>> = { oak: true, pine: true, palm: true, jungle: true };
@@ -65,6 +69,25 @@ function choosePlant(biome: BiomeDef, grove: number, roll: number): PlantKind | 
     return null;
 }
 
+const probe = {} as Fields;
+const probeWater: Water = { shore: 0, depth: 0 };
+
+/** Whether the whole base of a plant stands on dry ground, not just its centre. */
+function standsDry(gen: WorldGen, x: number, y: number, reach: number): boolean {
+    const around = [
+        [-reach, 0],
+        [reach, 0],
+        [0, 4],
+        [0, -4],
+    ] as const;
+
+    return around.every(([dx, dy]) => {
+        gen.fields((x + dx) / TILE, (y + dy) / TILE, probe);
+
+        return !waterAt(gen, probe, probeWater);
+    });
+}
+
 /** Decides what grows at one planting spot. Pure, so neighbouring chunks agree. */
 export function plantingAt(
     gen: WorldGen,
@@ -82,7 +105,7 @@ export function plantingAt(
 
     const biome = BIOMES[gen.classify(fields)];
 
-    if (biome.water || fields.elevation > 0.72) {
+    if (biome.water || fields.elevation > ROCK_LINE) {
         return null;
     }
 
@@ -101,5 +124,11 @@ export function plantingAt(
         }
     }
 
-    return { kind, variant: hash3(column, row, seed ^ 505) % PLANT_VARIANTS, x, y };
+    const { elevation } = fields;
+
+    if (!standsDry(gen, x, y, isTree(kind) ? 7 : 9) || isSteep(gen, x / TILE, y / TILE, elevation)) {
+        return null;
+    }
+
+    return { kind, variant: hash3(column, row, seed ^ 505) % PLANT_VARIANTS, x, y, elevation };
 }

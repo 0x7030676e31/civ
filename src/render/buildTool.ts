@@ -1,0 +1,264 @@
+import { findPath, roadCost } from "../settlement/navigation";
+import { footprintAt } from "../settlement/settlement";
+import { tileCenter, tileLine, type Tile, type TileArea } from "../settlement/tiles";
+import type { World } from "../settlement/world";
+import { smooth } from "../world/math";
+import { mountainLift } from "../world/relief";
+import { TILE, type Fields } from "../world/worldgen";
+import { animationFrames } from "./canvasSprites";
+
+export type Tool =
+    | { kind: "select" }
+    | { kind: "build"; type: string }
+    | { kind: "road" }
+    | { kind: "clear" }
+    | { kind: "demolish" };
+
+/** Converts world pixels, as seen on screen, to canvas pixels. */
+export type ToScreen = (x: number, y: number) => [number, number];
+
+/** How far from the cursor the grid is shown, in tiles. */
+const GRID_REACH = 7;
+const GHOST_RATE = 22;
+
+const VALID = "rgba(190, 235, 130, 0.45)";
+const INVALID = "rgba(220, 80, 70, 0.5)";
+const ROAD = "rgba(251, 217, 117, 0.6)";
+const CLEARING = "rgba(243, 170, 81, 0.35)";
+
+function brush({ tx, ty }: Tile): Tile[] {
+    return [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => ({ tx: tx + dx, ty: ty + dy })));
+}
+
+/** Turns pointer input into changes on the grid, and draws the preview for them. */
+export class BuildTool {
+    tool: Tool = { kind: "select" };
+    /** Called with the name of a sound whenever something happens. */
+    onEffect: (sound: string) => void = () => {};
+
+    private hover: Tile | null = null;
+    private last: Tile | null = null;
+    private anchor: Tile | null = null;
+    private route: Tile[] = [];
+    private ghost: { x: number; y: number } | null = null;
+    private fields = {} as Fields;
+
+    constructor(private world: () => World) {}
+
+    get active() {
+        return this.tool.kind !== "select";
+    }
+
+    select(tool: Tool) {
+        this.tool = tool;
+        this.cancel();
+        this.ghost = null;
+    }
+
+    cancel() {
+        this.anchor = null;
+        this.route = [];
+        this.last = null;
+    }
+
+    leave() {
+        this.hover = null;
+        this.ghost = null;
+    }
+
+    move(tile: Tile) {
+        const changed = tile.tx !== this.hover?.tx || tile.ty !== this.hover.ty;
+
+        this.hover = tile;
+
+        if (changed && this.anchor) {
+            this.drag(tile);
+        }
+    }
+
+    press(tile: Tile) {
+        this.hover = tile;
+        this.anchor = tile;
+        this.last = tile;
+
+        const { settlement } = this.world();
+
+        switch (this.tool.kind) {
+            case "build": {
+                const built = settlement.build(this.tool.type, footprintAt(this.tool.type, tile));
+
+                this.onEffect(built ? "place-building" : "ui-error");
+                this.anchor = null;
+                break;
+            }
+
+            case "road":
+                this.route = settlement.canPave(tile.tx, tile.ty) ? [tile] : [];
+                break;
+
+            case "clear":
+            case "demolish":
+                this.drag(tile);
+                break;
+        }
+    }
+
+    release() {
+        if (this.anchor && this.tool.kind === "road") {
+            const laid = this.world().settlement.pave(this.route);
+
+            if (laid) {
+                this.onEffect("place-road");
+            } else if (!this.route.length) {
+                this.onEffect("ui-error");
+            }
+        }
+
+        this.cancel();
+    }
+
+    private drag(tile: Tile) {
+        const { settlement } = this.world();
+        const stroke = tileLine(this.last ?? tile, tile);
+
+        this.last = tile;
+
+        if (this.tool.kind === "road") {
+            const start = this.anchor!;
+            const path = findPath(start, tile, roadCost(settlement), 6000);
+
+            if (tile.tx === start.tx && tile.ty === start.ty) {
+                this.route = [start];
+            } else if (path) {
+                // Over water or rock the last route that worked stays on offer.
+                this.route = [start, ...path];
+            }
+        } else if (this.tool.kind === "clear") {
+            if (settlement.clear(stroke.flatMap(brush))) {
+                this.onEffect("chop-wood");
+            }
+        } else if (this.tool.kind === "demolish") {
+            if (stroke.map(({ tx, ty }) => settlement.demolish(tx, ty)).some(Boolean)) {
+                this.onEffect("mine-stone");
+            }
+        }
+    }
+
+    private liftOf(tx: number, ty: number): number {
+        const { x, y } = tileCenter(tx, ty);
+
+        return mountainLift(this.world().gen.fields(x / TILE, y / TILE, this.fields).elevation);
+    }
+
+    private fill(context: CanvasRenderingContext2D, toScreen: ToScreen, area: TileArea, color: string) {
+        const lift = this.liftOf(area.tx, area.ty);
+        const [left, top] = toScreen(area.tx * TILE + 1, area.ty * TILE - lift + 1);
+        const [right, bottom] = toScreen(
+            (area.tx + area.width) * TILE - 1,
+            (area.ty + area.height) * TILE - lift - 1,
+        );
+
+        context.fillStyle = color;
+        context.fillRect(left, top, right - left, bottom - top);
+    }
+
+    private drawGrid(context: CanvasRenderingContext2D, toScreen: ToScreen, center: Tile) {
+        for (let dy = -GRID_REACH; dy <= GRID_REACH; dy++) {
+            for (let dx = -GRID_REACH; dx <= GRID_REACH; dx++) {
+                const strength = 1 - Math.hypot(dx, dy) / GRID_REACH;
+
+                if (strength <= 0) {
+                    continue;
+                }
+
+                const tx = center.tx + dx;
+                const ty = center.ty + dy;
+                const [x, y] = toScreen(tx * TILE, ty * TILE - this.liftOf(tx, ty));
+
+                context.fillStyle = `rgba(248, 242, 230, ${(strength * 0.55).toFixed(2)})`;
+                context.fillRect(x - 1, y - 1, 2, 2);
+            }
+        }
+    }
+
+    draw(context: CanvasRenderingContext2D, toScreen: ToScreen, zoom: number, time: number, delta: number) {
+        const hover = this.hover;
+
+        if (!hover || !this.active) {
+            return;
+        }
+
+        const { settlement } = this.world();
+        const cursor = { ...hover, width: 1, height: 1 };
+
+        this.drawGrid(context, toScreen, hover);
+
+        switch (this.tool.kind) {
+            case "build": {
+                const area = footprintAt(this.tool.type, hover);
+
+                for (let ty = area.ty; ty < area.ty + area.height; ty++) {
+                    for (let tx = area.tx; tx < area.tx + area.width; tx++) {
+                        const color = settlement.canBuildOn(tx, ty) ? VALID : INVALID;
+
+                        this.fill(context, toScreen, { tx, ty, width: 1, height: 1 }, color);
+                    }
+                }
+
+                const target = {
+                    x: (area.tx + area.width / 2) * TILE,
+                    y: (area.ty + area.height) * TILE - 2,
+                };
+
+                // The ghost glides between tiles instead of jumping.
+                this.ghost ??= target;
+                this.ghost = {
+                    x: smooth(this.ghost.x, target.x, GHOST_RATE, delta),
+                    y: smooth(this.ghost.y, target.y, GHOST_RATE, delta),
+                };
+
+                const image = animationFrames(this.tool.type)[0]!;
+                const [x, y] = toScreen(this.ghost.x - image.width / 2, this.ghost.y - image.height + 3);
+
+                context.globalAlpha = settlement.canBuild(area) ? 0.7 + Math.sin(time * 5) * 0.08 : 0.35;
+                context.drawImage(image, x, y, image.width * zoom, image.height * zoom);
+                context.globalAlpha = 1;
+                break;
+            }
+
+            case "road": {
+                const tiles = this.anchor ? this.route : [hover];
+
+                for (const tile of tiles) {
+                    const color = settlement.canPave(tile.tx, tile.ty) ? ROAD : INVALID;
+
+                    this.fill(context, toScreen, { ...tile, width: 1, height: 1 }, color);
+                }
+
+                const end = this.route.at(-1);
+
+                if (this.anchor && (end?.tx !== hover.tx || end.ty !== hover.ty)) {
+                    this.fill(context, toScreen, cursor, INVALID);
+                }
+
+                break;
+            }
+
+            case "clear":
+                this.fill(
+                    context,
+                    toScreen,
+                    { tx: hover.tx - 1, ty: hover.ty - 1, width: 3, height: 3 },
+                    CLEARING,
+                );
+                break;
+
+            case "demolish": {
+                const building = settlement.buildingAt(hover.tx, hover.ty);
+
+                this.fill(context, toScreen, building ?? cursor, INVALID);
+                break;
+            }
+        }
+    }
+}

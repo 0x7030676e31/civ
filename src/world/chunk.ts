@@ -1,49 +1,38 @@
-import { BIOME_INDEX } from "../content/biomes";
 import type { Season } from "../content/palette";
-import { paintPlant, PLANT_VARIANTS, type PlantKind } from "../render/art/vegetation";
-import { buildLookup, gridToRgba } from "../render/pixels";
+import type { PlantKind } from "../render/art/vegetation";
 import { smoothstep } from "./math";
 import { FieldSampler } from "./sampler";
 import { mix, terrainColor, type Rgb, type SurfaceSample } from "./terrain";
-import { isTree, plantingAt, SPOT_HEIGHT, SPOT_WIDTH, type Clearing } from "./vegetation";
+import { plantingAt, SPOT_HEIGHT, SPOT_WIDTH, type Clearing } from "./vegetation";
 import { mountainLift, MAX_LIFT } from "./relief";
 import { CHUNK, TILE, type Fields, type WorldGen } from "./worldgen";
 
 export const CHUNK_PX = CHUNK * TILE;
 
-/** Raw output of chunk generation. Only transferable typed arrays, so workers can hand it over. */
+/** A plant standing on a chunk, drawn on the main thread so that it can be cleared. */
+export interface PlacedPlant {
+    kind: PlantKind;
+    variant: number;
+    /** Foot position in world pixels. */
+    x: number;
+    y: number;
+    /** How far the ground under it is pushed up the screen. */
+    lift: number;
+}
+
+/** Raw output of chunk generation: plain data, so workers can hand it over. */
 export interface ChunkData {
     cx: number;
     cy: number;
     season: Season;
-    /** The finished picture of the chunk, CHUNK_PX squared RGBA. */
+    /** The bare ground, CHUNK_PX squared RGBA. */
     rgba: Uint8ClampedArray<ArrayBuffer>;
     /** Where chaos rifts open: 0 to 255, per pixel. */
     rift: Uint8Array<ArrayBuffer>;
-    /** Biome index per tile. */
-    tiles: Uint8Array<ArrayBuffer>;
-}
-
-interface Sprite {
-    width: number;
-    height: number;
-    rgba: Uint8ClampedArray;
-}
-
-const plantCache = new Map<string, Sprite>();
-
-function plantSprite(kind: PlantKind, variant: number, season: Season): Sprite {
-    const key = `${kind}:${variant % PLANT_VARIANTS}:${season}`;
-    let sprite = plantCache.get(key);
-
-    if (!sprite) {
-        const { grid, remap } = paintPlant(kind, variant, season);
-
-        sprite = { width: grid.width, height: grid.height, rgba: gridToRgba(grid, buildLookup(remap)) };
-        plantCache.set(key, sprite);
-    }
-
-    return sprite;
+    /** Per pixel: the world row it shows is this many pixels south of where it is drawn. */
+    lift: Uint8Array<ArrayBuffer>;
+    /** North to south, including plants whose picture only partly reaches into the chunk. */
+    plants: PlacedPlant[];
 }
 
 /** 1 at the heart of a clearing, fading softly to 0 beyond its edge. */
@@ -64,7 +53,7 @@ const CLIFF: Rgb = [64, 50, 78];
 /**
  * Renders the ground as a height field seen from the south: raised land is pushed
  * up the screen, which turns mountain ranges into solid, overlapping structures.
- * `source` records which world row each screen pixel came from, for occlusion.
+ * `lifts` records how far each screen pixel was raised, for roads and occlusion.
  */
 function renderGround(
     gen: WorldGen,
@@ -72,7 +61,7 @@ function renderGround(
     season: Season,
     rgba: Uint8ClampedArray,
     rift: Uint8Array,
-    source: Int32Array,
+    lifts: Uint8Array,
     clearings: readonly Clearing[],
 ) {
     const color: Rgb = [0, 0, 0];
@@ -125,7 +114,7 @@ function renderGround(
                 rgba[index * 4 + 2] = pixel[2];
                 rgba[index * 4 + 3] = 255;
                 rift[index] = riftValue;
-                source[index] = originY + row;
+                lifts[index] = Math.max(0, row - y);
             }
 
             filledFrom = top;
@@ -133,55 +122,14 @@ function renderGround(
     }
 }
 
-function blitPlant(
-    rgba: Uint8ClampedArray,
-    source: Int32Array,
-    sprite: Sprite,
-    left: number,
-    top: number,
-    footY: number,
-) {
-    for (let sy = 0; sy < sprite.height; sy++) {
-        const y = top + sy;
-
-        if (y < 0 || y >= CHUNK_PX) {
-            continue;
-        }
-
-        for (let sx = 0; sx < sprite.width; sx++) {
-            const x = left + sx;
-            const from = (sy * sprite.width + sx) * 4;
-            const alpha = sprite.rgba[from + 3]! / 255;
-            const index = y * CHUNK_PX + x;
-
-            // Skip pixels hidden behind terrain that lies further south than the plant.
-            if (x < 0 || x >= CHUNK_PX || alpha === 0 || source[index]! > footY + 8) {
-                continue;
-            }
-
-            for (let channel = 0; channel < 3; channel++) {
-                const to = index * 4 + channel;
-
-                rgba[to] = rgba[to]! + (sprite.rgba[from + channel]! - rgba[to]!) * alpha;
-            }
-        }
-    }
-}
-
-function renderPlants(
-    gen: WorldGen,
-    cx: number,
-    cy: number,
-    season: Season,
-    clearings: readonly Clearing[],
-    rgba: Uint8ClampedArray,
-    source: Int32Array,
-) {
+/** Lists the plants that can show up on a chunk. */
+function gatherPlants(gen: WorldGen, cx: number, cy: number, clearings: readonly Clearing[]): PlacedPlant[] {
     const originX = cx * CHUNK_PX;
     const originY = cy * CHUNK_PX;
     const marginX = 24;
     const marginBelow = 44 + MAX_LIFT;
     const fields = {} as Fields;
+    const plants: PlacedPlant[] = [];
 
     const firstRow = Math.floor(originY / SPOT_HEIGHT) - 1;
     const lastRow = Math.ceil((originY + CHUNK_PX + marginBelow) / SPOT_HEIGHT);
@@ -193,18 +141,15 @@ function renderPlants(
         for (let column = firstColumn; column <= lastColumn; column++) {
             const planting = plantingAt(gen, column, row, clearings, fields);
 
-            if (!planting) {
-                continue;
+            if (planting) {
+                const { kind, variant, x, y, elevation } = planting;
+
+                plants.push({ kind, variant, x, y, lift: mountainLift(elevation) });
             }
-
-            const sprite = plantSprite(planting.kind, planting.variant, season);
-            const lift = mountainLift(fields.elevation);
-            const left = planting.x - (sprite.width >> 1) - originX;
-            const top = planting.y - lift - sprite.height + (isTree(planting.kind) ? 4 : 2) - originY;
-
-            blitPlant(rgba, source, sprite, left, top, planting.y);
         }
     }
+
+    return plants;
 }
 
 export function generateChunk(
@@ -217,18 +162,10 @@ export function generateChunk(
     const pixelCount = CHUNK_PX * CHUNK_PX;
     const rgba = new Uint8ClampedArray(pixelCount * 4);
     const rift = new Uint8Array(pixelCount);
-    const tiles = new Uint8Array(CHUNK * CHUNK);
-    const source = new Int32Array(pixelCount);
+    const lift = new Uint8Array(pixelCount);
     const sampler = new FieldSampler(gen, cx * CHUNK_PX, cy * CHUNK_PX, CHUNK_PX, CHUNK_PX + MAX_LIFT);
 
-    renderGround(gen, sampler, season, rgba, rift, source, clearings);
-    renderPlants(gen, cx, cy, season, clearings, rgba, source);
+    renderGround(gen, sampler, season, rgba, rift, lift, clearings);
 
-    for (let y = 0; y < CHUNK; y++) {
-        for (let x = 0; x < CHUNK; x++) {
-            tiles[y * CHUNK + x] = BIOME_INDEX[gen.biomeAt(cx * CHUNK + x, cy * CHUNK + y)];
-        }
-    }
-
-    return { cx, cy, season, rgba, rift, tiles };
+    return { cx, cy, season, rgba, rift, lift, plants: gatherPlants(gen, cx, cy, clearings) };
 }

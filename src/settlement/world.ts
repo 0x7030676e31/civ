@@ -508,15 +508,20 @@ export class World {
     /** Whether stores suffice for a building, or for a tile of road or floor. */
     /** Whether an area lies close enough to what already stands to be built on. */
     inReach(area: TileArea): boolean {
+        return this.reachTest()(area);
+    }
+
+    /** The same question for asking of many places at once. */
+    reachTest(): (area: TileArea) => boolean {
         const reach = buildReach(this.era);
         const standing = [...this.settlement.buildings.values()].filter(
             (building) => !building.site || building.site.upgrade,
         );
 
         // With everything gone, the camp can be begun again where it first stood.
-        return standing.length
-            ? standing.some((building) => gapBetween(area, building) <= reach)
-            : gapBetween(area, { ...this.site, width: 1, height: 1 }) <= reach;
+        const from: TileArea[] = standing.length ? standing : [{ ...this.site, width: 1, height: 1 }];
+
+        return (area) => from.some((other) => gapBetween(area, other) <= reach);
     }
 
     /** Whether as many of a building stand as ever may. */

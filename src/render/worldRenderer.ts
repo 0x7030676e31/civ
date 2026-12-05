@@ -12,6 +12,7 @@ import { smooth } from "../world/math";
 import { mountainLift, MAX_LIFT } from "../world/relief";
 import { TILE, type Fields } from "../world/worldgen";
 import type { ChunkRequest, ChunkResponse } from "../worker/chunkWorker";
+import { arrowPixels, OUTWARD } from "./arrow";
 import { BuildTool, type Preview } from "./buildTool";
 import { Camera } from "./camera";
 import { CloudLayer } from "./effects/cloud";
@@ -26,6 +27,7 @@ import {
     type Graphics as GraphicsChoices,
     type Quality,
 } from "./detail";
+import { cornerLift, groundMesh } from "./ground";
 import { pulseOf } from "./pulse";
 import { Lighting, SpritePool } from "./effects/lighting";
 import { FILTER_ONSET, ScreenFilter } from "./effects/screenFilter";
@@ -101,6 +103,7 @@ function createLayers() {
     const cloud = new CloudLayer();
     const rifts = new RiftLayer();
     const ghost = new Sprite();
+    const pointer = new Graphics();
     const flat = new Container();
     const cast = new Container();
 
@@ -109,7 +112,7 @@ function createLayers() {
     const vignette = new Sprite(effectTextures().vignette);
 
     screen.addChild(world, weather.shade, lighting.overlay, lighting.halos, weather.air, vignette);
-    overlay.addChild(marks, ghost);
+    overlay.addChild(marks, ghost, pointer);
 
     return {
         screen,
@@ -126,6 +129,7 @@ function createLayers() {
         cloud,
         rifts,
         ghost,
+        pointer,
         lighting,
         weather,
         filter,
@@ -528,7 +532,10 @@ export class WorldRenderer {
         const worldX = x + (viewX - this.host.clientWidth / 2) / zoom;
         const worldY = y + (viewY - this.host.clientHeight / 2) / zoom;
 
-        return tileOf(worldX, worldY + this.liftAt(worldX, worldY));
+        const raised = tileOf(worldX, worldY + this.liftAt(worldX, worldY));
+
+        // Under cloud nothing is seen to rise, so the pointer takes the ground as level.
+        return this.world.fog.knows(raised.tx, raised.ty) ? raised : tileOf(worldX, worldY);
     }
 
     private liftAt(x: number, y: number): number {
@@ -865,37 +872,132 @@ export class WorldRenderer {
     private drawReach(marks: Graphics, view: View) {
         const first = { tx: Math.floor(view.left / TILE) - 1, ty: Math.floor(view.top / TILE) - 1 };
         const columns = Math.ceil(view.width / TILE) + 3;
-        const rows = Math.ceil(view.height / TILE) + 5;
+        // Raised ground shows further up the screen than it lies, so rows well below the view count too.
+        const rows = Math.ceil(view.height / TILE) + 2 + Math.ceil(MAX_LIFT / TILE) * 2;
+        const mesh = groundMesh(first, columns, rows, (tx, ty) => cornerLift(this.world, tx, ty));
+        const reaches = this.world.reachTest();
         const inside = Array.from({ length: columns * rows }, (_, index) =>
-            this.world.inReach({
+            reaches({
                 tx: first.tx + (index % columns),
                 ty: first.ty + Math.floor(index / columns),
                 width: 1,
                 height: 1,
             }),
         );
+        const shade = { color: 0x1a1020, alpha: 0.3 };
+        const flat = (column: number, row: number) => mesh.y(column, row) === (first.ty + row) * TILE;
 
-        for (let row = 0; row < rows - 1; row++) {
-            for (let column = 0; column < columns - 1; column++) {
-                const here = inside[row * columns + column]!;
-                const left = (first.tx + column) * TILE;
-                const top = (first.ty + row) * TILE - this.groundLift(left + 8, (first.ty + row) * TILE + 8);
+        for (let row = 0; row < rows; row++) {
+            const top = (first.ty + row) * TILE;
+            let run = 0;
 
-                if (!here) {
-                    marks.rect(left, top, TILE, TILE).fill({ color: 0x1a1020, alpha: 0.3 });
+            for (let column = 0; column <= columns; column++) {
+                const out = column < columns && !inside[row * columns + column];
+                const level =
+                    out &&
+                    flat(column, row) &&
+                    flat(column + 1, row) &&
+                    flat(column, row + 1) &&
+                    flat(column + 1, row + 1);
+
+                if (level) {
+                    run++;
+                    continue;
                 }
 
-                if (here !== inside[row * columns + column + 1]) {
-                    marks.moveTo(left + TILE, top).lineTo(left + TILE, top + TILE);
-                    marks.stroke({ color: 0xfbd975, alpha: 0.8, width: 1 });
+                // Level ground is shaded a whole stretch at a time.
+                if (run) {
+                    marks.rect((first.tx + column - run) * TILE, top, run * TILE, TILE).fill(shade);
+                    run = 0;
                 }
 
-                if (here !== inside[(row + 1) * columns + column]) {
-                    marks.moveTo(left, top + TILE).lineTo(left + TILE, top + TILE);
-                    marks.stroke({ color: 0xfbd975, alpha: 0.8, width: 1 });
+                if (out) {
+                    const left = (first.tx + column) * TILE;
+
+                    marks
+                        .poly([
+                            left,
+                            mesh.y(column, row),
+                            left + TILE,
+                            mesh.y(column + 1, row),
+                            left + TILE,
+                            mesh.y(column + 1, row + 1),
+                            left,
+                            mesh.y(column, row + 1),
+                        ])
+                        .fill(shade);
                 }
             }
         }
+
+        let edges = 0;
+
+        const edge = (column: number, row: number, toColumn: number, toRow: number) => {
+            if (!mesh.hidden(column, row) || !mesh.hidden(toColumn, toRow)) {
+                marks.moveTo((first.tx + column) * TILE, mesh.y(column, row));
+                marks.lineTo((first.tx + toColumn) * TILE, mesh.y(toColumn, toRow));
+                edges++;
+            }
+        };
+
+        for (let row = 0; row < rows - 1; row++) {
+            for (let column = 0; column < columns - 1; column++) {
+                const here = inside[row * columns + column];
+
+                if (here !== inside[row * columns + column + 1]) {
+                    edge(column + 1, row, column + 1, row + 1);
+                }
+
+                if (here !== inside[(row + 1) * columns + column]) {
+                    edge(column, row + 1, column + 1, row + 1);
+                }
+            }
+        }
+
+        if (edges) {
+            marks.stroke({ color: 0xfbd975, alpha: 0.8, width: 1 });
+        }
+    }
+
+    /**
+     * Marks the front of the building in hand: a bright line along that side and an
+     * arrow on the doorstep, drawn over the picture so that no roof hides it.
+     */
+    private drawFront(front: NonNullable<Preview["front"]>) {
+        const { pointer } = this.layers!;
+        const { edge, facing, x, y } = front;
+
+        for (const [color, width] of [
+            [0x2a1c2e, 3.5],
+            [0xfbd975, 1.5],
+        ] as const) {
+            pointer.moveTo(edge[0]!, edge[1]!);
+
+            for (let i = 2; i < edge.length; i += 2) {
+                pointer.lineTo(edge[i]!, edge[i + 1]!);
+            }
+
+            pointer.stroke({ color, width });
+        }
+
+        const bob = Math.round(Math.sin(this.time * 5) + 1);
+        const pixels = arrowPixels(facing).map(([dx, dy]) => {
+            const [outX, outY] = OUTWARD[facing];
+
+            return [Math.round(x) + dx + outX * bob, Math.round(y) + dy + outY * bob] as const;
+        });
+
+        for (const [px, py] of pixels) {
+            pointer.rect(px - 1, py - 1, 3, 3);
+        }
+
+        pointer.fill(0x2a1c2e);
+
+        for (const [px, py] of pixels) {
+            pointer.rect(px, py, 1, 1);
+        }
+
+        pointer.fill(0xfbd975);
     }
 
     /** The ring a ward stone holds rifts outside of, centred on its tile. */
@@ -1088,12 +1190,13 @@ export class WorldRenderer {
     }
 
     private drawPreview(preview: Preview | null, view: View) {
-        const { overlay, marks, ghost } = this.layers!;
+        const { overlay, marks, ghost, pointer } = this.layers!;
         const { zoom } = this.camera;
 
         overlay.position.set(Math.round(-view.left * zoom), Math.round(-view.top * zoom));
         overlay.scale.set(zoom);
         marks.clear();
+        pointer.clear();
         ghost.visible = false;
 
         if (this.settings.heat) {
@@ -1111,8 +1214,8 @@ export class WorldRenderer {
             return;
         }
 
-        for (const { x, y, width, height, color, alpha } of preview.fills) {
-            marks.rect(x, y, width, height).fill({ color, alpha });
+        for (const { corners, color, alpha } of preview.fills) {
+            marks.poly(corners).fill({ color, alpha });
         }
 
         for (const { x, y, alpha } of preview.dots) {
@@ -1131,8 +1234,15 @@ export class WorldRenderer {
 
             ghost.visible = true;
             ghost.texture = canvasTexture(image);
-            ghost.position.set(preview.ghost.x - image.width / 2, preview.ghost.footY - image.height + 3);
+            ghost.position.set(
+                preview.ghost.x - image.width / 2,
+                preview.ghost.footY - preview.ghost.lift - image.height + 3,
+            );
             ghost.alpha = preview.ghost.alpha;
+        }
+
+        if (preview.front) {
+            this.drawFront(preview.front);
         }
     }
 

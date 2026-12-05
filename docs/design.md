@@ -167,6 +167,8 @@ Spring / summer / autumn / winter, with biome-specific weather (blizzards, monso
 - Crops are **known / revealed / hidden**. Eras reveal them; a revealed crop is learnt by fetching seed from
   its wild patch. A second crop per field is reserved for research.
 - New buildings must be within **8 + 2 × era tiles of any standing building**.
+- While placing, ground out of reach is shaded (flat under cloud) and the building in hand shows its front: a
+  line along that side and an arrow on the doorstep (`src/render/ground.ts`, `src/render/arrow.ts`).
 
 ### 3.12 Exploration, research and ages (decided and built)
 - **Fog:** 8-tile squares; lifted around the camp, buildings and people, much farther by explorers and

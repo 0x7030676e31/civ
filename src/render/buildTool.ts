@@ -1,10 +1,10 @@
 import { findPath, roadCost } from "../settlement/navigation";
-import { canTurn, footprintAt, TURNS, type Facing4 } from "../settlement/settlement";
-import { tileCenter, tileKey, tileLine, type Tile, type TileArea } from "../settlement/tiles";
+import { canTurn, doorOf, footprintAt, TURNS, type Facing4 } from "../settlement/settlement";
+import { tileKey, tileLine, type Tile, type TileArea } from "../settlement/tiles";
 import type { World } from "../settlement/world";
 import { smooth } from "../world/math";
-import { mountainLift } from "../world/relief";
-import { TILE, type Fields } from "../world/worldgen";
+import { TILE } from "../world/worldgen";
+import { cornerLift } from "./ground";
 
 export type Tool =
     | { kind: "select" }
@@ -16,9 +16,13 @@ export type Tool =
 
 /** What to show on top of the world while a tool is in use, in world pixels as seen on screen. */
 export interface Preview {
-    fills: { x: number; y: number; width: number; height: number; color: number; alpha: number }[];
+    /** Patches of ground, each given by its corners as x, y, x, y and so on. */
+    fills: { corners: number[]; color: number; alpha: number }[];
     dots: { x: number; y: number; alpha: number }[];
-    ghost: { type: string; facing: Facing4; x: number; footY: number; alpha: number } | null;
+    /** The picture of the building in hand, standing on level ground raised by the lift. */
+    ghost: { type: string; facing: Facing4; x: number; footY: number; lift: number; alpha: number } | null;
+    /** The side the building in hand will face: a line along it, and where the doorstep is. */
+    front: { facing: Facing4; edge: number[]; x: number; y: number } | null;
 }
 
 /** How far from the cursor the grid is shown, in tiles. */
@@ -57,7 +61,6 @@ export class BuildTool {
     /** Whether this stroke of the remove or clearing tool is calling orders off instead. */
     private keeping = false;
     private ghost: { x: number; y: number } | null = null;
-    private fields = {} as Fields;
 
     constructor(private world: () => World) {}
 
@@ -204,23 +207,63 @@ export class BuildTool {
         }
     }
 
-    private liftOf(tx: number, ty: number): number {
-        const { x, y } = tileCenter(tx, ty);
-
-        return mountainLift(this.world().gen.fields(x / TILE, y / TILE, this.fields).elevation);
+    /** Where a corner of the grid shows on screen. */
+    private corner(tx: number, ty: number): [number, number] {
+        return [tx * TILE, ty * TILE - cornerLift(this.world(), tx, ty)];
     }
 
     private fill(preview: Preview, area: TileArea, color: number, alpha = 0.45) {
-        const lift = this.liftOf(area.tx, area.ty);
+        // Tile by tile, so that the patch follows the ground it lies on.
+        for (let ty = area.ty; ty < area.ty + area.height; ty++) {
+            for (let tx = area.tx; tx < area.tx + area.width; tx++) {
+                const [left, top] = this.corner(tx, ty);
+                const [right, other] = this.corner(tx + 1, ty);
+                const [, far] = this.corner(tx + 1, ty + 1);
+                const [, near] = this.corner(tx, ty + 1);
+                // A hairline is left between neighbouring tiles of a footprint.
+                const west = tx === area.tx ? 0.5 : 0;
+                const east = tx === area.tx + area.width - 1 ? 0.5 : 0;
+                const north = ty === area.ty ? 0.5 : 0;
+                const south = ty === area.ty + area.height - 1 ? 0.5 : 0;
 
-        preview.fills.push({
-            x: area.tx * TILE + 0.5,
-            y: area.ty * TILE - lift + 0.5,
-            width: area.width * TILE - 1,
-            height: area.height * TILE - 1,
-            color,
-            alpha,
-        });
+                preview.fills.push({
+                    corners: [
+                        left + west,
+                        top + north,
+                        right - east,
+                        other + north,
+                        right - east,
+                        far - south,
+                        left + west,
+                        near - south,
+                    ],
+                    color,
+                    alpha,
+                });
+            }
+        }
+    }
+
+    /** Which side of a footprint the building in hand will face, and its doorstep. */
+    private frontOf(type: string, area: TileArea, glide: { x: number; y: number }): Preview["front"] {
+        const facing = this.facing;
+        const sideways = facing === "w" || facing === "e";
+        const length = sideways ? area.height : area.width;
+        const edge: number[] = [];
+
+        for (let step = 0; step <= length; step++) {
+            const tx = sideways ? area.tx + (facing === "e" ? area.width : 0) : area.tx + step;
+            const ty = sideways ? area.ty + step : area.ty + (facing === "s" ? area.height : 0);
+            const [x, y] = this.corner(tx, ty);
+
+            edge.push(x + glide.x, y + glide.y);
+        }
+
+        const door = doorOf({ ...area, id: 0, type, facing });
+        const [left, top] = this.corner(door.tx, door.ty);
+        const [, bottom] = this.corner(door.tx, door.ty + 1);
+
+        return { facing, edge, x: left + TILE / 2 + glide.x, y: (top + bottom) / 2 + glide.y };
     }
 
     private addGrid(preview: Preview, center: Tile) {
@@ -235,11 +278,9 @@ export class BuildTool {
                 const tx = center.tx + dx;
                 const ty = center.ty + dy;
 
-                preview.dots.push({
-                    x: tx * TILE,
-                    y: ty * TILE - this.liftOf(tx, ty),
-                    alpha: strength * 0.6,
-                });
+                const [x, y] = this.corner(tx, ty);
+
+                preview.dots.push({ x, y, alpha: strength * 0.6 });
             }
         }
     }
@@ -253,7 +294,7 @@ export class BuildTool {
 
         const { settlement } = this.world();
         const cursor = { ...hover, width: 1, height: 1 };
-        const preview: Preview = { fills: [], dots: [], ghost: null };
+        const preview: Preview = { fills: [], dots: [], ghost: null, front: null };
 
         this.addGrid(preview, hover);
 
@@ -261,13 +302,13 @@ export class BuildTool {
             case "build": {
                 const area = footprintAt(this.tool.type, hover, this.facing);
 
+                const reached = this.world().inReach(area);
+
                 for (let ty = area.ty; ty < area.ty + area.height; ty++) {
                     for (let tx = area.tx; tx < area.tx + area.width; tx++) {
-                        const fine =
-                            settlement.canBuildOn(tx, ty, this.tool.type) && this.world().inReach(area);
-                        const color = fine ? VALID : INVALID;
+                        const fine = reached && settlement.canBuildOn(tx, ty, this.tool.type);
 
-                        this.fill(preview, { tx, ty, width: 1, height: 1 }, color);
+                        this.fill(preview, { tx, ty, width: 1, height: 1 }, fine ? VALID : INVALID);
                     }
                 }
 
@@ -287,13 +328,25 @@ export class BuildTool {
                     facing: this.facing,
                     x: this.ghost.x,
                     footY: this.ghost.y,
+                    lift: cornerLift(
+                        this.world(),
+                        Math.round(this.ghost.x / TILE),
+                        Math.round(this.ghost.y / TILE),
+                    ),
                     alpha:
+                        reached &&
                         settlement.canBuild(area, this.tool.type) &&
-                        this.world().inReach(area) &&
                         this.world().canAfford(this.tool.type)
                             ? 0.72 + Math.sin(time * 5) * 0.08
                             : 0.35,
                 };
+
+                if (canTurn(this.tool.type)) {
+                    const glide = { x: this.ghost.x - target.x, y: this.ghost.y - target.y };
+
+                    preview.front = this.frontOf(this.tool.type, area, glide);
+                }
+
                 break;
             }
 

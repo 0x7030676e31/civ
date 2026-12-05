@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.14.2: Which way it faces
+
+### Building
+
+- The building in hand shows **which way it will face**: a bright line along its front and an arrow on its
+  doorstep, moving round as you turn it
+
+### Fixed
+
+- The shading over ground too far off to build on no longer breaks into slabs and stripes over mountains,
+  seen or under cloud
+- The green and red footprint, the grid and the pointer sit properly on slopes and under cloud
+
+Saves from v0.14.1 still load.
+
 ## v0.14.1: A camp that fits its land
 
 ### The starting village

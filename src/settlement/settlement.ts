@@ -148,9 +148,9 @@ export function doorOf(building: Building): Tile {
     }
 }
 
-/** Whether a building has a way in, which can be made to face any of four ways. */
+/** Whether a thing stands on the grid, and so can be made to face any of four ways. */
 export function canTurn(type: string): boolean {
-    return getSpriteDef(type).door !== undefined;
+    return getSpriteDef(type).footprint !== undefined;
 }
 
 const SIDEWAYS: Facing4[] = ["w", "e"];

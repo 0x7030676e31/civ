@@ -28,10 +28,8 @@ function slantDoor(painter: Painter, x: number, bottom: number, height: number) 
     painter.rect(x + 2, bottom - height, 4, height + 1, "B");
     painter.rect(x + 4, bottom - height, 1, height + 1, "b");
     painter.set(x + 5, bottom - Math.floor(height / 2), "Y");
-    // A frame to catch the light, and the step that leads off westward.
+    // A frame to catch the light. The path comes right up to the sill.
     painter.line(x + 7, bottom - height - 1, x + 7, bottom, "s");
-    painter.rect(x - 4, bottom + 1, 10, 2, "G");
-    painter.rect(x - 4, bottom + 1, 10, 1, "w");
 }
 
 /** Paints a building turned away from the viewer. */
@@ -62,7 +60,8 @@ interface Colours {
 
 const STONE: Colours = { face: "G", line: "g", shade: "g" };
 const PLASTER: Colours = { face: "c", line: "s", shade: "s" };
-const TIMBER: Colours = { face: "n", line: "B", shade: "B" };
+
+export const TIMBER: Colours = { face: "n", line: "B", shade: "B" };
 const BRICK: Colours = { face: "R", line: "r", shade: "r" };
 
 interface RoofColours {
@@ -71,11 +70,11 @@ interface RoofColours {
     light: PaletteKey;
 }
 
-const TILES: RoofColours = { dark: "r", mid: "R", light: "t" };
+export const TILES: RoofColours = { dark: "r", mid: "R", light: "t" };
 const SLATE: RoofColours = { dark: "k", mid: "g", light: "G" };
 
 /** A front wall with courses of stone, brick or boards, shaded towards the right. */
-function frontWall(
+export function frontWall(
     painter: Painter,
     left: number,
     bottom: number,
@@ -116,7 +115,7 @@ function post(
  * A roof whose ridge runs from side to side: a short shaded slope falling away at
  * the back and a long shingled slope coming down to the eaves in front.
  */
-function sideRidgeRoof(
+export function sideRidgeRoof(
     painter: Painter,
     left: number,
     eave: number,
@@ -160,7 +159,7 @@ function sideRidgeRoof(
  * A roof whose ridge runs from front to back, with a gable facing the viewer:
  * a lit slope to the left of the ridge and a shaded one to the right.
  */
-function frontGableRoof(
+export function frontGableRoof(
     painter: Painter,
     left: number,
     eave: number,
@@ -212,7 +211,7 @@ function frontGableRoof(
 }
 
 /** A round wall seen from slightly above: lit on the left, shaded on the right. */
-function drum(
+export function drum(
     painter: Painter,
     centerX: number,
     bottom: number,
@@ -254,7 +253,7 @@ function cone(
     }
 }
 
-function stoneBase(painter: Painter, x: number, y: number, width: number, height: number) {
+export function stoneBase(painter: Painter, x: number, y: number, width: number, height: number) {
     painter.rect(x, y, width, height, "G");
 
     for (let row = 0; row < height; row += 3) {
@@ -270,7 +269,7 @@ function stoneBase(painter: Painter, x: number, y: number, width: number, height
     }
 }
 
-function litWindow(painter: Painter, x: number, y: number, width = 5, height = 5) {
+export function litWindow(painter: Painter, x: number, y: number, width = 5, height = 5) {
     painter.rect(x - 1, y - 1, width + 2, height + 2, "b");
     painter.rect(x, y, width, height, "E");
     painter.rect(x, y, width, 2, "Y");
@@ -313,7 +312,7 @@ function flowerBox(painter: Painter, x: number, y: number, width: number) {
 }
 
 /** Adds drifting smoke puffs above a finished building, producing animation frames. */
-function withSmoke(base: KeyGrid, chimneyX: number, chimneyY: number, frames = 8): KeyGrid[] {
+export function withSmoke(base: KeyGrid, chimneyX: number, chimneyY: number, frames = 8): KeyGrid[] {
     return Array.from({ length: frames }, (_, frame) => {
         // The base already includes its margin, so coordinates here are shifted to match.
         const painter = new Painter(base.width - MARGIN * 2, base.height - MARGIN, MARGIN);
@@ -333,7 +332,7 @@ function withSmoke(base: KeyGrid, chimneyX: number, chimneyY: number, frames = 8
     });
 }
 
-function flame(painter: Painter, x: number, base: number, size: number, phase: number) {
+export function flame(painter: Painter, x: number, base: number, size: number, phase: number) {
     const sway = Math.sin(phase) * 1.2;
     const lift = Math.cos(phase * 2) * 1;
 
@@ -991,7 +990,7 @@ interface Side {
     extra?: (painter: Painter, width: number, bottom: number, eave: number) => void;
 }
 
-const THATCH: RoofColours = { dark: "n", mid: "N", light: "s" };
+export const THATCH: RoofColours = { dark: "n", mid: "N", light: "s" };
 const DARK_THATCH: RoofColours = { dark: "b", mid: "B", light: "n" };
 
 const SIDES: Record<string, Side> = {
@@ -1082,9 +1081,11 @@ const SIDES: Record<string, Side> = {
  * A way in through a western wall, which can only be seen edge on: the dark of
  * the opening at the corner, an awning reaching out over it and a step below.
  */
-function awning(painter: Painter, roof: RoofColours, left: number, foot: number) {
-    painter.rect(left, foot - 11, 3, 11, "k");
-    painter.rect(left + 3, foot - 11, 1, 11, "b");
+export function awning(painter: Painter, roof: RoofColours, left: number, foot: number) {
+    // The doorway, seen edge on. It has no step: the path runs straight in.
+    painter.rect(left, foot - 10, 3, 11, "b");
+    painter.rect(left, foot - 10, 1, 11, "k");
+    painter.rect(left + 3, foot - 10, 1, 11, "N");
     painter.polygon(
         [
             [left - 7, foot - 10],
@@ -1096,9 +1097,7 @@ function awning(painter: Painter, roof: RoofColours, left: number, foot: number)
     );
     painter.line(left - 7, foot - 11, left + 4, foot - 17, roof.light);
     painter.line(left - 7, foot - 7, left + 3, foot - 12, roof.dark);
-    painter.rect(left - 6, foot - 7, 2, 7, "B");
-    painter.rect(left - 7, foot, 10, 2, "G");
-    painter.rect(left - 7, foot, 10, 1, "w");
+    painter.rect(left - 6, foot - 7, 1, 7, "B");
 }
 
 /** A building turned side on, its way in to the west: `tiles` wide and `deep` back to front. */
@@ -1321,82 +1320,119 @@ export function scaffold(tiles: number): KeyGrid {
 /** How far along a wheat plot is. */
 export type CropStage = "sown" | "growing" | "ripe";
 
-export function cropStage(stage: CropStage): KeyGrid[] {
+/** How a field lies: furrows across with the stakes to the front or back, or furrows running away. */
+export type FieldLie = "s" | "n" | "w";
+
+/** The tilled earth of a field and the measure of its furrows. */
+export function tilled(lie: FieldLie, margin = 0) {
+    const turned = lie === "w";
+    const [width, height] = turned ? [34, 72] : [66, 40];
+    const painter = new Painter(width, height, margin);
+
+    painter.ellipse(width / 2, height / 2 + 2, width / 2 - 2, height / 2 - 4, "B");
+    painter.rect(5, 9, width - 10, height - 14, "B");
+
+    return {
+        painter,
+        /** How long each furrow is. */
+        length: turned ? height - 18 : width - 12,
+        /** A line along a furrow, `across` of the way over the field and `off` pixels aside. */
+        furrow(across: number, off: number, key: "b" | "n") {
+            if (turned) {
+                painter.rect(Math.round(8 + across * 18) + off, 10, 1, height - 18, key);
+            } else {
+                painter.rect(6, Math.round(12 + across * 24) + off, width - 12, 1, key);
+            }
+        },
+        /** Where a plant stands that is `along` pixels down the furrow lying `across` the field. */
+        spot(across: number, along: number): [number, number] {
+            return turned
+                ? [Math.round(8 + across * 18), 11 + along]
+                : [6 + along, Math.round(12 + across * 24)];
+        },
+        /** Closes the picture off with its edge and the two corner stakes. */
+        finish() {
+            painter.outline("b");
+
+            for (const x of [3, width - 5]) {
+                const y = lie === "n" ? 6 : height - 10;
+
+                painter.rect(x, y, 2, 7, "n");
+                painter.rect(x, y, 2, 1, "s");
+            }
+
+            return painter.grid;
+        },
+    };
+}
+
+export function cropStage(stage: CropStage, lie: FieldLie = "s"): KeyGrid[] {
     if (stage === "ripe") {
-        return cropPlot();
+        return cropPlot(lie);
     }
 
     return Array.from({ length: 4 }, (_, frame) => {
-        const painter = new Painter(66, 40);
+        const field = tilled(lie);
+        const { painter } = field;
         const rng = createRng(77);
 
-        painter.ellipse(33, 22, 31, 16, "B");
-        painter.rect(5, 9, 56, 26, "B");
-
         for (let row = 0; row < 5; row++) {
-            const y = 12 + row * 6;
+            const across = row / 4;
 
-            painter.rect(6, y + 1, 54, 1, "b");
-            painter.rect(6, y - 1, 54, 1, "n");
+            field.furrow(across, 1, "b");
+            field.furrow(across, -1, "n");
 
-            for (let x = 8; x < 59; x += 4) {
-                const baseX = x + rng.int(0, 1);
+            for (let along = 2; along < field.length - 1; along += 4) {
+                const [x, y] = field.spot(across, along + rng.int(0, 1));
 
                 if (stage === "growing") {
-                    const sway = Math.round(Math.sin((frame / 4) * Math.PI * 2 + x * 0.25 + row) * 0.6);
+                    const sway = Math.round(
+                        Math.sin((frame / 4) * Math.PI * 2 + (along + 6) * 0.25 + row) * 0.6,
+                    );
 
-                    painter.line(baseX, y, baseX + sway, y - 3, "V");
-                    painter.set(baseX + sway - 1, y - 2, "v");
-                    painter.set(baseX + sway + 1, y - 3, "y");
+                    painter.line(x, y, x + sway, y - 3, "V");
+                    painter.set(x + sway - 1, y - 2, "v");
+                    painter.set(x + sway + 1, y - 3, "y");
                 } else if (rng.chance(0.6)) {
-                    painter.set(baseX, y, "y");
+                    painter.set(x, y, "y");
                 }
             }
         }
 
-        painter.outline("b");
-
-        for (const x of [3, 61]) {
-            painter.rect(x, 30, 2, 7, "n");
-            painter.rect(x, 30, 2, 1, "s");
-        }
-
-        return painter.grid;
+        return field.finish();
     });
 }
 
-export function cropPlot(): KeyGrid[] {
+export function cropPlot(lie: FieldLie = "s"): KeyGrid[] {
     return Array.from({ length: 4 }, (_, frame) => {
-        const painter = new Painter(66, 40);
+        const field = tilled(lie);
+        const { painter } = field;
         const rng = createRng(77);
 
-        painter.ellipse(33, 22, 31, 16, "B");
-        painter.rect(5, 9, 56, 26, "B");
+        // Rows of wheat, back to front, swaying in the wind. Turned, each furrow runs away from us.
+        const rows = Array.from({ length: 5 }, (_, row) => row);
+        const stalks: [number, number, number][] = rows.flatMap((row) =>
+            Array.from({ length: Math.ceil((field.length - 2) / 3) }, (_, i): [number, number, number] => [
+                ...field.spot(row / 4, 1 + i * 3),
+                row,
+            ]),
+        );
 
-        // Rows of wheat, back to front, swaying in the wind.
-        for (let row = 0; row < 5; row++) {
-            const y = 12 + row * 6;
-
-            painter.rect(6, y + 1, 54, 1, "b");
-
-            for (let x = 7; x < 59; x += 3) {
-                const sway = Math.round(Math.sin((frame / 4) * Math.PI * 2 + x * 0.25 + row) * 0.8);
-                const height = rng.int(4, 6);
-                const baseX = x + rng.int(0, 1);
-
-                painter.line(baseX, y, baseX + sway, y - height + 2, "N");
-                painter.rect(baseX + sway - 1, y - height, 2, 3, rng.chance(0.3) ? "4" : "E");
-                painter.set(baseX + sway - 1, y - height, "Y");
-            }
+        for (const row of rows) {
+            field.furrow(row / 4, 1, "b");
         }
 
-        painter.outline("b");
+        // The further stalks are drawn first, so that nearer ones stand before them.
+        for (const [at, y, row] of stalks.sort((a, b) => a[1] - b[1])) {
+            const sway = Math.round(Math.sin((frame / 4) * Math.PI * 2 + at * 0.25 + row) * 0.8);
+            const height = rng.int(4, 6);
+            const x = at + rng.int(0, 1);
 
-        for (const x of [3, 61]) {
-            painter.rect(x, 30, 2, 7, "n");
-            painter.rect(x, 30, 2, 1, "s");
+            painter.line(x, y, x + sway, y - height + 2, "N");
+            painter.rect(x + sway - 1, y - height, 2, 3, rng.chance(0.3) ? "4" : "E");
+            painter.set(x + sway - 1, y - height, "Y");
         }
 
-        return painter.grid;
+        return field.finish();
     });
 }

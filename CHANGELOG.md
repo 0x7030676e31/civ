@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.13.2: Every way round
+
+### Building
+
+- **Everything on the grid can now be turned**, not only buildings with a door: campfire, well, totem,
+  woodpile, market stall, signpost, lantern, fields (their furrows turn too) and both great works. The
+  ground they cover turns with them. A turned well needs its path on the side it now faces
+
+### Art
+
+- The **Great Cairn** is redrawn as a stepped mound of dry stone with a passage into it, turf on its ledges,
+  standing stones about it and a beacon on top
+- The **Great Hall** is redrawn as a long thatched hall with a porch over its doors, crossed beams, banners
+  and hearth smoke
+- **Paths run right up to the doors**, across the foundation, instead of stopping at its edge
+- Side doorways have lost their hard steps, and a turned totem stands on a proper footing of stones
+
+Saves from v0.13.1 still load.
+
 ## v0.13.1: Yards and breathing rifts
 
 ### Buildings

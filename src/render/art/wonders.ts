@@ -1,132 +1,414 @@
 import type { SiteKind } from "../../settlement/sites";
-import { createRng } from "../../core/rng";
 import type { KeyGrid } from "../pixels";
+import {
+    awning,
+    flame,
+    frontGableRoof,
+    frontWall,
+    litWindow,
+    sideRidgeRoof,
+    stoneBase,
+    THATCH,
+    TILES,
+    TIMBER,
+    withSmoke,
+} from "./buildings";
 import { Painter } from "./painter";
+
+/** Which side of a work faces the viewer: its front, its back, or side on with the front to the west. */
+export type View = "s" | "n" | "w";
 
 /*
  * The great works that close an age, drawn stage by stage, and the old places
  * that lie out in the wild.
  */
 
-/** A pile of dressed stones that grows with each stage, topped at last by a burning capstone. */
-export function cairn(done: number): KeyGrid[] {
-    return Array.from({ length: done === 3 ? 4 : 1 }, (_, frame) => {
-        const painter = new Painter(48, 60, 4);
-        const rng = createRng(11);
-        const rows = [2, 4, 6, 7][done]!;
+/** One round course of dry stone walling, its flat top seen from above. */
+function course(painter: Painter, x: number, foot: number, rx: number, ry: number, height: number) {
+    for (let dx = -rx; dx <= rx; dx++) {
+        const across = dx / (rx + 0.5);
+        const bulge = Math.round(Math.sqrt(1 - across * across) * ry);
+        const face = across < -0.4 ? "w" : across < 0.45 ? "G" : "g";
 
-        for (let row = 0; row < rows; row++) {
-            const across = 7 - row;
-            const y = 53 - row * 5.5;
+        for (let up = 0; up < height; up++) {
+            const row = Math.floor(up / 3);
+            // Blocks break joint from one row to the next, and narrow towards the sides.
+            const round = Math.round(Math.asin(across) * rx);
+            const joint = up % 3 === 2 || (((round + row * 4) % 7) + 7) % 7 === 0;
 
-            for (let i = 0; i < across; i++) {
-                const x = 24 + (i - (across - 1) / 2) * 6.4 + rng.range(-1, 1);
+            painter.set(x + dx, foot + bulge - up, joint ? (across < 0.45 ? "g" : "k") : face);
+        }
+    }
 
-                painter.ball(x, y + rng.range(-1, 1), 4.2, 3.4, ["g", "G", "G", "w"]);
+    // Turf has taken to the ledge, within a rim of capping stones.
+    painter.ellipse(x + 0.5, foot - height + 0.5, rx + 0.5, ry + 0.5, "w");
+    painter.ellipse(x + 0.5, foot - height + 1, rx - 1, ry - 1, "F");
+
+    for (let i = 0; i < rx; i++) {
+        const angle = i * 2.4;
+        const out = 0.45 + ((i * 7) % 5) / 10;
+
+        painter.set(
+            x + Math.cos(angle) * (rx - 2) * out,
+            foot - height + 1 + Math.sin(angle) * (ry - 2) * out,
+            i % 3 ? "v" : "f",
+        );
+    }
+}
+
+/** A rough standing stone leaning a little, with a mark cut into it once the work is done. */
+function menhir(painter: Painter, x: number, foot: number, height: number, lean: number, mark: boolean) {
+    painter.polygon(
+        [
+            [x - 4, foot],
+            [x - 3 + lean, foot - height * 0.55],
+            [x - 2 + lean, foot - height + 2],
+            [x + 1 + lean, foot - height],
+            [x + 3 + lean, foot - height + 4],
+            [x + 4, foot - height * 0.3],
+            [x + 3, foot],
+        ],
+        "g",
+    );
+    painter.polygon(
+        [
+            [x - 3, foot - 1],
+            [x - 2 + lean, foot - height * 0.55],
+            [x - 1 + lean, foot - height + 2],
+            [x + 1 + lean, foot - height + 2],
+            [x + 1, foot - 1],
+        ],
+        "G",
+    );
+    painter.line(x - 2, foot - 3, x - 1 + lean, foot - height + 3, "w");
+    // Moss creeping up from the ground.
+    painter.rect(x - 3, foot - 2, 4, 2, "F");
+    painter.set(x - 2, foot - 3, "v");
+
+    if (mark) {
+        const at = x + Math.round(lean * 0.6);
+
+        painter.set(at, foot - height + 6, "E");
+        painter.rect(at - 1, foot - height + 8, 3, 1, "E");
+        painter.set(at, foot - height + 10, "E");
+    }
+}
+
+/**
+ * The great work of Embers: a stepped mound of dry stone with a passage into it,
+ * standing stones about its foot and, once finished, a beacon burning on top.
+ */
+export function cairn(done: number, view: View = "s"): KeyGrid[] {
+    const turned = view === "w";
+    const width = turned ? 32 : 48;
+    const middle = width / 2;
+    // Turned it is narrower to the eye and reaches further back.
+    const tiers = turned
+        ? [
+              { rx: 14, ry: 11, height: 9 },
+              { rx: 10, ry: 8, height: 8 },
+              { rx: 6, ry: 5, height: 7 },
+          ]
+        : [
+              { rx: 21, ry: 8, height: 10 },
+              { rx: 15, ry: 6, height: 8 },
+              { rx: 9, ry: 4, height: 7 },
+          ];
+    const ground = turned ? 56 : 52;
+    const tall = turned ? 74 : 66;
+
+    return Array.from({ length: done === 3 ? 6 : 1 }, (_, frame) => {
+        const painter = new Painter(width, tall, 4);
+        const { rx, ry } = tiers[0]!;
+        const back = ground - ry - 1;
+
+        if (done === 3) {
+            menhir(painter, middle - rx + 1, back + 3, 23, -1, true);
+            menhir(painter, middle + rx - 1, back + 3, 20, 1, true);
+        }
+
+        if (done === 0) {
+            // The ground marked out: a bed of rubble ringed with the first stones.
+            painter.ellipse(middle, ground, rx, ry, "B");
+            painter.ellipse(middle, ground, rx - 3, ry - 2, "n");
+
+            for (let i = 0; i < 14; i++) {
+                const angle = (i / 14) * Math.PI * 2;
+
+                painter.ball(
+                    middle + Math.cos(angle) * (rx - 1),
+                    ground + Math.sin(angle) * (ry - 1),
+                    2.6,
+                    2,
+                    ["g", "G", "w"],
+                );
+            }
+        }
+
+        let foot = ground;
+
+        for (const tier of tiers.slice(0, done)) {
+            course(painter, middle, foot, tier.rx, tier.ry, tier.height);
+            foot -= tier.height + 1;
+        }
+
+        if (done > 0 && view !== "n") {
+            // The passage in: two uprights and a lintel about the dark, facing the way it was turned.
+            const x = turned ? middle - rx + 8 : middle;
+            const sill = turned ? ground + 6 : ground + ry;
+
+            painter.rect(x - 5, sill - 10, 11, 11, "k");
+            painter.rect(x - 6, sill - 10, 3, 11, "w");
+            painter.rect(x + 4, sill - 10, 3, 11, "G");
+            painter.rect(x - 8, sill - 13, 17, 3, "w");
+            painter.rect(x - 8, sill - 11, 17, 1, "g");
+
+            if (done === 3) {
+                painter.set(x, sill - 3, frame % 3 ? "e" : "E");
+                painter.set(x - 1, sill - 2, "r");
+                painter.set(x + 1, sill - 2, "r");
             }
         }
 
         if (done === 3) {
-            painter.rect(21, 8, 6, 11, "G");
-            painter.rect(21, 8, 2, 11, "w");
-            painter.set(24, 12, frame % 2 ? "E" : "Y");
-            painter.set(23, 14, "E");
-            painter.set(25, 14, "E");
-            painter.ellipse(24, 6 - (frame % 2), 3, 2.5, "e");
-            painter.ellipse(24, 5 - (frame % 2), 1.6, 1.8, "Y");
+            // The beacon, burning in a bowl of stone.
+            const phase = (frame / 6) * Math.PI * 2;
+
+            painter.rect(middle - 5, foot - 2, 11, 4, "g");
+            painter.rect(middle - 6, foot - 3, 13, 2, "w");
+            flame(painter, middle, foot - 3, 4.5, phase);
+            flame(painter, middle - 3, foot - 3, 2, phase + 2);
+            flame(painter, middle + 3, foot - 3, 2, phase + 4);
         }
 
         painter.outline("k");
 
-        // Stones still waiting to be raised lie about it.
-        for (let i = 0; i < 3 - done; i++) {
-            painter.ball(5 + i * 17, 56, 3.5, 2.5, ["g", "G", "w"]);
+        if (done === 3) {
+            menhir(painter, middle - rx + 2, ground + ry + 3, 11, -1, false);
+            menhir(painter, middle + rx - 2, ground + ry + 2, 9, 1, false);
+            painter.outline("k");
+        } else {
+            // Stones still waiting to be raised lie about it.
+            for (let i = 0; i < 3 - done; i++) {
+                painter.ball(5 + i * (width / 3), tall - 4 - (i % 2) * 2, 3.5, 2.5, ["g", "G", "w"]);
+            }
+
+            painter.outline("k");
         }
 
-        painter.shadow(26, 56, 23, 3.5);
+        painter.shadow(middle + 2, ground + 3, rx + 2, ry + 3);
 
         return painter.grid;
     });
 }
 
-/** A long hall: footings, then walls, then rafters, and at last a great roof with banners. */
-export function greatHall(done: number): KeyGrid[] {
-    return Array.from({ length: done === 3 ? 4 : 1 }, (_, frame) => {
-        const painter = new Painter(64, 78, 4);
+/** A banner hanging from a rod, stirring a little. */
+function banner(painter: Painter, x: number, top: number, sway: number) {
+    painter.rect(x - 1, top, 7, 1, "B");
+    painter.rect(x, top + 1, 5, 9, "u");
+    painter.rect(x, top + 10, 2, 2 + sway, "u");
+    painter.rect(x + 3, top + 10, 2, 3 - sway, "u");
+    painter.rect(x + 2, top + 3, 1, 5, "Y");
+    painter.rect(x + 1, top + 4, 3, 1, "Y");
+}
 
-        painter.rect(3, 68, 58, 6, "G");
-        painter.rect(3, 68, 58, 2, "w");
+/** A beam running up a gable and on past the ridge, ending in a carved head. */
+function horns(painter: Painter, x: number, y: number) {
+    for (const lean of [-1, 1]) {
+        painter.line(x, y + 1, x + lean * 5, y - 6, "B", 2);
+        painter.rect(x + lean * 5 - (lean < 0 ? 1 : 0), y - 7, 3, 2, "Y");
+    }
+}
 
-        for (let x = 8; x < 60; x += 10) {
-            painter.rect(x, 69, 1, 5, "g");
+/** The corner posts, wall planks and rafters of a hall still going up. */
+function framing(painter: Painter, done: number, left: number, width: number, foot: number) {
+    const wall = [0, 9, 18][done]!;
+    const post = Math.max(5, wall + 2);
+
+    if (wall) {
+        frontWall(painter, left, foot, width, wall, TIMBER, 4);
+    }
+
+    for (let i = 0; i < 4; i++) {
+        const x = left + Math.round((i * (width - 3)) / 3);
+
+        painter.rect(x, foot - post, 3, post, "b");
+        painter.rect(x, foot - post, 1, post, "B");
+    }
+
+    if (done < 2) {
+        // Timber stacked and waiting.
+        for (let log = 0; log < 3 - done; log++) {
+            painter.rect(left + 8, foot + 5 + log * 2, 20 - log * 3, 2, log % 2 ? "n" : "N");
         }
+    }
+}
 
-        const wall = [0, 10, 20, 20][done]!;
+/**
+ * The great work of Hearth: a long hall under a deep thatch, with a porch
+ * gable over its doors, crossed beams at the ends of the ridge and banners.
+ */
+export function greatHall(done: number, view: View = "s"): KeyGrid[] {
+    if (view === "w") {
+        return hallEnd(done);
+    }
 
-        if (wall) {
-            painter.rect(6, 68 - wall, 52, wall, "n");
+    const frames = Array.from({ length: done === 3 ? 8 : 1 }, (_, frame) => {
+        const painter = new Painter(64, 80, 3);
+        const foot = 68;
+        const sway = frame % 4 < 2 ? 0 : 1;
 
-            for (let x = 6; x < 58; x += 4) {
-                painter.rect(x, 68 - wall, 1, wall, "B");
+        stoneBase(painter, 3, foot, 58, 6);
+
+        if (done < 3) {
+            framing(painter, done, 5, 54, foot);
+
+            if (done === 2) {
+                for (let x = 7; x <= 47; x += 10) {
+                    painter.line(x, foot - 18, x + 5, foot - 36, "n", 2);
+                    painter.line(x + 10, foot - 18, x + 5, foot - 36, "n", 2);
+                }
+
+                painter.rect(11, foot - 37, 42, 2, "B");
             }
-        }
+        } else {
+            const eave = foot - 18;
 
-        for (const x of [5, 18, 44, 57]) {
-            painter.rect(x, 68 - Math.max(4, wall + 2), 3, Math.max(4, wall + 2), "b");
-        }
+            frontWall(painter, 5, foot, 54, 18, TIMBER, 4);
 
-        if (done === 2) {
-            for (const x of [10, 22, 34, 46]) {
-                painter.line(x, 48, x + 8, 30, "B", 2);
-                painter.line(x + 16, 48, x + 8, 30, "B", 2);
-            }
-        }
-
-        if (done === 3) {
-            // A deep roof with gilded horns at either end of its ridge.
-            painter.polygon(
-                [
-                    [1, 49],
-                    [9, 14],
-                    [55, 14],
-                    [63, 49],
-                ],
-                "R",
-            );
-
-            for (let y = 18; y < 49; y += 5) {
-                painter.rect(2 + (49 - y) * 0.22, y, 60 - (49 - y) * 0.44, 1, "r");
-            }
-
-            painter.rect(9, 12, 46, 3, "s");
-
-            for (const [x, lean] of [
-                [9, -1],
-                [53, 1],
-            ] as const) {
-                painter.line(x, 13, x + lean * 6, 3, "Y", 2);
+            for (const x of [5, 18, 43, 56]) {
+                painter.rect(x, eave, 3, 18, "b");
+                painter.rect(x, eave, 1, 18, "B");
             }
 
-            painter.rect(26, 52, 12, 16, "b");
-            painter.rect(28, 54, 8, 14, "n");
-            painter.ellipse(32, 54, 5, 3, "n");
+            sideRidgeRoof(painter, 1, eave, 62, 32, THATCH);
+            horns(painter, 5, eave - 22);
+            horns(painter, 59, eave - 22);
 
-            for (const x of [12, 46]) {
-                painter.rect(x, 52, 6, 7, "E");
-                painter.rect(x, 52, 6, 2, "Y");
+            // The smoke hole, with a little roof of its own.
+            if (view === "n") {
+                painter.rect(27, eave - 28, 10, 6, "b");
+                frontGableRoof(painter, 25, eave - 27, 14, 5, 3, TILES, "b");
             }
 
-            for (const x of [21, 40]) {
-                painter.rect(x, 49, 4, 11 + (frame % 2), "u");
-                painter.rect(x + 1, 52, 2, 3, "Y");
+            for (const x of [10, 49]) {
+                litWindow(painter, x, foot - 13, 5, 7);
             }
+
+            if (view === "s") {
+                // The porch: a gable of its own, carried forward over double doors.
+                frontWall(painter, 22, foot + 2, 20, 18, TIMBER, 4);
+                frontGableRoof(painter, 17, foot - 15, 30, 17, 16, TILES, "n");
+                horns(painter, 32, foot - 49);
+                painter.rect(30, foot - 27, 5, 5, "b");
+                painter.rect(31, foot - 26, 3, 3, "E");
+                painter.rect(25, foot - 13, 14, 15, "k");
+                painter.rect(26, foot - 12, 5, 14, "B");
+                painter.rect(33, foot - 12, 5, 14, "B");
+                painter.rect(26, foot - 13, 12, 1, "s");
+                painter.set(30, foot - 5, "Y");
+                painter.set(33, foot - 5, "Y");
+
+                for (const x of [20, 41]) {
+                    painter.rect(x, foot - 15, 3, 17, "b");
+                    painter.rect(x, foot - 15, 1, 17, "n");
+                }
+
+                painter.rect(24, foot + 2, 16, 3, "G");
+                painter.rect(24, foot + 2, 16, 1, "w");
+            } else {
+                for (const x of [23, 36]) {
+                    litWindow(painter, x, foot - 13, 5, 7);
+                }
+            }
+
+            banner(painter, 17, eave + 1, sway);
+            banner(painter, 42, eave + 1, 1 - sway);
         }
 
         painter.outline("k");
-        painter.shadow(34, 74, 33, 3);
+        painter.shadow(34, foot + 6, 33, 4);
 
         return painter.grid;
     });
+
+    // Smoke rises from the hearth within.
+    return done === 3 ? smoking(frames, view === "n" ? 32 : 49, view === "n" ? 17 : 22) : frames;
+}
+
+/** Lays rising smoke over frames that already move. */
+function smoking(frames: KeyGrid[], x: number, y: number): KeyGrid[] {
+    return frames.map((frame, index) => withSmoke(frame, x, y, frames.length)[index]!);
+}
+
+/** The hall end on: its gable towards us, the long roof running back, the doors round to the west. */
+function hallEnd(done: number): KeyGrid[] {
+    const frames = Array.from({ length: done === 3 ? 8 : 1 }, (_, frame) => {
+        const painter = new Painter(48, 92, 3);
+        const foot = 80;
+        const sway = frame % 4 < 2 ? 0 : 1;
+
+        stoneBase(painter, 3, foot, 42, 6);
+
+        if (done < 3) {
+            // The floor reaches as far back as the hall will.
+            painter.rect(5, 38, 38, foot - 38, "G");
+            painter.rect(7, 40, 34, foot - 42, "g");
+
+            for (const x of [5, 40]) {
+                painter.rect(x, 34, 3, 9, "b");
+                painter.rect(x, 52, 3, 9, "b");
+            }
+
+            framing(painter, done, 5, 38, foot);
+
+            if (done === 2) {
+                for (const eave of [foot - 18, 30]) {
+                    painter.line(5, eave, 24, eave - 15, "n", 2);
+                    painter.line(42, eave, 24, eave - 15, "n", 2);
+                    painter.rect(5, eave, 38, 1, "B");
+                }
+
+                painter.rect(23, 15, 2, 48, "B");
+            }
+        } else {
+            const eave = foot - 18;
+
+            frontWall(painter, 5, foot, 38, 18, TIMBER, 4);
+            frontGableRoof(painter, 1, eave, 46, 17, 32, THATCH, "n");
+
+            // Timbering across the gable, and the boards that edge it.
+            painter.rect(12, eave - 6, 24, 1, "b");
+            painter.rect(23, eave - 13, 2, 13, "b");
+            painter.line(1, eave, 24, eave - 17, "R", 2);
+            painter.line(24, eave - 17, 46, eave, "r", 2);
+            horns(painter, 24, eave - 18);
+            horns(painter, 24, eave - 49);
+
+            // The smoke hole astride the ridge.
+            painter.rect(20, eave - 36, 9, 5, "b");
+            frontGableRoof(painter, 18, eave - 35, 13, 5, 5, TILES, "b");
+
+            for (const x of [5, 40]) {
+                painter.rect(x, eave, 3, 18, "b");
+                painter.rect(x, eave, 1, 18, "B");
+            }
+
+            for (const x of [12, 31]) {
+                litWindow(painter, x, foot - 13, 5, 7);
+            }
+
+            banner(painter, 22, eave + 1, sway);
+            awning(painter, TILES, 5, foot - 1);
+        }
+
+        painter.outline("k");
+        painter.shadow(27, foot + 6, 24, 4);
+
+        return painter.grid;
+    });
+
+    return done === 3 ? smoking(frames, 24, 18) : frames;
 }
 
 /** What stands at each kind of old place. */

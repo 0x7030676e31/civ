@@ -162,6 +162,8 @@ function isPlaza(grid: RoadGrid, tx: number, ty: number): boolean {
 interface Neighbourhood {
     segments: Segment[];
     plazas: [number, number][];
+    /** The segments among them that run up to an entrance. */
+    doorways: Segment[];
 }
 
 /** A short path from a road up to the doorway it serves. */
@@ -177,12 +179,14 @@ function approaches(grid: RoadGrid, tx: number, ty: number): Segment[] {
 }
 
 function neighbourhood(grid: RoadGrid, tx: number, ty: number): Neighbourhood | null {
-    const found: Neighbourhood = { segments: [], plazas: [] };
+    const found: Neighbourhood = { segments: [], plazas: [], doorways: [] };
 
     for (let dy = -1; dy <= 1; dy++) {
         for (let dx = -1; dx <= 1; dx++) {
-            found.segments.push(...segmentsFrom(grid, tx + dx, ty + dy));
-            found.segments.push(...approaches(grid, tx + dx, ty + dy));
+            const doorways = approaches(grid, tx + dx, ty + dy);
+
+            found.doorways.push(...doorways);
+            found.segments.push(...segmentsFrom(grid, tx + dx, ty + dy), ...doorways);
 
             if (isPlaza(grid, tx + dx, ty + dy)) {
                 found.plazas.push([(tx + dx + 0.5) * TILE, (ty + dy + 0.5) * TILE]);
@@ -231,9 +235,19 @@ function roadEdge(near: Neighbourhood, x: number, y: number): number {
     return edge;
 }
 
+/** Whether a pixel of road is part of a path to a door that a foundation has covered. */
+function onDoorway(grid: RoadGrid, near: Neighbourhood, x: number, y: number, wobble: number): boolean {
+    return (
+        near.doorways.some((segment) => distanceToSegment(x, y, segment) - HALF_WIDTH + wobble <= 2.5) &&
+        foundationEdge(grid, x, y) <= 3
+    );
+}
+
 /**
  * Paints the roads of an area straight into a ground picture. `lift` says which
  * world row every pixel shows, so that roads follow the shape of the land.
+ * With `doorways` only the paths up to entrances are drawn, where they cross a
+ * foundation: done once those are down, so that no path is buried under them.
  */
 export function paintRoads(
     rgba: Uint8ClampedArray,
@@ -242,6 +256,7 @@ export function paintRoads(
     originX: number,
     originY: number,
     grid: RoadGrid,
+    doorways = false,
 ) {
     const cache = new Map<number, Neighbourhood | null>();
     const columns = size / TILE + 1;
@@ -268,7 +283,7 @@ export function paintRoads(
             const wobble = Math.sin(worldX * 0.23 + worldY * 0.09) * 0.8 + Math.sin(worldY * 0.31) * 0.6;
             const edge = roadEdge(near, worldX + 0.5, worldY + 0.5) + wobble;
 
-            if (edge > 2.5) {
+            if (edge > 2.5 || (doorways && !onDoorway(grid, near, worldX + 0.5, worldY + 0.5, wobble))) {
                 continue;
             }
 

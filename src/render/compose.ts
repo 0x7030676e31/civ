@@ -28,7 +28,7 @@ export function composeChunk(chunk: ChunkData, settlement: Settlement | null, ou
         entrances: (tx, ty) =>
             settlement.entrancesOnto(tx, ty).map((building) => {
                 const { x, y } = entranceOf(building);
-                const [dx, dy] = { s: [0, -2], n: [0, 2], w: [2, 0], e: [-2, 0] }[building.facing ?? "s"];
+                const [dx, dy] = { s: [0, -9], n: [0, 2], w: [8, 4], e: [-8, 4] }[building.facing ?? "s"];
 
                 return { x: x + dx!, y: y + dy! };
             }),
@@ -42,5 +42,9 @@ export function composeChunk(chunk: ChunkData, settlement: Settlement | null, ou
 
     if (settlement.foundations.size) {
         paintFoundations(out, chunk.lift, CHUNK_PX, originX, originY, grid);
+    }
+
+    if (settlement.roads.size && settlement.foundations.size) {
+        paintRoads(out, chunk.lift, CHUNK_PX, originX, originY, grid, true);
     }
 }

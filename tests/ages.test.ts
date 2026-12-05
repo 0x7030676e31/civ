@@ -112,7 +112,8 @@ describe("great works", () => {
 describe("turned buildings", () => {
     test("swap their ground about and put the doorstep on the side they face", () => {
         expect(footprintOf("hide-tent", "w")).toEqual([2, 3]);
-        expect(footprintOf("campfire", "w")).toEqual([2, 1]);
+        expect(footprintOf("campfire", "w")).toEqual([1, 2]);
+        expect(footprintOf("lantern", "w")).toEqual([1, 1]);
 
         for (const facing of TURNS) {
             const world = stocked();
@@ -141,7 +142,7 @@ describe("turned buildings", () => {
         }
     });
 
-    test("every building with a way in can be drawn from every side", () => {
+    test("everything that stands on the grid can be drawn from every side", () => {
         for (const type of [
             "storehouse",
             "hide-tent",
@@ -154,6 +155,16 @@ describe("turned buildings", () => {
             "workshop",
             "granary",
             "flux-altar",
+            "campfire",
+            "totem",
+            "well",
+            "woodpile",
+            "market-stall",
+            "signpost",
+            "lantern",
+            "crop-plot",
+            "cairn",
+            "great-hall",
         ]) {
             for (const facing of ["n", "w", "e"]) {
                 expect(getAnimations(type, facing).idle!.length).toBeGreaterThan(0);

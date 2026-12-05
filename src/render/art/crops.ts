@@ -1,7 +1,7 @@
 import { createRng } from "../../core/rng";
 import type { CropKind } from "../../game/crops";
 import type { KeyGrid } from "../pixels";
-import type { CropStage } from "./buildings";
+import { tilled, type CropStage, type FieldLie } from "./buildings";
 import { Painter } from "./painter";
 
 /** One plant of a crop other than wheat, standing at the foot of its stem. */
@@ -89,44 +89,42 @@ export function wildFrames(kind: CropKind): KeyGrid[] {
 }
 
 /** A tilled field of turnips, barley or maize at some stage of growth. */
-export function fieldFrames(kind: CropKind, stage: CropStage): KeyGrid[] {
+export function fieldFrames(kind: CropKind, stage: CropStage, lie: FieldLie = "s"): KeyGrid[] {
     return Array.from({ length: 4 }, (_, frame) => {
-        const painter = new Painter(66, 40, 6);
+        const field = tilled(lie, 6);
+        const { painter } = field;
         const rng = createRng(77);
-
-        painter.ellipse(33, 22, 31, 16, "B");
-        painter.rect(5, 9, 56, 26, "B");
+        const spacing =
+            kind === "barley" || kind === "rice" ? 4 : kind === "maize" ? 7 : kind === "pumpkin" ? 9 : 6;
+        const plants: [number, number, number][] = [];
 
         for (let row = 0; row < 4; row++) {
-            const y = 13 + row * 7;
-            const spacing =
-                kind === "barley" || kind === "rice" ? 4 : kind === "maize" ? 7 : kind === "pumpkin" ? 9 : 6;
+            // Four furrows, seven pixels apart when they run across.
+            const across = (1 + row * 7) / 24;
 
-            painter.rect(6, y + 2, 54, 1, "b");
-            painter.rect(6, y, 54, 1, "n");
+            field.furrow(across, 2, "b");
+            field.furrow(across, 0, "n");
 
-            for (let x = 9; x < 58; x += spacing) {
-                const at = x + rng.int(0, 1);
-
-                if (stage === "sown") {
-                    if (rng.chance(0.65)) {
-                        painter.set(at, y, "y");
-                    }
-                } else {
-                    const sway = Math.round(Math.sin((frame / 4) * Math.PI * 2 + x * 0.25 + row) * 0.6);
-
-                    plant(painter, kind, stage, at, y + 1, sway);
-                }
+            for (let along = 3; along < field.length - 2; along += spacing) {
+                plants.push([...field.spot(across, along), row]);
             }
         }
 
-        painter.outline("b");
+        // The further plants are drawn first, so that nearer ones stand before them.
+        for (const [start, y, row] of plants.sort((a, b) => a[1] - b[1])) {
+            const x = start + rng.int(0, 1);
 
-        for (const x of [3, 61]) {
-            painter.rect(x, 30, 2, 7, "n");
-            painter.rect(x, 30, 2, 1, "s");
+            if (stage === "sown") {
+                if (rng.chance(0.65)) {
+                    painter.set(x, y, "y");
+                }
+            } else {
+                const sway = Math.round(Math.sin((frame / 4) * Math.PI * 2 + start * 0.25 + row) * 0.6);
+
+                plant(painter, kind, stage, x, y + 1, sway);
+            }
         }
 
-        return painter.grid;
+        return field.finish();
     });
 }

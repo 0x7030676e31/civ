@@ -223,9 +223,9 @@ function hintFor(tool: Exclude<Tool, { kind: "select" }>, turnKey: string): stri
     switch (tool.kind) {
         case "build": {
             const sprite = BUILDABLE.find((entry) => entry.id === tool.type)!;
-            const turns = sprite.door === undefined ? "" : `. ${turnKey} turns it`;
+            const cost = costText(rulesFor(tool.type).cost);
 
-            return `Placing: ${sprite.name} (${costText(rulesFor(tool.type).cost)})${turns}`;
+            return `Placing: ${sprite.name} (${cost}). ${turnKey} turns it`;
         }
 
         case "road":

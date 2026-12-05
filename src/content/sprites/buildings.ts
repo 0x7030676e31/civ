@@ -2,7 +2,7 @@ import * as art from "../../render/art/buildings";
 import { onPlot, withForecourt } from "../../render/art/yards";
 import { cairn, greatHall } from "../../render/art/wonders";
 import type { KeyGrid } from "../../render/pixels";
-import { fieldFrames } from "../../render/art/crops";
+import { fields, raised, TURNED } from "./turned";
 import type { SpriteDef } from "./types";
 
 type Extras = Pick<SpriteDef, "door" | "lights" | "sideLights" | "placement" | "fps">;
@@ -74,6 +74,26 @@ function turning(id: string, footprint: [number, number], paint: SpriteDef["buil
     };
 }
 
+/** The same for a thing with no doorway, drawn side on or from behind where that differs. */
+function spinning(id: string, paint: SpriteDef["build"]): SpriteDef["build"] {
+    return (facing) => {
+        const view = facing === "e" ? "w" : facing === "n" || facing === "w" ? facing : null;
+        const turned = view && TURNED[id]?.[view];
+
+        if (!turned) {
+            return paint();
+        }
+
+        const animations = turned();
+
+        return facing === "e"
+            ? Object.fromEntries(
+                  Object.entries(animations).map(([name, frames]) => [name, frames.map(mirrored)]),
+              )
+            : animations;
+    };
+}
+
 function structure(
     id: string,
     name: string,
@@ -83,7 +103,7 @@ function structure(
     extras: Partial<Extras> = {},
     kind: "building" | "prop" = "building",
 ): SpriteDef {
-    const build = extras.door === undefined ? paint : turning(id, footprint, paint);
+    const build = extras.door === undefined ? spinning(id, paint) : turning(id, footprint, paint);
 
     return {
         id,
@@ -105,6 +125,7 @@ export const BUILDING_SPRITES: SpriteDef[] = [
         fps: 9,
         placement: "ground",
         lights: [{ x: 0, up: 10, radius: 70, color: FIRE, flicker: 1 }],
+        sideLights: [{ x: 0, up: 14, radius: 70, color: FIRE, flicker: 1 }],
     }),
     structure("storehouse", "Storehouse", 1, [3, 2], idle(art.storehouse), {
         door: 0,
@@ -190,26 +211,23 @@ export const BUILDING_SPRITES: SpriteDef[] = [
     }),
 ];
 
-/** The stages of a great work, and the work finished. */
-const raised = (stage: (done: number) => KeyGrid[]) => () => ({
-    stage0: stage(0),
-    stage1: stage(1),
-    stage2: stage(2),
-    idle: stage(3),
-});
-
 export const PROP_SPRITES: SpriteDef[] = [
-    structure("cairn", "Great Cairn", 1, [3, 2], raised(cairn), {
+    structure("cairn", "Great Cairn", 1, [3, 2], () => raised(cairn), {
         fps: 4,
         placement: "ground",
-        lights: [{ x: 0, up: 30, radius: 46, color: FIRE, flicker: 0.3 }],
+        lights: [{ x: 0, up: 51, radius: 46, color: FIRE, flicker: 0.6 }],
+        sideLights: [{ x: 0, up: 55, radius: 46, color: FIRE, flicker: 0.6 }],
     }),
-    structure("great-hall", "Great Hall", 2, [4, 3], raised(greatHall), {
+    structure("great-hall", "Great Hall", 2, [4, 3], () => raised(greatHall), {
         fps: 5,
         placement: "ground",
         lights: [
             { x: -18, up: 14, radius: 40, color: WINDOW },
             { x: 18, up: 14, radius: 40, color: WINDOW },
+        ],
+        sideLights: [
+            { x: -9, up: 15, radius: 40, color: WINDOW },
+            { x: 9, up: 15, radius: 40, color: WINDOW },
         ],
     }),
     structure(
@@ -218,34 +236,18 @@ export const PROP_SPRITES: SpriteDef[] = [
         1,
         [2, 1],
         idle(art.totem),
-        { fps: 2, placement: "ground", lights: [{ x: 0, up: 28, radius: 26, color: FIRE, flicker: 0.3 }] },
+        {
+            fps: 2,
+            placement: "ground",
+            lights: [{ x: 0, up: 28, radius: 26, color: FIRE, flicker: 0.3 }],
+            sideLights: [{ x: -2, up: 34, radius: 26, color: FIRE, flicker: 0.3 }],
+        },
         "prop",
     ),
     structure("granary", "Granary", 2, [3, 2], idle(art.granary), { fps: 1, door: 0 }, "building"),
     structure("well", "Well", 2, [2, 1], idle(art.well), { fps: 1 }, "prop"),
     structure("woodpile", "Woodpile", 1, [2, 1], idle(art.woodpile), { fps: 1, placement: "ground" }, "prop"),
-    structure(
-        "crop-plot",
-        "Field",
-        1,
-        [4, 2],
-        () => ({
-            // The plain names are wheat; other crops carry theirs in front.
-            idle: art.cropStage("ripe"),
-            growing: art.cropStage("growing"),
-            sown: art.cropStage("sown"),
-            ...Object.fromEntries(
-                (["turnip", "barley", "pumpkin", "maize", "rice"] as const).flatMap((kind) =>
-                    (["ripe", "growing", "sown"] as const).map((stage) => [
-                        `${kind}-${stage}`,
-                        fieldFrames(kind, stage),
-                    ]),
-                ),
-            ),
-        }),
-        { fps: 3, placement: "ground" },
-        "prop",
-    ),
+    structure("crop-plot", "Field", 1, [4, 2], () => fields(), { fps: 3, placement: "ground" }, "prop"),
     structure(
         "lantern",
         "Lantern",
@@ -261,7 +263,12 @@ export const PROP_SPRITES: SpriteDef[] = [
         2,
         [2, 1],
         idle(art.marketStall),
-        { fps: 1, placement: "street", lights: [{ x: -3, up: 16, radius: 32, color: WINDOW }] },
+        {
+            fps: 1,
+            placement: "street",
+            lights: [{ x: -3, up: 16, radius: 32, color: WINDOW }],
+            sideLights: [{ x: -5, up: 18, radius: 32, color: WINDOW }],
+        },
         "prop",
     ),
     structure("signpost", "Signpost", 1, [1, 1], idle(art.signpost), { fps: 1, placement: "street" }, "prop"),

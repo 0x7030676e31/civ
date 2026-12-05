@@ -157,6 +157,8 @@ export const BUILDING_RULES: Record<string, BuildingRules> = {
 
     "ward-stone": rules(2, "order", 0, 15, "Holds rifts outside its ring while it has 1 Flux a day to burn"),
     campfire: rules(1, "order", 4, 0, "The heart of the settlement. There is only ever one"),
+    "log-seat": rules(1, "decor", 3, 0, "Somewhere to sit by the fire of an evening"),
+    "cook-pot": rules(1, "decor", 3, 2, "Something warm on the go"),
     totem: rules(1, "order", 12, 4, "Something to believe in: calms a little around it"),
     lantern: rules(1, "order", 4, 0, "Lights the way, keeps wolves wary and calms a little"),
     well: rules(2, "order", 4, 12, "Water to fight fires nearby, and a little calm"),
@@ -173,6 +175,9 @@ BUILDING_RULES.campfire!.most = 1;
 Object.assign(BUILDING_RULES["ward-stone"]!, { most: 6, flux: 5 });
 Object.assign(BUILDING_RULES.cairn!, { most: 1, stages: 3 });
 Object.assign(BUILDING_RULES["great-hall"]!, { most: 1, stages: 3 });
+
+/** Things that only make a place pleasant: they add nothing to the weight of chaos, and do not burn. */
+export const SCENERY = ["log-seat", "cook-pot"];
 
 export function rulesFor(type: string): BuildingRules {
     return BUILDING_RULES[type] ?? rules(1, "decor", 0, 0, "");

@@ -1,5 +1,6 @@
 import * as art from "../../render/art/buildings";
 import { fluxVault, type Fill } from "../../render/art/flux";
+import { logSeat } from "../../render/art/hearth";
 import { fieldFrames } from "../../render/art/crops";
 import * as side from "../../render/art/turned";
 import { cairn, greatHall, type View } from "../../render/art/wonders";
@@ -45,7 +46,7 @@ export function vault(view: "s" | "n" | "w" = "s"): Animations {
 
 /** Pictures of the things without a doorway, from behind and side on. What is missing looks as from the front. */
 export const TURNED: Record<string, Partial<Record<"n" | "w", () => Animations>>> = {
-    campfire: { w: () => ({ idle: side.campfireSide() }) },
+    "log-seat": { n: () => ({ idle: logSeat("n") }), w: () => ({ idle: logSeat("w") }) },
     "flux-vault": { n: () => vault("n"), w: () => vault("w") },
     totem: {
         n: () => ({ idle: side.totemTurned("n") }),

@@ -193,6 +193,13 @@ Spring / summer / autumn / winter, with biome-specific weather (blizzards, monso
 - **Parked:** artifacts stay a plain count for now. More beasts, rifts, buildings and events are planned next;
   concept sheets are in `docs/concepts/`.
 
+### 3.14 The founding camp (decided and built)
+- Laid out to suit its land (`src/settlement/village.ts`): homes about the hearth, the camp open towards water,
+  stores to the woods, fields to the open side, and only a short way out between two lamps (a long road to the
+  shore was rejected).
+- The campfire is a 3×2 cooking hearth. After dark people sit about it, on log seats or the ground, until
+  half past ten. Log seats and cooking pots are scenery: no chaos, no fire.
+
 ## 4. Eras
 
 Ten eras, numbered in Roman numerals (CIV = 104: the Grand Chaos tears through in "year 104" of the final age). Chaos goes through four phases across them.

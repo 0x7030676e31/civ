@@ -293,11 +293,31 @@ export class Settlement {
 
     /** The building that blocks a tile, if any. */
     obstacleAt(tx: number, ty: number): Building | undefined {
-        return this.lookUp(this.solid, tx, ty);
+        const found = this.lookUp(this.solid, tx, ty);
+
+        // A seat is something to step over, not to walk round.
+        return found?.type === "log-seat" ? undefined : found;
     }
 
     hasRoad(tx: number, ty: number): boolean {
         return this.roads.has(tileKey(tx, ty));
+    }
+
+    /** Whether a tile lies under a campfire that stands in the middle of paving, which then runs beneath it. */
+    isHearthGround(tx: number, ty: number): boolean {
+        const found = this.lookUp(this.solid, tx, ty);
+
+        if (found?.type !== "campfire") {
+            return false;
+        }
+
+        let paved = 0;
+
+        for (let x = found.tx - 1; x <= found.tx + found.width; x++) {
+            paved += Number(this.hasRoad(x, found.ty - 1)) + Number(this.hasRoad(x, found.ty + found.height));
+        }
+
+        return paved >= found.width;
     }
 
     hasFoundation(tx: number, ty: number): boolean {
@@ -918,8 +938,8 @@ export class Settlement {
     }
 
     /**
-     * Gives turned buildings saved with an older shape the one they have now, growing
-     * away from their door. Where there is no room for that they keep the old one.
+     * Gives buildings saved with an older shape the one they have now, growing away
+     * from their door. Where there is no room for that they keep the old one.
      */
     private refit() {
         for (const building of [...this.buildings.values()]) {

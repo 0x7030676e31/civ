@@ -113,7 +113,8 @@ describe("turned buildings", () => {
     test("swap their ground about and put the doorstep on the side they face", () => {
         expect(footprintOf("hide-tent", "w")).toEqual([3, 2]);
         expect(footprintOf("temple", "w")).toEqual([3, 3]);
-        expect(footprintOf("campfire", "w")).toEqual([1, 2]);
+        expect(footprintOf("campfire", "w")).toEqual([3, 2]);
+        expect(footprintOf("totem", "w")).toEqual([1, 2]);
         expect(footprintOf("lantern", "w")).toEqual([1, 1]);
 
         for (const facing of TURNS) {

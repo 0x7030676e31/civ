@@ -53,7 +53,7 @@ export function fluxJar(fill: Fill): KeyGrid[] {
             for (const [x, y, beat] of [
                 [2, -1, 0],
                 [14, 1, 1],
-                [9, -3, 2],
+                [9, -2, 2],
                 [4, 3, 3],
             ] as const) {
                 painter.set(x, y - ((frame + beat) % 4 === 0 ? 1 : 0), "M");

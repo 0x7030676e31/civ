@@ -20,9 +20,9 @@ export function composeChunk(chunk: ChunkData, settlement: Settlement | null, ou
     }
 
     const grid: RoadGrid = {
-        hasRoad: (tx, ty) => settlement.hasRoad(tx, ty),
+        hasRoad: (tx, ty) => settlement.hasRoad(tx, ty) || settlement.isHearthGround(tx, ty),
         hasFoundation: (tx, ty) => settlement.hasFoundation(tx, ty),
-        roadTier: (tx, ty) => settlement.roadTier(tx, ty),
+        roadTier: (tx, ty) => settlement.roadTier(tx, ty) || (settlement.isHearthGround(tx, ty) ? 1 : 0),
         floorTier: (tx, ty) => settlement.floorTier(tx, ty),
         // The path runs a little way in under the doorway, whichever way it looks.
         entrances: (tx, ty) =>

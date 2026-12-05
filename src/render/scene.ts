@@ -333,7 +333,7 @@ function addPeople(scene: Scene, world: World, time: number, selected: number | 
         }
 
         const moving = walker.moving;
-        const animation = `${working ? "work" : moving ? "walk" : "idle"}-${walker.facing}`;
+        const animation = `${villager.sitting ? "sit" : working ? "work" : moving ? "walk" : "idle"}-${walker.facing}`;
 
         scene.ground.push({
             // Walking frames follow the walker's own gait, which slows among the trees without skipping.
@@ -346,11 +346,12 @@ function addPeople(scene: Scene, world: World, time: number, selected: number | 
             x: walker.x,
             footY,
             flip: walker.flip,
+            altitude: villager.sitting ? villager.seatLift : 0,
         });
 
         if (villager.hurt > 0) {
             scene.air.push({ image: frameAt("icon-hurt", 0), x: walker.x, footY, altitude: 24 });
-        } else if (load) {
+        } else if (load && !villager.sitting) {
             scene.air.push({
                 image: bundleImage(load.resource),
                 x: walker.x,

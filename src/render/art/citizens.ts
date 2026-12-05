@@ -46,6 +46,8 @@ interface Pose {
     /** Tool arm position while working: 0 raised, 1 struck. Undefined when not working. */
     swing?: number;
     blink?: boolean;
+    /** Sat down, with the knees up. */
+    sit?: boolean;
 }
 
 const WALK: Pose[] = [
@@ -62,6 +64,13 @@ const IDLE: Pose[] = [
     { legs: [0, 0], bob: 0 },
     { legs: [0, 0], bob: 1 },
     { legs: [0, 0], bob: 1, blink: true },
+];
+
+const SIT: Pose[] = [
+    { legs: [0, 0], bob: 3, sit: true },
+    { legs: [0, 0], bob: 3, sit: true },
+    { legs: [0, 0], bob: 4, sit: true },
+    { legs: [0, 0], bob: 3, sit: true, blink: true },
 ];
 
 const WORK: Pose[] = [
@@ -164,8 +173,21 @@ function drawCitizen(look: Appearance, facing: Facing, pose: Pose): KeyGrid {
     const headY = shoulder - 4;
     const side = facing === "side";
 
-    // Legs
-    pose.legs.forEach((swing, index) => {
+    // Legs: sat down they stretch out before the body, if they can be seen at all.
+    if (pose.sit) {
+        if (side) {
+            painter.line(CENTER - 1, hip + 1, CENTER + 5, hip + 1, "B", 2);
+            painter.line(CENTER + 5, hip + 1, CENTER + 6, GROUND - 1, "b", 2);
+            painter.rect(CENTER + 5, GROUND - 1, 3, 2, "b");
+        } else if (facing === "down") {
+            for (const x of [CENTER - 4, CENTER + 2]) {
+                painter.rect(x, hip + 1, 3, 3, "B");
+                painter.rect(x, GROUND - 1, 3, 2, "b");
+            }
+        }
+    }
+
+    (pose.sit ? [] : pose.legs).forEach((swing, index) => {
         const base = side ? CENTER - 1 : CENTER - 3 + index * 4;
         const footX = side ? base + swing * 3.5 : base;
         const footY =
@@ -296,7 +318,10 @@ function drawCitizen(look: Appearance, facing: Facing, pose: Pose): KeyGrid {
     }
 
     painter.outline("k");
-    painter.shadow(CENTER + 1, GROUND + 0.5, 7, 2.2);
+
+    if (!pose.sit) {
+        painter.shadow(CENTER + 1, GROUND + 0.5, 7, 2.2);
+    }
 
     return painter.grid;
 }
@@ -310,6 +335,7 @@ export function citizenAnimations(role: string): Record<string, KeyGrid[]> {
         animations[`walk-${facing}`] = WALK.map((pose) => drawCitizen(look, facing, pose));
         animations[`idle-${facing}`] = IDLE.map((pose) => drawCitizen(look, facing, pose));
         animations[`work-${facing}`] = WORK.map((pose) => drawCitizen(look, facing, pose));
+        animations[`sit-${facing}`] = SIT.map((pose) => drawCitizen(look, facing, pose));
     }
 
     animations.work = animations["work-side"]!;

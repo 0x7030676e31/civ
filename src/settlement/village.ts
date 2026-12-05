@@ -4,32 +4,92 @@ import { LEVEL_GROUND } from "../world/land";
 import type { Clearing } from "../world/vegetation";
 import { TILE, type WorldGen } from "../world/worldgen";
 import { findPath, roadCost } from "./navigation";
-import { doorOf, footprintOf, placementOf, type Settlement } from "./settlement";
+import { doorOf, footprintOf, placementOf, type Facing4, type Settlement } from "./settlement";
 import type { Tile } from "./tiles";
 
 const BUILDABLE: BiomeId[] = ["grassland", "forest", "savanna", "steppe", "taiga"];
 const WATER: BiomeId[] = ["lake", "shallows", "ocean", "deepOcean"];
 
-/** The founding camp: building type and the top left tile of its footprint, from the centre. */
-const LAYOUT: [string, number, number][] = [
-    ["campfire", -1, 0],
-    ["storehouse", 3, -3],
-    ["hide-tent", -7, -3],
-    ["hide-tent", -9, 2],
-    ["hide-tent", -3, -5],
-    ["woodpile", 7, -2],
-    ["crop-plot", 4, 4],
-    ["crop-plot", 9, 4],
-];
+type Side = "n" | "e" | "s" | "w";
 
-/** Street items, placed on whatever road ends up nearest the wanted spot. */
-const STREET: [string, number, number][] = [
-    ["lantern", -3, 3],
-    ["lantern", 2, 3],
-];
+const SIDES: Record<Side, [number, number]> = { n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0] };
+const OPPOSITE: Record<Side, Side> = { n: "s", e: "w", s: "n", w: "e" };
 
-/** The trodden ground around the campfire: corner tiles. */
-const SQUARE = { left: -2, top: 1, right: 1, bottom: 2 };
+/** Places about the hearth: where a building's corner goes, which way it looks and which sides it is on. */
+const SLOTS = {
+    north: { at: [-1, -7], facing: "s", sides: "n" },
+    northWest: { at: [-8, -5], facing: "s", sides: "nw" },
+    northEast: { at: [6, -5], facing: "s", sides: "ne" },
+    west: { at: [-9, 0], facing: "e", sides: "w" },
+    east: { at: [8, 0], facing: "w", sides: "e" },
+    southWest: { at: [-8, 5], facing: "e", sides: "sw" },
+    southEast: { at: [6, 5], facing: "w", sides: "se" },
+} as const;
+
+type Slot = keyof typeof SLOTS;
+
+const STORE_SLOTS: Record<Side, Slot[]> = {
+    w: ["west", "northWest", "southWest"],
+    e: ["east", "northEast", "southEast"],
+    n: ["northEast", "northWest", "north"],
+    s: ["southEast", "southWest"],
+};
+
+const FIELDS: Record<Side, [number, number][]> = {
+    n: [
+        [-7, -12],
+        [2, -12],
+    ],
+    s: [
+        [-7, 9],
+        [2, 9],
+    ],
+    e: [
+        [13, -3],
+        [13, 2],
+    ],
+    w: [
+        [-17, -3],
+        [-17, 2],
+    ],
+};
+
+/** What lies each way from a site: how near the water comes, and how wooded it is. */
+export function surveySite(gen: WorldGen, site: Tile) {
+    const look = (side: Side) => {
+        const [vx, vy] = SIDES[side];
+        let water = Infinity;
+        let woods = 0;
+
+        for (let far = 8; far <= 44; far += 2) {
+            for (let off = -Math.floor(far * 0.6); off <= far * 0.6; off += 4) {
+                const tx = site.tx + vx * far + (vy ? off : 0);
+                const ty = site.ty + vy * far + (vx ? off : 0);
+                const fields = gen.fields(tx, ty);
+                const biome = gen.classify(fields);
+
+                if (WATER.includes(biome)) {
+                    water = Math.min(water, far);
+                } else {
+                    woods += biome === "forest" || biome === "taiga" ? 1 : fields.grove > 0.12 ? 0.6 : 0;
+                }
+            }
+        }
+
+        return { side, water, woods };
+    };
+
+    const all = (Object.keys(SIDES) as Side[]).map(look);
+    const wet = [...all].sort((a, b) => a.water - b.water)[0]!;
+    const water = wet.water < 40 ? wet.side : null;
+    const woods = all.filter((entry) => entry.side !== water).sort((a, b) => b.woods - a.woods)[0]!.side;
+    const front: Side = water ?? OPPOSITE[woods];
+    const open =
+        (["e", "s", "w", "n"] as Side[]).find((side) => side === OPPOSITE[woods] && side !== front) ??
+        (["e", "w", "s", "n"] as Side[]).find((side) => side !== front && side !== woods)!;
+
+    return { water, woods, front, open };
+}
 
 /** Whether the whole village fits here on level, buildable ground. */
 function isOpenSite(gen: WorldGen, x: number, y: number): boolean {
@@ -99,9 +159,9 @@ export function siteClearing(site: Tile): Clearing {
     return { x: site.tx * TILE + 8, y: site.ty * TILE + 4, radiusX: 275, radiusY: 175 };
 }
 
-/** Builds as close to the wanted spot as the ground allows. */
-function placeNear(settlement: Settlement, type: string, tx: number, ty: number) {
-    const [width, height] = footprintOf(type);
+/** Builds as close to the wanted spot as the ground allows, leaving its doorstep free. */
+function placeNear(settlement: Settlement, type: string, tx: number, ty: number, facing: Facing4 = "s") {
+    const [width, height] = footprintOf(type, facing);
 
     for (let radius = 0; radius <= 4; radius++) {
         for (let dy = -radius; dy <= radius; dy++) {
@@ -110,58 +170,87 @@ function placeNear(settlement: Settlement, type: string, tx: number, ty: number)
                     continue;
                 }
 
-                // Leave the row in front of the door free, so that every building can be reached.
                 const area = { tx: tx + dx, ty: ty + dy, width, height };
+                const door = doorOf({ ...area, id: 0, type, facing });
+                const step = { tx: door.tx, ty: door.ty, width: 1, height: 1 };
 
-                if (settlement.canBuild({ ...area, height: height + 1 }, type)) {
-                    settlement.build(type, area);
-
-                    return;
-                }
-            }
-        }
-    }
-}
-
-/** Puts a street item on the nearest paved tiles that have room for it. */
-function placeOnStreet(settlement: Settlement, type: string, tx: number, ty: number) {
-    const [width, height] = footprintOf(type);
-
-    for (let radius = 0; radius <= 5; radius++) {
-        for (let dy = -radius; dy <= radius; dy++) {
-            for (let dx = -radius; dx <= radius; dx++) {
-                const area = { tx: tx + dx, ty: ty + dy, width, height };
-
-                // Doorways stay free, and the founders keep their lamps on the road itself.
                 if (
-                    settlement.isPaved(area.tx, area.ty) &&
-                    !settlement.entrancesOnto(area.tx, area.ty).length &&
-                    settlement.build(type, area)
+                    settlement.canBuild(area, type) &&
+                    (placementOf(type) !== "foundation" || settlement.canBuild(step, type))
                 ) {
-                    return;
+                    return settlement.build(type, area, undefined, facing);
                 }
             }
         }
     }
+
+    return null;
 }
 
-/** Lays out the starting village on the grid, with a square and a path to every door. */
+/**
+ * Lays out the starting camp to suit the land. The hearth is the middle of it and
+ * the homes stand about it, looking in. The camp opens towards water where there
+ * is any, the stores go on the side of the woods and the fields on the open side.
+ */
 export function foundVillage(settlement: Settlement, site: Tile, rng: Rng) {
-    for (const [type, dx, dy] of LAYOUT) {
-        placeNear(settlement, type, site.tx + dx, site.ty + dy);
+    const gen = settlement.terrain.gen;
+    const { woods, front, open } = surveySite(gen, site);
+    const at = (dx: number, dy: number) => ({ tx: site.tx + dx, ty: site.ty + dy });
+    const put = (type: string, dx: number, dy: number, facing: Facing4 = "s") =>
+        placeNear(settlement, type, site.tx + dx, site.ty + dy, facing);
+
+    put("campfire", -1, 0);
+
+    // Seats on every side of the fire but the one the camp opens to.
+    const seats: Record<Side, [number, number, Facing4]> = {
+        n: [-1, -2, "s"],
+        s: [0, 3, "n"],
+        w: [-3, 0, "e"],
+        e: [3, 0, "w"],
+    };
+
+    for (const side of (Object.keys(seats) as Side[]).filter((side) => side !== front)) {
+        put("log-seat", ...seats[side]);
     }
 
-    const square: Tile[] = [];
+    const free = (slot: Slot) => !SLOTS[slot].sides.includes(front);
+    const store = STORE_SLOTS[woods].find(free) ?? (Object.keys(SLOTS) as Slot[]).find(free)!;
+    const [sx, sy] = SLOTS[store].at;
+    const storehouse = put("storehouse", sx, sy, SLOTS[store].facing);
 
-    for (let dy = SQUARE.top; dy <= SQUARE.bottom; dy++) {
-        for (let dx = SQUARE.left; dx <= SQUARE.right; dx++) {
-            square.push({ tx: site.tx + dx, ty: site.ty + dy });
+    if (storehouse) {
+        const [vx, vy] = SIDES[woods];
+
+        put("woodpile", sx + vx * 5, sy + vy * 4 + (vx ? 0 : 0));
+    }
+
+    const homes = (Object.keys(SLOTS) as Slot[]).filter((slot) => free(slot) && slot !== store).slice(0, 3);
+
+    for (const slot of homes) {
+        const [dx, dy] = SLOTS[slot].at;
+
+        put("hide-tent", dx, dy, SLOTS[slot].facing);
+    }
+
+    for (const [dx, dy] of FIELDS[open]) {
+        put("crop-plot", dx, dy);
+    }
+
+    // The trodden ground about the hearth.
+    const plaza: Tile[] = [];
+
+    for (let dy = -3; dy <= 5; dy++) {
+        for (let dx = -5; dx <= 5; dx++) {
+            if ((dx / 4.6) ** 2 + ((dy - 0.7) / 3.4) ** 2 <= 1) {
+                plaza.push(at(dx, dy));
+            }
         }
     }
 
-    settlement.pave(square);
+    settlement.pave(plaza);
 
-    const hub = { tx: site.tx, ty: site.ty + 2 };
+    const [fx, fy] = SIDES[front];
+    const hub = at(fx * 4, fy < 0 ? -2 : fy > 0 ? 4 : 1);
     const doors = [...settlement.buildings.values()]
         .filter((building) => placementOf(building.type) === "foundation")
         .map(doorOf)
@@ -179,7 +268,24 @@ export function foundVillage(settlement: Settlement, site: Tile, rng: Rng) {
         store.store = { level: 1, goods: ["grain"] };
     }
 
-    for (const [type, dx, dy] of STREET) {
-        placeOnStreet(settlement, type, site.tx + dx, site.ty + dy);
+    // A short way out on the side the camp opens to, between two lamps. No road is laid beyond them.
+    const gate = at(fx * 7, fy < 0 ? -5 : fy > 0 ? 7 : 1);
+    const way = findPath(hub, gate, roadCost(settlement));
+
+    if (way) {
+        settlement.pave([hub, ...way]);
+    }
+
+    for (const side of [-1, 1]) {
+        for (let off = 1; off <= 3; off++) {
+            const spot = { tx: gate.tx + (fy ? side * off : 0), ty: gate.ty + (fx ? side * off : 0) };
+
+            if (
+                settlement.hasPathBy(spot.tx, spot.ty) &&
+                settlement.build("lantern", { ...spot, width: 1, height: 1 })
+            ) {
+                break;
+            }
+        }
     }
 }

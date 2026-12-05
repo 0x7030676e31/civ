@@ -1,5 +1,5 @@
 import type { KeyGrid } from "../pixels";
-import { drum, flame, frontWall, TIMBER } from "./buildings";
+import { drum, frontWall, TIMBER } from "./buildings";
 import { Painter } from "./painter";
 
 /*
@@ -7,30 +7,6 @@ import { Painter } from "./painter";
  * narrow plot reaching back, with their front to the west; whatever looks the
  * same from behind has no picture of its own for that.
  */
-
-export function campfireSide(): KeyGrid[] {
-    return Array.from({ length: 6 }, (_, frame) => {
-        const painter = new Painter(18, 38, 3);
-        const phase = (frame / 6) * Math.PI * 2;
-        const ring = Array.from({ length: 12 }, (_, stone) => (stone / 12) * Math.PI * 2);
-        const lay = (angle: number) =>
-            painter.ball(9 + Math.cos(angle) * 6.5, 26 + Math.sin(angle) * 8, 2.3, 1.8, ["g", "G", "w"]);
-
-        ring.filter((angle) => Math.sin(angle) < 0).forEach(lay);
-        painter.line(5, 21, 13, 31, "B", 3);
-        painter.line(13, 21, 5, 31, "n", 3);
-        flame(painter, 9, 25, 4.5, phase);
-        flame(painter, 8, 21, 2.5, phase + 2);
-        flame(painter, 10, 30, 2.5, phase + 4);
-        ring.filter((angle) => Math.sin(angle) >= 0).forEach(lay);
-        painter.outline("k");
-        painter.set(7 + Math.sin(phase) * 3, 12 - (frame % 3) * 2, "Y");
-        painter.set(13 - Math.cos(phase) * 2, 14 - ((frame + 1) % 4), "E");
-        painter.shadow(10, 30, 9, 7);
-
-        return painter.grid;
-    });
-}
 
 /** The carved post side on, or from behind where no face is to be seen. */
 export function totemTurned(view: "n" | "w"): KeyGrid[] {

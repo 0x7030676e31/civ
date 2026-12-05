@@ -1,3 +1,5 @@
+import { seatsAbout } from "./evening";
+import { tileOf } from "./tiles";
 import { OUTBREAKS, within } from "../chaos/outbreaks";
 import { CROPS } from "../game/crops";
 import { SITES } from "./sites";
@@ -85,6 +87,10 @@ export class Villager {
     fighting: number | null = null;
     /** The outbreak they have been sent to contain, if any. */
     mission: number | null = null;
+    /** Sat by the fire of an evening. */
+    sitting = false;
+    /** How high the seat holds them, in pixels. */
+    seatLift = 0;
     /** Seeds they have gone out to fetch, if any. */
     errand: Errand | null = null;
 
@@ -172,6 +178,7 @@ export class Villager {
 
     /** Sends them to an outbreak, or calls them back. */
     send(mission: number | null) {
+        this.sitting = false;
         this.mission = mission;
         this.drop();
         this.sulking = 0;
@@ -435,12 +442,14 @@ export class Villager {
 
     /** Stops work for a while. */
     sulk(seconds: number, activity = "Sulking after a quarrel") {
+        this.sitting = false;
         this.drop();
         this.sulking = seconds;
         this.activity = activity;
     }
 
     wound(seconds: number) {
+        this.sitting = false;
         this.drop();
         this.hurt = seconds;
         this.pause = 0;
@@ -490,6 +499,59 @@ export class Villager {
         return true;
     }
 
+    /** Between dark and bed, whoever is about drifts to the fire and sits down by it. */
+    private gather(world: World, delta: number): boolean {
+        const { conditions, sky } = world;
+        const evening = conditions.night && !conditions.storm && sky.hour > 12 && sky.hour < 22.5;
+        // Whatever is still in hand at nightfall is set down beside them till morning.
+        const free = !this.hurt && this.mission === null && !this.errand && !NIGHT_JOBS.includes(this.job);
+        const place = evening && free ? seatsAbout(world)[world.villagers.indexOf(this)] : undefined;
+
+        if (!place) {
+            this.sitting = false;
+
+            return false;
+        }
+
+        if (this.sitting) {
+            return true;
+        }
+
+        if (this.plan) {
+            this.drop();
+        }
+
+        this.indoors = null;
+        this.refuge = null;
+        this.activity = "Sitting by the fire";
+
+        const tile = tileOf(place.x, place.y);
+        const here = this.walker.tile;
+
+        if (Math.abs(here.tx - tile.tx) <= 1 && Math.abs(here.ty - tile.ty) <= 1 && !this.walker.moving) {
+            this.walker.x = place.x;
+            this.walker.y = place.y;
+            this.walker.facing = place.facing;
+            this.walker.flip = place.flip;
+            this.sitting = true;
+            this.seatLift = place.lift;
+
+            return true;
+        }
+
+        if (!this.walker.moving) {
+            this.pause -= delta;
+
+            if (this.pause <= 0 && !this.walker.goTo(world.settlement, tile, 4000)) {
+                this.pause = 3;
+            }
+        }
+
+        this.walker.update(world.settlement, delta);
+
+        return true;
+    }
+
     private wantsCover(conditions: Conditions): boolean {
         if (this.hurt > 0) {
             return true;
@@ -524,6 +586,7 @@ export class Villager {
             this.comeHome(world, delta) ||
             this.roam(world, delta)
         ) {
+            this.sitting = false;
             this.indoors = null;
             this.refuge = null;
 
@@ -533,6 +596,10 @@ export class Villager {
         if (this.sulking > 0) {
             this.sulking -= delta;
 
+            return;
+        }
+
+        if (this.gather(world, delta)) {
             return;
         }
 

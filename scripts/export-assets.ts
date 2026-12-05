@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { renderSfx, encodeWav } from "../src/audio/synth";
 import { SEASONS } from "../src/content/palette";
 import { SFX } from "../src/content/sfx";
+import { campfire } from "../src/render/art/buildings";
 import { paintPlant, type PlantKind } from "../src/render/art/vegetation";
 import { blit, buildLookup, createGrid, gridToRgba, packRow, type KeyGrid } from "../src/render/pixels";
 import { getAnimations, SPRITE_DEFS } from "../src/render/sprites";
@@ -91,7 +92,8 @@ for (const season of SEASONS) {
     save(join(assetDir, `nature-${season}.png`), stack(rows));
 }
 
-save(join(publicDir, "favicon.png"), getAnimations("campfire").idle![0]!, 2);
+// The tab icon stays the plain little fire: it still reads when very small.
+save(join(publicDir, "favicon.png"), campfire()[0]!, 2);
 
 if (previewDir) {
     for (const [kind, rows] of Object.entries(previews)) {

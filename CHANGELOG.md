@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.14.1: A camp that fits its land
+
+### The starting village
+
+- New settlements are **laid out to suit their land**: the camp opens towards the nearest water, with a short
+  way out between two lamps, the stores stand on the wooded side and the fields on the open side
+- The tents stand about the fire and look in, on a trodden plaza
+- The campfire is now a **great cooking hearth**, three tiles wide
+
+### Evenings
+
+- After dark, people **sit down by the fire** for a while before going to bed
+
+### Building
+
+- **Log seats** and **cooking pots** can be built, under Street. They are there to be enjoyed: they add nothing
+  to chaos and do not burn
+
+### Fixed
+
+- A sparkle over a brimming flux jar no longer runs off its picture
+
+Saves from v0.14.0 still load, and their campfire takes the new shape. Only new settlements get the new layout.
+
 ## v0.14.0: Flux in hand
 
 ### Flux

@@ -1,5 +1,5 @@
 import { LOOSE_CHAOS } from "../game/flux";
-import { FLOOR_CALM } from "../game/resources";
+import { FLOOR_CALM, SCENERY } from "../game/resources";
 import { looseFlux } from "../settlement/flux";
 import { boostOf, inUse } from "../settlement/settlement";
 import type { World } from "../settlement/world";
@@ -38,9 +38,10 @@ export function pressureOn(world: World): Pressure {
     const beds = built.reduce((sum, entry) => sum + settlement.bedsIn(entry), 0);
     const crowded = Math.max(0, world.villagers.length - beds);
     // A good foundation keeps what stands on it in order.
-    const bulk = built.reduce((sum, entry) => sum + 1 - FLOOR_CALM[settlement.floorUnder(entry)]!, 0);
+    const weighty = built.filter((entry) => !SCENERY.includes(entry.type));
+    const bulk = weighty.reduce((sum, entry) => sum + 1 - FLOOR_CALM[settlement.floorUnder(entry)]!, 0);
     const paved = [...settlement.roads.values()].reduce((sum, tier) => sum + (tier === 3 ? 0.5 : 1), 0);
-    const kinds = new Set(built.map((building) => building.type)).size;
+    const kinds = new Set(weighty.map((building) => building.type)).size;
 
     const sources = [
         force("The world itself", 5, "There is always some chaos"),

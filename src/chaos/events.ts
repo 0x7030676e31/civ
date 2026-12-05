@@ -1,3 +1,4 @@
+import { SCENERY } from "../game/resources";
 import { getSpriteDef } from "../render/sprites";
 import type { Building } from "../settlement/settlement";
 import type { Villager } from "../settlement/people";
@@ -40,7 +41,9 @@ export function flammable(building: Building) {
     return (
         !building.site &&
         !building.fire &&
-        !["campfire", "crop-plot", "lantern", "signpost", "ward-stone", "flux-jar"].includes(building.type)
+        !["campfire", "crop-plot", "lantern", "signpost", "ward-stone", "flux-jar", ...SCENERY].includes(
+            building.type,
+        )
     );
 }
 

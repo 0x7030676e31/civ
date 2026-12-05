@@ -2,6 +2,7 @@ import * as art from "../../render/art/buildings";
 import { onPlot, withForecourt } from "../../render/art/yards";
 import { cairn, greatHall } from "../../render/art/wonders";
 import { fluxJar, wardStone } from "../../render/art/flux";
+import { cookPot, hearth, logSeat } from "../../render/art/hearth";
 import type { KeyGrid } from "../../render/pixels";
 import { fields, raised, TURNED, vault } from "./turned";
 import type { LightSource, SpriteDef } from "./types";
@@ -127,11 +128,11 @@ function structure(
 const idle = (paint: () => ReturnType<typeof art.well>) => () => ({ idle: paint() });
 
 export const BUILDING_SPRITES: SpriteDef[] = [
-    structure("campfire", "Campfire", 1, [2, 1], idle(art.campfire), {
+    structure("campfire", "Campfire", 1, [3, 2], idle(hearth), {
         fps: 9,
         placement: "ground",
-        lights: [{ x: 0, up: 10, radius: 70, color: FIRE, flicker: 1 }],
-        sideLights: [{ x: 0, up: 14, radius: 70, color: FIRE, flicker: 1 }],
+        sideFootprint: [3, 2],
+        lights: [{ x: 0, up: 18, radius: 110, color: FIRE, flicker: 1 }],
     }),
     structure("storehouse", "Storehouse", 1, [3, 2], idle(art.storehouse), {
         door: 0,
@@ -219,6 +220,24 @@ export const BUILDING_SPRITES: SpriteDef[] = [
 ];
 
 export const PROP_SPRITES: SpriteDef[] = [
+    structure(
+        "log-seat",
+        "Log Seat",
+        1,
+        [2, 1],
+        () => ({ idle: logSeat("s") }),
+        { fps: 1, placement: "ground" },
+        "prop",
+    ),
+    structure(
+        "cook-pot",
+        "Cooking Pot",
+        1,
+        [1, 1],
+        () => ({ idle: cookPot() }),
+        { fps: 6, placement: "ground", lights: [{ x: 0, up: 6, radius: 26, color: FIRE, flicker: 0.8 }] },
+        "prop",
+    ),
     structure(
         "flux-jar",
         "Flux Jar",

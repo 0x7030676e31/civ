@@ -1,5 +1,38 @@
 # Changelog
 
+## v0.14.0: Flux in hand
+
+### Flux
+
+- **Keep it:** flux jars (Hearth era) hold 10 and flux vaults (Bronze) hold 60. Only Flux with no room stirs
+  chaos, and a brimming vessel can rarely burst
+- **Ward it off:** a ward stone holds rifts from opening or growing within its ring while it has 1 Flux a day
+  to burn
+- **Feed it:** an infused building does twice its work and gathers taint. Stained through, it **wakes**: it
+  stops working, opens a rift or turns an animal, and settles in time or at once for Flux
+- Jars, vaults and wards glow, infused and woken buildings look it, and the gallery shows them all
+
+### Rifts
+
+- The **time pocket** shuts winter into one patch of ground, and the **wild bloom** pushes giant growth up
+  through the paths
+- Either can be **anchored** with Flux and kept: crops race inside the pocket, and foragers gather from the
+  bloom even in winter
+
+### Balance
+
+- Hunters bring in far less, and game takes longer to return
+- Foragers and stonecutters bring in more
+- Priests and flux-weavers gather about half as fast
+- Winters burn much more firewood from the Hearth era
+
+### Fixed
+
+- Explorers no longer walk back and forth for ever near ground they cannot reach, and neither do expeditions
+  or people on their way home
+
+Saves from v0.13.5 still load.
+
 ## v0.13.5: Which way round
 
 ### Art

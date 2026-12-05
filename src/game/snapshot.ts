@@ -1,5 +1,6 @@
 import { ACTIONS, type ChaosAction } from "../chaos/chaos";
 import { OUTBREAKS, whereabouts } from "../chaos/outbreaks";
+import { fluxRoom, warded } from "../settlement/flux";
 import { SITES } from "../settlement/sites";
 import { DISCOVERIES, type DiscoveryId } from "./research";
 import type { Force } from "../chaos/pressure";
@@ -55,6 +56,8 @@ export interface OutbreakInfo {
     canSend: boolean;
     pay: { label: string; cost: string; affordable: boolean };
     reward: string;
+    /** For a rift that can be held open: what it then gives, and whether it is. */
+    anchor: { boon: string; held: boolean; warded: boolean; affordable: boolean } | null;
 }
 
 const listed = (amounts: object) =>
@@ -88,6 +91,14 @@ function outbreakInfo(world: World): OutbreakInfo[] {
                 affordable: outbreaks.canPay(world, outbreak),
             },
             reward: listed(rules.reward),
+            anchor: rules.anchor
+                ? {
+                      boon: rules.anchor,
+                      held: !!outbreak.anchored,
+                      warded: warded(world, outbreak),
+                      affordable: outbreaks.canAnchor(world, outbreak),
+                  }
+                : null,
         };
     });
 }
@@ -127,6 +138,8 @@ export interface Snapshot {
     affordable: Record<string, boolean>;
     /** Knowledge people come upon in a day. */
     insight: number;
+    /** How much Flux the vessels have room for. */
+    fluxRoom: number;
     chaos: ChaosInfo;
 }
 
@@ -205,6 +218,7 @@ export function takeSnapshot(world: World, buildings: string[], selected: number
             carrying: load ? `${load.amount} ${load.resource}` : null,
         })),
         insight: world.insight,
+        fluxRoom: fluxRoom(world),
         chaos: chaosInfo(world),
         // Old news is not worth showing.
         messages: world.messages.filter((message) => world.elapsed - message.at < 90).slice(-4),

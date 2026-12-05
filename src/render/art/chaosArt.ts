@@ -49,6 +49,68 @@ export function heartFrames(kind: Chaotic): KeyGrid[] {
                     painter.set(x, 25 - rise * 20, mid!);
                 }
             }
+        } else if (kind === "timepocket") {
+            // Spars of ice standing round a patch where nothing moves but the frost.
+            painter.ellipse(15, 27, 12, 4, "z");
+            painter.ellipse(15, 26.5, 9, 3, "W");
+
+            for (const [x, height, lean] of [
+                [7, 12, -3],
+                [22, 10, 3],
+                [15, 19, 0],
+                [11, 7, -1],
+                [19, 6, 2],
+            ] as const) {
+                painter.polygon(
+                    [
+                        [x - 2, 27],
+                        [x + lean, 27 - height],
+                        [x + 3, 27],
+                    ],
+                    "z",
+                );
+                painter.line(x - 1, 26, x + lean, 28 - height, "W");
+                painter.line(x + 1, 26, x + lean + 1, 29 - height, "U");
+            }
+
+            for (let flake = 0; flake < 6; flake++) {
+                const fall = (frame / 8 + rng.next()) % 1;
+
+                painter.set(3 + rng.next() * 24 + Math.sin(phase + flake) * 2, 2 + fall * 20, "W");
+            }
+        } else if (kind === "bloom") {
+            const swell = Math.sin(phase) * 0.8;
+
+            const cap = (
+                x: number,
+                y: number,
+                radius: number,
+                ramp: [PaletteKey, PaletteKey, PaletteKey],
+            ) => {
+                painter.polygon(
+                    [
+                        [x - radius * 0.35, 28],
+                        [x - radius * 0.25, y],
+                        [x + radius * 0.3, y],
+                        [x + radius * 0.45, 28],
+                    ],
+                    "c",
+                );
+                painter.ball(x, y, radius, radius * 0.62, ramp);
+                painter.ellipse(x - radius * 0.4, y - radius * 0.15, 1.2, 1, "W");
+                painter.ellipse(x + radius * 0.3, y - radius * 0.3, 1.1, 0.9, "W");
+            };
+
+            painter.ellipse(15, 28, 13, 3, "F");
+            cap(7, 20 - swell * 0.5, 5, ["p", "P", "m"]);
+            cap(18, 12 - swell, 10 + swell * 0.4, ["r", "R", "t"]);
+            cap(25, 22 + swell * 0.5, 4, ["e", "E", "Y"]);
+
+            for (let mote = 0; mote < 6; mote++) {
+                const rise = (frame / 8 + rng.next()) % 1;
+
+                painter.set(4 + rng.next() * 22, 24 - rise * 22, rise < 0.5 ? "Y" : "M");
+            }
         } else if (kind === "blight") {
             painter.ellipse(15, 27, 12, 4, "K");
             painter.ellipse(15, 26, 8, 3, "g");
@@ -113,6 +175,39 @@ export function sproutGrid(kind: Chaotic, variant: number): KeyGrid {
             ],
             "m",
         );
+    } else if (kind === "timepocket") {
+        painter.ellipse(6, 13, 4, 1.6, "W");
+        painter.polygon(
+            [
+                [4, 13],
+                [6 + lean, 5 + (variant % 3) * 2],
+                [8, 13],
+            ],
+            "z",
+        );
+        painter.line(5, 12, 6 + lean, 7 + (variant % 3) * 2, "W");
+    } else if (kind === "bloom") {
+        const colours: [PaletteKey, PaletteKey, PaletteKey] = (
+            [
+                ["r", "R", "t"],
+                ["p", "P", "m"],
+                ["e", "E", "Y"],
+            ] as const
+        )[variant % 3]!.slice() as [PaletteKey, PaletteKey, PaletteKey];
+
+        if (variant < 3) {
+            const size = 3 + (variant % 2);
+
+            painter.rect(5, 10, 3, 5, "c");
+            painter.ball(6.5, 9, size + 0.5, size * 0.65, colours);
+            painter.set(5, 8, "W");
+            painter.set(8, 9, "W");
+        } else {
+            painter.line(6, 14, 6 + lean, 8, "v");
+            painter.line(6, 12, 3, 10, "V");
+            painter.ball(6 + lean, 6, 3, 2.6, [colours[1], colours[1], colours[2]]);
+            painter.set(6 + lean, 6, "Y");
+        }
     } else if (kind === "blight") {
         painter.line(6, 14, 6 + lean * 2, 6, "g");
         painter.line(6, 10, 3, 7, "g");

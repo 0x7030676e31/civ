@@ -91,6 +91,8 @@ export interface BuildingRules {
     most?: number;
     /** A great work is raised in stages, each taking the full cost again. */
     stages?: number;
+    /** Flux set into it, paid when it is ordered. */
+    flux?: number;
 }
 
 const rules = (
@@ -150,6 +152,10 @@ export const BUILDING_RULES: Record<string, BuildingRules> = {
         16,
         "The great work of Hearth, raised in three stages. It calms far and wide",
     ),
+    "flux-jar": rules(2, "craft", 0, 6, "Keeps 10 Flux quiet. Brimming, it may burst"),
+    "flux-vault": rules(3, "craft", 10, 30, "Keeps 60 Flux quiet. Brimming, it may burst"),
+
+    "ward-stone": rules(2, "order", 0, 15, "Holds rifts outside its ring while it has 1 Flux a day to burn"),
     campfire: rules(1, "order", 4, 0, "The heart of the settlement. There is only ever one"),
     totem: rules(1, "order", 12, 4, "Something to believe in: calms a little around it"),
     lantern: rules(1, "order", 4, 0, "Lights the way, keeps wolves wary and calms a little"),
@@ -164,6 +170,7 @@ export const BUILDING_RULES: Record<string, BuildingRules> = {
 
 // The settlement has one heart, and each great work is raised but once.
 BUILDING_RULES.campfire!.most = 1;
+Object.assign(BUILDING_RULES["ward-stone"]!, { most: 6, flux: 5 });
 Object.assign(BUILDING_RULES.cairn!, { most: 1, stages: 3 });
 Object.assign(BUILDING_RULES["great-hall"]!, { most: 1, stages: 3 });
 

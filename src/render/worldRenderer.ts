@@ -1,3 +1,4 @@
+import { WARD_REACH } from "../game/flux";
 import { Container, Graphics, Sprite, type Application } from "pixi.js";
 import type { TimeMode, WeatherMode } from "../atmosphere/sky";
 import { DISTRICT } from "../chaos/heat";
@@ -897,9 +898,51 @@ export class WorldRenderer {
         }
     }
 
+    /** The ring a ward stone holds rifts outside of, centred on its tile. */
+    private ringWard(marks: Graphics, tx: number, ty: number, alpha: number) {
+        const x = (tx + 0.5) * TILE;
+        const y = (ty + 0.5) * TILE - this.groundLift(x, ty * TILE);
+        const radius = WARD_REACH * TILE;
+        const dashes = 48;
+
+        for (let i = 0; i < dashes; i += 2) {
+            const turn = this.time * 0.04;
+            const from = (i / dashes) * Math.PI * 2 + turn;
+            const to = ((i + 1) / dashes) * Math.PI * 2 + turn;
+
+            marks.moveTo(x + Math.cos(from) * radius, y + Math.sin(from) * radius);
+            marks.lineTo(x + Math.cos(to) * radius, y + Math.sin(to) * radius);
+        }
+
+        marks.stroke({ color: 0xc7ece4, alpha, width: 1 });
+    }
+
+    /** Wards show their reach faintly always, and clearly when looked at or being placed. */
+    private drawWards(marks: Graphics, view: View) {
+        const placing = this.tool.tool.kind === "build" && this.tool.tool.type === "ward-stone";
+
+        for (const ward of this.world.settlement.finished("ward-stone")) {
+            const chosen = this.settings.building === ward.id;
+            const near =
+                Math.abs((ward.tx + 0.5) * TILE - view.left - view.width / 2) < view.width &&
+                Math.abs((ward.ty + 0.5) * TILE - view.top - view.height / 2) < view.height;
+
+            if (near && (!ward.dark || chosen)) {
+                this.ringWard(marks, ward.tx, ward.ty, chosen || placing ? 0.75 : 0.22);
+            }
+        }
+    }
+
     /** Rings spreading from each outbreak with its beat. */
     private drawRipples(marks: Graphics, view: View) {
-        const colours = { leak: 0xe86ad8, blight: 0x9a90a0, whispers: 0x9fd0ff, embers: 0xff9a4a };
+        const colours = {
+            leak: 0xe86ad8,
+            blight: 0x9a90a0,
+            whispers: 0x9fd0ff,
+            embers: 0xff9a4a,
+            timepocket: 0xe8f2ff,
+            bloom: 0xfbd975,
+        };
 
         for (const outbreak of this.world.chaos.outbreaks.active) {
             const x = (outbreak.tx + 0.5) * TILE;
@@ -1018,6 +1061,7 @@ export class WorldRenderer {
             this.drawReach(marks, view);
         }
 
+        this.drawWards(marks, view);
         this.drawRipples(marks, view);
 
         const trouble =
@@ -1073,6 +1117,12 @@ export class WorldRenderer {
 
         for (const { x, y, alpha } of preview.dots) {
             marks.rect(x - 0.5, y - 0.5, 1, 1).fill({ color: 0xf8f2e6, alpha });
+        }
+
+        if (preview.ghost?.type === "ward-stone") {
+            const { x, footY } = preview.ghost;
+
+            this.ringWard(marks, Math.floor(x / TILE), Math.floor((footY - 1) / TILE), 0.75);
         }
 
         if (preview.ghost) {

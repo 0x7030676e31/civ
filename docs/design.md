@@ -179,6 +179,20 @@ Spring / summer / autumn / winter, with biome-specific weather (blizzards, monso
   shrine per dozen people from III; unmet ones stir chaos.
 - **Rotation:** buildings with a door face any of four ways, with their own back and side views.
 
+### 3.13 Flux and the rifts that can be kept (decided and built)
+- **Keeping:** jars (Hearth, 10) and vaults (Bronze, 60) keep Flux quiet; only what has no room stirs chaos.
+  A brimming vessel rarely bursts, spilling half of it and opening a leak.
+- **Wards:** a ward stone (15 stone, 5 Flux, 1 Flux a day, at most six) holds rifts from opening or ripening
+  within 8 tiles.
+- **Infusion:** from Hearth, 10 Flux and 2 a day make a building do twice its work. Taint rises 12% a day; at
+  100% it **wakes**: it stops working and opens a rift or turns an animal, then settles by itself (or at once
+  for 8 Flux). It is never lost.
+- **Rifts:** the time pocket and the wild bloom can be **anchored** for 8 Flux, then held by a ward or 1 Flux a
+  day: crops race in the one, foragers gather the year round in the other.
+- Numbers live in `src/game/flux.ts`.
+- **Parked:** artifacts stay a plain count for now. More beasts, rifts, buildings and events are planned next;
+  concept sheets are in `docs/concepts/`.
+
 ## 4. Eras
 
 Ten eras, numbered in Roman numerals (CIV = 104: the Grand Chaos tears through in "year 104" of the final age). Chaos goes through four phases across them.

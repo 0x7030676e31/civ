@@ -455,10 +455,17 @@ function TestingPage({ world, showcase, onShowcase }: Pick<Props, "world" | "sho
                 <button
                     className="btn sm"
                     onClick={() => {
-                        const kinds = ["leak", "blight", "whispers", "embers"] as const;
+                        const kinds = [
+                            "leak",
+                            "blight",
+                            "whispers",
+                            "embers",
+                            "timepocket",
+                            "bloom",
+                        ] as const;
                         const started = world.chaos.outbreaks.start(
                             world,
-                            kinds[Math.floor(Math.random() * 4)]!,
+                            kinds[Math.floor(Math.random() * kinds.length)]!,
                         );
 
                         setNote(started ? "Something has broken out." : "No room for an outbreak.");
@@ -497,6 +504,15 @@ function TestingPage({ world, showcase, onShowcase }: Pick<Props, "world" | "sho
                     }}
                 >
                     Grant knowledge
+                </button>
+                <button
+                    className="btn sm"
+                    onClick={() => {
+                        world.stock.flux += 30;
+                        setNote("Thirty Flux granted.");
+                    }}
+                >
+                    Grant Flux
                 </button>
                 <button
                     className="btn sm"

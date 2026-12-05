@@ -17,7 +17,7 @@ describe("the gallery", () => {
             expect(shown.some((building) => !building.site && !building.razing)).toBe(true);
         }
 
-        expect(sections.length).toBe(8);
+        expect(sections.length).toBe(9);
         expect(world.creatures.length).toBe(0);
     });
 

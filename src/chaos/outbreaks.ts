@@ -1,7 +1,10 @@
 import { DAY_SECONDS } from "../atmosphere/sky";
+import { ANCHOR_COST } from "../game/flux";
 import { inGrace } from "../game/calendar";
 import type { Job } from "../game/jobs";
+import { warded } from "../settlement/flux";
 import { walkCost } from "../settlement/navigation";
+import { tileFrom } from "../settlement/settlement";
 import type { Tile } from "../settlement/tiles";
 import type { World } from "../settlement/world";
 import { flammable } from "./events";
@@ -12,7 +15,7 @@ import { flammable } from "./events";
  * takes longer and brings something back. The game never stops to ask.
  */
 
-export type OutbreakKind = "leak" | "blight" | "whispers" | "embers" | "strangers";
+export type OutbreakKind = "leak" | "blight" | "whispers" | "embers" | "timepocket" | "bloom" | "strangers";
 
 export interface OutbreakRules {
     name: string;
@@ -25,6 +28,8 @@ export interface OutbreakRules {
     threat: string;
     /** Not chaos at all, but a visit: it neither spreads nor can be contained. */
     visit?: boolean;
+    /** What it gives if held open with Flux instead of ended. Not every rift can be. */
+    anchor?: string;
 }
 
 export const OUTBREAKS: Record<OutbreakKind, OutbreakRules> = {
@@ -56,6 +61,22 @@ export const OUTBREAKS: Record<OutbreakKind, OutbreakRules> = {
         reward: { flux: 4 },
         threat: "Left alone it sets buildings alight",
     },
+    timepocket: {
+        name: "Time pocket",
+        text: "It is winter in one patch of ground. People who step inside grow slow and cold.",
+        pay: { label: "Burn it warm", wood: 20 },
+        reward: { flux: 4, knowledge: 6 },
+        threat: "Left alone it freezes every crop within reach",
+        anchor: "Crops inside grow three times as fast, in any season",
+    },
+    bloom: {
+        name: "Wild bloom",
+        text: "Growth gone mad: caps taller than a child push up through the paving.",
+        pay: { label: "Cut it back", food: 15 },
+        reward: { flux: 4, knowledge: 4 },
+        threat: "Left alone it swallows the roads about it",
+        anchor: "Foragers gather from it without end, winter too",
+    },
     strangers: {
         name: "Strangers at the edge",
         text: "Two travellers, thin and wary, wait to be asked in.",
@@ -78,6 +99,8 @@ export interface Outbreak {
     /** Seconds it has lasted. */
     age: number;
     erupted: boolean;
+    /** Held open with Flux: it neither ripens nor ends, and gives its boon. */
+    anchored?: boolean;
 }
 
 /** Marks left on the land where something broke out, fading with time. */
@@ -129,8 +152,14 @@ export function whereabouts(world: World, { tx, ty }: Tile): string {
     return distance < 5 ? "in the camp" : `${COMPASS[(sector + 8) % 8]} of camp, ${distance} tiles`;
 }
 
-/** A walkable spot some way from another, favouring heated districts. */
-function spotNear(world: World, around: Tile, from: number, to: number): Tile | null {
+/** A walkable spot some way from another, favouring heated districts and shunning wards. */
+export function spotNear(
+    world: World,
+    around: Tile,
+    from: number,
+    to: number,
+    shunWards = true,
+): Tile | null {
     const costOf = walkCost(world.settlement, "small");
     let best: { tile: Tile; heat: number } | null = null;
 
@@ -143,6 +172,10 @@ function spotNear(world: World, around: Tile, from: number, to: number): Tile | 
         };
 
         if (costOf(tile.tx, tile.ty) === Infinity || world.settlement.buildingAt(tile.tx, tile.ty)) {
+            continue;
+        }
+
+        if (shunWards && warded(world, tile)) {
             continue;
         }
 
@@ -165,7 +198,19 @@ function placeFor(world: World, kind: OutbreakKind): Tile | null {
     const anchor = favoured.length ? world.rng.pick(favoured) : null;
 
     if (kind === "strangers") {
-        return spotNear(world, world.site, 7, 11);
+        return spotNear(world, world.site, 7, 11, false);
+    }
+
+    if (kind === "timepocket") {
+        const plots = buildings.filter((building) => building.crop);
+
+        return spotNear(world, plots.length ? world.rng.pick(plots) : (anchor ?? world.site), 3, 6);
+    }
+
+    if (kind === "bloom") {
+        const roads = [...world.settlement.roads.keys()];
+
+        return spotNear(world, roads.length ? tileFrom(world.rng.pick(roads)) : world.site, 1, 4);
     }
 
     if (kind === "blight" || kind === "whispers") {
@@ -173,6 +218,19 @@ function placeFor(world: World, kind: OutbreakKind): Tile | null {
     }
 
     return spotNear(world, anchor ?? world.site, 7, 20);
+}
+
+/** The road tiles within some way of a rift, nearest first. */
+function roadsWithin(world: World, around: Tile, reach: number): number[] {
+    const away = (key: number) => {
+        const { tx, ty } = tileFrom(key);
+
+        return Math.hypot(tx - around.tx, ty - around.ty);
+    };
+
+    return [...world.settlement.roads.keys()]
+        .filter((key) => away(key) <= reach)
+        .sort((a, b) => away(a) - away(b));
 }
 
 export class Outbreaks {
@@ -184,9 +242,60 @@ export class Outbreaks {
         return this.list.find((entry) => entry.id === id);
     }
 
-    /** The chaos outbreaks, visits aside. */
+    /** The chaos outbreaks loose just now, visits and anchored rifts aside. */
     get active(): Outbreak[] {
-        return this.list.filter((entry) => !OUTBREAKS[entry.kind].visit);
+        return this.list.filter((entry) => !OUTBREAKS[entry.kind].visit && !entry.anchored);
+    }
+
+    get anchored(): Outbreak[] {
+        return this.list.filter((entry) => entry.anchored);
+    }
+
+    canAnchor(world: World, outbreak: Outbreak): boolean {
+        return !!OUTBREAKS[outbreak.kind].anchor && !outbreak.anchored && world.stock.flux >= ANCHOR_COST;
+    }
+
+    /** Spends Flux to hold a rift open and take what it gives. */
+    anchor(world: World, id: number): boolean {
+        const outbreak = this.find(id);
+
+        if (!outbreak || !this.canAnchor(world, outbreak)) {
+            return false;
+        }
+
+        world.stock.flux -= ANCHOR_COST;
+        outbreak.anchored = true;
+        outbreak.strength = 0.6;
+        outbreak.contained = 0;
+
+        for (const villager of world.villagers.filter((entry) => entry.mission === id)) {
+            villager.send(null);
+        }
+
+        world.log(`The ${OUTBREAKS[outbreak.kind].name.toLowerCase()} is anchored.`, "good", id);
+
+        return true;
+    }
+
+    /** Gives up an anchored rift, which closes with nothing more to show for it. */
+    close(world: World, id: number): boolean {
+        const outbreak = this.find(id);
+
+        if (!outbreak?.anchored) {
+            return false;
+        }
+
+        this.end(world, outbreak);
+
+        return true;
+    }
+
+    /** An anchor that can no longer be paid for fails, and the rift starts afresh. */
+    breakLoose(outbreak: Outbreak) {
+        outbreak.anchored = undefined;
+        outbreak.strength = 0.5;
+        outbreak.age = 0;
+        outbreak.erupted = false;
     }
 
     start(world: World, kind: OutbreakKind, at?: Tile): Outbreak | null {
@@ -246,7 +355,7 @@ export class Outbreaks {
     pay(world: World, id: number): boolean {
         const outbreak = this.find(id);
 
-        if (!outbreak || !this.canPay(world, outbreak)) {
+        if (!outbreak || outbreak.anchored || !this.canPay(world, outbreak)) {
             return false;
         }
 
@@ -322,6 +431,29 @@ export class Outbreaks {
             }
 
             world.log("The blight has taken the nearby crops.", "bad", outbreak.id);
+        } else if (outbreak.kind === "timepocket") {
+            for (const plot of world.settlement.finished("crop-plot")) {
+                if (Math.hypot(plot.tx - outbreak.tx, plot.ty - outbreak.ty) < 12) {
+                    plot.crop!.growth = 0;
+                    plot.crop!.loads = 0;
+                }
+            }
+
+            const caught = world.villagers.find(
+                ({ walker, indoors }) => !indoors && within(outbreak, walker.tile.tx, walker.tile.ty),
+            );
+
+            if (caught) {
+                world.injure(caught, "was caught in the sudden frost");
+            }
+
+            world.log("A hard frost has killed the nearby crops.", "bad", outbreak.id);
+        } else if (outbreak.kind === "bloom") {
+            const swallowed = roadsWithin(world, outbreak, 9)
+                .slice(0, 8)
+                .filter((key) => world.settlement.washOut(key));
+
+            world.log(`The bloom has swallowed ${swallowed.length} tiles of road.`, "bad", outbreak.id);
         } else if (outbreak.kind === "whispers") {
             world.depart("followed the voices and was not seen again");
         } else if (outbreak.kind === "embers") {
@@ -354,6 +486,19 @@ export class Outbreaks {
                 continue;
             }
 
+            // What is anchored stays just as it is.
+            if (outbreak.anchored) {
+                continue;
+            }
+
+            if (outbreak.kind === "bloom" && !inGrace(world.elapsed) && world.rng.chance(delta / 50)) {
+                const [road] = roadsWithin(world, outbreak, reachOf(outbreak));
+
+                if (road !== undefined) {
+                    world.settlement.washOut(road);
+                }
+            }
+
             const helpers = world.villagers.filter(
                 (villager) =>
                     villager.mission === outbreak.id &&
@@ -371,8 +516,8 @@ export class Outbreaks {
                 }
             }
 
-            // A single capable pair of hands is enough to hold it where it is.
-            if (skill < 1) {
+            // A single capable pair of hands is enough to hold it where it is, and so is a ward.
+            if (skill < 1 && !warded(world, outbreak)) {
                 // Where chaos already runs high, it ripens faster.
                 const fed =
                     1 +

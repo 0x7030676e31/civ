@@ -66,6 +66,21 @@ export interface Building extends TileArea {
     fire?: Fire;
     /** Present while it is being taken down. */
     razing?: { progress: number };
+    /** Fed with Flux, and doing twice its work. */
+    infused?: boolean;
+    /** How far Flux has stained it, 0 to 1. */
+    taint?: number;
+    /** Stained through: it has stopped working until it settles. */
+    woken?: boolean;
+    /** A ward stone with no Flux left to burn. */
+    dark?: boolean;
+    /** A picture held regardless of what it holds, for putting on show. */
+    look?: string;
+}
+
+/** How many times over a building does its work. */
+export function boostOf(building: Building): number {
+    return building.woken ? 0 : building.infused ? 2 : 1;
 }
 
 export function plantKey(plant: { x: number; y: number }): string {
@@ -495,7 +510,21 @@ export class Settlement {
     bedsIn(building: Building): number {
         const { beds } = rulesFor(building.type);
 
-        return beds && !building.site && !building.razing ? beds + FLOOR_BEDS[this.floorUnder(building)]! : 0;
+        return beds && !building.site && !building.razing
+            ? (beds + FLOOR_BEDS[this.floorUnder(building)]!) * boostOf(building)
+            : 0;
+    }
+
+    /**
+     * The worth of the finished buildings of a type, counting an infused one twice.
+     * Where only so many ever count, it is the best of them that do.
+     */
+    strength(type: string, most = Infinity): number {
+        return this.finished(type)
+            .map(boostOf)
+            .sort((a, b) => b - a)
+            .slice(0, most)
+            .reduce((sum, boost) => sum + boost, 0);
     }
 
     /** Whether laying this grade on a tile would change anything. */

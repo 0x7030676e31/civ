@@ -18,6 +18,9 @@ import { animationFrames, frameAt, gridToCanvas } from "./canvasSprites";
 import { heartFrames, sproutGrid } from "./art/chaosArt";
 import { scaffold } from "./art/buildings";
 import { blazeFrames, bundleGrid, goodGrid } from "./art/goods";
+import { FLUX_ROOM } from "../game/flux";
+import { fluxHeld } from "../settlement/flux";
+import type { Effect } from "./canvasSprites";
 import { parseGrid } from "./pixels";
 
 /** Something to draw this frame. */
@@ -111,9 +114,76 @@ function cropAnimation(building: Building): string {
     return stage === "ripe" ? "idle" : stage;
 }
 
+/** The picture a thing shows for the state it is in, where it has more than one. */
+function pictureOf(building: Building, held: Map<number, number>): string {
+    if (building.look) {
+        return building.look;
+    }
+
+    if (building.type === "ward-stone") {
+        return building.dark ? "dark" : "idle";
+    }
+
+    const room = FLUX_ROOM[building.type];
+
+    if (room) {
+        const share = (held.get(building.id) ?? 0) / room;
+
+        return share > 0.95 ? "full" : share > 0.2 ? "half" : "idle";
+    }
+
+    return building.crop && !building.site ? cropAnimation(building) : "idle";
+}
+
+const dots = new Map<string, HTMLCanvasElement>();
+
+/** A speck of one colour, for motes and flakes. */
+function dot(colour: string, height = 2) {
+    const key = `${colour}:${height}`;
+    let image = dots.get(key);
+
+    if (!image) {
+        image = document.createElement("canvas");
+        image.width = 1;
+        image.height = height;
+
+        const context = image.getContext("2d")!;
+
+        context.fillStyle = colour;
+        context.fillRect(0, 0, 1, height);
+        dots.set(key, image);
+    }
+
+    return image;
+}
+
+/** Violet motes rising off what has been fed with Flux. */
+function addMotes(scene: Scene, building: Building, time: number) {
+    const count = (building.woken ? 12 : 6) + building.width;
+
+    for (let i = 0; i < count; i++) {
+        const rise = (time * (0.22 + hash01(building.id, i, 21) * 0.2) + hash01(building.id, i, 22)) % 1;
+
+        scene.air.push({
+            image: dot(i % 3 ? "#ff91d9" : "#df499d"),
+            x: (building.tx + hash01(building.id, i, 23) * building.width) * TILE,
+            footY: (building.ty + building.height) * TILE - 1,
+            altitude: 4 + rise * 34,
+            opacity: 1 - rise,
+        });
+    }
+}
+
 function addBuildings(scene: Scene, world: World, time: number) {
+    const held = fluxHeld(world);
+
     for (const building of world.settlement.buildings.values()) {
-        const animation = building.crop && !building.site ? cropAnimation(building) : "idle";
+        const animation = pictureOf(building, held);
+        const effect: Effect | undefined = building.woken
+            ? "woken"
+            : building.infused
+              ? "infused"
+              : undefined;
         const { stage, site: work } = building;
         // A great work shows how far it has come; a turned building shows the side that faces us.
         const shown =
@@ -126,6 +196,7 @@ function addBuildings(scene: Scene, world: World, time: number) {
             phase: building.id * 1.7,
             animation: shown,
             variant: building.facing,
+            effect,
         });
         const x = (building.tx + building.width / 2) * TILE;
         const footY = (building.ty + building.height) * TILE - 2;
@@ -178,6 +249,19 @@ function addBuildings(scene: Scene, world: World, time: number) {
                 footY,
                 flat,
                 opacity: building.decay ? 0.8 - building.decay * 0.45 : 1,
+            });
+        }
+
+        if (effect) {
+            addMotes(scene, building, time);
+        }
+
+        if (building.woken) {
+            scene.air.push({
+                image: frameAt("icon-alert", 0),
+                x,
+                footY,
+                altitude: image.height - 2 + Math.sin(time * 3 + building.id) * 2,
             });
         }
 
@@ -342,7 +426,95 @@ const STAIN_COLOURS: Record<string, [number, number, number]> = {
     blight: [74, 66, 70],
     embers: [150, 62, 36],
     whispers: [70, 96, 130],
+    timepocket: [214, 230, 244],
+    bloom: [128, 168, 74],
 };
+
+/** Soft drifts: noise that is the same wherever it is asked, smoothed between its points. */
+function drift(x: number, y: number, size: number, seed: number): number {
+    const column = Math.floor(x / size);
+    const row = Math.floor(y / size);
+    const ease = (t: number) => t * t * (3 - 2 * t);
+    const across = ease(x / size - column);
+    const down = ease(y / size - row);
+    const at = (i: number, j: number) => hash01(i, j, seed);
+
+    return (
+        (at(column, row) * (1 - across) + at(column + 1, row) * across) * (1 - down) +
+        (at(column, row + 1) * (1 - across) + at(column + 1, row + 1) * across) * down
+    );
+}
+
+/** Snow lying where winter has been shut in: thick to a clean edge, unlike the stains of other rifts. */
+function snowImage(radius: number) {
+    const size = Math.max(1, Math.round(radius * 2));
+    const key = `snow:${size}`;
+    let image = stains.get(key);
+
+    if (!image) {
+        const width = size * TILE;
+        const height = Math.round(width * 0.8);
+
+        image = document.createElement("canvas");
+        image.width = width;
+        image.height = height;
+
+        const context = image.getContext("2d")!;
+
+        for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+                const away = Math.hypot((x - width / 2) / (width / 2), (y - height / 2) / (height / 2));
+                const ragged = away + (drift(x, y, 7, 31) - 0.5) * 0.16;
+
+                if (ragged > 1) {
+                    continue;
+                }
+
+                const lie = drift(x, y, 13, 17) * 0.7 + drift(x, y, 5, 19) * 0.3;
+                const shade = lie < 0.36 ? "196,214,236" : lie < 0.52 ? "222,234,246" : "246,249,252";
+
+                // A rim of hard blue ice, then drifts that thin towards it.
+                context.fillStyle =
+                    ragged > 0.93
+                        ? "rgba(168,214,232,0.95)"
+                        : hash01(x, y, 23) > 0.992
+                          ? "#ffffff"
+                          : `rgba(${shade},${ragged > 0.82 && lie < 0.5 ? 0.7 : 0.96})`;
+                context.fillRect(x, y, 1, 1);
+            }
+        }
+
+        stains.set(key, image);
+    }
+
+    return image;
+}
+
+let peg: HTMLCanvasElement | null = null;
+
+/** One of the stakes that hold an anchored rift where it is. */
+function pegImage() {
+    peg ??= gridToCanvas(
+        parseGrid([
+            "....k....",
+            "...kMk...",
+            "..kMWmk..",
+            "..kMmPk..",
+            "...kmk...",
+            "..kkPkk..",
+            "..knNBk..",
+            "..kgggk..",
+            "..knNBk..",
+            "..knNBk..",
+            "..knNBk..",
+            ".kkkkkkk.",
+            "kwGGGGGgk",
+            ".kkkkkkk.",
+        ]),
+    );
+
+    return peg;
+}
 
 const stains = new Map<string, HTMLCanvasElement>();
 
@@ -414,7 +586,9 @@ function addOutbreaks(scene: Scene, world: World, time: number) {
             altitude: 36 + Math.sin(time * 3 + id) * 2,
         };
 
-        scene.air.push(alert);
+        if (!outbreak.anchored) {
+            scene.air.push(alert);
+        }
 
         if (kind === "strangers") {
             for (const side of [-1, 1]) {
@@ -436,7 +610,46 @@ function addOutbreaks(scene: Scene, world: World, time: number) {
         const radius = reachOf(outbreak);
         const { intensity, beat } = pulseOf(world, outbreak);
 
-        addStain(scene, kind, tx, ty, radius, Math.min(1, (0.45 + strength * 0.35) * (0.92 + beat * 0.1)));
+        if (kind === "timepocket") {
+            const image = snowImage(radius);
+
+            scene.water.push({ image, x, footY: y + image.height / 2 - 3 });
+
+            for (let i = 0; i < 34; i++) {
+                const fall = (time * (0.16 + hash01(id, i, 11) * 0.12) + hash01(id, i, 12)) % 1;
+                const angle = hash01(id, i, 13) * Math.PI * 2;
+                const away = Math.sqrt(hash01(id, i, 14)) * radius * TILE * 0.95;
+
+                scene.air.push({
+                    image: dot("#f8f2e6", 1),
+                    x: x + Math.cos(angle) * away + Math.sin(time * 2 + i) * 2,
+                    footY: y + Math.sin(angle) * away * 0.8,
+                    altitude: (1 - fall) * 36,
+                    opacity: Math.min(1, fall * 5),
+                });
+            }
+        } else {
+            addStain(
+                scene,
+                kind,
+                tx,
+                ty,
+                radius,
+                Math.min(1, (0.45 + strength * 0.35) * (0.92 + beat * 0.1)),
+            );
+        }
+
+        if (outbreak.anchored) {
+            for (let i = 0; i < 8; i++) {
+                const angle = (i / 8) * Math.PI * 2 + 0.2;
+
+                scene.ground.push({
+                    image: pegImage(),
+                    x: x + Math.cos(angle) * radius * TILE * 0.92,
+                    footY: y + Math.sin(angle) * radius * TILE * 0.74,
+                });
+            }
+        }
 
         let frames = hearts.get(kind);
 
@@ -450,10 +663,11 @@ function addOutbreaks(scene: Scene, world: World, time: number) {
             x,
             footY: y + 8,
             flat: true,
-            scale: 0.96 + intensity * 0.07 + beat * 0.04 * intensity,
+            // A bloom stands up out of the woods about it.
+            scale: (kind === "bloom" ? 1.7 : 1) * (0.96 + intensity * 0.07 + beat * 0.04 * intensity),
         });
 
-        const count = Math.floor(strength * 18);
+        const count = Math.floor(strength * (kind === "bloom" ? 30 : 18));
 
         for (let i = 0; i < count; i++) {
             const angle = hash01(id, i, 3) * Math.PI * 2;

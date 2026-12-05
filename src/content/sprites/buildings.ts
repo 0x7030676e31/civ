@@ -1,8 +1,9 @@
 import * as art from "../../render/art/buildings";
 import { onPlot, withForecourt } from "../../render/art/yards";
 import { cairn, greatHall } from "../../render/art/wonders";
+import { fluxJar, wardStone } from "../../render/art/flux";
 import type { KeyGrid } from "../../render/pixels";
-import { fields, raised, TURNED } from "./turned";
+import { fields, raised, TURNED, vault } from "./turned";
 import type { LightSource, SpriteDef } from "./types";
 
 type Extras = Pick<SpriteDef, "door" | "lights" | "sideLights" | "sideFootprint" | "placement" | "fps">;
@@ -218,6 +219,33 @@ export const BUILDING_SPRITES: SpriteDef[] = [
 ];
 
 export const PROP_SPRITES: SpriteDef[] = [
+    structure(
+        "flux-jar",
+        "Flux Jar",
+        2,
+        [1, 1],
+        () => ({ idle: fluxJar("empty"), half: fluxJar("half"), full: fluxJar("full") }),
+        { fps: 5, placement: "ground" },
+        "prop",
+    ),
+    structure(
+        "flux-vault",
+        "Flux Vault",
+        3,
+        [3, 2],
+        () => vault(),
+        { fps: 4, placement: "ground", sideFootprint: [3, 2] },
+        "prop",
+    ),
+    structure(
+        "ward-stone",
+        "Ward Stone",
+        2,
+        [1, 1],
+        () => ({ idle: wardStone(true), dark: wardStone(false) }),
+        { fps: 3, placement: "ground" },
+        "prop",
+    ),
     structure("cairn", "Great Cairn", 1, [3, 2], () => raised(cairn), {
         fps: 4,
         placement: "ground",

@@ -1,3 +1,5 @@
+import { fluxHeld } from "../settlement/flux";
+import type { Building } from "../settlement/settlement";
 import type { World } from "../settlement/world";
 import { TILE } from "../world/worldgen";
 import { eyeOf } from "./beastEyes";
@@ -7,6 +9,29 @@ import { getSpriteDef } from "./sprites";
 
 const REACH = 120;
 
+/** The light Flux gives off from a ward, a filled vessel or a building fed with it. */
+function fluxLight(building: Building, held: Map<number, number>): Omit<Light, "x" | "y"> | null {
+    if (building.site && !building.site.upgrade) {
+        return null;
+    }
+
+    if (building.woken) {
+        return { radius: 46, color: 0xff4ab0, flicker: 1 };
+    }
+
+    if (building.infused) {
+        return { radius: 36, color: 0xe86ad8, flicker: 0.4 };
+    }
+
+    if (building.type === "ward-stone") {
+        return building.dark ? null : { radius: 40, color: 0x9fe0ff, flicker: 0.2 };
+    }
+
+    const stored = held.get(building.id) ?? 0;
+
+    return stored > 1 ? { radius: 12 + Math.min(34, stored), color: 0xe86ad8, flicker: 0.3 } : null;
+}
+
 /** The lamps, fires and windows currently near the view. */
 export function buildingLights(
     world: World,
@@ -15,7 +40,19 @@ export function buildingLights(
 ): Light[] {
     const lights: Light[] = [];
 
+    const held = fluxHeld(world);
+
     for (const building of world.settlement.buildings.values()) {
+        const glowing = fluxLight(building, held);
+
+        if (glowing) {
+            lights.push({
+                x: (building.tx + building.width / 2) * TILE,
+                y: (building.ty + building.height) * TILE - 16,
+                ...glowing,
+            });
+        }
+
         // A lamp with no path to it has gone out.
         if (building.decay) {
             continue;
@@ -66,9 +103,11 @@ export function buildingLights(
         embers: 0xff8a3c,
         whispers: 0x9fd0ff,
         blight: 0x8a8090,
+        timepocket: 0xd8e8ff,
+        bloom: 0xffc97a,
     };
 
-    for (const outbreak of world.chaos.outbreaks.active) {
+    for (const outbreak of [...world.chaos.outbreaks.active, ...world.chaos.outbreaks.anchored]) {
         const x = (outbreak.tx + 0.5) * TILE;
         const y = (outbreak.ty + 0.5) * TILE;
 

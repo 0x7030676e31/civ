@@ -1,0 +1,229 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import * as art from "./art";
+const root = "../..";
+const { buildLookup, gridToRgba } = await import(`${root}/src/render/pixels`);
+const { encodePng } = await import(`${root}/scripts/png`);
+const { PALETTE, SHADOW_KEY } = await import(`${root}/src/content/palette`);
+const { hash01 } = await import(`${root}/src/core/rng`);
+const { paintRoads } = await import(`${root}/src/render/art/ground`);
+
+const rgb = (key: string) => { const h = (PALETTE as any)[key].slice(1); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)); };
+const lookup = buildLookup();
+const SIZE = 128, TALL = 96;
+
+const smooth = (x: number, y: number, s: number, seed: number) => {
+    const gx = Math.floor(x / s), gy = Math.floor(y / s), fx = x / s - gx, fy = y / s - gy, e = (t: number) => t * t * (3 - 2 * t);
+    const v = (i: number, j: number) => hash01(i, j, seed);
+    return (v(gx, gy) * (1 - e(fx)) + v(gx + 1, gy) * e(fx)) * (1 - e(fy)) + (v(gx, gy + 1) * (1 - e(fx)) + v(gx + 1, gy + 1) * e(fx)) * e(fy);
+};
+
+class Scene {
+    data: Uint8ClampedArray;
+    constructor(public w = SIZE, public h = TALL, ground: "grass" | "snow" = "grass", seed = 7) {
+        this.data = new Uint8ClampedArray(w * h * 4);
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) this.put(x, y, this.earth(x, y, ground, seed), 1);
+        if (ground === "grass") for (let i = 0; i < (w * h) / 260; i++) {
+            const x = Math.floor(hash01(i, 1, seed) * w), y = Math.floor(hash01(i, 2, seed) * h);
+            this.put(x, y, [92, 136, 78], 1); this.put(x + 1, y - 1, [150, 190, 104], 1); this.put(x + 2, y, [92, 136, 78], 1);
+        }
+    }
+    earth(x: number, y: number, ground: "grass" | "snow", seed: number) {
+        const n = smooth(x, y, 22, seed) * 0.7 + smooth(x, y, 8, seed + 1) * 0.3;
+        const [a, b] = ground === "grass" ? [[112, 158, 88], [148, 188, 106]] : [[202, 214, 226], [242, 244, 246]];
+        return a!.map((v, i) => v + (b![i]! - v) * n);
+    }
+    put(x: number, y: number, c: number[], alpha: number) {
+        x = Math.round(x); y = Math.round(y);
+        if (x < 0 || y < 0 || x >= this.w || y >= this.h) return;
+        const i = (y * this.w + x) * 4;
+        for (let k = 0; k < 3; k++) this.data[i + k] = this.data[i + k]! * (1 - alpha) + c[k]! * alpha;
+        this.data[i + 3] = 255;
+    }
+    each(cx: number, cy: number, rx: number, ry: number, f: (x: number, y: number, d: number) => void) {
+        for (let y = Math.floor(cy - ry - 3); y <= cy + ry + 3; y++) for (let x = Math.floor(cx - rx - 3); x <= cx + rx + 3; x++) {
+            if (x >= 0 && y >= 0 && x < this.w && y < this.h) f(x, y, Math.hypot((x - cx) / rx, (y - cy) / ry));
+        }
+    }
+    disc(cx: number, cy: number, rx: number, ry: number, key: string, alpha: number, soft = 0.25) {
+        this.each(cx, cy, rx, ry, (x, y, d) => { const t = Math.min(1, Math.max(0, (1 - d) / soft)); if (t > 0) this.put(x, y, rgb(key), alpha * t); });
+    }
+    ring(cx: number, cy: number, rx: number, ry: number, key: string, alpha = 0.9, dash = 0) {
+        this.each(cx, cy, rx, ry, (x, y, d) => { const a = Math.atan2(y - cy, x - cx); if (Math.abs(d - 1) < 1 / Math.min(rx, ry) / 1.4 && (!dash || Math.floor(a * dash) % 2 === 0)) this.put(x, y, rgb(key), alpha); });
+    }
+    motes(cx: number, cy: number, rx: number, ry: number, key: string, n: number, seed = 5) {
+        for (let i = 0; i < n; i++) { const a = hash01(i, 3, seed) * 7, d = Math.sqrt(hash01(i, 4, seed)); const x = cx + Math.cos(a) * rx * d, y = cy + Math.sin(a) * ry * d; this.put(x, y, rgb(key), 1); this.put(x, y + 1, rgb(key), 0.4); }
+    }
+    sprite(g: art.Grid, x: number, foot: number, opts: { alpha?: number; flip?: boolean; tint?: string; shadow?: boolean } = {}) {
+        const px = gridToRgba(g as any, lookup), left = Math.round(x - g.width / 2), top = Math.round(foot - g.height + 3);
+        for (let y = 0; y < g.height; y++) for (let xx = 0; xx < g.width; xx++) {
+            const sx = opts.flip ? g.width - 1 - xx : xx, i = (y * g.width + sx) * 4;
+            let a = px[i + 3]! / 255; if (!a) continue;
+            let c = [px[i]!, px[i + 1]!, px[i + 2]!];
+            if (opts.tint) c = c.map((v, k) => v * 0.35 + rgb(opts.tint!)[k]! * 0.65);
+            this.put(left + xx, top + y, c, a * (opts.alpha ?? 1));
+        }
+    }
+    road(tiles: [number, number][]) {
+        const set = new Set(tiles.map(([x, y]) => `${x},${y}`));
+        const big = new Uint8ClampedArray(256 * 256 * 4);
+        for (let y = 0; y < this.h; y++) big.set(this.data.subarray(y * this.w * 4, (y + 1) * this.w * 4), y * 256 * 4);
+        paintRoads(big, new Uint8Array(256 * 256), 256, 0, 0, { hasRoad: (x: number, y: number) => set.has(`${x},${y}`), hasFoundation: () => false, roadTier: (x: number, y: number) => (set.has(`${x},${y}`) ? 1 : 0), floorTier: () => 0, entrances: () => [] });
+        for (let y = 0; y < this.h; y++) this.data.set(big.subarray(y * 256 * 4, y * 256 * 4 + this.w * 4), y * this.w * 4);
+    }
+    recolourInside(cx: number, cy: number, rx: number, ry: number, f: (c: number[], x: number, y: number) => number[]) {
+        this.each(cx, cy, rx, ry, (x, y, d) => { if (d < 1) { const i = (y * this.w + x) * 4; const c = f([this.data[i]!, this.data[i + 1]!, this.data[i + 2]!], x, y); const t = Math.min(1, (1 - d) / 0.08); this.put(x, y, c, t); } });
+    }
+    url() { return "data:image/png;base64," + Buffer.from(encodePng(this.data, this.w, this.h, 1)).toString("base64"); }
+}
+
+interface Card { title: string; text: string; scene: Scene }
+const card = (title: string, text: string, scene: Scene): Card => ({ title, text, scene });
+const person = (role = "forager", pose = "idle-down") => art.sprite("citizen", pose, role);
+
+// ───────── sheet 1: flux ─────────
+const flux: Card[] = [];
+{
+    const s = new Scene(); s.disc(64, 70, 44, 20, "p", 0.35, 0.8);
+    s.sprite(art.sprite("flux-altar"), 64, 78);
+    for (let i = 0; i < 26; i++) { const t = i / 26; s.put(14 + t * 46 + Math.sin(t * 9) * 5, 20 + t * 22 + Math.cos(t * 11) * 4, rgb(i % 3 ? "m" : "M"), 1); s.put(116 - t * 48 + Math.cos(t * 8) * 6, 30 + t * 14 + Math.sin(t * 10) * 4, rgb(i % 3 ? "P" : "M"), 1); }
+    s.sprite(person("flux-weaver", "idle-side"), 25, 82);
+    flux.push(card("1 · Catch", "The altar draws Flux in. Closed rifts and marked beasts give it too.", s));
+}
+{
+    const s = new Scene();
+    s.sprite(art.vault(), 38, 76);
+    [0, 1, 2].forEach((l, i) => s.sprite(art.jar(l as 0), 76 + i * 18, 72 + (i % 2) * 6));
+    s.disc(112, 68, 16, 12, "m", 0.25, 0.9);
+    flux.push(card("2 · Keep", "Jars and a vault hold it quietly. The glow shows how full; a brimming one can burst.", s));
+}
+{
+    const s = new Scene();
+    s.disc(56, 62, 46, 27, "U", 0.16, 0.2); s.ring(56, 62, 46, 27, "i", 0.85, 9);
+    s.sprite(art.sprite("cottage"), 54, 60);
+    s.sprite(art.wardStone(), 14, 72); s.sprite(art.wardStone(), 96, 50); s.sprite(art.wardStone(), 60, 90);
+    s.disc(120, 80, 16, 10, "p", 0.8, 0.5); s.sprite(art.crystals(2, 4), 120, 84); s.motes(114, 68, 12, 16, "m", 16);
+    flux.push(card("3 · Protect", "Ward stones hold rifts outside their ring and drink a little Flux each day.", s));
+}
+{
+    const s = new Scene();
+    s.disc(38, 62, 34, 20, "m", 0.3, 0.9);
+    s.sprite(art.infusedCottage(), 36, 70);
+    s.sprite(art.recolour(art.sprite("crop-plot"), { E: "m", Y: "M", N: "P", "4": "M" }, 0.8, 4), 93, 84);
+    s.motes(38, 40, 28, 28, "M", 18); s.motes(93, 66, 30, 14, "M", 22, 9);
+    flux.push(card("4 · Empower", "An infused house or field works far harder, shown by violet seams and a pink glow.", s));
+}
+{
+    const s = new Scene();
+    s.recolourInside(62, 62, 58, 34, (c, x, y) => (smooth(x, y, 9, 31) > 0.42 ? [c[0]! * 0.62 + 55, c[1]! * 0.45, c[2]! * 0.75 + 50] : c));
+    s.sprite(art.wokenCottage(), 62, 74);
+    for (const [x, y, n, k] of [[18, 56, 2, 2], [110, 62, 3, 8], [96, 88, 1, 5], [30, 86, 2, 11]]) s.sprite(art.crystals(n!, k!), x!, y!);
+    s.motes(62, 40, 55, 36, "M", 24, 2);
+    flux.push(card("5 · Pay", "Too much taint and the building wakes: strange output, a new rift, a turned animal.", s));
+}
+
+// ───────── sheet 2: rifts ─────────
+const rifts: Card[] = [];
+{
+    const s = new Scene();
+    const snow = new Scene(SIZE, TALL, "snow");
+    s.recolourInside(66, 58, 48, 31, (_, x, y) => { const i = (y * SIZE + x) * 4; return [snow.data[i]!, snow.data[i + 1]!, snow.data[i + 2]!]; });
+    s.sprite(art.recolour(art.sprite("crop-plot", "growing"), { V: "z", v: "G", y: "W" }), 70, 70);
+    s.sprite(person("farmer", "idle-side"), 32, 66, { tint: "z" });
+    s.ring(66, 58, 48, 31, "i", 1, 14); s.ring(66, 58, 52, 34, "z", 0.5, 7);
+    s.motes(66, 40, 44, 34, "W", 50);
+    rifts.push(card("Time pocket", "Winter inside a summer field. People tire fast; anchored, crops race.", s));
+}
+{
+    const s = new Scene(); s.road([[0, 4], [1, 4], [2, 4], [3, 4], [4, 4], [5, 4], [6, 4], [7, 4]]);
+    s.disc(66, 60, 52, 30, "m", 0.14, 0.8);
+    s.sprite(art.bloomFlower("m", "M"), 24, 50); s.sprite(art.mushroom(15), 54, 66); s.sprite(art.mushroom(8, ["p", "P", "m"]), 78, 80);
+    s.sprite(art.mushroom(11, ["e", "E", "Y"]), 100, 52); s.sprite(art.bloomFlower("U", "i"), 112, 86); s.sprite(art.mushroom(6), 30, 84); s.sprite(art.bloomFlower("6", "8"), 80, 40);
+    for (let i = 0; i < 60; i++) s.put(18 + i * 1.6, 72 + Math.sin(i / 4) * 5, rgb(i % 5 ? "F" : "V"), 1);
+    s.motes(66, 40, 50, 28, "Y", 20);
+    rifts.push(card("Bloom", "Giant growth swallows the road. Anchored, it feeds foragers without end.", s));
+}
+{
+    const s = new Scene();
+    s.disc(64, 66, 46, 24, "B", 0.9, 0.2); s.disc(64, 66, 38, 19, "k", 1, 0.25); s.disc(64, 68, 22, 10, "p", 1, 0.6); s.disc(64, 69, 9, 4, "P", 1, 0.8);
+    for (const [x, y, r] of [[34, 40, 7], [64, 30, 10], [96, 46, 6], [80, 18, 4], [46, 16, 3], [104, 22, 3]]) { s.disc(x!, 66 + (y! - 40) * 0.25, r! * 0.8, r! * 0.35, "k", 0.45); s.sprite(art.floatStone(r!), x!, y! + r!); }
+    s.motes(64, 46, 30, 30, "M", 18);
+    s.sprite(art.jar(0), 86, 40); s.sprite(person("stonecutter", "idle-side"), 12, 84);
+    rifts.push(card("Hollow", "A pit with stones adrift above it. Stored goods drift in; anchored, it yields stone.", s));
+}
+{
+    const s = new Scene();
+    for (let y = 8; y < 74; y++) { const x = 64 + Math.sin(y / 6) * 4, w = 5 * Math.sin(((y - 8) / 66) * Math.PI); for (let d = -w; d <= w; d++) s.put(x + d, y, rgb(Math.abs(d) < w * 0.4 ? "i" : "U"), 0.75); }
+    s.disc(64, 74, 30, 11, "U", 0.35, 0.8);
+    for (const [role, x, y, flip] of [["woodcutter", 26, 70, false], ["builder", 100, 62, true]] as const) {
+        const g = person(role, "idle-side");
+        s.sprite(g, x, y, { flip });
+        s.sprite(g, x + (flip ? -15 : 15), y + 8, { flip, tint: "U", alpha: 0.6 });
+        s.sprite(g, x + (flip ? -28 : 28), y + 15, { flip, tint: "i", alpha: 0.3 });
+    }
+    s.motes(64, 44, 22, 34, "W", 16);
+    rifts.push(card("Echo", "See-through doubles walk beside your people and muddle them. Gives knowledge.", s));
+}
+{
+    const s = new Scene();
+    s.sprite(art.sprite("cottage"), 68, 76); s.sprite(art.sprite("lantern"), 15, 74); s.sprite(art.sprite("lantern"), 104, 80);
+    s.recolourInside(70, 58, 46, 33, (c) => { const l = c[0]! * 0.3 + c[1]! * 0.55 + c[2]! * 0.15; return [l * 0.68, l * 0.68, l * 0.76]; });
+    s.sprite(art.recolour(art.unlit(art.sprite("lantern")), {}), 104, 80, { tint: "g" });
+    s.sprite(art.raven(1), 98, 36, { tint: "G" }); s.sprite(art.raven(1), 40, 30, { tint: "G" });
+    s.ring(70, 58, 46, 33, "K", 0.6, 11);
+    rifts.push(card("Silence", "Colour and sound drain away and lamps die. Anchored, it keeps chaos low nearby.", s));
+}
+
+// ───────── sheet 3: animals ─────────
+const animals: Card[] = [];
+const beast = (title: string, text: string, draw: (s: Scene) => void) => { const s = new Scene(72, 56, "grass", title.length * 13); draw(s); animals.push(card(title, text, s)); };
+beast("Bear", "Raids stores in autumn, sleeps all winter.", (s) => { s.sprite(art.newAnimal("bear"), 36, 47); s.sprite(art.sprite("woodpile"), 6, 50); });
+beast("Goat", "Can be penned for milk on poor ground.", (s) => { s.sprite(art.newAnimal("goat"), 26, 44); s.sprite(art.newAnimal("goat"), 52, 50, { flip: true }); });
+beast("Aurochs", "Huge herds; hard to hunt, valuable to tame.", (s) => s.sprite(art.newAnimal("aurochs"), 36, 48));
+beast("Horse", "Tamed in Bronze: faster expeditions and carts.", (s) => s.sprite(art.newAnimal("horse"), 36, 48));
+beast("Cat", "Keeps food from rotting in the stores.", (s) => { s.sprite(art.sprite("granary"), 22, 48); s.sprite(art.cat(), 56, 50, { flip: true }); });
+beast("Dog", "Barks at wolves and goes with explorers.", (s) => { s.sprite(person("explorer", "idle-side"), 24, 46); s.sprite(art.newAnimal("dog"), 46, 48); });
+beast("Ravens", "Gather where the next rift will open.", (s) => { s.disc(36, 40, 22, 11, "p", 0.35, 0.8); for (const [f, x, y, flip] of [[1, 20, 20, 0], [1, 48, 14, 1], [0, 28, 44, 0], [0, 50, 46, 1], [1, 62, 30, 1]]) s.sprite(art.raven(f!), x!, y!, { flip: !!flip }); });
+const marked = (title: string, text: string, draw: (s: Scene) => void) => { beast(title, text, (s) => { s.disc(36, 44, 30, 13, "p", 0.22, 0.8); draw(s); }); };
+marked("Lantern stag", "Marked: its lit antlers lure people away.", (s) => { s.disc(46, 18, 20, 15, "Y", 0.3, 0.9); s.sprite(art.lanternStag(), 34, 48); });
+marked("Ember boar", "Marked: leaves burning tracks behind it.", (s) => { for (const [x, y] of [[8, 46], [16, 50], [4, 52]]) { s.disc(x!, y!, 5, 3, "e", 0.8, 0.8); s.put(x!, y! - 2, rgb("Y"), 1); } s.sprite(art.emberBoar(), 42, 47); });
+marked("Glass hare", "Marked and rare: catch it for an artifact.", (s) => { s.disc(36, 40, 16, 11, "i", 0.4, 0.9); s.sprite(art.glassHare(), 36, 46); s.motes(36, 32, 20, 16, "W", 10); });
+{
+    const s = new Scene(148, 96, "grass", 91); s.disc(78, 80, 62, 18, "p", 0.22, 0.8);
+    s.sprite(art.mossMammoth(), 78, 86); s.sprite(person("warden", "idle-side"), 20, 86);
+    animals.push(card("Moss mammoth", "A walking grove heading slowly for town. A great hunt, or let it pass.", s));
+}
+
+// ───────── sheet 4: buildings, finds and events ─────────
+const things: Card[] = [];
+const small = (title: string, text: string, draw: (s: Scene) => void, w = 88, h = 80) => { const s = new Scene(w, h, "grass", title.length * 17); draw(s); things.push(card(title, text, s)); };
+small("Healer's hut", "Injuries heal quickly and are rarely fatal.", (s) => { s.sprite(art.healerHut(), 44, 68); });
+small("Smokehouse", "Meat and fish stop spoiling.", (s) => { s.sprite(art.smokehouse(), 44, 68); });
+small("Herding pen", "Tamed goats and sheep give food without hunting.", (s) => { s.sprite(art.fence(66), 44, 38); s.sprite(art.newAnimal("goat"), 28, 52); s.sprite(art.sprite("sheep"), 56, 58, { flip: true }); s.sprite(art.fence(66), 44, 72); });
+small("Watchtower", "Sees far and warns of beasts and rifts early.", (s) => { s.sprite(art.watchtower(), 44, 74); });
+small("Singing bowl", "Artifact: rifts ripen more slowly.", (s) => { s.disc(44, 50, 30, 20, "Y", 0.18, 0.9); s.sprite(art.singingBowl(), 44, 66); });
+small("Black mirror", "Artifact: shows the next trouble coming.", (s) => { s.disc(44, 50, 30, 20, "m", 0.18, 0.9); s.sprite(art.blackMirror(), 44, 66); });
+small("Seed jar", "Artifact: your fields can never blight.", (s) => { s.disc(44, 50, 30, 20, "V", 0.25, 0.9); s.sprite(art.seedJar(), 44, 66); });
+small("Trader's cart", "Event: stays a day and swaps goods.", (s) => { s.road([[0, 4], [1, 4], [2, 4], [3, 4], [4, 4], [5, 4]]); s.sprite(art.traderCart(), 38, 66); s.sprite(person("forager", "idle-side"), 76, 70, { flip: true }); });
+small("Falling star", "Event: rare metal, and a rift soon after.", (s) => { s.disc(44, 56, 40, 24, "e", 0.2, 0.9); s.sprite(art.fallenStar(), 44, 70); for (let i = 0; i < 44; i++) { const x = 47 + i * 0.9, y = 45 - i; s.put(x, y, rgb(i < 12 ? "q" : i < 26 ? "Y" : "E"), 1 - i / 48); if (i < 24) s.put(x + 1, y, rgb("E"), 0.8 - i / 34); } });
+small("Great migration", "Event: a vast herd crosses. Hunt it or let it be.", (s) => { for (let i = 0; i < 9; i++) s.sprite(art.sprite(i % 4 === 3 ? "mammoth" : "deer", "walk", undefined, i), 14 + (i % 5) * 34 + (i > 4 ? 16 : 0), 34 + (i > 4 ? 30 : 0) + (i % 2) * 9); }, 184, 80);
+
+// ───────── pages ─────────
+const font = (file: string) => "data:font/woff2;base64," + readFileSync(`${root}/node_modules/@fontsource/${file}`).toString("base64");
+const css = `@font-face{font-family:N;font-weight:600;src:url(${font("nunito/files/nunito-latin-600-normal.woff2")})}
+@font-face{font-family:N;font-weight:800;src:url(${font("nunito/files/nunito-latin-800-normal.woff2")})}
+@font-face{font-family:J;src:url(${font("jacquard-24/files/jacquard-24-latin-400-normal.woff2")})}
+body{margin:0;background:${PALETTE.k};color:${PALETTE.W};font:600 17px/1.4 N;padding:28px;width:1600px;box-sizing:border-box}
+h1{font:400 44px J;color:${PALETTE.E};margin:0 0 4px}p.sub{margin:0 0 22px;color:#bcb2bf}
+.grid{display:flex;flex-wrap:wrap;gap:20px}.card{background:${PALETTE.K};box-shadow:0 0 0 2px #120b12;padding:10px}
+img{display:block;image-rendering:pixelated}b{display:block;font-weight:800;font-size:20px;margin-top:8px}span{display:block;color:#d3cad6}
+.ui{background:${PALETTE.K};box-shadow:inset 2px 2px 0 #6a5a72,0 0 0 2px #120b12;padding:16px 18px;width:468px}
+.bar{height:10px;background:#2e1f2e;margin:8px 0 12px}.bar i{display:block;height:100%;background:${PALETTE.m};width:62%}
+.btn{display:inline-block;padding:7px 13px;margin-right:8px;background:#655b69;box-shadow:inset 2px 2px 0 #8d838c,0 0 0 2px #120b12;font-weight:800;font-size:15px}
+.btn.on{background:#7d3390}`;
+const html = (title: string, sub: string, cards: Card[], scale: number, extra = "") =>
+    `<!doctype html><meta charset=utf-8><style>${css}</style><h1>${title}</h1><p class=sub>${sub}</p><div class=grid>${cards.map((c) => `<div class=card style="width:${c.scene.w * scale}px"><img src="${c.scene.url()}" width=${c.scene.w * scale} height=${c.scene.h * scale}><b>${c.title}</b><span>${c.text}</span></div>`).join("")}${extra}</div>`;
+const panel = `<div class=ui><b style="margin:0">Time pocket</b><span>It is snowing on one patch of your field.</span><div class=bar><i></i></div><div><div class=btn>Smother · 20 wood</div><div class=btn>Send people</div></div><div style="margin-top:12px"><div class="btn on">Anchor it · 8 Flux</div></div><span style="margin-top:12px">Anchored: crops inside grow three times as fast. Taint rises slowly.</span></div>`;
+writeFileSync("1-flux.html", html("The Flux loop", "Concept art, not in the game yet. Catch it, keep it, spend it, and live with the stain.", flux, 4));
+writeFileSync("2-rifts.html", html("Rift types", "Concept art. Each can be paid off, handled by people, or anchored with Flux and kept.", rifts, 4, panel));
+writeFileSync("3-animals.html", html("Animals", "Concept art. Ordinary beasts first, then marked ones, which would still arrive unannounced.", animals, 4));
+writeFileSync("4-finds.html", html("Buildings, artifacts and events", "Concept art. Events would appear on the map without pausing the game.", things, 4));

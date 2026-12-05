@@ -1,3 +1,4 @@
+import { ANCHOR_COST, ANCHOR_UPKEEP } from "../../game/flux";
 import type { World } from "../../settlement/world";
 import { SpriteCanvas } from "../SpriteCanvas";
 import { playSfx } from "../lab/audioBridge";
@@ -33,9 +34,29 @@ export function OutbreakCard({ world }: { world: World }) {
             </div>
 
             <span>{outbreak.text}</span>
-            <span className="warn">{outbreak.threat}</span>
+            {outbreak.anchor?.held ? null : <span className="warn">{outbreak.threat}</span>}
 
-            {outbreak.visit ? null : (
+            {outbreak.anchor?.held ? (
+                <>
+                    <b>Anchored</b>
+                    <span className="grace">{outbreak.anchor.boon}.</span>
+                    <span className="dim">
+                        {outbreak.anchor.warded
+                            ? "A ward stone holds it for nothing."
+                            : `It costs ${ANCHOR_UPKEEP} Flux a day, and breaks loose without it.`}
+                    </span>
+                    <div className="row">
+                        <button
+                            className="btn sm ghost"
+                            onClick={() => sound(world.chaos.outbreaks.close(world, outbreak.id))}
+                        >
+                            Let it close
+                        </button>
+                    </div>
+                </>
+            ) : null}
+
+            {outbreak.visit || outbreak.anchor?.held ? null : (
                 <>
                     <div className="stack" style={{ gap: 4 }}>
                         <span className="row spread">
@@ -82,7 +103,25 @@ export function OutbreakCard({ world }: { world: World }) {
                 </>
             )}
 
-            <div className="row">
+            {outbreak.anchor && !outbreak.anchor.held ? (
+                <div className="stack" style={{ gap: 4 }}>
+                    <b>Or keep it</b>
+                    <span className="dim">
+                        {outbreak.anchor.boon}. Held by a ward, or by {ANCHOR_UPKEEP} Flux a day.
+                    </span>
+                    <div className="row">
+                        <button
+                            className="btn sm flux"
+                            disabled={!outbreak.anchor.affordable}
+                            onClick={() => sound(world.chaos.outbreaks.anchor(world, outbreak.id))}
+                        >
+                            Anchor it · {ANCHOR_COST} Flux
+                        </button>
+                    </div>
+                </div>
+            ) : null}
+
+            <div className="row" style={{ display: outbreak.anchor?.held ? "none" : undefined }}>
                 <Tip
                     content={
                         <TipText title={outbreak.pay.label}>

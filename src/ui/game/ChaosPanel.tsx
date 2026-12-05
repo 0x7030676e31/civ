@@ -81,7 +81,10 @@ export function ChaosPanel({ world, onLook }: { world: World; onLook: (id: numbe
                         onLook(outbreak.id);
                     }}
                 >
-                    <span>{outbreak.name}</span>
+                    <span>
+                        {outbreak.name}
+                        {outbreak.anchor?.held ? " · anchored" : ""}
+                    </span>
                     <span className="dim">{outbreak.where}</span>
                 </button>
             ))}

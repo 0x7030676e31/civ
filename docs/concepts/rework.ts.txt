@@ -1,0 +1,286 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { copy, grow, over, recolour, sprite, type Grid } from "./art";
+import { rgb, Scene } from "./scene";
+const root = "../..";
+const { Painter } = await import(`${root}/src/render/art/painter`);
+const { PALETTE } = await import(`${root}/src/content/palette`);
+const { createRng, hash01 } = await import(`${root}/src/core/rng`);
+
+const blank = (like: Grid): Grid => ({ width: like.width, height: like.height, pixels: new Uint8Array(like.width * like.height) });
+const key = (g: Grid, x: number, y: number) => (x < 0 || y < 0 || x >= g.width || y >= g.height ? 0 : g.pixels[y * g.width + x]!);
+const solid = (g: Grid, x: number, y: number) => { const k = key(g, x, y); return k !== 0 && k !== 95; };
+const layer = (like: Grid, draw: (p: any) => void, rim: string | null): Grid => { const p = new Painter(like.width, like.height); draw(p); if (rim) p.outline(rim); return p.grid; };
+const lay = (onto: Grid, top: Grid) => { top.pixels.forEach((k, i) => { if (k) onto.pixels[i] = k; }); return onto; };
+const under = (onto: Grid, below: Grid) => { below.pixels.forEach((k, i) => { if (k && (!onto.pixels[i] || onto.pixels[i] === 95)) onto.pixels[i] = k; }); return onto; };
+function touched(own: Grid, id: string): Grid {
+    const out = copy(own);
+    sprite(id, "idle", "marked").pixels.forEach((k, i) => { if (k === 77) out.pixels[i] = k; });
+    return out;
+}
+
+// ───────────────────────── moss mammoth ─────────────────────────
+
+const RISE = 30;
+const beast = grow(touched(sprite("mammoth"), "mammoth"), 8, RISE);
+const ridge = (x: number) => { for (let y = 0; y < beast.height; y++) if (solid(beast, x, y)) return y; return beast.height; };
+// The back runs from the rump to behind the brow.
+const FROM = 24, TO = 52;
+
+/** A mantle of moss that lies along the back and hangs down the flank in the same rhythm as the fur. */
+function mantle(thick: number, seed = 5): Grid {
+    const moss = layer(beast, (p) => {
+        for (let x = FROM; x <= TO; x++) {
+            const along = (x - FROM) / (TO - FROM), swell = Math.sin(along * Math.PI);
+            const top = ridge(x) + 1;
+            const up = Math.round(swell * thick * 0.55 + hash01(x >> 1, 1, seed));
+            const down = Math.round(2 + swell * (thick + 1) + Math.sin(x * 1.1) * 1.6 + hash01(x, 2, seed) * 2);
+            for (let y = top - up; y <= top + down; y++) {
+                const depth = (y - (top - up)) / (up + down + 1);
+                p.set(x, y, depth < 0.18 ? "V" : depth < 0.55 ? "v" : "F");
+            }
+            if (x % 3 === 0) p.rect(x, top + down + 1, 1, 1 + Math.floor(hash01(x, 3, seed) * (2 + swell * 3)), "F");
+        }
+        // Cushions along the top, lit from the left, and flecks within.
+        for (let x = FROM + 2; x < TO - 1; x += 4) {
+            const swell = Math.sin(((x - FROM) / (TO - FROM)) * Math.PI);
+            const y = ridge(x) - Math.round(swell * thick * 0.4);
+            p.ball(x, y + 1, 2.6 + swell, 2 + swell * 0.6, ["F", "v", "V", "y"]);
+        }
+        for (let i = 0; i < 40; i++) {
+            const x = FROM + 1 + Math.floor(hash01(i, 5, seed) * (TO - FROM - 2)), y = ridge(x) + 1 + Math.floor(hash01(i, 6, seed) * (thick + 2));
+            if (p.isFilled(x, y)) p.set(x, y, hash01(i, 7, seed) > 0.5 ? "y" : "f");
+        }
+    }, null);
+    // A shadow where the moss ends keeps it lying on the fur instead of floating over it.
+    const shade = blank(beast);
+    moss.pixels.forEach((k, i) => {
+        const x = i % beast.width, y = Math.floor(i / beast.width);
+        if (k && !moss.pixels[i + beast.width] && solid(beast, x, y + 1)) shade.pixels[i + beast.width] = "b".charCodeAt(0);
+        if (k && !solid(beast, x, y)) for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0]]) if (!moss.pixels[i + dx! + dy! * beast.width] && !solid(beast, x + dx!, y + dy!)) shade.pixels[i + dx! + dy! * beast.width] = "k".charCodeAt(0);
+    });
+    return lay(shade, moss);
+}
+
+/** A little pine in the manner of the forests, its foot meant to be buried in the moss. */
+function sprig(x: number, foot: number, height: number): Grid {
+    return layer(beast, (p) => {
+        p.rect(x - 1, foot - 3, 2, 6, "B");
+        const tiers = height > 14 ? 4 : 3, step = (height - 2) / tiers;
+        for (let t = tiers - 1; t >= 0; t--) {
+            const top = foot - height + t * step * 0.9, half = 1.8 + t * (height > 14 ? 1.35 : 1.2), bottom = top + step + 2;
+            p.polygon([[x, top - 1], [x + half, bottom], [x - half, bottom]], "F");
+            p.polygon([[x, top - 1], [x - half, bottom], [x - half * 0.25, bottom - 1]], "v");
+            p.polygon([[x, top + 1], [x + half, bottom], [x + half * 0.4, bottom]], "f");
+            p.line(x - half + 1.5, bottom - 1.5, x - 1, top + 1.5, "V");
+        }
+    }, "k");
+}
+
+/** Leaves in overlapping clumps, as the oaks have them. */
+function clumps(p: any, cx: number, cy: number, sx: number, sy: number, seed: number) {
+    const rng = createRng(seed);
+    const list = Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * Math.PI * 2 + rng.range(-0.3, 0.3), d = i ? rng.range(0.55, 1) : 0; return { x: cx + Math.cos(a) * sx * d, y: cy + Math.sin(a) * sy * d, r: rng.range(3.2, 4.6) }; });
+    p.ellipse(cx, cy, sx + 1, sy + 1, "F");
+    for (const c of list.sort((a, b) => a.y - b.y)) { p.ball(c.x, c.y + 1, c.r, c.r * 0.85, ["f", "F", "F"]); p.ball(c.x, c.y, c.r - 0.4, c.r * 0.8, ["F", "v", "V", "y"]); }
+    for (let i = 0; i < 9; i++) { const x = Math.round(cx + rng.range(-sx, sx * 0.4)), y = Math.round(cy + rng.range(-sy - 1, 0)); if (p.isFilled(x, y)) { p.set(x, y, "y"); p.set(x + 1, y, "y"); } }
+}
+
+function toadstool(p: any, x: number, y: number) { p.rect(x, y - 1, 1, 2, "c"); p.rect(x - 1, y - 3, 3, 2, "R"); p.set(x, y - 3, "W"); }
+/** A small flower head: two petals of light over one in shade. */
+const bloom = (p: any, x: number, y: number, c: string) => { p.rect(x, y, 2, 1, c); p.set(x, y + 1, c === "W" ? "w" : "6"); p.set(x + 1, y + 1, "Y"); };
+
+/** Draws a little picture written out as palette letters, its middle at x and its foot at y. */
+function stamp(p: any, rows: string[], x: number, y: number) {
+    rows.forEach((row, j) => [...row].forEach((k, i) => { if (k !== ".") p.set(x - (row.length >> 1) + i, y - rows.length + 1 + j, k); }));
+}
+
+function mammothA(): Grid {
+    const g = copy(beast);
+    lay(g, mantle(7));
+    // Fern fronds arch up out of the coat.
+    for (const [x, h, lean] of [[29, 7, -1], [40, 10, 0], [48, 7, 1]] as const) {
+        lay(g, layer(beast, (p) => {
+            const y = ridge(x) - 1;
+            for (const [dx, dy] of [[-6, -h + 4], [-3, -h], [lean, -h - 2], [4, -h + 1], [6, -h + 5]] as const) {
+                const mid: [number, number] = [x + dx * 0.45, y + dy * 0.85];
+                p.line(x, y, ...mid, "v"); p.line(...mid, x + dx, y + dy, "V"); p.set(x + dx, y + dy, "l"); p.set(mid[0] + 1, mid[1] + 1, "y");
+            }
+        }, "f"));
+    }
+    lay(g, mantle(4, 5));
+    lay(g, layer(beast, (p) => {
+        toadstool(p, 35, ridge(35)); toadstool(p, 38, ridge(38) + 2); toadstool(p, 45, ridge(45) + 1);
+        for (const [x, d, c] of [[27, 3, "7"], [32, 6, "W"], [42, 3, "7"], [49, 5, "W"], [39, 8, "7"]] as const) bloom(p, x, ridge(x) + d, c);
+    }, null));
+    return g;
+}
+
+function mammothB(): Grid {
+    const g = copy(beast);
+    lay(g, mantle(5, 11));
+    // Furthest first, so the nearer pines stand before them.
+    for (const [x, sink, h] of [[30, 2, 13], [49, 2, 12], [44, 2, 18], [36, 3, 24]] as const) {
+        lay(g, sprig(x, ridge(x) + sink, h));
+        lay(g, layer(beast, (p) => { p.ball(x - 2, ridge(x) + sink + 1, 3, 2, ["F", "v", "V"]); p.ball(x + 2, ridge(x) + sink + 2, 2.6, 1.8, ["F", "v", "V"]); }, null));
+    }
+    lay(g, layer(beast, (p) => { for (const [x, d] of [[33, 6], [42, 6], [26, 5]] as const) toadstool(p, x, ridge(x) + d); bloom(p, 48, ridge(48) + 6, "W"); }, null));
+    return g;
+}
+
+function mammothC(): Grid {
+    const g = copy(beast);
+    const x = 37, y = ridge(37);
+    lay(g, mantle(5, 23));
+    // A short, thick trunk twisting up out of the moss into a low, broad crown.
+    lay(g, layer(beast, (p) => {
+        p.polygon([[x - 5, y + 4], [x - 2, y - 2], [x - 5, y - 9], [x - 1, y - 9], [x + 1, y - 5], [x + 4, y - 10], [x + 7, y - 8], [x + 3, y - 2], [x + 7, y + 4]], "B");
+        p.line(x - 2, y + 2, x, y - 5, "n"); p.line(x + 4, y + 2, x + 2, y - 2, "b");
+    }, "k"));
+    lay(g, layer(beast, (p) => { clumps(p, x - 4, y - 13, 13, 6, 41); clumps(p, x + 9, y - 11, 6, 4, 8); clumps(p, x - 1, y - 17, 7, 4, 19); }, "f"));
+    lay(g, layer(beast, (p) => {
+        // Roots take hold down both flanks, and creepers hang from the crown.
+        const root = (points: [number, number][]) => points.slice(1).forEach((to, i) => { p.line(points[i]![0] + 1, points[i]![1], to[0] + 1, to[1], "b"); p.line(...points[i]!, ...to, "B"); });
+        root([[x - 4, y + 3], [x - 7, y + 7], [x - 7, y + 12], [x - 9, y + 16]]);
+        root([[x + 5, y + 3], [x + 8, y + 8], [x + 7, y + 13]]);
+        for (const [vx, vy, len] of [[x - 15, y - 10, 9], [x - 10, y - 8, 5], [x + 11, y - 8, 7]] as const) { p.line(vx, vy, vx, vy + len, "F"); p.set(vx - 1, vy + len - 3, "V"); p.set(vx + 1, vy + len - 1, "y"); p.set(vx, vy + len + 1, "y"); }
+    }, null));
+    lay(g, layer(beast, (p) => { p.ball(x - 5, y + 4, 4, 2.4, ["F", "v", "V"]); p.ball(x + 6, y + 4, 3.4, 2.2, ["F", "v", "V"]); toadstool(p, x + 11, ridge(x + 11) + 2); bloom(p, x - 11, ridge(x - 11) + 3, "7"); }, null));
+    return g;
+}
+
+// ───────────────────────── lantern stag ─────────────────────────
+
+const stag = grow(touched(recolour(sprite("deer"), { s: "w", B: "k", n: "K", N: "g", c: "w" }), "deer"), 14, 16);
+const OX = 2, OY = 2;
+const at = (x: number, y: number): [number, number] => [x + OX, y + OY];
+
+/** The wide antlers, as drawn before. */
+function antlered(): Grid {
+    return over(stag, (p) => {
+        const branch = (a: number[], b: number[]) => p.line(...at(a[0]!, a[1]!), ...at(b[0]!, b[1]!), "w", 2);
+        branch([45, 30], [37, 20]); branch([37, 20], [30, 19]); branch([37, 20], [37, 15]);
+        branch([49, 29], [54, 18]); branch([54, 18], [61, 18]); branch([54, 18], [53, 15]);
+    }, "k");
+}
+const TIPS = [at(30, 19), at(37, 14), at(61, 18), at(53, 14)];
+
+interface Lit { body: Grid; glow: Grid; halos: [number, number, number, string][] }
+
+function stagA(): Lit {
+    const body = antlered();
+    const flames: [number, number][] = [at(30, 19), at(38, 15), at(62, 18), at(54, 15)];
+    // The tips themselves burn: bone paling into light, with a tongue of flame on each.
+    const glow = layer(body, (p) => {
+        flames.forEach(([x, y], i) => {
+            stamp(p, i % 2 ? ["..e..", "..E..", ".EY..", ".EYE.", "EYqYE", "EYqYE", ".EYE."] : ["...e.", "..E..", "..YE.", ".EYE.", "EYqYE", "EqqYE", ".EYE."], x, y + 1);
+            p.rect(x - 1, y + 2, 3, 1, "c");
+        });
+        // Light runs back down the bone in flecks.
+        for (const [x, y] of [at(34, 19), at(37, 18), at(57, 18), at(54, 17), at(40, 24), at(52, 23)]) p.set(x, y, "Y");
+    }, null);
+    return { body, glow, halos: flames.map(([x, y]) => [x, y - 2, 10, "E"]) };
+}
+
+function stagB(): Lit {
+    const body = antlered();
+    const big = [".UiU.", "UiWiU", "iWWWi", "UiWiU", ".UiU."], little = [".i.", "iWi", ".i."];
+    const spirits: [number, number, string[]][] = [[...at(33, 11), big], [...at(45, 15), big], [...at(61, 10), big], [...at(25, 27), little], [...at(67, 28), little], [...at(48, 4), little]];
+    // Loose lights that drift about the antlers and follow where it walks.
+    const glow = layer(body, (p) => {
+        for (const [x, y, shape] of spirits) {
+            stamp(p, shape, x, y + (shape.length >> 1));
+            for (let i = 1; i < 6; i++) p.set(x - Math.round(Math.sin(i * 1.1) * 1.5), y + (shape.length >> 1) + i, i < 3 ? "i" : "U");
+        }
+        for (const [x, y] of TIPS) p.rect(x, y, 2, 1, "i");
+    }, null);
+    return { body, glow, halos: spirits.map(([x, y, shape]) => [x, y, shape.length * 2.2, "U"]) };
+}
+
+function stagC(): Lit {
+    const body = antlered();
+    const pods: [number, number, number][] = [[...at(31, 20), 4], [...at(61, 19), 4], [...at(36, 15), 0], [...at(53, 15), 0]];
+    const stems = over(body, (p) => {
+        for (const [x, y, drop] of pods) { if (drop) { p.line(x, y + 1, x - 1, y + drop, "v"); p.line(x - 1, y + drop, x, y + drop + 1, "v"); } p.set(x + 1, y + 1, "V"); p.set(x + 2, y, "y"); }
+    }, null);
+    // Paper-skinned seed pods, ribbed, with the light held inside them.
+    const glow = layer(body, (p) => {
+        for (const [x, y, drop] of pods) {
+            const top = drop ? y + drop + 1 : y - 7;
+            p.polygon([[x, top], [x + 3, top + 2], [x + 2, top + 5], [x + 0.5, top + 7], [x - 1, top + 5], [x - 2, top + 2]], "e");
+            p.line(x, top + 1, x - 1, top + 4, "E"); p.line(x + 1, top + 1, x + 1, top + 5, "Y"); p.set(x + 1, top + 3, "q"); p.set(x + 2, top + 3, "E");
+            p.set(x, top - 1, "V"); p.set(x + 1, top, "v");
+        }
+    }, "r");
+    return { body: stems, glow, halos: pods.map(([x, y, drop]) => [x + 0.5, drop ? y + drop + 4 : y - 4, 9, "e"]) };
+}
+
+// ───────────────────────── scenes ─────────────────────────
+
+const W = 116, H = 92;
+
+function darken(s: Scene) {
+    for (let i = 0; i < s.data.length; i += 4) { s.data[i] = s.data[i]! * 0.3 + 6; s.data[i + 1] = s.data[i + 1]! * 0.36 + 10; s.data[i + 2] = s.data[i + 2]! * 0.52 + 30; }
+}
+
+function halo(s: Scene, x: number, y: number, r: number, colour: string, strength: number) {
+    const c = rgb(colour);
+    s.each(x, y, r, r, (px, py, d) => { if (d < 1) { const i = (py * s.w + px) * 4, a = (1 - d) ** 2 * strength; for (let k = 0; k < 3; k++) s.data[i + k] = s.data[i + k]! + c[k]! * a; } });
+}
+
+/** Only the pixels of a grid that give light of their own. */
+const only = (g: Grid, keys: string) => { const out = copy(g); out.pixels.forEach((k, i) => { if (!keys.includes(String.fromCharCode(k))) out.pixels[i] = 0; }); return out; };
+
+function mammothScene(g: Grid, night: boolean) {
+    const s = new Scene(W, H, "grass", 91), x = 66, foot = 82;
+    s.disc(66, 76, 46, 13, "p", 0.2, 0.8);
+    s.sprite(g, x, foot); s.sprite(sprite("citizen", "idle-side", "warden"), 14, 82);
+    if (night) {
+        darken(s);
+        const eyes = only(g, "M");
+        eyes.pixels.forEach((k, i) => { if (k) halo(s, x - g.width / 2 + (i % g.width), foot - g.height + 3 + Math.floor(i / g.width), 5, "m", 0.22); });
+        s.sprite(eyes, x, foot);
+        s.sprite(only(g, "W78"), x, foot, { alpha: 0.8 });
+        for (let i = 0; i < 14; i++) { const fx = 34 + hash01(i, 1, 3) * 62, fy = 12 + hash01(i, 2, 3) * 46; halo(s, fx, fy, 4, "l", 0.35); s.put(fx, fy, rgb("l"), 1); }
+    }
+    return s;
+}
+
+function stagScene(l: Lit, night: boolean) {
+    const s = new Scene(W, H, "grass", 37), x = 58, foot = 80;
+    s.disc(58, 76, 30, 10, "p", 0.2, 0.8);
+    s.sprite(l.body, x, foot);
+    const where = (gx: number, gy: number): [number, number] => [x - l.body.width / 2 + gx, foot - l.body.height + 3 + gy];
+    if (night) {
+        darken(s);
+        for (const [hx, hy, r, c] of l.halos) halo(s, ...where(hx, hy), r * 1.7, c, 0.34);
+        halo(s, 58, 78, 34, l.halos[0]![3], 0.12);
+        s.sprite(only(l.body, "M"), x, foot);
+    } else {
+        for (const [hx, hy, r, c] of l.halos) halo(s, ...where(hx, hy), r, c, 0.2);
+    }
+    s.sprite(l.glow, x, foot);
+    return s;
+}
+
+const font = (file: string) => "data:font/woff2;base64," + readFileSync(`${root}/node_modules/@fontsource/${file}`).toString("base64");
+const css = `@font-face{font-family:N;font-weight:600;src:url(${font("nunito/files/nunito-latin-600-normal.woff2")})}
+@font-face{font-family:N;font-weight:800;src:url(${font("nunito/files/nunito-latin-800-normal.woff2")})}
+@font-face{font-family:J;src:url(${font("jacquard-24/files/jacquard-24-latin-400-normal.woff2")})}
+body{margin:0;min-width:1560px;background:${PALETTE.k};color:${PALETTE.W};font:600 17px/1.4 N;padding:28px;width:1560px;box-sizing:border-box}
+h1{font:400 44px J;color:${PALETTE.E};margin:0 0 4px}p{margin:0 0 20px;color:#bcb2bf}
+.grid{display:flex;gap:20px}.card{background:${PALETTE.K};box-shadow:0 0 0 2px #120b12;padding:10px;width:464px}
+img{display:block;image-rendering:pixelated;width:464px;height:368px}img+img{margin-top:8px}b{display:block;font-weight:800;font-size:20px;margin-top:8px}span{display:block;color:#d3cad6}`;
+const page = (title: string, sub: string, cards: [string, string, Scene, Scene][]) =>
+    `<!doctype html><meta charset=utf-8><style>${css}</style><h1>${title}</h1><p>${sub}</p><div class=grid>${cards.map(([t, d, day, night]) => `<div class=card><img src="${day.url()}"><img src="${night.url()}"><b>${t}</b><span>${d}</span></div>`).join("")}</div>`;
+const mammoth = (title: string, text: string, g: Grid): [string, string, Scene, Scene] => [title, text, mammothScene(g, false), mammothScene(g, true)];
+const deer = (title: string, text: string, l: Lit): [string, string, Scene, Scene] => [title, text, stagScene(l, false), stagScene(l, true)];
+writeFileSync("5-mammoth.html", page("Moss mammoth", "The same beast with its growth reworked. Day above, night below.", [
+    mammoth("A · Mossback", "A thick coat of moss draped along its back, with ferns, toadstools and flowers. No trees.", mammothA()),
+    mammoth("B · Pine ridge", "Young pines like the ones in your forests, rooted down in the moss along the spine.", mammothB()),
+    mammoth("C · Old oak", "One old tree growing out of the hump, its roots gripping both flanks and creepers hanging.", mammothC()),
+]));
+writeFileSync("6-stag.html", page("Lantern stag", "The same stag and antlers with the lights reworked. Day above, night below.", [
+    deer("A · Burning tips", "The antlers pale into light and each tip carries a bud of flame. Nothing hangs from them.", stagA()),
+    deer("B · Wisps", "Cold loose lights drift around the antlers and trail behind it.", stagB()),
+    deer("C · Lantern fruit", "Ribbed seed pods grow from the antlers on green stems, glowing from inside.", stagC()),
+]));

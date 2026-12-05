@@ -3,7 +3,7 @@ import { inGrace } from "../game/calendar";
 import { CLOCK_PER_ERA } from "../game/eras";
 import { FLOOR_FIREPROOF } from "../game/resources";
 import { smooth } from "../world/math";
-import type { Building } from "../settlement/settlement";
+import { boostOf, type Building } from "../settlement/settlement";
 import type { World } from "../settlement/world";
 import { bandAt, BANDS, type Band } from "./bands";
 import { buildingName, flammable, TROUBLES } from "./events";
@@ -20,7 +20,7 @@ const HEAT_SECONDS = 2;
 const CLOCK_PER_DAY = { base: 3.5, wild: 5 };
 /** Days between strangers turning up. */
 const VISIT_EVERY = 3.5;
-const BREAKS: OutbreakKind[] = ["leak", "blight", "whispers", "embers"];
+const BREAKS: OutbreakKind[] = ["leak", "blight", "whispers", "embers", "timepocket", "bloom"];
 
 /** Fire: how fast it grows, damages, and is beaten back, per second. */
 const FIRE = { start: 0.35, grow: 0.012, damage: 1 / 55, fought: 0.075, rained: 0.025, spread: 0.02 };
@@ -187,7 +187,7 @@ export class Chaos {
             const fighters = world.villagers.filter((villager) => villager.fighting === building.id).length;
             const watered = world.settlement
                 .finished("well")
-                .some((well) => Math.hypot(well.tx - building.tx, well.ty - building.ty) < 9);
+                .some((well) => Math.hypot(well.tx - building.tx, well.ty - building.ty) < 9 * boostOf(well));
             const beaten = fighters * FIRE.fought * (watered ? 1.7 : 1) + world.sky.now.rain * FIRE.rained;
 
             fire.strength = Math.min(1, fire.strength + (FIRE.grow - beaten) * delta);

@@ -7,6 +7,7 @@ import { getSpriteDef } from "../render/sprites";
 import type { Season } from "../content/palette";
 import { ERAS, eraOf, FIREWOOD, PLENTY, type Era } from "../game/eras";
 import { DISCOVERIES, discoveryOf, type DiscoveryId } from "../game/research";
+import { updateFlux } from "./flux";
 import { Fog, FOG_CELL } from "./fog";
 import { haulOf, scatterSites, SITES, type Haul, type Site as Place } from "./sites";
 import type { Errand } from "./travel";
@@ -46,6 +47,7 @@ import { spawnFish, type Fish } from "./fish";
 import { NAMES, Villager, type Load } from "./people";
 import { searchOutward } from "./search";
 import {
+    boostOf,
     placementOf,
     Settlement,
     type Building,
@@ -533,6 +535,10 @@ export class World {
         const { cost } = surface ?? rulesFor(type);
         const free = this.available;
 
+        if (!surface && rulesFor(type).flux! > this.stock.flux) {
+            return false;
+        }
+
         // Whatever a building does not need never stands in its way.
         return (!cost.wood || free.wood >= cost.wood) && (!cost.stone || free.stone >= cost.stone);
     }
@@ -553,6 +559,7 @@ export class World {
         const building = this.settlement.build(type, area, site, facing);
 
         if (building) {
+            this.stock.flux -= rulesFor(type).flux ?? 0;
             this.checkHands();
         }
 
@@ -638,7 +645,7 @@ export class World {
             return;
         }
 
-        const workshops = Math.min(2, this.settlement.finished("workshop").length);
+        const workshops = this.settlement.strength("workshop", 2);
         const haste = (1 + workshops * 0.25) * (this.has("smelting") ? 1.25 : 1);
 
         site.progress += (seconds * haste) / rulesFor(building.type).work;
@@ -697,18 +704,22 @@ export class World {
         const { settlement } = this;
         let room = settlement.finished("campfire").length ? CAMP_PILE : 0;
 
-        for (const { store } of settlement.finished("storehouse")) {
+        for (const building of settlement.finished("storehouse")) {
+            const { store } = building;
+
             if (store) {
-                room += store.goods.filter((good) => good === resource).length * this.placeRoom(store.level);
+                const places = store.goods.filter((good) => good === resource).length;
+
+                room += places * this.placeRoom(store.level) * boostOf(building);
             }
         }
 
         if (resource === "wood") {
-            room += settlement.finished("woodpile").length * WOODPILE_ROOM;
+            room += settlement.strength("woodpile") * WOODPILE_ROOM;
         }
 
         if (GRANARY_GOODS.includes(resource)) {
-            room += settlement.finished("granary").length * GRANARY_ROOM;
+            room += settlement.strength("granary") * GRANARY_ROOM;
         }
 
         return room;
@@ -951,6 +962,11 @@ export class World {
         }
     }
 
+    /** Leaves a square of the unknown alone for long: no way to it could be found. */
+    giveUp({ tx, ty }: Tile) {
+        this.claim(`fog:${Math.floor(tx / FOG_CELL)},${Math.floor(ty / FOG_CELL)}`, DAY_SECONDS * 30);
+    }
+
     /** A square of the unknown for an explorer to make for: close by, on the edge of what is known. */
     frontierFor(villager: Villager): Tile | null {
         const { tx, ty } = villager.walker.tile;
@@ -1174,6 +1190,8 @@ export class World {
             }
 
             if (site && !site.progress && !site.delivered.wood && !site.delivered.stone) {
+                this.stock.flux += rulesFor(building.type).flux ?? 0;
+
                 return settlement.demolish(tx, ty);
             }
 
@@ -1246,6 +1264,7 @@ export class World {
 
         this.stock.wood += Math.floor(back.wood * share);
         this.stock.stone += Math.floor(back.stone * share);
+        this.stock.flux += Math.floor((rulesFor(building.type).flux ?? 0) * share);
         this.settlement.demolish(building.tx, building.ty);
         this.log(`${getSpriteDef(building.type).name} taken down.`, "plain");
     }
@@ -1300,8 +1319,7 @@ export class World {
         }
 
         if (this.era >= 3) {
-            const holy =
-                this.settlement.finished("shrine").length + this.settlement.finished("temple").length * 2;
+            const holy = this.settlement.strength("shrine") + this.settlement.strength("temple") * 2;
 
             demands.push({ label: "Three kinds of food", met: this.foodKinds >= 3, force: 6 });
             demands.push({
@@ -1337,14 +1355,14 @@ export class World {
 
     /** Knowledge people come upon in a day. */
     get insight(): number {
-        const stalls = Math.min(3, this.settlement.finished("market-stall").length);
+        const stalls = this.settlement.strength("market-stall", 3);
 
         return this.villagers.length * this.chaos.band.insight * (1 + stalls * 0.15);
     }
 
     /** Food eaten in a day. */
     get appetite(): number {
-        const granaries = Math.min(3, this.settlement.finished("granary").length);
+        const granaries = this.settlement.strength("granary", 3);
 
         return this.villagers.length * APPETITE * (1 - granaries * 0.06);
     }
@@ -1556,6 +1574,7 @@ export class World {
         this.updateWildlife(delta);
         this.updateFish(delta);
         this.chaos.update(this, delta);
+        updateFlux(this, delta);
         this.eat(delta);
         this.growCrops(delta);
         this.hazards(delta);
@@ -1663,6 +1682,8 @@ export class World {
         const battered = this.conditions.storm && !inGrace(this.elapsed) ? 0.4 : 0;
         const choked = this.conditions.ash ? 0.5 : 1;
         const blighted = this.chaos.outbreaks.active.filter((entry) => entry.kind === "blight");
+        const frozen = this.chaos.outbreaks.active.filter((entry) => entry.kind === "timepocket");
+        const hastened = this.chaos.outbreaks.anchored.filter((entry) => entry.kind === "timepocket");
 
         for (const plot of this.settlement.finished("crop-plot")) {
             const { crop } = plot;
@@ -1675,11 +1696,18 @@ export class World {
             const seasonal = this.season === "winter" ? kind.hardiness * 0.5 : rate;
             const rotting = blighted.some((entry) => within(entry, plot.tx + 1, plot.ty));
             const watered = this.has("irrigation") ? 1.25 : 1;
+            const chilled = frozen.some((entry) => within(entry, plot.tx + 1, plot.ty));
+            // Time runs on inside an anchored pocket, whatever the season outside.
+            const warmth = hastened.some((entry) => within(entry, plot.tx + 1, plot.ty))
+                ? Math.max(seasonal, 0.5) * 3
+                : seasonal;
             const growth = rotting
                 ? -0.4
                 : battered
                   ? -battered
-                  : seasonal * kind.pace * rained * choked * watered;
+                  : chilled
+                    ? -0.3
+                    : warmth * kind.pace * rained * choked * watered * boostOf(plot);
 
             crop.growth = Math.max(0, crop.growth + (growth * delta) / DAY_SECONDS);
 
@@ -1720,7 +1748,7 @@ export class World {
             nightfall &&
             this.creatures.some((creature) => creature.species === "wolf" && !creature.deadUntil)
         ) {
-            const lanterns = this.settlement.finished("lantern").length;
+            const lanterns = this.settlement.strength("lantern");
 
             if (
                 this.rng.chance(

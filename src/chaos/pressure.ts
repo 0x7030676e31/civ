@@ -1,5 +1,7 @@
+import { LOOSE_CHAOS } from "../game/flux";
 import { FLOOR_CALM } from "../game/resources";
-import { inUse } from "../settlement/settlement";
+import { looseFlux } from "../settlement/flux";
+import { boostOf, inUse } from "../settlement/settlement";
 import type { World } from "../settlement/world";
 
 /** One thing pushing chaos up or holding it down. */
@@ -53,7 +55,8 @@ export function pressureOn(world: World): Pressure {
         ),
         force("Hunger", Math.min(1, world.hunger) * 24 + (world.hunger > 0.08 ? 6 : 0), "Empty bellies"),
         force("Crowding", crowded * 3, "People without a bed"),
-        force("Hoarded Flux", world.stock.flux * 0.45, "Flux hums with chaos while it sits in store"),
+        force("Loose Flux", looseFlux(world) * LOOSE_CHAOS, "Flux with no vessel to keep it hums with chaos"),
+        force("Anchored rifts", world.chaos.outbreaks.anchored.length * 3, "Held open, they leak a little"),
         ...world
             .demands()
             .filter((demand) => !demand.met)
@@ -73,7 +76,13 @@ export function pressureOn(world: World): Pressure {
     ];
 
     const sinks = Object.entries(CALMING).map(([type, { each, most }]) => {
-        const count = Math.min(most, built.filter((building) => building.type === type).length);
+        // An infused one counts twice and a woken one not at all; the best are the ones counted.
+        const count = built
+            .filter((building) => building.type === type)
+            .map(boostOf)
+            .sort((a, b) => b - a)
+            .slice(0, most)
+            .reduce((sum, boost) => sum + boost, 0);
         const words = type.replace("-", " ");
         const name = words.charAt(0).toUpperCase() + words.slice(1) + (most > 1 ? "s" : "");
 

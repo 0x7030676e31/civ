@@ -1,3 +1,4 @@
+import { infusedGrid, wokenGrid } from "./art/flux";
 import { buildLookup, gridToRgba, type KeyGrid, type Remap } from "./pixels";
 import { getAnimations, getSpriteDef } from "./sprites";
 
@@ -16,8 +17,18 @@ export function gridToCanvas(grid: KeyGrid, remap?: Remap): HTMLCanvasElement {
 
 const cache = new Map<string, HTMLCanvasElement[]>();
 
-export function animationFrames(id: string, animation = "idle", variant?: string): HTMLCanvasElement[] {
-    const key = `${id}:${animation}:${variant ?? ""}`;
+/** What Flux has done to the look of a thing. */
+export type Effect = "infused" | "woken";
+
+const EFFECTS: Record<Effect, (grid: KeyGrid) => KeyGrid> = { infused: infusedGrid, woken: wokenGrid };
+
+export function animationFrames(
+    id: string,
+    animation = "idle",
+    variant?: string,
+    effect?: Effect,
+): HTMLCanvasElement[] {
+    const key = `${id}:${animation}:${variant ?? ""}:${effect ?? ""}`;
     let frames = cache.get(key);
 
     if (!frames) {
@@ -27,7 +38,7 @@ export function animationFrames(id: string, animation = "idle", variant?: string
             throw new Error(`Sprite "${id}" has no animation "${animation}"`);
         }
 
-        frames = grids.map((grid) => gridToCanvas(grid));
+        frames = grids.map((grid) => gridToCanvas(effect ? EFFECTS[effect](grid) : grid));
         cache.set(key, frames);
     }
 
@@ -38,9 +49,9 @@ export function animationFrames(id: string, animation = "idle", variant?: string
 export function frameAt(
     id: string,
     time: number,
-    options: { animation?: string; variant?: string; phase?: number; speed?: number } = {},
+    options: { animation?: string; variant?: string; phase?: number; speed?: number; effect?: Effect } = {},
 ): HTMLCanvasElement {
-    const frames = animationFrames(id, options.animation, options.variant);
+    const frames = animationFrames(id, options.animation, options.variant, options.effect);
     const fps = getSpriteDef(id).fps * (options.speed ?? 1);
 
     return frames[Math.floor(time * fps + (options.phase ?? 0)) % frames.length]!;

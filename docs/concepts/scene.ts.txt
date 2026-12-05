@@ -1,0 +1,77 @@
+import * as art from "./art";
+const root = "../..";
+const { buildLookup, gridToRgba } = await import(`${root}/src/render/pixels`);
+const { encodePng } = await import(`${root}/scripts/png`);
+const { PALETTE, SHADOW_KEY } = await import(`${root}/src/content/palette`);
+const { hash01 } = await import(`${root}/src/core/rng`);
+const { paintRoads } = await import(`${root}/src/render/art/ground`);
+
+export const rgb = (key: string) => { const h = (PALETTE as any)[key].slice(1); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)); };
+const lookup = buildLookup();
+const SIZE = 128, TALL = 96;
+
+const smooth = (x: number, y: number, s: number, seed: number) => {
+    const gx = Math.floor(x / s), gy = Math.floor(y / s), fx = x / s - gx, fy = y / s - gy, e = (t: number) => t * t * (3 - 2 * t);
+    const v = (i: number, j: number) => hash01(i, j, seed);
+    return (v(gx, gy) * (1 - e(fx)) + v(gx + 1, gy) * e(fx)) * (1 - e(fy)) + (v(gx, gy + 1) * (1 - e(fx)) + v(gx + 1, gy + 1) * e(fx)) * e(fy);
+};
+
+export class Scene {
+    data: Uint8ClampedArray;
+    constructor(public w = SIZE, public h = TALL, ground: "grass" | "snow" = "grass", seed = 7) {
+        this.data = new Uint8ClampedArray(w * h * 4);
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) this.put(x, y, this.earth(x, y, ground, seed), 1);
+        if (ground === "grass") for (let i = 0; i < (w * h) / 260; i++) {
+            const x = Math.floor(hash01(i, 1, seed) * w), y = Math.floor(hash01(i, 2, seed) * h);
+            this.put(x, y, [92, 136, 78], 1); this.put(x + 1, y - 1, [150, 190, 104], 1); this.put(x + 2, y, [92, 136, 78], 1);
+        }
+    }
+    earth(x: number, y: number, ground: "grass" | "snow", seed: number) {
+        const n = smooth(x, y, 22, seed) * 0.7 + smooth(x, y, 8, seed + 1) * 0.3;
+        const [a, b] = ground === "grass" ? [[112, 158, 88], [148, 188, 106]] : [[202, 214, 226], [242, 244, 246]];
+        return a!.map((v, i) => v + (b![i]! - v) * n);
+    }
+    put(x: number, y: number, c: number[], alpha: number) {
+        x = Math.round(x); y = Math.round(y);
+        if (x < 0 || y < 0 || x >= this.w || y >= this.h) return;
+        const i = (y * this.w + x) * 4;
+        for (let k = 0; k < 3; k++) this.data[i + k] = this.data[i + k]! * (1 - alpha) + c[k]! * alpha;
+        this.data[i + 3] = 255;
+    }
+    each(cx: number, cy: number, rx: number, ry: number, f: (x: number, y: number, d: number) => void) {
+        for (let y = Math.floor(cy - ry - 3); y <= cy + ry + 3; y++) for (let x = Math.floor(cx - rx - 3); x <= cx + rx + 3; x++) {
+            if (x >= 0 && y >= 0 && x < this.w && y < this.h) f(x, y, Math.hypot((x - cx) / rx, (y - cy) / ry));
+        }
+    }
+    disc(cx: number, cy: number, rx: number, ry: number, key: string, alpha: number, soft = 0.25) {
+        this.each(cx, cy, rx, ry, (x, y, d) => { const t = Math.min(1, Math.max(0, (1 - d) / soft)); if (t > 0) this.put(x, y, rgb(key), alpha * t); });
+    }
+    ring(cx: number, cy: number, rx: number, ry: number, key: string, alpha = 0.9, dash = 0) {
+        this.each(cx, cy, rx, ry, (x, y, d) => { const a = Math.atan2(y - cy, x - cx); if (Math.abs(d - 1) < 1 / Math.min(rx, ry) / 1.4 && (!dash || Math.floor(a * dash) % 2 === 0)) this.put(x, y, rgb(key), alpha); });
+    }
+    motes(cx: number, cy: number, rx: number, ry: number, key: string, n: number, seed = 5) {
+        for (let i = 0; i < n; i++) { const a = hash01(i, 3, seed) * 7, d = Math.sqrt(hash01(i, 4, seed)); const x = cx + Math.cos(a) * rx * d, y = cy + Math.sin(a) * ry * d; this.put(x, y, rgb(key), 1); this.put(x, y + 1, rgb(key), 0.4); }
+    }
+    sprite(g: art.Grid, x: number, foot: number, opts: { alpha?: number; flip?: boolean; tint?: string; shadow?: boolean } = {}) {
+        const px = gridToRgba(g as any, lookup), left = Math.round(x - g.width / 2), top = Math.round(foot - g.height + 3);
+        for (let y = 0; y < g.height; y++) for (let xx = 0; xx < g.width; xx++) {
+            const sx = opts.flip ? g.width - 1 - xx : xx, i = (y * g.width + sx) * 4;
+            let a = px[i + 3]! / 255; if (!a) continue;
+            let c = [px[i]!, px[i + 1]!, px[i + 2]!];
+            if (opts.tint) c = c.map((v, k) => v * 0.35 + rgb(opts.tint!)[k]! * 0.65);
+            this.put(left + xx, top + y, c, a * (opts.alpha ?? 1));
+        }
+    }
+    road(tiles: [number, number][]) {
+        const set = new Set(tiles.map(([x, y]) => `${x},${y}`));
+        const big = new Uint8ClampedArray(256 * 256 * 4);
+        for (let y = 0; y < this.h; y++) big.set(this.data.subarray(y * this.w * 4, (y + 1) * this.w * 4), y * 256 * 4);
+        paintRoads(big, new Uint8Array(256 * 256), 256, 0, 0, { hasRoad: (x: number, y: number) => set.has(`${x},${y}`), hasFoundation: () => false, roadTier: (x: number, y: number) => (set.has(`${x},${y}`) ? 1 : 0), floorTier: () => 0, entrances: () => [] });
+        for (let y = 0; y < this.h; y++) this.data.set(big.subarray(y * 256 * 4, y * 256 * 4 + this.w * 4), y * this.w * 4);
+    }
+    recolourInside(cx: number, cy: number, rx: number, ry: number, f: (c: number[], x: number, y: number) => number[]) {
+        this.each(cx, cy, rx, ry, (x, y, d) => { if (d < 1) { const i = (y * this.w + x) * 4; const c = f([this.data[i]!, this.data[i + 1]!, this.data[i + 2]!], x, y); const t = Math.min(1, (1 - d) / 0.08); this.put(x, y, c, t); } });
+    }
+    url() { return "data:image/png;base64," + Buffer.from(encodePng(this.data, this.w, this.h, 1)).toString("base64"); }
+}
+

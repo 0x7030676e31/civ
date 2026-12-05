@@ -1,0 +1,413 @@
+// Concept drawings for ideas not yet in the game, made with the game's own drawing kit.
+const root = "../../src";
+const { Painter } = await import(`${root}/render/art/painter`);
+const { getAnimations } = await import(`${root}/render/sprites`);
+const { drum, frontGableRoof, frontWall, litWindow, stoneBase, TIMBER, THATCH, flame, sideRidgeRoof, TILES } = await import(`${root}/render/art/buildings`);
+const { createRng, hash01 } = await import(`${root}/core/rng`);
+import { drawQuadruped, type Anatomy } from "./beasts";
+
+export type Grid = { width: number; height: number; pixels: Uint8Array };
+export const sprite = (id: string, name = "idle", variant?: string, frame = 0): Grid => {
+    const all = getAnimations(id, variant);
+    const frames = all[name] ?? all.idle ?? Object.values(all)[0];
+    return frames[frame % frames.length];
+};
+export const copy = (g: Grid): Grid => ({ width: g.width, height: g.height, pixels: Uint8Array.from(g.pixels) });
+export function recolour(g: Grid, map: Record<string, string>, share = 1, seed = 3): Grid {
+    const out = copy(g);
+    out.pixels.forEach((k, i) => {
+        const to = map[String.fromCharCode(k)];
+        if (k && to && (share >= 1 || hash01(Math.floor((i % g.width) / 3), Math.floor(i / g.width / 3), seed) < share)) out.pixels[i] = to.charCodeAt(0);
+    });
+    return out;
+}
+/** Draws more onto a finished sprite, in its own pixel coordinates, with a rim of its own. */
+export function over(g: Grid, draw: (p: any) => void, rim: string | null = "k"): Grid {
+    const out = copy(g);
+    const p = new Painter(g.width, g.height);
+    draw(p);
+    if (rim) p.outline(rim);
+    p.grid.pixels.forEach((k: number, i: number) => { if (k) out.pixels[i] = k; });
+    return out;
+}
+/** Room around a sprite, keeping its foot where it was. */
+export function grow(g: Grid, side: number, top: number): Grid {
+    const out = { width: g.width + side * 2, height: g.height + top, pixels: new Uint8Array((g.width + side * 2) * (g.height + top)) };
+    for (let y = 0; y < g.height; y++) for (let x = 0; x < g.width; x++) out.pixels[(y + top) * out.width + x + side] = g.pixels[y * g.width + x]!;
+    return out;
+}
+
+// ───────────── flux ─────────────
+
+export function jar(level: 0 | 1 | 2): Grid {
+    const p = new Painter(20, 24, 4);
+    p.ball(10, 15, 7.5, 7.5, ["b", "B", "n", "N"]);
+    p.rect(7, 5, 7, 4, "B");
+    p.rect(6, 4, 9, 2, "n");
+    p.rect(7, 2, 7, 2, "G");
+    p.rect(4, 12, 13, 1, "s");
+    const cracks: [number, number, number, number][] = [[8, 14, 10, 18], [10, 18, 9, 21], [12, 11, 14, 15], [6, 17, 8, 19], [14, 16, 12, 20], [9, 10, 7, 13]];
+    for (const c of cracks.slice(0, level * 3)) p.line(...c, level === 2 ? "M" : "m");
+    if (level === 2) { p.rect(8, 1, 5, 1, "m"); p.rect(9, 0, 3, 1, "M"); }
+    p.outline("k");
+    p.shadow(12, 22, 8, 2.4);
+    if (level === 2) for (const [x, y] of [[3, -2], [16, 0], [11, -4], [5, 4]]) p.set(x!, y!, "M");
+    return p.grid;
+}
+
+export function vault(): Grid {
+    const p = new Painter(48, 52, 4);
+    drum(p, 24, 42, 19, 17, ["g", "G", "w"]);
+    for (let y = 29; y <= 42; y += 5) for (let x = 7; x < 43; x += 7) p.rect(x + ((y / 5) % 2 === 0 ? 0 : 3), y + 2, 1, 3, "g");
+    p.ellipse(24, 25, 19.5, 7, "K");
+    p.ball(24, 19, 17, 11, ["k", "K", "g", "G"]);
+    for (const x of [14, 24, 34]) p.line(x, 28, 24, 8, "n", 2);
+    p.polygon([[24, 0], [28, 7], [24, 13], [20, 7]], "P");
+    p.polygon([[24, 1], [21, 7], [24, 12]], "m");
+    p.set(23, 5, "M"); p.set(23, 6, "W");
+    // A heavy round hatch with light leaking about it.
+    p.ellipse(24, 41, 8, 9, "m");
+    p.ellipse(24, 41, 7, 8, "B");
+    p.ellipse(24, 41, 5, 6, "n");
+    p.rect(19, 40, 11, 2, "G");
+    p.ball(24, 41, 2, 2, ["G", "w", "W"]);
+    p.outline("k");
+    p.shadow(27, 48, 21, 4);
+    return p.grid;
+}
+
+export function wardStone(lit = true): Grid {
+    const p = new Painter(18, 34, 4);
+    p.polygon([[4, 30], [5, 9], [9, 2], [13, 8], [14, 30]], "w");
+    p.polygon([[10, 3], [13, 8], [14, 30], [10, 30]], "G");
+    p.line(6, 9, 8, 4, "W", 2);
+    const k = lit ? "U" : "g";
+    p.rect(8, 10, 2, 9, k); p.line(6, 12, 8, 15, k); p.line(12, 12, 10, 15, k); p.rect(7, 22, 4, 1, k); p.rect(8, 24, 2, 2, k);
+    if (lit) { p.set(8, 10, "i"); p.set(8, 14, "W"); }
+    p.ball(5, 31, 3.5, 2.4, ["g", "G", "w"]); p.ball(13, 31, 3.5, 2.4, ["g", "G", "w"]);
+    p.outline("k");
+    p.shadow(11, 32, 8, 2.4);
+    return p.grid;
+}
+
+export function crystals(size: number, seed = 1): Grid {
+    const p = new Painter(22, 20, 3);
+    const rng = createRng(seed);
+    for (let i = 0; i < size + 1; i++) {
+        const x = 5 + rng.int(0, 11), h = 4 + rng.int(0, size * 3), lean = rng.int(-2, 2);
+        p.polygon([[x - 2, 17], [x - 2 + lean, 17 - h + 2], [x + lean, 17 - h], [x + 2 + lean, 17 - h + 3], [x + 2, 17]], "P");
+        p.line(x - 1, 16, x - 1 + lean, 17 - h + 2, "m");
+        p.set(x + lean, 17 - h + 1, "M");
+    }
+    p.outline("p");
+    return p.grid;
+}
+
+export function infusedCottage(): Grid {
+    const base = recolour(sprite("cottage"), { E: "m", Y: "M", q: "W" });
+    return over(grow(base, 0, 0), (p) => {
+        const w = base.width, h = base.height;
+        const seam = (points: [number, number][]) => points.slice(1).forEach((to, i) => p.line(...points[i]!, ...to, "M"));
+        const m = Math.floor(w / 2);
+        seam([[m - 17, h - 12], [m - 15, h - 16], [m - 17, h - 21], [m - 14, h - 25]]);
+        seam([[m + 16, h - 13], [m + 13, h - 18], [m + 15, h - 24]]);
+        seam([[m - 8, h - 38], [m - 4, h - 33], [m - 6, h - 29]]);
+    }, "P");
+}
+
+export function wokenCottage(): Grid {
+    const base = recolour(recolour(sprite("cottage"), { E: "m", Y: "M", q: "W" }), { R: "P", t: "m", r: "p", F: "p", v: "P", V: "m" }, 0.75, 9);
+    const grown = grow(base, 6, 10);
+    return over(grown, (p) => {
+        const w = grown.width, h = grown.height, m = Math.floor(w / 2);
+        // An eye has opened in the roof.
+        p.ellipse(m - 4, h - 42, 8, 5, "W");
+        p.ellipse(m - 4, h - 42, 3.5, 4, "m");
+        p.ellipse(m - 4, h - 42, 1.5, 3, "k");
+        p.set(m - 6, h - 44, "W");
+        for (const [x, y, dx, dy] of [[m - 22, h - 8, -6, -16], [m + 21, h - 8, 7, -20], [m + 9, h - 52, 6, -10]] as const) {
+            p.polygon([[x - 3, y], [x + dx, y + dy], [x + 3, y]], "m");
+            p.line(x, y - 1, x + dx, y + dy + 1, "M");
+        }
+        for (let i = 0; i < 12; i++) { p.set(m - 20 + i, h - 4 - Math.round(Math.sin(i) * 2), "P"); p.set(m + 9 + i, h - 3 + Math.round(Math.cos(i) * 2), "P"); }
+    });
+}
+
+// ───────────── rifts ─────────────
+
+export function mushroom(r: number, cap: [string, string, string] = ["r", "R", "t"]): Grid {
+    const p = new Painter(r * 2 + 6, r * 2 + 12, 3);
+    const m = r + 3, base = r * 2 + 8;
+    p.polygon([[m - 3, base], [m - 2, r + 4], [m + 2, r + 4], [m + 4, base]], "c");
+    p.rect(m + 1, r + 5, 2, base - r - 5, "s");
+    p.ball(m, r + 3, r, r * 0.62, cap);
+    p.ellipse(m, r + 3 + r * 0.45, r * 0.8, r * 0.18, "s");
+    for (const [dx, dy] of [[-0.5, -0.2], [0.15, -0.4], [0.55, 0], [-0.1, 0.05]]) p.ellipse(m + dx! * r, r + 3 + dy! * r, r * 0.13 + 0.5, r * 0.1 + 0.4, "W");
+    p.outline("k");
+    p.shadow(m + 2, base, r * 0.8, 2.2);
+    return p.grid;
+}
+
+export function bloomFlower(petal: string, light: string): Grid {
+    const p = new Painter(24, 30, 3);
+    p.line(12, 28, 11, 14, "v", 2); p.line(11, 22, 5, 18, "V", 2); p.line(13, 20, 19, 17, "F", 2);
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; p.ball(12 + Math.cos(a) * 6, 10 + Math.sin(a) * 5, 4.2, 3.6, [petal, petal, light]); }
+    p.ball(12, 10, 3.4, 3, ["e", "E", "Y"]);
+    p.outline("k");
+    p.shadow(13, 28, 7, 2);
+    return p.grid;
+}
+
+export function floatStone(r: number): Grid {
+    const p = new Painter(r * 2 + 4, r * 2 + 4, 3);
+    p.ball(r + 2, r + 1, r, r * 0.75, ["g", "G", "w"]);
+    p.polygon([[3, r + 2], [r + 2, r * 2 + 2], [r * 2 + 1, r + 2]], "g");
+    p.line(r, r + 3, r + 2, r * 2, "K");
+    p.outline("k");
+    return p.grid;
+}
+
+// ───────────── animals ─────────────
+
+const SHAPES: Record<string, Anatomy> = {
+    bear: { canvas: [40, 30], body: { length: 21, height: 14 }, legLength: 6, legWidth: 4, stride: 3, head: { radius: 5.2, forward: 3, rise: 3, snout: 3 }, coat: { dark: "b", mid: "B", light: "n", belly: "B" }, tail: { length: 1, rise: 1 }, features: [] },
+    goat: { canvas: [28, 28], body: { length: 13, height: 8 }, legLength: 7, legWidth: 2, stride: 3, head: { radius: 3.2, forward: 4, rise: 5, snout: 2 }, coat: { dark: "G", mid: "w", light: "W", belly: "W" }, tail: { length: 2, rise: 3 }, features: [] },
+    aurochs: { canvas: [44, 36], body: { length: 24, height: 15 }, legLength: 8, legWidth: 3, stride: 3.5, head: { radius: 5, forward: 4, rise: 1, snout: 4 }, coat: { dark: "k", mid: "b", light: "B", belly: "b" }, tail: { length: 6, rise: -4 }, features: ["bristles"] },
+    horse: { canvas: [40, 38], body: { length: 19, height: 10 }, legLength: 11, legWidth: 2, stride: 5, head: { radius: 3.4, forward: 5, rise: 9, snout: 4 }, coat: { dark: "B", mid: "n", light: "N", belly: "n" }, tail: { length: 7, rise: -5 }, features: [] },
+    dog: { canvas: [26, 22], body: { length: 11, height: 6 }, legLength: 5, legWidth: 2, stride: 3, head: { radius: 3.4, forward: 3, rise: 3, snout: 3 }, coat: { dark: "n", mid: "N", light: "s", belly: "c" }, tail: { length: 4, rise: 5 }, features: [] },
+};
+
+function places(shape: Anatomy) {
+    const [width, height] = shape.canvas;
+    const ground = height - 4;
+    const cx = width / 2 - shape.head.forward / 2 - 1;
+    const cy = ground - shape.legLength - shape.body.height / 2 + 1;
+    return { cx, cy, ground, hx: cx + shape.body.length / 2 + shape.head.forward - 1 + 6, hy: cy - shape.head.rise + 6, bx: cx + 6, by: cy + 6 };
+}
+
+export function newAnimal(kind: keyof typeof SHAPES): Grid {
+    const shape = SHAPES[kind]!;
+    const base = drawQuadruped(shape, { step: null, graze: 0 });
+    const { hx, hy, bx, by } = places(shape);
+    if (kind === "goat") return over(over(base, (p) => { p.line(hx - 1, hy - 4, hx - 5, hy - 8, "s", 2); p.line(hx - 5, hy - 8, hx - 7, hy - 7, "N"); }), (p) => { p.line(hx + 3, hy + 3, hx + 3, hy + 5, "W"); p.set(hx + 2, hy + 3, "w"); }, null);
+    if (kind === "aurochs") return over(base, (p) => { p.line(hx, hy - 4, hx + 6, hy - 7, "c", 2); p.line(hx + 6, hy - 7, hx + 8, hy - 11, "W"); p.line(hx - 3, hy - 4, hx - 6, hy - 9, "s", 2); p.rect(hx + 5, hy + 1, 4, 3, "n"); });
+    if (kind === "horse") return over(over(base, (p) => { for (let i = 0; i < 9; i++) p.line(hx - 1 - i, hy - 4 + i * 1.2, hx - 5 - i, hy - 2 + i * 1.2, "b", 2); p.line(bx - 11, by - 2, bx - 15, by + 7, "b", 3); }), (p) => { p.line(hx, hy - 4, hx + 3, hy - 1, "b", 2); p.rect(hx + 6, hy + 1, 2, 2, "B"); }, null);
+    if (kind === "dog") return over(base, (p) => { p.polygon([[hx - 3, hy - 2], [hx - 5, hy + 3], [hx - 1, hy + 1]], "B"); p.rect(hx - 5, hy + 3, 5, 1, "R"); }, null);
+    return base;
+}
+
+export function cat(): Grid {
+    const p = new Painter(20, 18, 3);
+    p.line(4, 12, 1, 6, "K", 2); p.line(1, 6, 3, 3, "K", 2);
+    p.ball(9, 12, 6, 4.4, ["K", "g", "G"]);
+    p.rect(6, 14, 2, 3, "K"); p.rect(12, 14, 2, 3, "g");
+    p.ball(14, 8, 4.2, 3.8, ["K", "g", "G"]);
+    p.polygon([[11, 6], [11, 2], [14, 5]], "g"); p.polygon([[15, 5], [18, 2], [18, 7]], "g");
+    p.set(13, 8, "Y"); p.set(16, 8, "Y"); p.set(15, 10, "7");
+    p.line(7, 9, 8, 12, "K"); p.line(10, 8, 11, 11, "K");
+    p.outline("k");
+    p.shadow(11, 17, 8, 1.6);
+    return p.grid;
+}
+
+export function raven(flap: number): Grid {
+    const p = new Painter(18, 16, 3);
+    p.ball(8, 9, 4.4, 3.2, ["k", "K", "g"]);
+    p.polygon([[5, 9], [0, 11], [5, 11]], "K");
+    p.ball(12, 6, 2.6, 2.4, ["k", "K", "g"]);
+    p.polygon([[14, 5], [17, 7], [14, 8]], "G");
+    p.set(12, 5, "M");
+    if (flap) { p.polygon([[7, 8], [2, 1], [11, 7]], "K"); p.line(3, 2, 8, 7, "g"); } else { p.rect(6, 9, 6, 2, "g"); p.rect(8, 12, 1, 2, "n"); p.rect(10, 12, 1, 2, "n"); }
+    p.outline("k");
+    return p.grid;
+}
+
+/** The glowing eyes and flecks that chaos leaves, laid over a beast in its own colours. */
+function touched(own: Grid, id: string): Grid {
+    const mark = sprite(id, "idle", "marked");
+    const out = copy(own);
+    mark.pixels.forEach((k, i) => { if (k === 77) out.pixels[i] = k; });
+    return out;
+}
+
+export function lanternStag(): Grid {
+    const own = recolour(sprite("deer"), { s: "w", B: "k", n: "K", N: "g", c: "w" });
+    return over(grow(touched(own, "deer"), 12, 14), (p) => {
+        // Antlers grown far too wide, with lamps hanging from their tips.
+        const branch = (a: number[], b: number[]) => p.line(a[0]!, a[1]!, b[0]!, b[1]!, "w", 2);
+        branch([45, 30], [37, 20]); branch([37, 20], [30, 19]); branch([37, 20], [37, 15]);
+        branch([49, 29], [54, 18]); branch([54, 18], [61, 18]); branch([54, 18], [53, 15]);
+        for (const [x, y] of [[30, 20], [61, 19], [37, 12], [53, 12]] as const) {
+            const hang = y < 15 ? 0 : 3;
+            if (hang) p.line(x, y, x, y + hang, "G");
+            p.rect(x - 1, y + hang, 4, 5, "Y"); p.rect(x, y + hang + 1, 2, 2, "q"); p.rect(x - 1, y + hang + 4, 4, 1, "e");
+        }
+    }, "k");
+}
+
+export function emberBoar(): Grid {
+    const own = recolour(sprite("boar"), { B: "r", n: "R", b: "k", N: "t" });
+    const base = grow(touched(own, "boar"), 2, 12);
+    return over(base, (p) => {
+        const m = Math.floor(base.width / 2);
+        for (const [x, s, ph] of [[m - 8, 3, 1], [m - 2, 4, 3], [m + 4, 3, 5]] as const) flame(p, x, base.height - 15, s, ph);
+        p.line(m - 7, base.height - 10, m - 2, base.height - 8, "E"); p.line(m + 1, base.height - 12, m + 3, base.height - 9, "Y");
+    }, null);
+}
+
+export function glassHare(): Grid {
+    const own = recolour(sprite("hare"), { b: "O", B: "u", n: "U", N: "i", s: "i", c: "W" });
+    const g = touched(own, "hare");
+    return over(g, (p) => { const m = Math.floor(g.width / 2); p.set(m - 5, g.height - 9, "W"); p.line(m - 3, g.height - 11, m, g.height - 12, "W"); p.rect(m - 3, g.height - 8, 2, 2, "Y"); p.set(m - 3, g.height - 8, "q"); }, null);
+}
+
+export function mossMammoth(): Grid {
+    const base = grow(touched(sprite("mammoth"), "mammoth"), 6, 22);
+    return over(base, (p) => {
+        const m = Math.floor(base.width / 2) - 8, top = base.height - 37;
+        for (const [x, h] of [[-13, 12], [5, 22]] as const) {
+            p.rect(m + x, top - h + 2, 3, h + 2, "B");
+            p.ball(m + x + 1, top - h + 1, 6.5, 5.5, ["F", "v", "V", "y"]);
+        }
+        for (const [x, y, r] of [[-13, 4, 6], [-3, 0, 8], [7, 3, 6]] as const) p.ball(m + x, top + y, r, r * 0.6, ["f", "F", "v", "V"]);
+        for (const x of [-16, -8, 1, 9]) { p.line(m + x, top + 6, m + x - 1, top + 12, "v"); p.set(m + x - 1, top + 13, "y"); }
+        p.set(m + 4, top - 23, "M"); p.set(m - 11, top - 15, "7"); p.set(m - 3, top - 2, "8"); p.set(m + 7, top + 1, "7");
+    });
+}
+
+// ───────────── buildings ─────────────
+
+export function healerHut(): Grid {
+    const p = new Painter(48, 50, 4);
+    frontWall(p, 7, 44, 34, 17, { face: "c", line: "s", shade: "s" }, 20);
+    for (const x of [7, 22, 39]) p.rect(x, 27, 2, 17, "B");
+    stoneBase(p, 7, 41, 34, 3);
+    p.rect(27, 31, 9, 13, "b"); p.rect(28, 32, 7, 12, "n"); p.set(33, 38, "Y");
+    litWindow(p, 12, 32, 6, 5);
+    frontGableRoof(p, 3, 28, 42, 15, 10, THATCH, "c");
+    p.rect(21, 17, 6, 8, "v"); p.rect(23, 18, 2, 6, "l"); p.rect(22, 20, 4, 2, "l");
+    for (const x of [9, 17, 38]) { p.line(x, 29, x, 31, "n"); p.ball(x + 0.5, 33, 2.2, 2.6, ["F", "v", "V"]); p.set(x, 35, x === 17 ? "7" : "y"); }
+    p.outline("k");
+    for (const [x, c] of [[4, "R"], [43, "V"]] as const) { p.ball(x, 43, 4, 3, ["F", "v", "V"]); p.set(x - 1, 41, c === "R" ? "7" : "Y"); p.set(x + 2, 42, c === "R" ? "t" : "l"); }
+    p.shadow(27, 45, 23, 3);
+    return p.grid;
+}
+
+export function smokehouse(): Grid {
+    const p = new Painter(56, 56, 4);
+    frontWall(p, 6, 50, 28, 22, TIMBER, 4);
+    p.rect(14, 37, 11, 13, "k"); p.rect(15, 38, 9, 12, "b");
+    for (const x of [17, 21]) { p.line(x, 38, x, 41, "s"); p.ball(x, 44, 1.6, 3, ["e", "E", "N"]); }
+    frontGableRoof(p, 3, 29, 34, 13, 11, { dark: "b", mid: "B", light: "n" }, "n");
+    p.rect(24, 2, 6, 15, "G"); p.rect(28, 2, 2, 15, "g"); p.rect(23, 1, 8, 3, "g");
+    // A rack of fish and meat drying beside it.
+    for (const x of [39, 53]) p.rect(x, 30, 2, 20, "B");
+    p.rect(38, 31, 18, 2, "n");
+    for (const [x, kind] of [[43, 0], [47, 1], [51, 0]] as const) { p.line(x, 33, x, 35, "s"); if (kind) p.ball(x, 40, 2.4, 4.4, ["r", "R", "t"]); else { p.ball(x, 39, 1.8, 4, ["u", "U", "i"]); p.polygon([[x - 2, 45], [x, 42], [x + 2, 45]], "U"); } }
+    p.outline("k");
+    for (const [x, y, r] of [[28, -1, 2.4], [32, -3, 3]] as const) p.ball(x, y, r, r * 0.8, ["G", "w", "W"]);
+    p.shadow(31, 51, 27, 3);
+    return p.grid;
+}
+
+export function watchtower(): Grid {
+    const p = new Painter(40, 72, 4);
+    for (const [x0, x1] of [[8, 12], [30, 26]] as const) p.line(x0, 66, x1, 28, "B", 3);
+    p.line(10, 62, 28, 44, "n", 2); p.line(30, 62, 12, 44, "n", 2); p.rect(11, 43, 18, 2, "B");
+    for (let y = 34; y < 66; y += 5) p.rect(17, y, 7, 1, "N");
+    p.line(17, 30, 17, 66, "n"); p.line(23, 30, 23, 66, "n");
+    frontWall(p, 6, 30, 28, 8, TIMBER, 3);
+    for (const x of [7, 31]) p.rect(x, 12, 2, 12, "B");
+    p.ball(20, 18, 3, 3, ["j", "H", "h"]); p.rect(16, 20, 8, 3, "v"); p.rect(16, 14, 8, 2, "n"); p.rect(18, 12, 4, 2, "n");
+    frontGableRoof(p, 3, 13, 34, 9, 6, TILES, "B");
+    p.rect(36, 2, 1, 14, "B"); p.polygon([[37, 2], [44, 4], [37, 8]], "R");
+    p.outline("k");
+    p.ball(9, 66, 3, 2, ["g", "G", "w"]); p.ball(30, 66, 3, 2, ["g", "G", "w"]);
+    p.shadow(23, 67, 17, 3);
+    return p.grid;
+}
+
+export function fence(width: number): Grid {
+    const p = new Painter(width, 14, 3);
+    for (let x = 0; x < width - 2; x += 9) { p.rect(x, 2, 3, 10, "n"); p.rect(x, 1, 3, 2, "s"); }
+    p.rect(0, 4, width, 2, "B"); p.rect(0, 8, width, 2, "B");
+    p.outline("k");
+    p.shadow(width / 2 + 1, 12, width / 2, 1.5);
+    return p.grid;
+}
+
+// ───────────── artifacts and events ─────────────
+
+function plinth(p: any) {
+    p.rect(8, 26, 16, 6, "G"); p.rect(8, 26, 16, 2, "w"); p.rect(20, 28, 4, 4, "g");
+}
+
+export function singingBowl(): Grid {
+    const p = new Painter(32, 36, 4);
+    plinth(p);
+    p.ball(16, 21, 10, 6, ["B", "n", "N", "E"]); p.ellipse(16, 17, 10, 3, "Y"); p.ellipse(16, 17.5, 7.5, 1.8, "B");
+    p.line(22, 15, 29, 7, "n", 2); p.ball(29, 7, 2, 2, ["r", "R", "t"]);
+    p.outline("k");
+    for (const [x, y] of [[5, 9], [4, 7], [4, 5], [8, 11], [8, 9], [12, 6], [14, 4], [16, 3], [18, 4]]) p.set(x!, y!, "i");
+    p.shadow(18, 32, 11, 2.4);
+    return p.grid;
+}
+
+export function blackMirror(): Grid {
+    const p = new Painter(32, 36, 4);
+    plinth(p);
+    p.rect(14, 22, 4, 4, "B");
+    p.ellipse(16, 13, 10, 11, "n"); p.ellipse(16, 13, 8, 9, "k"); p.ellipse(15, 12, 6, 7, "p");
+    p.line(10, 12, 15, 6, "m"); p.line(12, 15, 17, 9, "P"); p.set(11, 10, "M");
+    p.ellipse(18, 15, 2.4, 1.4, "M"); p.set(18, 15, "k");
+    p.set(16, 1, "Y"); p.set(6, 13, "Y"); p.set(26, 13, "Y");
+    p.outline("k");
+    p.shadow(18, 32, 11, 2.4);
+    return p.grid;
+}
+
+export function seedJar(): Grid {
+    const p = new Painter(32, 36, 4);
+    plinth(p);
+    p.ball(16, 18, 8, 8, ["r", "R", "t"]); p.rect(12, 8, 8, 3, "R"); p.rect(11, 8, 10, 1, "t");
+    p.rect(9, 17, 15, 1, "s"); for (let x = 11; x < 22; x += 3) p.set(x, 20, "s");
+    p.line(16, 8, 16, 2, "v", 2); p.ball(12, 3, 3.4, 2, ["v", "V", "y"]); p.ball(21, 2, 3.4, 2, ["v", "V", "l"]);
+    p.outline("k");
+    for (const [x, y] of [[6, 25], [25, 24], [4, 31]]) p.set(x!, y!, "Y");
+    p.shadow(18, 32, 11, 2.4);
+    return p.grid;
+}
+
+export function traderCart(): Grid {
+    const p = new Painter(56, 46, 4);
+    frontWall(p, 8, 34, 34, 11, TIMBER, 4);
+    for (let x = 0; x < 36; x++) {
+        const stripe = Math.floor(x / 6) % 2 === 0;
+        const lift = Math.round(Math.sin((x / 36) * Math.PI) * 8);
+        p.rect(7 + x, 14 - lift, 1, 8, stripe ? "u" : "c"); p.rect(7 + x, 14 - lift, 1, 2, stripe ? "U" : "W");
+    }
+    for (const x of [8, 40]) p.rect(x, 18, 2, 6, "B");
+    p.ball(15, 22, 4, 3.4, ["n", "N", "s"]); p.ball(25, 21, 4, 4, ["r", "R", "t"]); p.rect(31, 18, 7, 6, "n"); p.rect(31, 18, 7, 1, "s");
+    p.line(42, 32, 54, 38, "B", 2);
+    for (const x of [15, 35]) { p.ellipse(x, 36, 7, 7, "b"); p.ellipse(x, 36, 5, 5, "n"); p.line(x - 5, 36, x + 5, 36, "b"); p.line(x, 31, x, 41, "b"); p.ball(x, 36, 2, 2, ["B", "n", "N"]); }
+    p.rect(46, 18, 1, 7, "K"); p.rect(44, 24, 5, 6, "E"); p.rect(45, 25, 3, 3, "Y"); p.rect(43, 23, 7, 1, "K"); p.rect(42, 17, 5, 1, "K");
+    p.outline("k");
+    p.shadow(29, 43, 25, 2.6);
+    return p.grid;
+}
+
+export function fallenStar(): Grid {
+    const p = new Painter(56, 40, 4);
+    p.ellipse(28, 27, 25, 11, "B"); p.ellipse(28, 28, 20, 8, "b"); p.ellipse(28, 29, 13, 5, "k");
+    for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2; p.ball(28 + Math.cos(a) * 23, 27 + Math.sin(a) * 10, 3, 2.2, ["b", "B", "n"]); }
+    p.polygon([[20, 28], [23, 18], [31, 15], [37, 22], [34, 30], [26, 31]], "K");
+    p.polygon([[23, 18], [31, 15], [28, 23], [22, 25]], "g");
+    p.line(25, 29, 29, 22, "E", 2); p.line(29, 22, 35, 24, "Y"); p.line(29, 22, 28, 17, "e"); p.set(29, 22, "q");
+    p.outline("k");
+    for (const [x, y] of [[18, 12], [38, 8], [30, 6], [24, 3], [42, 16]]) { p.set(x!, y!, "Y"); p.set(x!, y! + 1, "e"); }
+    return p.grid;
+}
+
+export function unlit(g: Grid): Grid {
+    return recolour(g, { E: "g", Y: "K", q: "K", e: "K" });
+}

@@ -40,7 +40,7 @@ export function flammable(building: Building) {
     return (
         !building.site &&
         !building.fire &&
-        !["campfire", "crop-plot", "lantern", "signpost"].includes(building.type)
+        !["campfire", "crop-plot", "lantern", "signpost", "ward-stone", "flux-jar"].includes(building.type)
     );
 }
 

@@ -26,8 +26,12 @@ const TOOLS = [
     },
 ] as const;
 
-export function costText({ wood, stone }: Cost): string {
-    return [wood ? `${wood} wood` : "", stone ? `${stone} stone` : ""].filter(Boolean).join(", ") || "free";
+export function costText({ wood, stone }: Cost, flux = 0): string {
+    return (
+        [wood ? `${wood} wood` : "", stone ? `${stone} stone` : "", flux ? `${flux} Flux` : ""]
+            .filter(Boolean)
+            .join(", ") || "free"
+    );
 }
 
 function EntryTip({ entry }: { entry: Entry }) {
@@ -40,7 +44,7 @@ function EntryTip({ entry }: { entry: Entry }) {
         <TipText title={entry.name}>
             <span>{rules.use}</span>
             <span className={affordable === false ? "warn" : ""}>
-                Costs {costText(rules.cost)}
+                Costs {costText(rules.cost, "flux" in rules ? rules.flux : 0)}
                 {entry.surface ? " a tile" : ""}
                 {affordable === false ? ": not enough in store" : ""}
             </span>
@@ -65,6 +69,7 @@ function Card({ entry }: { entry: Entry }) {
     const affordable = useGame((state) => state.snapshot?.affordable[entry.id]);
     const locked = entry.era > era;
     const { cost } = entry.surface ?? rulesFor(entry.id);
+    const flux = entry.surface ? 0 : rulesFor(entry.id).flux;
 
     // What lies more than an age ahead is not yet imagined.
     if (entry.era > era + 1) {
@@ -113,7 +118,13 @@ function Card({ entry }: { entry: Entry }) {
                             {cost.stone}
                         </>
                     ) : null}
-                    {!cost.wood && !cost.stone ? "free" : null}
+                    {flux ? (
+                        <>
+                            <SpriteCanvas id="icon-flux" scale={1} />
+                            {flux}
+                        </>
+                    ) : null}
+                    {!cost.wood && !cost.stone && !flux ? "free" : null}
                 </span>
             </button>
         </Tip>
@@ -223,7 +234,7 @@ function hintFor(tool: Exclude<Tool, { kind: "select" }>, turnKey: string): stri
     switch (tool.kind) {
         case "build": {
             const sprite = BUILDABLE.find((entry) => entry.id === tool.type)!;
-            const cost = costText(rulesFor(tool.type).cost);
+            const cost = costText(rulesFor(tool.type).cost, rulesFor(tool.type).flux);
 
             return `Placing: ${sprite.name} (${cost}). ${turnKey} turns it`;
         }

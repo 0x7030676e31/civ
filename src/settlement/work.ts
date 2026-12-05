@@ -39,7 +39,7 @@ export type Decision = Plan | string;
 const REACH = 34;
 
 /** What one trip brings in. */
-export const YIELD = { wood: 3, stone: 2, berries: 2, fish: 2, grain: 4, flux: 1 };
+export const YIELD = { wood: 3, stone: 3, berries: 3, fish: 2, grain: 4, flux: 1 };
 /** How much farther each signpost lets gatherers roam, in tiles. */
 const SIGNPOST_REACH = 6;
 /** How far a builder or gatherer will go for work that was ordered. */
@@ -48,7 +48,9 @@ const ORDER_REACH = 70;
 const ARMFUL = 8;
 
 const REGROWTH = { tree: 4 * DAY_SECONDS, rock: 9 * DAY_SECONDS, bush: DAY_SECONDS };
-const GAME_RETURNS = 3 * DAY_SECONDS;
+const GAME_RETURNS = 7 * DAY_SECONDS;
+/** Seconds it takes to draw off one lot of Flux. */
+const DRAWING = 26;
 
 function canStand(world: World, tile: Tile): boolean {
     return walkCost(world.settlement, "small")(tile.tx, tile.ty) !== Infinity;
@@ -146,7 +148,7 @@ function simple(
 
 /** Finds the nearest plant of a sort that nobody else is after, and where to stand by it. */
 function findPlant(world: World, home: Tile, sort: string, wanted: (plant: Planting) => boolean) {
-    const reach = REACH + SIGNPOST_REACH * Math.min(2, world.settlement.finished("signpost").length);
+    const reach = REACH + SIGNPOST_REACH * world.settlement.strength("signpost", 2);
 
     return world.searchFor(sort, () =>
         searchOutward(home, Math.min(reach, world.surveyed), (tile) => {
@@ -212,7 +214,7 @@ function nearestOrder(world: World, villager: Villager, tree: boolean) {
 function haul(world: World, resource: "wood" | "stone"): number {
     const skill = world.has(resource === "wood" ? "axes" : "masonry") ? 1 : 0;
 
-    return YIELD[resource] + skill + (world.settlement.finished("smithy").length ? 1 : 0);
+    return YIELD[resource] + skill + world.settlement.strength("smithy", 1);
 }
 
 function takeDown(
@@ -282,7 +284,36 @@ function cutStone(world: World, villager: Villager, home: Tile): Decision {
     };
 }
 
+/** Picking in a bloom that has been anchored, which bears the year round. */
+function reap(world: World, villager: Villager, home: Tile): Plan | null {
+    const bloom = world.chaos.outbreaks.anchored.find(
+        (rift) => rift.kind === "bloom" && Math.hypot(rift.tx - home.tx, rift.ty - home.ty) < REACH * 1.5,
+    );
+    const around = bloom && {
+        tx: bloom.tx + world.rng.int(-2, 2),
+        ty: bloom.ty + world.rng.int(-2, 2),
+    };
+    const tile = around && standNear(world, around, false);
+
+    if (!bloom || !tile) {
+        return null;
+    }
+
+    return {
+        ...simple("Gathering in the bloom", tile, 9, () => {
+            villager.load = { resource: "berries", amount: YIELD.berries + (world.has("baskets") ? 1 : 0) };
+        }),
+        look: tileCenter(bloom.tx, bloom.ty),
+    };
+}
+
 function forage(world: World, villager: Villager, home: Tile): Decision {
+    const bloom = reap(world, villager, home);
+
+    if (bloom) {
+        return bloom;
+    }
+
     if (world.season === "winter") {
         return "Nothing to pick in winter";
     }
@@ -377,7 +408,7 @@ function confront(
 }
 
 /** How much meat one trip from a body brings in. */
-const CARRY = 6;
+const CARRY = 4;
 
 /** Takes as much meat off a body as can be carried. */
 function cut(world: World, villager: Villager, creature: Creature) {
@@ -433,7 +464,7 @@ function hunt(world: World, villager: Villager, home: Tile): Decision {
         ...simple(
             body ? `Cutting meat from a ${creature.species}` : `Stalking a ${creature.species}`,
             stand,
-            body ? 5 : 4,
+            body ? 5 : 10,
             () => {
                 const now = creature.walker.tile;
 
@@ -473,10 +504,9 @@ function farm(world: World, villager: Villager): Decision {
         return {
             ...simple(`Harvesting ${crop.name.toLowerCase()}`, standBy(world, ripe), 5, () => {
                 if (ripe.crop!.loads > 0) {
-                    const milled =
-                        GRAINS.includes(crop.resource) && world.settlement.finished("windmill").length
-                            ? 2
-                            : 0;
+                    const milled = GRAINS.includes(crop.resource)
+                        ? 2 * world.settlement.strength("windmill", 1)
+                        : 0;
                     const amount =
                         Math.max(1, Math.round(crop.load * world.fieldFit(ripe, crop.id))) + milled;
 
@@ -766,7 +796,14 @@ export function deliver(world: World, villager: Villager): Plan {
     };
 }
 
-function attend(world: World, type: string, label: string, finish: () => void, none: string): Decision {
+function attend(
+    world: World,
+    type: string,
+    label: string,
+    finish: () => void,
+    none: string,
+    seconds = 12,
+): Decision {
     const places = world.settlement.finished(type);
 
     if (!places.length) {
@@ -775,7 +812,7 @@ function attend(world: World, type: string, label: string, finish: () => void, n
 
     const place = world.rng.pick(places);
 
-    return { ...simple(label, standBy(world, place), 12, finish), look: toward(place) };
+    return { ...simple(label, standBy(world, place), seconds, finish), look: toward(place) };
 }
 
 export function decide(world: World, villager: Villager, job: Job): Decision {
@@ -821,12 +858,13 @@ export function decide(world: World, villager: Villager, job: Job): Decision {
                 () => {
                     // Wilder times give up more Flux, and drawing it off takes some of the edge away.
                     const mist = world.conditions.violet ? 1 : 0;
-                    const amount = YIELD.flux + Math.floor(world.chaos.level / 35) + mist;
+                    const amount = YIELD.flux + (world.chaos.level >= 70 ? 1 : 0) + mist;
 
                     villager.load = { resource: "flux" as Resource, amount };
                     world.chaos.stir(-1);
                 },
                 "There is no Flux altar",
+                DRAWING,
             );
         case "explorer":
             return "Resting between journeys";

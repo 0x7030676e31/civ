@@ -1,6 +1,8 @@
-import { placementOf, type Building } from "../settlement/settlement";
+import { boostOf, placementOf, type Building } from "../settlement/settlement";
 import { getSpriteDef } from "../render/sprites";
 import type { World } from "../settlement/world";
+import { CALM_COST, FLUX_ERA, FLUX_ROOM, INFUSABLE, WARD_REACH, WARD_UPKEEP } from "./flux";
+import { fluxHeld, infuseBlock } from "../settlement/flux";
 import { JOB_NAMES, type Job } from "./jobs";
 import { whereabouts } from "../chaos/outbreaks";
 import { CROP_KINDS, CROPS, type CropKind, type CropKnowledge } from "./crops";
@@ -25,6 +27,18 @@ export interface BuildingInfo {
     facts: [string, string][];
     store: StoreInfo | null;
     field: FieldInfo | null;
+    flux: FluxInfo | null;
+}
+
+/** Feeding a building with Flux, and what has come of it. */
+export interface FluxInfo {
+    boon: string;
+    infused: boolean;
+    woken: boolean;
+    taint: number;
+    /** Why it cannot be fed just now, or null. */
+    block: string | null;
+    canCalm: boolean;
 }
 
 export interface Good {
@@ -101,7 +115,7 @@ function storeInfo(world: World, building: Building): StoreInfo | null {
 
     return {
         name: level.name,
-        capacity: world.placeRoom(store.level),
+        capacity: world.placeRoom(store.level) * boostOf(building),
         slots: store.goods,
         locked: Array.from({ length: MOST_SLOTS - open }, (_, index) => {
             const wanted = open + index + 1;
@@ -155,6 +169,24 @@ function fieldInfo(world: World, building: Building): FieldInfo | null {
                 seeker: world.seekerOf(id)?.name ?? null,
             };
         }),
+    };
+}
+
+function fluxInfo(world: World, building: Building): FluxInfo | null {
+    const boon = INFUSABLE[building.type];
+
+    // Nothing is said of it before there is anybody who would understand.
+    if (!boon || (building.site && !building.site.upgrade) || world.era < FLUX_ERA) {
+        return null;
+    }
+
+    return {
+        boon,
+        infused: !!building.infused,
+        woken: !!building.woken,
+        taint: building.taint ?? 0,
+        block: infuseBlock(world, building),
+        canCalm: world.stock.flux >= CALM_COST,
     };
 }
 
@@ -217,6 +249,32 @@ export function buildingInfo(world: World, id: number): BuildingInfo | null {
         });
     }
 
+    if (building.woken) {
+        status.push({ text: "Woken: it has stopped working until it settles", tone: "bad" });
+    } else if (building.infused) {
+        status.push({ text: "Fed with Flux: twice the work", tone: "plain" });
+    }
+
+    if (building.dark) {
+        status.push({ text: "Dark: there is no Flux for it to burn", tone: "bad" });
+    }
+
+    const room = FLUX_ROOM[building.type];
+
+    if (room && !site) {
+        const held = fluxHeld(world).get(building.id) ?? 0;
+
+        facts.push(["Holds", `${Math.floor(held)} of ${room} Flux`]);
+
+        if (held > room - 0.5) {
+            status.push({ text: "Brimming: it may burst", tone: "bad" });
+        }
+    }
+
+    if (type === "ward-stone" && !site) {
+        facts.push(["Reach", `${WARD_REACH} tiles`], ["Burns", `${WARD_UPKEEP} Flux a day`]);
+    }
+
     if (!status.length) {
         status.push({ text: "In good order", tone: "good" });
     }
@@ -256,5 +314,6 @@ export function buildingInfo(world: World, id: number): BuildingInfo | null {
         facts,
         store: storeInfo(world, building),
         field: fieldInfo(world, building),
+        flux: fluxInfo(world, building),
     };
 }

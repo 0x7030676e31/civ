@@ -83,6 +83,7 @@ function Resources() {
         </Tip>
     );
     const amount = (name: Resource) => String(Math.floor(stock[name]));
+    const loose = Math.floor(Math.max(0, stock.flux - snapshot.fluxRoom));
 
     return (
         <div className="bar-resources">
@@ -133,10 +134,17 @@ function Resources() {
                 "Brought back from old places in the wild",
                 "Later ages ask for them. They are kept, not spent",
             ])}
-            {item("icon-flux", amount("flux"), "Flux", [
-                "Drawn at altars and from chaos itself",
-                "Hoarding it stirs chaos",
-            ])}
+            {item(
+                "icon-flux",
+                snapshot.fluxRoom ? `${amount("flux")}/${snapshot.fluxRoom}` : amount("flux"),
+                "Flux",
+                [
+                    "Drawn at altars and from chaos itself",
+                    "Jars and vaults keep it quiet; whatever has no room stirs chaos",
+                    loose > 0 ? `${loose} is loose` : "None is loose",
+                ],
+                loose > 0,
+            )}
         </div>
     );
 }

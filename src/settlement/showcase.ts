@@ -1,4 +1,6 @@
 import { flammable } from "../chaos/events";
+import { OUTBREAKS, type OutbreakKind } from "../chaos/outbreaks";
+import { FLUX_ROOM, INFUSABLE } from "../game/flux";
 import { CROP_KINDS, CROPS } from "../game/crops";
 import { BUILDING_RULES, FLOORS, ROADS, rulesFor, type Category } from "../game/resources";
 import { getSpriteDef } from "../render/sprites";
@@ -100,6 +102,47 @@ function statesOf(type: string): Exhibit[] {
 
     if (placement === "foundation") {
         states.push({ type, label: "No path to it", cutOff: true });
+    }
+
+    if (INFUSABLE[type]) {
+        states.push(
+            {
+                type,
+                label: "Infused",
+                then: (building) => {
+                    building.infused = true;
+                },
+            },
+            {
+                type,
+                label: "Woken",
+                then: (building) => {
+                    building.woken = true;
+                },
+            },
+        );
+    }
+
+    if (FLUX_ROOM[type]) {
+        states.push(
+            ...(["half", "full"] as const).map((look) => ({
+                type,
+                label: look === "half" ? "Half full" : "Brimming",
+                then: (building: Building) => {
+                    building.look = look;
+                },
+            })),
+        );
+    }
+
+    if (type === "ward-stone") {
+        states.push({
+            type,
+            label: "Out of Flux",
+            then: (building) => {
+                building.dark = true;
+            },
+        });
     }
 
     if (placement === "street") {
@@ -271,6 +314,35 @@ function surfaces(settlement: Settlement, top: number, labels: Label[]): number 
     return top + 15;
 }
 
+/** Every kind of rift, half grown, and those that can be anchored once held. */
+function rifts(world: World, top: number, labels: Label[]): number {
+    const kinds = Object.keys(OUTBREAKS) as OutbreakKind[];
+    const shown: [OutbreakKind, boolean][] = [
+        ...kinds.map((kind): [OutbreakKind, boolean] => [kind, false]),
+        ...kinds
+            .filter((kind) => OUTBREAKS[kind].anchor)
+            .map((kind): [OutbreakKind, boolean] => [kind, true]),
+    ];
+    const across = 4;
+
+    shown.forEach(([kind, anchored], index) => {
+        const tx = 5 + (index % across) * 14;
+        const ty = top + 5 + Math.floor(index / across) * 12;
+        const rift = world.chaos.outbreaks.start(world, kind, { tx, ty })!;
+
+        rift.strength = 0.65;
+        rift.anchored = anchored || undefined;
+        labels.push({
+            x: (tx + 0.5) * TILE,
+            y: (ty + 5.4) * TILE,
+            text: anchored ? `${OUTBREAKS[kind].name}, anchored` : OUTBREAKS[kind].name,
+        });
+    });
+    world.messages = [];
+
+    return top + 6 + Math.ceil(shown.length / across) * 12;
+}
+
 /**
  * A world apart, for looking things over: a bare meadow with every building set
  * out in each of its states. Nothing happens there and nothing of it is saved.
@@ -316,6 +388,9 @@ export function createShowcase(): Showcase {
 
         top += 3;
     }
+
+    open("Rifts");
+    top = rifts(world, top, labels);
 
     open("Roads and floors");
     top = surfaces(settlement, top + 1, labels);

@@ -2,6 +2,7 @@ import { eraOf } from "../../game/eras";
 import type { World } from "../../settlement/world";
 import { SpriteCanvas } from "../SpriteCanvas";
 import { playSfx } from "../lab/audioBridge";
+import { FluxSection } from "./FluxSection";
 import { CropSlots, StoreSlots } from "./Slots";
 import { useGame } from "./gameStore";
 import { Tip, TipText } from "./Tooltip";
@@ -99,6 +100,7 @@ export function BuildingCard({ world }: { world: World }) {
 
             {info.store ? <StoreSlots key={info.id} world={world} id={info.id} store={info.store} /> : null}
             {info.field ? <CropSlots key={info.id} world={world} id={info.id} field={info.field} /> : null}
+            {info.flux ? <FluxSection world={world} id={info.id} flux={info.flux} /> : null}
 
             <div className="row">
                 {info.site ? (

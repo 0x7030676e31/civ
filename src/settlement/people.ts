@@ -25,6 +25,8 @@ export interface Load {
 /** How long it takes to gather seed, and to search an old place. */
 const GATHER_SECONDS = 15;
 const SEARCH_SECONDS = 25;
+/** How long a long walk may go without coming any nearer before it is given up. */
+const PATIENCE = 60;
 
 /** Flux is worked by night, so its weavers keep other hours. */
 const NIGHT_JOBS: Job[] = ["flux-weaver", "explorer"];
@@ -91,6 +93,10 @@ export class Villager {
     private lost = 0;
     /** On the long way back from somewhere far. */
     private straggling = false;
+    /** The goal of a long walk, the nearest it has come, and how long since it came nearer. */
+    private quest = "";
+    private closest = Infinity;
+    private adrift = 0;
     /** Where an explorer is making for. */
     private heading: Tile | null = null;
     private failures = 0;
@@ -137,6 +143,33 @@ export class Villager {
         this.walker.stop();
     }
 
+    /**
+     * Whether a long walk has long stopped getting anywhere. Walking a leg at a time
+     * round an obstacle can go back and forth for ever without any one leg failing.
+     */
+    private stalled(goal: Tile, delta: number): boolean {
+        const quest = `${goal.tx},${goal.ty}`;
+        const away = Math.hypot(this.walker.tile.tx - goal.tx, this.walker.tile.ty - goal.ty);
+
+        if (quest !== this.quest || away < this.closest - 2) {
+            this.quest = quest;
+            this.closest = away;
+            this.adrift = 0;
+
+            return false;
+        }
+
+        this.adrift += delta;
+
+        if (this.adrift < PATIENCE) {
+            return false;
+        }
+
+        this.quest = "";
+
+        return true;
+    }
+
     /** Sends them to an outbreak, or calls them back. */
     send(mission: number | null) {
         this.mission = mission;
@@ -155,7 +188,7 @@ export class Villager {
 
         const outbreak = world.chaos.outbreaks.find(this.mission);
 
-        if (!outbreak || this.hurt) {
+        if (!outbreak || outbreak.anchored || this.hurt) {
             this.send(null);
 
             return false;
@@ -243,10 +276,11 @@ export class Villager {
         this.working = false;
         this.pause -= delta;
 
+        const goal = errand.back ? home : target.tile;
         const progress =
             this.pause > 0 && !this.walker.moving
                 ? "going"
-                : journey(world, this.walker, errand.back ? home : target.tile, this.failures);
+                : journey(world, this.walker, goal, this.failures);
 
         if (progress === "arrived") {
             this.failures = 0;
@@ -283,20 +317,21 @@ export class Villager {
 
         if (progress === "lost") {
             this.pause = 2;
+            this.failures++;
+        }
 
-            if (++this.failures > 6) {
-                this.failures = 0;
+        if (this.failures > 6 || (progress === "going" && this.stalled(goal, delta))) {
+            this.failures = 0;
 
-                if (!errand.back) {
-                    errand.back = true;
-                    world.log(`${this.name} could not find a way to ${target.name} and turned back.`, "bad");
-                } else {
-                    // Rather than be lost for good, they find their own way in the end.
-                    const camp = tileCenter(home.tx, home.ty);
+            if (!errand.back) {
+                errand.back = true;
+                world.log(`${this.name} could not find a way to ${target.name} and turned back.`, "bad");
+            } else {
+                // Rather than be lost for good, they find their own way in the end.
+                const camp = tileCenter(home.tx, home.ty);
 
-                    this.walker.x = camp.x;
-                    this.walker.y = camp.y;
-                }
+                this.walker.x = camp.x;
+                this.walker.y = camp.y;
             }
         }
 
@@ -331,19 +366,20 @@ export class Villager {
         this.pause -= delta;
 
         if (this.pause <= 0 || this.walker.moving) {
-            if (
-                journey(world, this.walker, { tx: world.site.tx, ty: world.site.ty + 2 }, this.failures) ===
-                "lost"
-            ) {
+            const door = { tx: world.site.tx, ty: world.site.ty + 2 };
+            const progress = journey(world, this.walker, door, this.failures);
+
+            if (progress === "lost") {
                 this.pause = 2;
+                this.failures++;
+            }
 
-                if (++this.failures > 6) {
-                    const camp = tileCenter(world.site.tx, world.site.ty + 2);
+            if (this.failures > 6 || (progress === "going" && this.stalled(door, delta))) {
+                const camp = tileCenter(door.tx, door.ty);
 
-                    this.failures = 0;
-                    this.walker.x = camp.x;
-                    this.walker.y = camp.y;
-                }
+                this.failures = 0;
+                this.walker.x = camp.x;
+                this.walker.y = camp.y;
             }
         }
 
@@ -376,6 +412,10 @@ export class Villager {
             const progress = journey(world, this.walker, this.heading, this.failures);
 
             if (progress === "arrived" || world.fog.knows(this.heading.tx, this.heading.ty)) {
+                this.heading = null;
+                this.failures = 0;
+            } else if (this.stalled(this.heading, delta)) {
+                world.giveUp(this.heading);
                 this.heading = null;
                 this.failures = 0;
             } else if (progress === "lost") {
@@ -467,7 +507,7 @@ export class Villager {
         const { tx, ty } = this.walker.tile;
         const troubled = world.chaos.outbreaks.active.find((entry) => within(entry, tx, ty));
         // Chaos underfoot drags at those who were not sent to face it.
-        const drag = troubled && this.mission === null ? 0.7 : 1;
+        const drag = troubled && this.mission === null ? (troubled.kind === "timepocket" ? 0.5 : 0.7) : 1;
         const travelling = this.errand || this.job === "explorer";
         const stride = travelling && world.has("wayfinding") ? 1.25 : 1;
 
@@ -513,7 +553,9 @@ export class Villager {
 
         if (this.plan) {
             // The whispering makes it hard to keep one's mind on a task.
-            this.carryOut(this.plan, troubled?.kind === "whispers" ? delta * 0.5 : delta);
+            const muddled = troubled?.kind === "whispers" || troubled?.kind === "timepocket";
+
+            this.carryOut(this.plan, muddled ? delta * 0.5 : delta);
 
             return;
         }

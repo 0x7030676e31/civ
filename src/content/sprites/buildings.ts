@@ -3,14 +3,17 @@ import { onPlot, withForecourt } from "../../render/art/yards";
 import { cairn, greatHall } from "../../render/art/wonders";
 import type { KeyGrid } from "../../render/pixels";
 import { fields, raised, TURNED } from "./turned";
-import type { SpriteDef } from "./types";
+import type { LightSource, SpriteDef } from "./types";
 
-type Extras = Pick<SpriteDef, "door" | "lights" | "sideLights" | "placement" | "fps">;
+type Extras = Pick<SpriteDef, "door" | "lights" | "sideLights" | "sideFootprint" | "placement" | "fps">;
 
 /** Light colours: hearth fire, window glow and raw Flux. */
 const FIRE = 0xff8a3c;
 const WINDOW = 0xffc97a;
 const FLUX = 0xe86ad8;
+
+/** The glow of the workshop's windows once it is turned. */
+const SIDE_WINDOWS: LightSource[] = [-13, 0, 13].map((x) => ({ x, up: 27, radius: 30, color: WINDOW }));
 
 /** A grid as in a mirror, which turns a western way in into an eastern one. */
 function mirrored(grid: KeyGrid): KeyGrid {
@@ -24,20 +27,19 @@ function mirrored(grid: KeyGrid): KeyGrid {
 }
 
 /** A building as it stands with its way in to the west, before it is set on its plot. */
-function sideView(id: string, depth: number, front: () => KeyGrid[]): KeyGrid[] {
+function sideView(id: string, front: () => KeyGrid[]): KeyGrid[] {
     switch (id) {
+        // Round, or open on every side: only the door goes out of sight.
         case "round-hut":
         case "windmill":
+        case "flux-altar":
             return art.fromAside(front);
         case "workshop":
             return art.workshopSide();
         case "shrine":
             return art.shrineSide();
-        // Open on every side, so only its plot changes.
-        case "flux-altar":
-            return front();
         default:
-            return art.sideOn(id, depth, depth);
+            return art.sideOn(id);
     }
 }
 
@@ -45,7 +47,12 @@ function sideView(id: string, depth: number, front: () => KeyGrid[]): KeyGrid[] 
  * The animations of a building with a way in, by which way that faces: "n" is
  * seen from behind, "w" and "e" side on. Anything else faces the viewer.
  */
-function turning(id: string, footprint: [number, number], paint: SpriteDef["build"]): SpriteDef["build"] {
+function turning(
+    id: string,
+    footprint: [number, number],
+    sideFootprint: [number, number] | undefined,
+    paint: SpriteDef["build"],
+): SpriteDef["build"] {
     return (facing) => {
         if (facing === "n") {
             return {
@@ -58,14 +65,11 @@ function turning(id: string, footprint: [number, number], paint: SpriteDef["buil
         }
 
         if (facing === "w" || facing === "e") {
-            // Turned, the ground it covers swaps about: as wide as it was deep.
-            const [width, depth] = footprint;
-            const west = onPlot(
-                id,
-                sideView(id, depth, () => paint().idle!),
-                depth,
-                width,
-            );
+            const [width, depth] = sideFootprint ?? [footprint[1], footprint[0]];
+            const side = sideView(id, () => paint().idle!);
+            // No deeper than from the front, its things stand about it as they do there.
+            const west =
+                depth === footprint[1] ? withForecourt(id, side, width) : onPlot(id, side, width, depth);
 
             return { idle: facing === "w" ? west : west.map(mirrored) };
         }
@@ -103,7 +107,8 @@ function structure(
     extras: Partial<Extras> = {},
     kind: "building" | "prop" = "building",
 ): SpriteDef {
-    const build = extras.door === undefined ? spinning(id, paint) : turning(id, footprint, paint);
+    const build =
+        extras.door === undefined ? spinning(id, paint) : turning(id, footprint, extras.sideFootprint, paint);
 
     return {
         id,
@@ -130,7 +135,8 @@ export const BUILDING_SPRITES: SpriteDef[] = [
     structure("storehouse", "Storehouse", 1, [3, 2], idle(art.storehouse), {
         door: 0,
         lights: [{ x: 0, up: 30, radius: 30, color: WINDOW }],
-        sideLights: [{ x: 7, up: 27, radius: 30, color: WINDOW }],
+        sideFootprint: [3, 2],
+        sideLights: [{ x: 7, up: 18, radius: 30, color: WINDOW }],
     }),
     structure("hide-tent", "Hide Tent", 1, [3, 2], idle(art.hideTent), {
         door: 0,
@@ -138,15 +144,14 @@ export const BUILDING_SPRITES: SpriteDef[] = [
             { x: 0, up: 16, radius: 30, color: FIRE, flicker: 0.6 },
             { x: -16, up: 6, radius: 30, color: FIRE, flicker: 1 },
         ],
-        sideLights: [
-            { x: -14, up: 23, radius: 30, color: FIRE, flicker: 0.6 },
-            { x: -6, up: 6, radius: 30, color: FIRE, flicker: 1 },
-        ],
+        sideFootprint: [3, 2],
+        sideLights: [{ x: -16, up: 6, radius: 30, color: FIRE, flicker: 1 }],
     }),
     structure("round-hut", "Thatched Hut", 2, [3, 2], idle(art.roundHut), {
         door: -3,
         lights: [{ x: -3, up: 18, radius: 34, color: WINDOW }],
-        sideLights: [{ x: -7, up: 25, radius: 34, color: WINDOW }],
+        sideFootprint: [3, 2],
+        sideLights: [],
     }),
     structure("cottage", "Cottage", 3, [3, 2], idle(art.cottage), {
         door: 0,
@@ -155,7 +160,8 @@ export const BUILDING_SPRITES: SpriteDef[] = [
             { x: -13, up: 22, radius: 34, color: WINDOW },
             { x: 13, up: 22, radius: 34, color: WINDOW },
         ],
-        sideLights: [{ x: 0, up: 27, radius: 38, color: WINDOW }],
+        sideFootprint: [3, 2],
+        sideLights: [{ x: 0, up: 18, radius: 38, color: WINDOW }],
     }),
     structure("smithy", "Bronze Smithy", 3, [4, 2], idle(art.smithy), {
         door: 4,
@@ -164,7 +170,8 @@ export const BUILDING_SPRITES: SpriteDef[] = [
             { x: -21, up: 18, radius: 52, color: FIRE, flicker: 1 },
             { x: 22, up: 22, radius: 30, color: WINDOW },
         ],
-        sideLights: [{ x: -4, up: 30, radius: 52, color: FIRE, flicker: 1 }],
+        sideFootprint: [3, 3],
+        sideLights: [{ x: -7, up: 19, radius: 52, color: FIRE, flicker: 1 }],
     }),
     structure("shrine", "Shrine", 2, [2, 1], idle(art.shrine), {
         fps: 3,
@@ -179,21 +186,22 @@ export const BUILDING_SPRITES: SpriteDef[] = [
             { x: -17, up: 17, radius: 28, color: FIRE, flicker: 1 },
             { x: 17, up: 17, radius: 28, color: FIRE, flicker: 1 },
         ],
+        sideFootprint: [3, 3],
         sideLights: [
-            { x: -14, up: 33, radius: 40, color: FIRE, flicker: 0.5 },
-            { x: -12, up: 17, radius: 28, color: FIRE, flicker: 1 },
-            { x: 12, up: 17, radius: 28, color: FIRE, flicker: 1 },
+            { x: -15, up: 17, radius: 28, color: FIRE, flicker: 1 },
+            { x: 15, up: 17, radius: 28, color: FIRE, flicker: 1 },
         ],
     }),
     structure("flux-altar", "Flux Altar", 3, [3, 2], idle(art.fluxAltar), {
         door: 0,
         lights: [{ x: 0, up: 42, radius: 72, color: FLUX, flicker: 0.8 }],
-        sideLights: [{ x: 0, up: 49, radius: 72, color: FLUX, flicker: 0.8 }],
+        sideFootprint: [3, 2],
     }),
     structure("windmill", "Windmill", 3, [4, 2], idle(art.windmill), {
         door: -2,
         lights: [{ x: 0, up: 32, radius: 32, color: WINDOW }],
-        sideLights: [{ x: 0, up: 48, radius: 32, color: WINDOW }],
+        sideFootprint: [3, 3],
+        sideLights: [{ x: 0, up: 37, radius: 32, color: WINDOW }],
     }),
     structure("workshop", "Workshop", 3, [5, 2], idle(art.workshop), {
         door: 2,
@@ -204,10 +212,8 @@ export const BUILDING_SPRITES: SpriteDef[] = [
             { x: 16, up: 22, radius: 34, color: WINDOW },
             { x: 29, up: 22, radius: 34, color: WINDOW },
         ],
-        sideLights: [
-            { x: -1, up: 47, radius: 34, color: WINDOW },
-            { x: 9, up: 47, radius: 34, color: WINDOW },
-        ],
+        sideFootprint: [3, 3],
+        sideLights: SIDE_WINDOWS,
     }),
 ];
 
@@ -244,7 +250,15 @@ export const PROP_SPRITES: SpriteDef[] = [
         },
         "prop",
     ),
-    structure("granary", "Granary", 2, [3, 2], idle(art.granary), { fps: 1, door: 0 }, "building"),
+    structure(
+        "granary",
+        "Granary",
+        2,
+        [3, 2],
+        idle(art.granary),
+        { fps: 1, door: 0, sideFootprint: [3, 2] },
+        "building",
+    ),
     structure("well", "Well", 2, [2, 1], idle(art.well), { fps: 1 }, "prop"),
     structure("woodpile", "Woodpile", 1, [2, 1], idle(art.woodpile), { fps: 1, placement: "ground" }, "prop"),
     structure("crop-plot", "Field", 1, [4, 2], () => fields(), { fps: 3, placement: "ground" }, "prop"),

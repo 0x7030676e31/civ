@@ -8,10 +8,10 @@ import { Painter } from "./painter";
 /** Set while a building is painted from behind, where no way in is to be seen. */
 let behind = false;
 
-/** Set while a round building is painted a quarter turned, its way in round to the west. */
+/** Set while a building is painted a quarter turned, its way in round the western side. */
 let aside = false;
 
-/** Paints a round building with its door seen at a slant, on the western curve of its wall. */
+/** Paints a round or open building a quarter turned, where no door is to be seen. */
 export function fromAside(paint: () => KeyGrid[]): KeyGrid[] {
     aside = true;
 
@@ -20,16 +20,6 @@ export function fromAside(paint: () => KeyGrid[]): KeyGrid[] {
     } finally {
         aside = false;
     }
-}
-
-/** A door on a curving wall, narrowed by the angle it is seen at. */
-function slantDoor(painter: Painter, x: number, bottom: number, height: number) {
-    painter.rect(x, bottom - height - 1, 7, height + 2, "k");
-    painter.rect(x + 2, bottom - height, 4, height + 1, "B");
-    painter.rect(x + 4, bottom - height, 1, height + 1, "b");
-    painter.set(x + 5, bottom - Math.floor(height / 2), "Y");
-    // A frame to catch the light. The path comes right up to the sill.
-    painter.line(x + 7, bottom - height - 1, x + 7, bottom, "s");
 }
 
 /** Paints a building turned away from the viewer. */
@@ -429,8 +419,7 @@ export function hideTent(): KeyGrid[] {
 export function roundHut(): KeyGrid[] {
     const painter = new Painter(48, 44, MARGIN);
 
-    // Turned, it stands on a narrower plot and is built to match.
-    const radius = aside ? 12 : 15;
+    const radius = 15;
 
     drum(painter, 24, 34, radius, 13, ["B", "n", "N"]);
 
@@ -438,9 +427,7 @@ export function roundHut(): KeyGrid[] {
         painter.line(x, 25, x, 36, "B");
     }
 
-    if (aside) {
-        slantDoor(painter, 13, 37, 12);
-    } else {
+    if (!aside) {
         door(painter, 17, 39, 8, 11);
     }
 
@@ -617,9 +604,7 @@ export function windmill(): KeyGrid[] {
         drum(painter, 32, 62, 15, 31, ["N", "s", "c"], 0.35);
         drum(painter, 32, 62, 15, 5, ["g", "G", "w"], 0.05);
 
-        if (aside) {
-            slantDoor(painter, 18, 64, 13);
-        } else {
+        if (!aside) {
             door(painter, 26, 66, 8, 11);
         }
 
@@ -975,7 +960,8 @@ export function granary(): KeyGrid[] {
 /*
  * A quarter turn swings the ridge of a roof across. A building whose gable faced
  * us now shows the long slope of its roof; one whose long slope faced us now
- * shows a gable end. The way in is at the western end, under a small awning.
+ * shows a gable end. No way in is drawn on a side wall: the path leading up to it
+ * says where it is.
  */
 
 interface Side {
@@ -1077,38 +1063,20 @@ const SIDES: Record<string, Side> = {
     },
 };
 
-/**
- * A way in through a western wall, which can only be seen edge on: the dark of
- * the opening at the corner, an awning reaching out over it and a step below.
- */
-export function awning(painter: Painter, roof: RoofColours, left: number, foot: number) {
-    // The doorway, seen edge on. It has no step: the path runs straight in.
-    painter.rect(left, foot - 10, 3, 11, "b");
-    painter.rect(left, foot - 10, 1, 11, "k");
-    painter.rect(left + 3, foot - 10, 1, 11, "N");
-    painter.polygon(
-        [
-            [left - 7, foot - 10],
-            [left + 4, foot - 16],
-            [left + 4, foot - 12],
-            [left - 7, foot - 7],
-        ],
-        roof.mid,
-    );
-    painter.line(left - 7, foot - 11, left + 4, foot - 17, roof.light);
-    painter.line(left - 7, foot - 7, left + 3, foot - 12, roof.dark);
-    painter.rect(left - 6, foot - 7, 1, 7, "B");
-}
+/** How wide a turned building is drawn, in tiles, and how far back its roof reaches. */
+const SIDE_TILES = 3;
+const SIDE_DEEP = 2;
 
-/** A building turned side on, its way in to the west: `tiles` wide and `deep` back to front. */
-export function sideOn(id: string, tiles: number, deep: number): KeyGrid[] {
+/** A building turned side on, its way in to the west. */
+export function sideOn(id: string): KeyGrid[] {
     if (id === "hide-tent") {
-        return tentSide(tiles);
+        return tentSide();
     }
 
     const side = SIDES[id]!;
-    const width = tiles * 16;
-    const height = deep * 16 + 34;
+    // A gable end is the short side of a house, so it stands a little narrower.
+    const width = SIDE_TILES * 16 - (side.shows === "gable" ? 8 : 4);
+    const height = SIDE_DEEP * 16 + 34;
     const painter = new Painter(width, height, 10);
     const bottom = height - 4;
     const eave = bottom - side.height;
@@ -1116,7 +1084,7 @@ export function sideOn(id: string, tiles: number, deep: number): KeyGrid[] {
     frontWall(painter, 2, bottom, width - 4, side.height, side.wall, 4);
 
     if (side.shows === "slope") {
-        const depth = deep * 16 - side.height + 8;
+        const depth = SIDE_DEEP * 16 - side.height + 8;
 
         sideRidgeRoof(painter, -1, eave, width + 2, depth, side.roof);
         // The end of the roof shows its thickness along both sides.
@@ -1124,14 +1092,12 @@ export function sideOn(id: string, tiles: number, deep: number): KeyGrid[] {
         painter.line(width + 1, eave - depth + 2, width + 1, eave, side.roof.dark);
     } else {
         const rise = Math.min(14, Math.round(width * 0.34));
-
-        const depth = Math.max(14, deep * 16 - side.height - 6);
+        const depth = Math.max(14, SIDE_DEEP * 16 - side.height - 6);
 
         frontGableRoof(painter, 0, eave, width, rise, depth, side.roof, side.gable);
     }
 
     side.extra?.(painter, width, bottom, eave);
-    awning(painter, side.roof, 2, bottom - 1);
     painter.outline("k");
     painter.shadow(width / 2 + 4, bottom + 1, width / 2 + 3, 3);
 
@@ -1139,11 +1105,11 @@ export function sideOn(id: string, tiles: number, deep: number): KeyGrid[] {
 }
 
 /**
- * A hide tent from the side: one long skin falling from a ridge pole, the poles
- * crossing at both ends and the flap drawn back at the western one.
+ * A hide tent from the side: one long skin falling from a ridge pole, with the
+ * poles crossing at both ends.
  */
-function tentSide(tiles: number): KeyGrid[] {
-    const width = tiles * 16;
+function tentSide(): KeyGrid[] {
+    const width = 40;
     const painter = new Painter(width, 44, 10);
     const bottom = 40;
     const ridge = 14;
@@ -1175,9 +1141,17 @@ function tentSide(tiles: number): KeyGrid[] {
         ],
         "n",
     );
+    painter.polygon(
+        [
+            [7, ridge],
+            [9, bottom],
+            [0, bottom],
+        ],
+        "n",
+    );
 
     // Where one hide is stitched to the next.
-    for (let x = 15; x < width - 9; x += 11) {
+    for (let x = 15; x < width - 9; x += 10) {
         painter.line(x, ridge + 1, x + Math.round((x - width / 2) / 8), bottom - 1, "n");
 
         for (let y = ridge + 4; y < bottom - 2; y += 5) {
@@ -1200,24 +1174,6 @@ function tentSide(tiles: number): KeyGrid[] {
         painter.line(x, ridge - 1, x + 3 * lean, ridge - 8, "b");
     }
 
-    // The flap, seen edge on.
-    painter.polygon(
-        [
-            [5, ridge + 8],
-            [8, bottom],
-            [0, bottom],
-        ],
-        "b",
-    );
-    painter.polygon(
-        [
-            [5, ridge + 8],
-            [-5, bottom],
-            [0, bottom],
-        ],
-        "c",
-    );
-    painter.line(5, ridge + 8, -5, bottom, "s");
     painter.outline("k");
     painter.shadow(width / 2 + 4, bottom + 1, width / 2 + 3, 3);
 
@@ -1225,45 +1181,47 @@ function tentSide(tiles: number): KeyGrid[] {
 }
 
 /**
- * The workshop end on: its flat roof reaching far back, the skylights and the
- * chimneys on it, and two windows left in the short wall.
+ * The workshop end on: its flat roof reaching back, the skylights and the
+ * chimneys on it, and three windows in the end wall.
  */
 export function workshopSide(): KeyGrid[] {
-    const painter = new Painter(44, 80, MARGIN);
-    const bottom = 76;
+    const painter = new Painter(52, 68, MARGIN);
+    const bottom = 64;
     const eave = bottom - 21;
-    const top = eave - 32;
+    const top = eave - 24;
 
-    frontWall(painter, 8, bottom, 28, 21, BRICK, 3);
-    painter.rect(8, top, 28, 34, "g");
-    painter.rect(10, top + 2, 24, 30, "G");
+    frontWall(painter, 4, bottom, 44, 21, BRICK, 3);
+    painter.rect(4, top, 44, 26, "g");
+    painter.rect(6, top + 2, 40, 22, "G");
 
-    for (const x of [11, 23]) {
-        painter.rect(x, top + 14, 10, 16, "K");
-        painter.rect(x + 1, top + 15, 8, 14, "O");
-        painter.line(x + 2, top + 24, x + 7, top + 17, "U");
-        painter.rect(x + 1, top + 21, 8, 1, "K");
+    for (const x of [9, 21, 33]) {
+        painter.rect(x, top + 9, 10, 13, "K");
+        painter.rect(x + 1, top + 10, 8, 11, "O");
+        painter.line(x + 2, top + 18, x + 7, top + 12, "U");
+        painter.rect(x + 1, top + 15, 8, 1, "K");
     }
 
-    painter.rect(7, top - 2, 30, 2, "t");
-    painter.rect(7, eave - 1, 30, 2, "t");
-    painter.rect(7, eave + 1, 30, 1, "b");
-    painter.rect(7, top - 2, 2, 34, "R");
-    painter.rect(35, top - 2, 2, 34, "r");
+    painter.rect(3, top - 2, 46, 2, "t");
+    painter.rect(3, eave - 1, 46, 2, "t");
+    painter.rect(3, eave + 1, 46, 1, "b");
+    painter.rect(3, top - 2, 2, 26, "R");
+    painter.rect(47, top - 2, 2, 26, "r");
 
-    for (const x of [12, 22]) {
-        post(painter, x, top + 10, 7, 17, BRICK, "g", 2);
-        painter.rect(x - 1, top - 10, 9, 3, "g");
+    for (const x of [8, 18]) {
+        post(painter, x, top + 6, 7, 15, BRICK, "g", 2);
+        painter.rect(x - 1, top - 12, 9, 3, "g");
     }
 
-    stoneBase(painter, 8, bottom - 4, 28, 4);
-    litWindow(painter, 18, bottom - 14, 6, 7);
-    litWindow(painter, 28, bottom - 14, 6, 7);
-    awning(painter, SLATE, 8, bottom - 1);
+    stoneBase(painter, 4, bottom - 4, 44, 4);
+
+    for (const x of [10, 23, 36]) {
+        litWindow(painter, x, bottom - 14, 6, 7);
+    }
+
     painter.outline("k");
-    painter.shadow(25, bottom, 17, 3);
+    painter.shadow(28, bottom, 25, 3);
 
-    return withSmoke(painter.grid, 15, top - 11);
+    return withSmoke(painter.grid, 11, top - 13);
 }
 
 /** The shrine turned, small enough for its single tile of width. */

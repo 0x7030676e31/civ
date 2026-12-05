@@ -5,8 +5,8 @@ import { Painter } from "./painter";
 /*
  * Every building with a way in has its working things about it. Seen from front
  * or back, it stands a little back and they are set out either side of the door.
- * Turned side on, it covers a narrow, deep plot: it stands towards the back,
- * level with where the path meets its side, with the yard in front of it.
+ * The larger ones stand on a deeper plot once turned side on: there they keep
+ * towards the back, level with where the path meets their side, the yard before them.
  */
 
 /** Everything is measured from the middle of the plot and the line its front edge rests on. */
@@ -278,67 +278,34 @@ const FORECOURTS: Record<string, Yard> = {
     },
 };
 
-/** Filling the narrow ground before a building turned side on. */
+/** Filling the ground before a building that stands deeper side on than from the front. */
 const YARDS: Record<string, Yard> = {
-    storehouse: ({ painter, middle, front }) => {
-        crate(painter, middle - 4, front, 9);
-        crate(painter, middle - 2, front - 9, 6);
-        barrel(painter, middle + 10, front - 2);
-        logs(painter, middle - 16, front, 2);
-    },
-    "hide-tent": ({ painter, middle, front }) => {
-        fire(painter, middle - 6, front);
-        dryingRack(painter, middle + 3, front);
-    },
-    granary: ({ painter, middle, front }) => {
-        sack(painter, middle + 3, front - 4);
-        sack(painter, middle + 11, front - 3);
-        sack(painter, middle + 7, front);
-        crate(painter, middle - 13, front, 8);
-        painter.ellipse(middle - 9, front - 8, 3.5, 1.5, "Y");
-    },
-    cottage: ({ painter, middle, front }) => {
-        bush(painter, middle + 10, front - 4, 5);
-        garden(painter, middle - 15, front, 31);
-    },
-    "round-hut": ({ painter, middle, front }) => {
-        logs(painter, middle - 15, front, 3);
-        pot(painter, middle + 6, front, 4);
-        pot(painter, middle + 13, front - 5, 3);
-    },
     smithy: ({ painter, middle, front }) => {
-        // The anvil on its stump, with a trough to quench in and the coal heaped by.
-        anvil(painter, middle + 1, front);
-        trough(painter, middle - 14, front);
-        coal(painter, middle + 10, front);
-        barrel(painter, middle - 11, front - 13);
+        // The coal heaped by, a trough to quench in and the anvil on its stump.
+        coal(painter, middle - 18, front);
+        trough(painter, middle - 11, front);
+        anvil(painter, middle + 7, front);
+        barrel(painter, middle + 18, front - 1);
     },
     temple: ({ painter, middle, front }) => {
         // A paved way up to the steps, a fire bowl to either side.
-        paving(painter, middle, front, 5);
-        brazier(painter, middle - 12, front);
-        brazier(painter, middle + 12, front);
+        paving(painter, middle, front, 3);
+        brazier(painter, middle - 15, front);
+        brazier(painter, middle + 15, front);
     },
     windmill: ({ painter, middle, front }) => {
         // A spare millstone and the flour waiting to be fetched.
-        millstone(painter, middle - 9, front);
-        sack(painter, middle + 5, front - 6);
-        sack(painter, middle + 12, front - 5);
-        sack(painter, middle + 8, front);
+        millstone(painter, middle - 14, front);
+        sack(painter, middle + 8, front - 4);
+        sack(painter, middle + 16, front - 3);
+        sack(painter, middle + 12, front);
     },
     workshop: ({ painter, middle, front }) => {
         // Sawn planks, a trestle and what has been made.
-        planks(painter, middle - 15, front);
-        trestle(painter, middle - 13, front - 16);
-        crate(painter, middle + 5, front - 2, 10);
-        barrel(painter, middle + 10, front - 17);
-    },
-    "flux-altar": ({ painter, middle, front }) => {
-        stone(painter, middle - 11, front, 8);
-        stone(painter, middle + 11, front, 8);
-
-        crystal(painter, middle - 3, front - 3);
-        crystal(painter, middle + 4, front - 6);
+        planks(painter, middle - 23, front);
+        trestle(painter, middle - 4, front);
+        crate(painter, middle + 10, front, 9);
+        barrel(painter, middle + 22, front);
     },
     shrine: ({ painter, middle, front }) => {
         stone(painter, middle - 3, front, 4);

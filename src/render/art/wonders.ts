@@ -1,7 +1,6 @@
 import type { SiteKind } from "../../settlement/sites";
 import type { KeyGrid } from "../pixels";
 import {
-    awning,
     flame,
     frontGableRoof,
     frontWall,
@@ -152,10 +151,11 @@ export function cairn(done: number, view: View = "s"): KeyGrid[] {
             foot -= tier.height + 1;
         }
 
-        if (done > 0 && view !== "n") {
-            // The passage in: two uprights and a lintel about the dark, facing the way it was turned.
-            const x = turned ? middle - rx + 8 : middle;
-            const sill = turned ? ground + 6 : ground + ry;
+        // Only from the front is the passage to be seen.
+        if (done > 0 && view === "s") {
+            // The passage in: two uprights and a lintel about the dark.
+            const x = middle;
+            const sill = ground + ry;
 
             painter.rect(x - 5, sill - 10, 11, 11, "k");
             painter.rect(x - 6, sill - 10, 3, 11, "w");
@@ -341,7 +341,7 @@ function smoking(frames: KeyGrid[], x: number, y: number): KeyGrid[] {
     return frames.map((frame, index) => withSmoke(frame, x, y, frames.length)[index]!);
 }
 
-/** The hall end on: its gable towards us, the long roof running back, the doors round to the west. */
+/** The hall end on: its gable towards us and the long roof running back. */
 function hallEnd(done: number): KeyGrid[] {
     const frames = Array.from({ length: done === 3 ? 8 : 1 }, (_, frame) => {
         const painter = new Painter(48, 92, 3);
@@ -399,7 +399,6 @@ function hallEnd(done: number): KeyGrid[] {
             }
 
             banner(painter, 22, eave + 1, sway);
-            awning(painter, TILES, 5, foot - 1);
         }
 
         painter.outline("k");

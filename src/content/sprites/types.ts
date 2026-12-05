@@ -20,6 +20,8 @@ export interface SpriteDef {
     fps: number;
     /** Ground a building covers, in tiles: width, depth. */
     footprint?: [number, number];
+    /** Ground covered with the way in to the west or east, where that is not the footprint swapped about. */
+    sideFootprint?: [number, number];
     /**
      * What a structure needs beneath it. "foundation": laid automatically with it.
      * "ground": stands on bare earth. "street": only on a road or foundation.

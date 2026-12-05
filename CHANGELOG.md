@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.13.4: Squarer when turned
+
+### Building
+
+- **Turned buildings have shapes of their own** instead of narrow strips: the hide tent, storehouse,
+  granary, cottage, hut and flux altar cover 3 by 2 side on; the smithy, temple, windmill and workshop 3 by 3
+- Turned buildings in older saves take the new shape where there is room for it
+
+### Art
+
+- Side views are redrawn to fill those shapes
+- **No more entrances on side walls:** the awnings, tent flap, door frames, the slanted doors of the hut and
+  windmill and the side porch of the Great Hall are gone. The path running up to a wall shows the way in
+- The passage into the Great Cairn is seen only from the front
+- Night glows that came from those side doorways are gone with them
+
+Saves from v0.13.3 still load.
+
 ## v0.13.3: The gallery
 
 ### Testing

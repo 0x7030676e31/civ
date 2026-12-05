@@ -155,11 +155,19 @@ export function canTurn(type: string): boolean {
 
 const SIDEWAYS: Facing4[] = ["w", "e"];
 
-/** The ground a building covers, which swaps about when it stands side on. */
+/**
+ * The ground a building covers. Side on it is as wide as it was deep, unless it
+ * has a shape of its own for standing that way.
+ */
 export function footprintOf(type: string, facing: Facing4 = "s"): [number, number] {
-    const [width, height] = getSpriteDef(type).footprint ?? [1, 1];
+    const { footprint = [1, 1], sideFootprint } = getSpriteDef(type);
+    const [width, height] = footprint;
 
-    return canTurn(type) && SIDEWAYS.includes(facing) ? [height, width] : [width, height];
+    if (!canTurn(type) || !SIDEWAYS.includes(facing)) {
+        return [width, height];
+    }
+
+    return sideFootprint ? [...sideFootprint] : [height, width];
 }
 
 /** The footprint of a building whose cursor tile is its bottom middle. */
@@ -880,6 +888,49 @@ export class Settlement {
         };
     }
 
+    /**
+     * Gives turned buildings saved with an older shape the one they have now, growing
+     * away from their door. Where there is no room for that they keep the old one.
+     */
+    private refit() {
+        for (const building of [...this.buildings.values()]) {
+            const [width, height] = footprintOf(building.type, building.facing);
+
+            if (building.width === width && building.height === height) {
+                continue;
+            }
+
+            const tx = building.facing === "e" ? building.tx + building.width - width : building.tx;
+            const bottom = building.ty + building.height;
+            const before = doorOf(building);
+            const joined = this.isPaved(before.tx, before.ty);
+
+            this.removeBuilding(building);
+
+            const area = [0, 1, -1]
+                .map((shift) => ({ tx, ty: bottom - height + shift, width, height }))
+                .find((candidate) => this.canBuild(candidate, building.type));
+
+            Object.assign(building, area);
+            this.occupy(building);
+
+            if (!area) {
+                continue;
+            }
+
+            if (!building.site?.blocked) {
+                this.prepare(building);
+            }
+
+            const door = doorOf(building);
+
+            // The doorstep may have moved a tile along the wall: its path is carried across.
+            if (joined && !this.isPaved(door.tx, door.ty)) {
+                this.roads.set(tileKey(door.tx, door.ty), 1);
+            }
+        }
+    }
+
     restore(data: SettlementData) {
         data.roads.forEach((key) => this.roads.set(key, 1));
         data.foundations.forEach((key) => this.foundations.set(key, 1));
@@ -890,6 +941,7 @@ export class Settlement {
             this.occupy(structuredClone(building));
         }
 
+        this.refit();
         data.cleared.forEach((key) => this.cleared.add(key));
         data.felled.forEach(([key, until]) => this.felled.set(key, until));
         data.plans?.forEach(([key, planned]) => this.plans.set(key, { ...planned }));

@@ -318,3 +318,48 @@ export function wokenGrid(grid: KeyGrid): KeyGrid {
 
     return wide;
 }
+
+/** A building the Mossback has brushed against: moss over its upper parts, creeping down. */
+export function mossedGrid(grid: KeyGrid): KeyGrid {
+    const green = ["F", "v", "V", "y"].map((key) => key.charCodeAt(0));
+    const pixels = grid.pixels.map((code, index) => {
+        const x = index % grid.width;
+        const y = Math.floor(index / grid.width);
+
+        if (!body(grid, x, y) || code === "k".charCodeAt(0)) {
+            return code;
+        }
+
+        // Patches thin out towards the foot.
+        const cover = 0.85 - (y / grid.height) * 0.7;
+
+        return hash01(x >> 1, y >> 1, 71) < cover
+            ? green[Math.floor(hash01(x, y, 72) * green.length)]!
+            : code;
+    });
+
+    return { ...grid, pixels };
+}
+
+/** Colour drained away, as everything is inside a silence. */
+export function hushedGrid(grid: KeyGrid): KeyGrid {
+    return recoloured(grid, {
+        R: "g",
+        t: "G",
+        r: "K",
+        n: "G",
+        N: "w",
+        B: "g",
+        b: "K",
+        s: "w",
+        c: "w",
+        E: "w",
+        Y: "W",
+        e: "G",
+        F: "g",
+        v: "G",
+        V: "G",
+        y: "w",
+        l: "w",
+    });
+}

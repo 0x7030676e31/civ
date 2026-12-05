@@ -163,7 +163,12 @@ export function wake(world: World, building: Building) {
     world.chaos.stir(3);
     world.log(`The infused ${nameOf(building)} has woken. It will not work until it settles.`, "bad");
 
-    const rift = () => breach(world, building, world.rng.pick(["leak", "timepocket", "bloom"] as const));
+    const rift = () =>
+        breach(
+            world,
+            building,
+            world.rng.pick(["leak", "timepocket", "bloom", "hollow", "echo", "silence"] as const),
+        );
     const beast = () => turnBeast(world, building);
 
     // Either may find nothing to take hold of, and then it is the other.

@@ -9,12 +9,12 @@ import type { KeyGrid } from "./pixels";
  */
 
 /** The frame a marked animal shows: striding while it moves, and otherwise utterly still. */
-export function beastFrame({ species, walker }: Creature): { animation: string; index: number } {
+export function beastFrame({ species, walker, breed }: Creature): { animation: string; index: number } {
     if (!walker.moving) {
         return { animation: "idle", index: 0 };
     }
 
-    const count = getAnimations(species, "marked").walk!.length;
+    const count = getAnimations(species, breed ?? "marked").walk!.length;
 
     return { animation: "walk", index: Math.floor(walker.gait * getSpriteDef(species).fps) % count };
 }
@@ -43,9 +43,9 @@ export function eyeIn(grid: KeyGrid): { x: number; y: number } | null {
 
 /** Where a marked animal's eye is on screen, in world pixels, on ground raised by `lift`. */
 export function eyeOf(beast: Creature, lift: (x: number, y: number) => number) {
-    const { walker, species } = beast;
+    const { walker, species, breed } = beast;
     const { animation, index } = beastFrame(beast);
-    const grid = getAnimations(species, "marked")[animation]![index]!;
+    const grid = getAnimations(species, breed ?? "marked")[animation]![index]!;
     const eye = eyeIn(grid);
 
     if (!eye) {

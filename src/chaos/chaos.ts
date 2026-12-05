@@ -20,7 +20,17 @@ const HEAT_SECONDS = 2;
 const CLOCK_PER_DAY = { base: 3.5, wild: 5 };
 /** Days between strangers turning up. */
 const VISIT_EVERY = 3.5;
-const BREAKS: OutbreakKind[] = ["leak", "blight", "whispers", "embers", "timepocket", "bloom"];
+const BREAKS: OutbreakKind[] = [
+    "leak",
+    "blight",
+    "whispers",
+    "embers",
+    "timepocket",
+    "bloom",
+    "hollow",
+    "echo",
+    "silence",
+];
 
 /** Fire: how fast it grows, damages, and is beaten back, per second. */
 const FIRE = { start: 0.35, grow: 0.012, damage: 1 / 55, fought: 0.075, rained: 0.025, spread: 0.02 };

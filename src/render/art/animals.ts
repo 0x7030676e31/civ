@@ -87,6 +87,8 @@ interface Pose {
     dead?: boolean;
     /** Where to put a glowing eye, for those chaos has touched. */
     marked?: boolean;
+    /** Marked by the eye alone, with the coat left as it was. */
+    natural?: boolean;
 }
 
 function drawQuadruped(anatomy: Anatomy, pose: Pose): KeyGrid {
@@ -261,7 +263,7 @@ function drawQuadruped(anatomy: Anatomy, pose: Pose): KeyGrid {
     painter.shadow(centerX + 3, ground + 1, body.length * 0.7, 2.6);
 
     if (pose.marked) {
-        const tainted = taint(painter.grid, width);
+        const tainted = pose.natural ? painter.grid : taint(painter.grid, width);
         const eye = new Painter(width, height, 6);
 
         eye.grid.pixels.set(tainted.pixels);
@@ -400,15 +402,24 @@ function withRemains(animations: Record<string, KeyGrid[]>, dead: KeyGrid): Reco
 const WALK_FRAMES = 8;
 
 /** Walk and graze cycles for a species. Frames face right; mirror them to face left. */
-export function animalAnimations(species: string, marked = false): Record<string, KeyGrid[]> {
+export function animalAnimations(
+    species: string,
+    marked = false,
+    natural = false,
+): Record<string, KeyGrid[]> {
     if (species === "hare") {
         return withRemains(hareAnimations(marked), fallenHare());
     }
 
     return withRemains(
-        quadrupedAnimations(species, marked),
+        quadrupedAnimations(species, marked, natural),
         drawQuadruped(SPECIES[species]!, { step: null, graze: 1, dead: true }),
     );
+}
+
+/** An animal in its own coat but with the lit eye: what the great beasts are grown on. */
+export function naturalAnimations(species: string): Record<string, KeyGrid[]> {
+    return animalAnimations(species, true, true);
 }
 
 /** A hare stretched on its side. */
@@ -433,17 +444,17 @@ function fallenHare(): KeyGrid {
     return painter.grid;
 }
 
-function quadrupedAnimations(species: string, marked: boolean): Record<string, KeyGrid[]> {
+function quadrupedAnimations(species: string, marked: boolean, natural: boolean): Record<string, KeyGrid[]> {
     const anatomy = SPECIES[species]!;
     const grazeCycle = [0, 0, 0.5, 1, 0.9, 1, 0.5, 0];
 
     return {
         walk: Array.from({ length: WALK_FRAMES }, (_, frame) =>
-            drawQuadruped(anatomy, { step: frame / WALK_FRAMES, graze: 0, marked }),
+            drawQuadruped(anatomy, { step: frame / WALK_FRAMES, graze: 0, marked, natural }),
         ),
-        idle: grazeCycle.map((graze) => drawQuadruped(anatomy, { step: null, graze, marked })),
+        idle: grazeCycle.map((graze) => drawQuadruped(anatomy, { step: null, graze, marked, natural })),
         sleep: [0, 0, 0, 1, 1, 1].map((asleep) =>
-            drawQuadruped(anatomy, { step: null, graze: 0.85, asleep, marked }),
+            drawQuadruped(anatomy, { step: null, graze: 0.85, asleep, marked, natural }),
         ),
     };
 }

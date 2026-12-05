@@ -1,3 +1,4 @@
+import type { Growth } from "../game/greatBeasts";
 import { DAY_SECONDS, Sky } from "../atmosphere/sky";
 import { Chaos, type ChaosData } from "../chaos/chaos";
 import { SKILL, within } from "../chaos/outbreaks";
@@ -134,6 +135,8 @@ export interface WorldData {
     chaos?: ChaosData;
     era?: number;
     beasts?: BeastData[];
+    beastDue?: number;
+    growths?: Growth[];
     crops?: Record<CropKind, CropKnowledge>;
     discovered?: DiscoveryId[];
     artifacts?: number;
@@ -241,6 +244,8 @@ export class World {
         this.focus = this.site;
         this.wildlife = new Wildlife(this.gen.seed, this.settlement, this.site, saved?.beasts);
         this.beasts.seen = saved?.beastSeen ?? false;
+        this.beasts.due = saved?.beastDue ?? Math.max(this.beasts.due, saved?.elapsed ?? 0);
+        this.beasts.growths = saved?.growths?.map((growth) => ({ ...growth })) ?? [];
         this.fish = spawnFish(this.terrain, this.site, this.rng);
 
         if (saved?.chaos) {
@@ -341,6 +346,8 @@ export class World {
             era: this.era,
             beasts: this.wildlife.toData(),
             beastSeen: this.beasts.seen,
+            beastDue: this.beasts.due,
+            growths: this.beasts.growths,
         });
     }
 
@@ -522,6 +529,23 @@ export class World {
         const from: TileArea[] = standing.length ? standing : [{ ...this.site, width: 1, height: 1 }];
 
         return (area) => from.some((other) => gapBetween(area, other) <= reach);
+    }
+
+    /** Calls hunters and wardens off a beast, or sets them on it. */
+    spare(id: number, spared: boolean): boolean {
+        const beast = this.wildlife.beasts.find((entry) => entry.id === id);
+
+        if (!beast) {
+            return false;
+        }
+
+        beast.spared = spared;
+
+        if (spared) {
+            beast.stalked = 0;
+        }
+
+        return true;
     }
 
     /** Whether as many of a building stand as ever may. */

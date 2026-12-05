@@ -1,3 +1,4 @@
+import type { BreedId } from "../game/greatBeasts";
 import { fluxHeld } from "../settlement/flux";
 import type { Building } from "../settlement/settlement";
 import type { World } from "../settlement/world";
@@ -33,6 +34,13 @@ function fluxLight(building: Building, held: Map<number, number>): Omit<Light, "
 }
 
 /** The lamps, fires and windows currently near the view. */
+/** The light the stags carry in their antlers. */
+const GLOWS: Partial<Record<BreedId, { radius: number; color: number; flicker: number }>> = {
+    burntip: { radius: 42, color: 0xffb04a, flicker: 1.2 },
+    wisp: { radius: 46, color: 0x9fe8ee, flicker: 0.5 },
+    lanternfruit: { radius: 38, color: 0xffa24a, flicker: 0.3 },
+};
+
 export function buildingLights(
     world: World,
     view: { left: number; top: number; width: number; height: number },
@@ -105,6 +113,9 @@ export function buildingLights(
         blight: 0x8a8090,
         timepocket: 0xd8e8ff,
         bloom: 0xffc97a,
+        hollow: 0xc868d8,
+        echo: 0x8fe0d8,
+        silence: 0x6a6a80,
     };
 
     for (const outbreak of [...world.chaos.outbreaks.active, ...world.chaos.outbreaks.anchored]) {
@@ -128,6 +139,15 @@ export function buildingLights(
 
         if (eye) {
             lights.push({ ...eye, radius: 9, color: 0xff4ab0, flicker: 0 });
+        }
+
+        const glow = beast.breed && GLOWS[beast.breed];
+
+        if (eye && glow) {
+            // Antlers rise over and behind the eye.
+            const back = beast.walker.flipX ? 1 : -1;
+
+            lights.push({ x: eye.x + back * 4, y: eye.y - 14, ...glow });
         }
     }
 

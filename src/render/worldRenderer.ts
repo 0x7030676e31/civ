@@ -50,6 +50,8 @@ export interface RenderSettings {
     building: number | null;
     /** The outbreak being looked at, whose reach is drawn. */
     outbreak: number | null;
+    /** The beast being looked at, which is ringed. */
+    beast: number | null;
     /** The old place being looked at. */
     site: string | null;
     follow: boolean;
@@ -372,6 +374,34 @@ export class WorldRenderer {
 
         if (place) {
             this.camera.follow((place.tx + 0.5) * TILE, (place.ty + 0.5) * TILE);
+        }
+    }
+
+    /** The marked beast whose body lies under a point of the view. */
+    beastAt(viewX: number, viewY: number): number | null {
+        const { x, y, zoom } = this.camera;
+        const worldX = x + (viewX - this.host.clientWidth / 2) / zoom;
+        const worldY = y + (viewY - this.host.clientHeight / 2) / zoom;
+        const found = this.world.wildlife.beasts.find(({ walker, species }) => {
+            const size = species === "mammoth" ? 26 : 13;
+            const middle = walker.y - this.groundLift(walker.x, walker.y) - size * 0.7;
+
+            return Math.hypot((worldX - walker.x) * 0.85, worldY - middle) < size;
+        });
+
+        return found && this.world.fog.knows(found.walker.tile.tx, found.walker.tile.ty) ? found.id : null;
+    }
+
+    /** A ring on the ground under a beast. */
+    private ringBeast(marks: Graphics, id: number, color: number, alpha: number) {
+        const beast = this.world.wildlife.beasts.find((entry) => entry.id === id);
+
+        if (beast) {
+            const { x, y } = beast.walker;
+            const wide = beast.species === "mammoth" ? 24 : 12;
+
+            marks.ellipse(x, y + 2 - this.groundLift(x, y), wide, wide * 0.36);
+            marks.stroke({ color, alpha, width: 1 });
         }
     }
 
@@ -1044,6 +1074,9 @@ export class WorldRenderer {
             embers: 0xff9a4a,
             timepocket: 0xe8f2ff,
             bloom: 0xfbd975,
+            hollow: 0xc868d8,
+            echo: 0x8fe0d8,
+            silence: 0x5a5868,
         };
 
         for (const outbreak of this.world.chaos.outbreaks.active) {
@@ -1094,11 +1127,12 @@ export class WorldRenderer {
             const { x, y } = this.pointer;
             const person = this.villagerAt(x, y);
             const outbreak = person === null ? this.outbreakAt(x, y) : null;
-            const site = person === null && outbreak === null ? this.siteAt(x, y) : null;
-            const building =
-                person === null && outbreak === null && site === null ? this.buildingAt(x, y) : null;
+            const beast = person === null && outbreak === null ? this.beastAt(x, y) : null;
+            const clear = person === null && outbreak === null && beast === null;
+            const site = clear ? this.siteAt(x, y) : null;
+            const building = clear && site === null ? this.buildingAt(x, y) : null;
 
-            clickable = person !== null || outbreak !== null || site !== null || building !== null;
+            clickable = [person, outbreak, beast, site, building].some((found) => found !== null);
 
             if (person !== null) {
                 const villager = this.world.villagers.find((entry) => entry.id === person)!;
@@ -1106,6 +1140,8 @@ export class WorldRenderer {
 
                 marks.ellipse(walker.x, walker.y + 3 - this.groundLift(walker.x, walker.y), 9, 4);
                 marks.stroke({ color: 0xf8f2e6, alpha: 0.8, width: 1 });
+            } else if (beast !== null) {
+                this.ringBeast(marks, beast, 0xf8f2e6, 0.8);
             } else if (site !== null) {
                 this.ringSite(marks, site, 0.6);
             } else if (building !== null) {
@@ -1165,6 +1201,10 @@ export class WorldRenderer {
 
         this.drawWards(marks, view);
         this.drawRipples(marks, view);
+
+        if (this.settings.beast !== null) {
+            this.ringBeast(marks, this.settings.beast, 0xfbd975, 0.95);
+        }
 
         const trouble =
             this.settings.outbreak === null

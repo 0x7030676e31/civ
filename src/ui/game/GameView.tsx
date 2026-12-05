@@ -11,6 +11,7 @@ import { BuildPanel, ToolHint } from "./BuildPanel";
 import { BuildingCard } from "./BuildingCard";
 import { EraDialog } from "./EraDialog";
 import { BUILDABLE } from "./buildings";
+import { BeastCard } from "./BeastCard";
 import { ChaosPanel } from "./ChaosPanel";
 import { OutbreakCard } from "./OutbreakCard";
 import { StoresPanel } from "./StoresPanel";
@@ -31,7 +32,8 @@ const TYPES = [...BUILDABLE.map((building) => building.id), ...[...ROADS, ...FLO
 
 function settings(): RenderSettings {
     const { season, chaos, time, weather, quality, graphics } = labStore.getState();
-    const { speed, selected, building, outbreak, site, follow, heat, panel, arrival } = gameStore.getState();
+    const { speed, selected, building, outbreak, beast, site, follow, heat, panel, arrival } =
+        gameStore.getState();
 
     return {
         season,
@@ -44,6 +46,7 @@ function settings(): RenderSettings {
         selected,
         building,
         outbreak,
+        beast,
         site,
         follow,
         heat: heat || panel === "chaos",
@@ -76,7 +79,12 @@ export function GameView() {
 
         const publish = () => {
             const before = gameStore.getState().snapshot;
-            const snapshot = takeSnapshot(world, TYPES, gameStore.getState().building);
+            const snapshot = takeSnapshot(
+                world,
+                TYPES,
+                gameStore.getState().building,
+                gameStore.getState().beast,
+            );
             // A new age is announced the moment it is seen.
             const advanced = before && snapshot.era > before.era;
 
@@ -148,6 +156,7 @@ export function GameView() {
             selected: null,
             building: null,
             outbreak: null,
+            beast: null,
             site: null,
             arrival: null,
             snapshot: null,
@@ -206,6 +215,7 @@ export function GameView() {
                     <VillagerCard world={world} onLook={look} />
                     <BuildingCard world={world} />
                     <OutbreakCard world={world} />
+                    <BeastCard world={world} />
                     <SiteCard world={world} />
                     <ToolHint />
                     {showcase ? null : <HomeButton onHome={goHome} />}

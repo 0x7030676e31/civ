@@ -15,7 +15,17 @@ import { flammable } from "./events";
  * takes longer and brings something back. The game never stops to ask.
  */
 
-export type OutbreakKind = "leak" | "blight" | "whispers" | "embers" | "timepocket" | "bloom" | "strangers";
+export type OutbreakKind =
+    | "leak"
+    | "blight"
+    | "whispers"
+    | "embers"
+    | "timepocket"
+    | "bloom"
+    | "hollow"
+    | "echo"
+    | "silence"
+    | "strangers";
 
 export interface OutbreakRules {
     name: string;
@@ -77,6 +87,30 @@ export const OUTBREAKS: Record<OutbreakKind, OutbreakRules> = {
         threat: "Left alone it swallows the roads about it",
         anchor: "Foragers gather from it without end, winter too",
     },
+    hollow: {
+        name: "Hollow",
+        text: "A pit with no bottom, and stones hanging in the air above it. Things stored nearby go missing.",
+        pay: { label: "Fill it in", stone: 20 },
+        reward: { flux: 5, knowledge: 3 },
+        threat: "Left alone it swallows a good share of the stores",
+        anchor: "Gives up stone, a load at a time",
+    },
+    echo: {
+        name: "Echo",
+        text: "People near it are walked beside by thin copies of themselves, and lose track of which is which.",
+        pay: { label: "Drum them away", food: 15 },
+        reward: { knowledge: 10 },
+        threat: "Left alone those caught in it forget which of them they are",
+        anchor: "The doubles can be questioned: knowledge, steadily",
+    },
+    silence: {
+        name: "Silence",
+        text: "Colour and sound drain out of a patch of the village. Lamps die and work stops.",
+        pay: { label: "Light it up", wood: 20 },
+        reward: { flux: 5 },
+        threat: "Left alone it spreads its hush over everything near",
+        anchor: "Held small and still, it keeps chaos low",
+    },
     strangers: {
         name: "Strangers at the edge",
         text: "Two travellers, thin and wary, wait to be asked in.",
@@ -101,6 +135,8 @@ export interface Outbreak {
     erupted: boolean;
     /** Held open with Flux: it neither ripens nor ends, and gives its boon. */
     anchored?: boolean;
+    /** Seconds towards the next thing it takes or gives. */
+    tally?: number;
 }
 
 /** Marks left on the land where something broke out, fading with time. */
@@ -122,6 +158,13 @@ export const SKILL: Partial<Record<Job, number>> = {
 };
 
 const START = 0.25;
+/** How often a hollow takes from the stores, and an anchored rift gives something up. */
+const TAKES = DAY_SECONDS / 6;
+const GIVES: Partial<Record<OutbreakKind, number>> = {
+    hollow: DAY_SECONDS / 8,
+    echo: DAY_SECONDS / 4,
+    silence: DAY_SECONDS / 8,
+};
 /** Seconds for an untended outbreak to ripen fully. */
 const RIPEN = DAY_SECONDS * 1.2;
 /** Seconds it takes one skilled person to contain a young outbreak. */
@@ -193,7 +236,11 @@ export function spotNear(
 function placeFor(world: World, kind: OutbreakKind): Tile | null {
     const buildings = [...world.settlement.buildings.values()];
     const favoured = buildings.filter((building) =>
-        kind === "blight" ? building.crop : kind === "whispers" ? world.settlement.bedsIn(building) : true,
+        kind === "blight"
+            ? building.crop
+            : kind === "whispers" || kind === "echo"
+              ? world.settlement.bedsIn(building)
+              : true,
     );
     const anchor = favoured.length ? world.rng.pick(favoured) : null;
 
@@ -211,6 +258,16 @@ function placeFor(world: World, kind: OutbreakKind): Tile | null {
         const roads = [...world.settlement.roads.keys()];
 
         return spotNear(world, roads.length ? tileFrom(world.rng.pick(roads)) : world.site, 1, 4);
+    }
+
+    if (kind === "hollow") {
+        const stores = buildings.filter((building) => building.store);
+
+        return spotNear(world, stores.length ? world.rng.pick(stores) : world.site, 3, 6);
+    }
+
+    if (kind === "echo" || kind === "silence") {
+        return spotNear(world, anchor ?? world.site, 3, 7);
     }
 
     if (kind === "blight" || kind === "whispers") {
@@ -410,6 +467,74 @@ export class Outbreaks {
         world.log(`${name} contained: ${gained}.`, "good");
     }
 
+    /** Puts everything within reach of a silence out of use for a while. */
+    private hush(world: World, outbreak: Outbreak, reach: number, seconds: number) {
+        const until = world.elapsed + seconds;
+
+        for (const building of world.settlement.buildings.values()) {
+            const away = Math.hypot(
+                building.tx + building.width / 2 - outbreak.tx,
+                building.ty + building.height / 2 - outbreak.ty,
+            );
+
+            if (away <= reach && building.type !== "campfire" && (building.stilled?.until ?? 0) < until) {
+                building.stilled = { until, by: "silence" };
+            }
+        }
+    }
+
+    /** What a rift takes while it is loose. */
+    private take(world: World, outbreak: Outbreak, delta: number) {
+        if (inGrace(world.elapsed)) {
+            return;
+        }
+
+        if (outbreak.kind === "silence") {
+            this.hush(world, outbreak, reachOf(outbreak), 3);
+        } else if (outbreak.kind === "hollow") {
+            outbreak.tally = (outbreak.tally ?? 0) + delta;
+
+            if (outbreak.tally < TAKES) {
+                return;
+            }
+
+            outbreak.tally = 0;
+
+            const most = world.stock.wood >= world.stock.stone ? "wood" : "stone";
+
+            if (world.stock[most] >= 3) {
+                world.stock[most] -= 3;
+            } else {
+                world.loseFood(2);
+            }
+        }
+    }
+
+    /** What an anchored rift gives up as time goes by. */
+    private give(world: World, outbreak: Outbreak, delta: number) {
+        const every = GIVES[outbreak.kind];
+
+        if (!every) {
+            return;
+        }
+
+        outbreak.tally = (outbreak.tally ?? 0) + delta;
+
+        if (outbreak.tally < every) {
+            return;
+        }
+
+        outbreak.tally = 0;
+
+        if (outbreak.kind === "hollow" && world.stock.stone < world.capacity("stone")) {
+            world.stock.stone += 1;
+        } else if (outbreak.kind === "echo") {
+            world.stock.knowledge += 1;
+        } else if (outbreak.kind === "silence") {
+            world.chaos.scar(outbreak.tx, outbreak.ty, -0.05);
+        }
+    }
+
     /** The worst an outbreak can do, once it has ripened. */
     private erupt(world: World, outbreak: Outbreak) {
         outbreak.erupted = true;
@@ -448,6 +573,27 @@ export class Outbreaks {
             }
 
             world.log("A hard frost has killed the nearby crops.", "bad", outbreak.id);
+        } else if (outbreak.kind === "hollow") {
+            const wood = Math.floor(world.stock.wood * 0.3);
+            const stone = Math.floor(world.stock.stone * 0.3);
+
+            world.stock.wood -= wood;
+            world.stock.stone -= stone;
+            world.loseFood(world.food * 0.2);
+            world.log(`The hollow has swallowed ${wood} wood, ${stone} stone and much food.`, "bad");
+        } else if (outbreak.kind === "echo") {
+            const caught = world.villagers
+                .filter(
+                    ({ walker }) =>
+                        Math.hypot(walker.tile.tx - outbreak.tx, walker.tile.ty - outbreak.ty) < 12,
+                )
+                .slice(0, 3);
+
+            caught.forEach((villager) => villager.sulk(DAY_SECONDS / 2, "Not sure which of them they are"));
+            world.log(`${caught.length} people no longer know which of them they are.`, "bad", outbreak.id);
+        } else if (outbreak.kind === "silence") {
+            this.hush(world, outbreak, 12, DAY_SECONDS);
+            world.log("The silence has spread over everything near it.", "bad", outbreak.id);
         } else if (outbreak.kind === "bloom") {
             const swallowed = roadsWithin(world, outbreak, 9)
                 .slice(0, 8)
@@ -488,8 +634,11 @@ export class Outbreaks {
 
             // What is anchored stays just as it is.
             if (outbreak.anchored) {
+                this.give(world, outbreak, delta);
                 continue;
             }
+
+            this.take(world, outbreak, delta);
 
             if (outbreak.kind === "bloom" && !inGrace(world.elapsed) && world.rng.chance(delta / 50)) {
                 const [road] = roadsWithin(world, outbreak, reachOf(outbreak));

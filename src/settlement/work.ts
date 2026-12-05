@@ -1,3 +1,4 @@
+import { BREEDS, type GrowthKind } from "../game/greatBeasts";
 import { DAY_SECONDS } from "../atmosphere/sky";
 import { rulesFor, surfaceOf, type Resource } from "../game/resources";
 import type { Job } from "../game/jobs";
@@ -244,6 +245,12 @@ function cutWood(world: World, villager: Villager, home: Tile): Decision {
         return takeDown(world, villager, "Clearing the way", ordered.order, ordered.stand, "wood");
     }
 
+    const sprung = glean(world, villager, home, ["pine"]);
+
+    if (sprung) {
+        return sprung;
+    }
+
     const found = findPlant(world, home, "tree", (plant) => isTree(plant.kind));
 
     if (!found) {
@@ -284,6 +291,45 @@ function cutStone(world: World, villager: Villager, home: Tile): Decision {
     };
 }
 
+/** Gathering what a great beast has left behind it. */
+function glean(world: World, villager: Villager, home: Tile, kinds: GrowthKind[]): Plan | null {
+    const found = world.beasts.growths
+        .filter((growth) => kinds.includes(growth.kind) && world.fog.knows(growth.tx, growth.ty))
+        .map((growth) => ({ growth, distance: Math.hypot(growth.tx - home.tx, growth.ty - home.ty) }))
+        .filter(
+            ({ growth, distance }) => distance < REACH && !world.isClaimed(`glean:${growth.tx},${growth.ty}`),
+        )
+        .sort((a, b) => a.distance - b.distance)[0];
+
+    if (!found) {
+        return null;
+    }
+
+    const { growth } = found;
+    const tile = standNear(world, growth, true);
+
+    if (!tile) {
+        return null;
+    }
+
+    const wood = growth.kind === "pine";
+    const label = {
+        moss: "Picking where the Mossback walked",
+        pine: "Felling a sprung pine",
+        fruit: "Gathering lantern fruit",
+    }[growth.kind];
+
+    return claiming(world, `glean:${growth.tx},${growth.ty}`, {
+        ...simple(label, tile, wood ? 10 : 8, () => {
+            world.beasts.gather(world, growth);
+            villager.load = wood
+                ? { resource: "wood", amount: haul(world, "wood") }
+                : { resource: "berries", amount: YIELD.berries + (world.has("baskets") ? 1 : 0) };
+        }),
+        look: tileCenter(growth.tx, growth.ty),
+    });
+}
+
 /** Picking in a bloom that has been anchored, which bears the year round. */
 function reap(world: World, villager: Villager, home: Tile): Plan | null {
     const bloom = world.chaos.outbreaks.anchored.find(
@@ -308,10 +354,10 @@ function reap(world: World, villager: Villager, home: Tile): Plan | null {
 }
 
 function forage(world: World, villager: Villager, home: Tile): Decision {
-    const bloom = reap(world, villager, home);
+    const windfall = glean(world, villager, home, ["fruit", "moss"]) ?? reap(world, villager, home);
 
-    if (bloom) {
-        return bloom;
+    if (windfall) {
+        return windfall;
     }
 
     if (world.season === "winter") {
@@ -368,7 +414,7 @@ function fish(world: World, villager: Villager, home: Tile): Decision {
 /** The marked beast nearest the camp that nobody is after yet, within a distance in tiles. */
 function nearestBeast(world: World, reach: number) {
     return world.wildlife.beasts
-        .filter((beast) => !world.isClaimed(`prey:${beast.id}`))
+        .filter((beast) => !beast.spared && !world.isClaimed(`prey:${beast.id}`))
         .map((beast) => {
             const tile = beast.walker.tile;
 
@@ -392,14 +438,27 @@ function confront(
         ...simple(label, standNear(world, tile, true) ?? tile, 7, () => {
             const now = beast.walker.tile;
 
-            if (Math.hypot(now.tx - villager.walker.tile.tx, now.ty - villager.walker.tile.ty) > 3) {
+            const gone = Math.hypot(now.tx - villager.walker.tile.tx, now.ty - villager.walker.tile.ty) > 3;
+
+            if (gone || beast.spared) {
                 return;
             }
 
             world.wildlife.remove(beast, Infinity);
             villager.load = { resource: "flux", amount: Beasts.yieldOf(beast) };
 
-            if (!inGrace(world.elapsed) && world.rng.chance(risk)) {
+            const breed = beast.breed && BREEDS[beast.breed];
+
+            if (breed) {
+                world.log(`The ${breed.name.toLowerCase()} has been brought down.`, "good");
+            }
+
+            // Whatever steadiness it lent goes with it.
+            if (beast.breed === "oldoak") {
+                world.chaos.stir(15);
+            }
+
+            if (!inGrace(world.elapsed) && world.rng.chance(breed ? breed.risk : risk)) {
                 world.injure(villager, `was hurt bringing down the marked ${beast.species}`);
             }
         }),
@@ -441,7 +500,10 @@ function hunt(world: World, villager: Villager, home: Tile): Decision {
     const beast = nearestBeast(world, 45);
 
     if (beast) {
-        return confront(world, villager, beast, `Hunting a ${beast.beast.species} that is not right`, 0.18);
+        const { breed, species } = beast.beast;
+        const quarry = breed ? `the ${BREEDS[breed].name.toLowerCase()}` : `a ${species} that is not right`;
+
+        return confront(world, villager, beast, `Hunting ${quarry}`, 0.18);
     }
 
     // Meat already lying about is fetched before anything else is killed.

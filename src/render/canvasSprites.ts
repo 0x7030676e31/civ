@@ -1,4 +1,4 @@
-import { infusedGrid, wokenGrid } from "./art/flux";
+import { hushedGrid, infusedGrid, mossedGrid, wokenGrid } from "./art/flux";
 import { buildLookup, gridToRgba, type KeyGrid, type Remap } from "./pixels";
 import { getAnimations, getSpriteDef } from "./sprites";
 
@@ -18,9 +18,14 @@ export function gridToCanvas(grid: KeyGrid, remap?: Remap): HTMLCanvasElement {
 const cache = new Map<string, HTMLCanvasElement[]>();
 
 /** What Flux has done to the look of a thing. */
-export type Effect = "infused" | "woken";
+export type Effect = "infused" | "woken" | "mossed" | "hushed";
 
-const EFFECTS: Record<Effect, (grid: KeyGrid) => KeyGrid> = { infused: infusedGrid, woken: wokenGrid };
+const EFFECTS: Record<Effect, (grid: KeyGrid) => KeyGrid> = {
+    infused: infusedGrid,
+    woken: wokenGrid,
+    mossed: mossedGrid,
+    hushed: hushedGrid,
+};
 
 export function animationFrames(
     id: string,

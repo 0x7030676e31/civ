@@ -1,4 +1,8 @@
-import { reachOf } from "../chaos/outbreaks";
+import { driftGrid } from "./art/chaosArt";
+import type { Creature } from "../settlement/wildlife";
+import { BREEDS, type BreedId } from "../game/greatBeasts";
+import { growthGrid } from "./art/greatBeasts";
+import { reachOf, within, type Outbreak } from "../chaos/outbreaks";
 import { CROPS, type CropKind } from "../game/crops";
 import { rulesFor } from "../game/resources";
 import { siteGrid } from "./art/wonders";
@@ -179,11 +183,15 @@ function addBuildings(scene: Scene, world: World, time: number) {
 
     for (const building of world.settlement.buildings.values()) {
         const animation = pictureOf(building, held);
-        const effect: Effect | undefined = building.woken
-            ? "woken"
-            : building.infused
-              ? "infused"
-              : undefined;
+        const effect: Effect | undefined = building.stilled
+            ? building.stilled.by === "moss"
+                ? "mossed"
+                : "hushed"
+            : building.woken
+              ? "woken"
+              : building.infused
+                ? "infused"
+                : undefined;
         const { stage, site: work } = building;
         // A great work shows how far it has come; a turned building shows the side that faces us.
         const shown =
@@ -362,21 +370,75 @@ function addPeople(scene: Scene, world: World, time: number, selected: number | 
     }
 }
 
+/** What hangs in the air about a great beast: sparks, drifting lights, fireflies. */
+function addBeastAir(scene: Scene, beast: Creature, breed: BreedId, world: World, time: number) {
+    const night = world.conditions.night;
+    const colour = {
+        mossback: "#cbdd80",
+        pineridge: "#cbdd80",
+        oldoak: "#cbdd80",
+        burntip: "#f3aa51",
+        wisp: "#c7ece4",
+        lanternfruit: "#fbd975",
+    }[breed];
+
+    if (BREEDS[breed].species === "mammoth" && !night) {
+        return;
+    }
+
+    const count = breed === "burntip" || breed === "wisp" ? 12 : 8;
+
+    for (let i = 0; i < count; i++) {
+        const rise = (time * (0.12 + hash01(beast.id, i, 31) * 0.16) + hash01(beast.id, i, 32)) % 1;
+        const across = (hash01(beast.id, i, 33) - 0.5) * 46 + Math.sin(time * 1.3 + i) * 4;
+
+        scene.air.push({
+            image: dot(colour, 1),
+            x: beast.walker.x + across,
+            footY: beast.walker.y + 3,
+            altitude: breed === "burntip" ? rise * 38 : 8 + hash01(beast.id, i, 34) * 34 + rise * 8,
+            opacity: Math.sin(rise * Math.PI),
+        });
+    }
+}
+
+const growths = new Map<string, HTMLCanvasElement>();
+
+/** What the great beasts leave lying and growing. */
+function addGrowths(scene: Scene, world: World) {
+    for (const { kind, tx, ty } of world.beasts.growths) {
+        if (!world.fog.knows(tx, ty)) {
+            continue;
+        }
+
+        const variant = Math.floor(hash01(tx, ty, 61) * 6);
+        const key = `${kind}:${variant}`;
+        let image = growths.get(key);
+
+        if (!image) {
+            image = gridToCanvas(growthGrid(kind, variant));
+            growths.set(key, image);
+        }
+
+        scene.ground.push({ image, x: (tx + 0.5) * TILE, footY: (ty + 1) * TILE - 2, flat: kind !== "pine" });
+    }
+}
+
 function addCreatures(scene: Scene, world: World, time: number) {
     for (const creature of world.creatures) {
-        const { walker, species, phase, marked, resting } = creature;
+        const { walker, species, phase, marked, resting, breed } = creature;
 
         if (creature.deadUntil || !world.fog.knows(walker.tile.tx, walker.tile.ty)) {
             continue;
         }
 
-        const variant = marked ? "marked" : undefined;
+        const variant = breed ?? (marked ? "marked" : undefined);
 
         if (creature.carcass) {
             const { meat, full } = creature.carcass;
 
             scene.ground.push({
-                image: animationFrames(species, meat > full * 0.35 ? "dead" : "bones")[0]!,
+                image: animationFrames(species, meat > full * 0.35 ? "dead" : "bones", breed)[0]!,
                 x: walker.x,
                 footY: walker.y + 3,
                 flip: walker.flipX,
@@ -405,6 +467,10 @@ function addCreatures(scene: Scene, world: World, time: number) {
 
         scene.ground.push({ image, x: walker.x, footY: walker.y + 3, flip: walker.flipX });
 
+        if (breed) {
+            addBeastAir(scene, creature, breed, world, time);
+        }
+
         // Only now and then does a sleeper give itself away.
         if (asleep && !world.conditions.storm) {
             const drift = (time * 0.3 + phase) % 3;
@@ -429,6 +495,9 @@ const STAIN_COLOURS: Record<string, [number, number, number]> = {
     whispers: [70, 96, 130],
     timepocket: [214, 230, 244],
     bloom: [128, 168, 74],
+    hollow: [58, 36, 52],
+    echo: [96, 170, 168],
+    silence: [104, 102, 116],
 };
 
 /** Soft drifts: noise that is the same wherever it is asked, smoothed between its points. */
@@ -568,6 +637,61 @@ function addStain(scene: Scene, kind: string, tx: number, ty: number, radius: nu
     });
 }
 
+/** Stones, and whatever else was not tied down, hanging over a hollow. */
+function addDrifting(scene: Scene, id: number, x: number, y: number, radius: number, time: number) {
+    for (let i = 0; i < 9; i++) {
+        const angle = hash01(id, i, 41) * Math.PI * 2 + time * 0.12;
+        const away = (0.2 + hash01(id, i, 42) * 0.45) * radius * TILE;
+        const size = Math.floor(hash01(id, i, 43) * 3);
+
+        scene.air.push({
+            image: driftStone(size),
+            x: x + Math.cos(angle) * away,
+            footY: y + Math.sin(angle) * away * 0.6,
+            altitude: 14 + hash01(id, i, 44) * 26 + Math.sin(time * 1.4 + i) * 3,
+        });
+    }
+}
+
+const driftStones: HTMLCanvasElement[] = [];
+
+function driftStone(size: number): HTMLCanvasElement {
+    driftStones[size] ??= gridToCanvas(driftGrid(size));
+
+    return driftStones[size]!;
+}
+
+/** Thin copies walking a little beside and behind whoever comes near an echo. */
+function addDoubles(scene: Scene, world: World, outbreak: Outbreak, time: number) {
+    for (const villager of world.villagers) {
+        const { walker, job, indoors } = villager;
+
+        if (indoors || !within(outbreak, walker.tile.tx, walker.tile.ty)) {
+            continue;
+        }
+
+        for (const [step, opacity] of [
+            [1, 0.45],
+            [2, 0.22],
+        ] as const) {
+            const sway = Math.sin(time * 1.7 + villager.id + step) * 3;
+
+            scene.ground.push({
+                image: frameAt("citizen", time + step * 0.6, {
+                    variant: job,
+                    animation: walker.moving ? "walk-side" : "idle-down",
+                    phase: villager.id + step,
+                }),
+                x: walker.x + (walker.flipX ? 1 : -1) * step * 8 + sway,
+                footY: walker.y + 3 + step * 3,
+                flip: walker.flipX,
+                opacity,
+                flat: true,
+            });
+        }
+    }
+}
+
 /** What chaos has broken out where: stained ground, things sprouting from it and its heart. */
 function addOutbreaks(scene: Scene, world: World, time: number) {
     for (const stain of world.chaos.outbreaks.stains) {
@@ -638,6 +762,15 @@ function addOutbreaks(scene: Scene, world: World, time: number) {
                 radius,
                 Math.min(1, (0.45 + strength * 0.35) * (0.92 + beat * 0.1)),
             );
+        }
+
+        if (kind === "hollow") {
+            addDrifting(scene, id, x, y, radius, time);
+        } else if (kind === "echo") {
+            addDoubles(scene, world, outbreak, time);
+        } else if (kind === "silence") {
+            // A second, deeper stain: colour drains most near the middle.
+            addStain(scene, kind, tx, ty, radius * 0.65, 1);
         }
 
         if (outbreak.anchored) {
@@ -951,6 +1084,7 @@ export function buildScene(world: World, time: number, selected: number | null):
     addBuildings(scene, world, time);
     addPeople(scene, world, time, selected);
     addCreatures(scene, world, time);
+    addGrowths(scene, world);
     addOutbreaks(scene, world, time);
     addPatches(scene, world, time);
     addSites(scene, world, time);

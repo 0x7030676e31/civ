@@ -1,5 +1,7 @@
+import { BREEDS, type BreedId } from "../../game/greatBeasts";
 import * as animals from "../../render/art/animals";
 import { citizenAnimations } from "../../render/art/citizens";
+import { breedAnimations } from "../../render/art/greatBeasts";
 import type { SpriteDef } from "./types";
 
 export const UNIT_SPRITES: SpriteDef[] = [
@@ -18,7 +20,10 @@ function quadruped(id: string, name: string, fps = 10): SpriteDef {
         name,
         kind: "animal",
         fps,
-        build: (variant) => animals.animalAnimations(id, variant === "marked"),
+        build: (variant) =>
+            variant && variant in BREEDS
+                ? breedAnimations(variant as BreedId)
+                : animals.animalAnimations(id, variant === "marked"),
     };
 }
 

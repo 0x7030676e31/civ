@@ -72,6 +72,8 @@ export interface Building extends TileArea {
     taint?: number;
     /** Stained through: it has stopped working until it settles. */
     woken?: boolean;
+    /** Put out of use for a while: overgrown, or hushed by a silence. */
+    stilled?: { until: number; by: "moss" | "silence" };
     /** A ward stone with no Flux left to burn. */
     dark?: boolean;
     /** A picture held regardless of what it holds, for putting on show. */
@@ -80,7 +82,7 @@ export interface Building extends TileArea {
 
 /** How many times over a building does its work. */
 export function boostOf(building: Building): number {
-    return building.woken ? 0 : building.infused ? 2 : 1;
+    return building.woken || building.stilled ? 0 : building.infused ? 2 : 1;
 }
 
 export function plantKey(plant: { x: number; y: number }): string {

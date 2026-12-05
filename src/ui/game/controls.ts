@@ -234,16 +234,16 @@ function attachPointer(view: HTMLElement, renderer: WorldRenderer, glide: Glide,
             // People come first: they are small and often stand in front of things.
             const id = renderer.villagerAt(event.offsetX, event.offsetY);
             const outbreak = id === null ? renderer.outbreakAt(event.offsetX, event.offsetY) : null;
-            const site =
-                id === null && outbreak === null ? renderer.siteAt(event.offsetX, event.offsetY) : null;
+            const beast =
+                id === null && outbreak === null ? renderer.beastAt(event.offsetX, event.offsetY) : null;
+            const clear = id === null && outbreak === null && beast === null;
+            const site = clear ? renderer.siteAt(event.offsetX, event.offsetY) : null;
             const building =
-                id === null && outbreak === null && site === null
-                    ? renderer.buildingAt(event.offsetX, event.offsetY)
-                    : null;
+                clear && site === null ? renderer.buildingAt(event.offsetX, event.offsetY) : null;
 
-            inspect({ selected: id, building, outbreak, site });
+            inspect({ selected: id, building, outbreak, beast, site });
 
-            if (id !== null || building !== null || outbreak !== null || site !== null) {
+            if ([id, building, outbreak, beast, site].some((found) => found !== null)) {
                 playSfx("ui-click");
             }
         }
@@ -365,6 +365,7 @@ function back() {
         state.selected !== null ||
         state.building !== null ||
         state.outbreak !== null ||
+        state.beast !== null ||
         state.site !== null
     ) {
         inspect({});

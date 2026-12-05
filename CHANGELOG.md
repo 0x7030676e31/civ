@@ -1,5 +1,32 @@
 # Changelog
 
+## v0.15.0: The great beasts
+
+### Six marked beasts
+
+They come unannounced from about the sixth day, one at a time, stay a few days and wander off.
+
+- **Mossback** overgrows the buildings it brushes and leaves rich picking behind
+- **Pine ridge** raises pines where it rests, over paths and fields too: good wood close to home
+- **Old oak** calms the village while it lives, and nobody who comes close keeps their nerve
+- **Burning stag** sets fires after dark
+- **Wisp stag** leads somebody off until morning; some come back having seen an old place
+- **Lantern stag** drops fruit that gives food and a little Flux, with a chance of hearing voices
+- Click a beast to read about it and choose to **leave it be** or **hunt it**
+
+### Three new rifts
+
+- **Hollow** takes from the stores; anchored, it gives up stone
+- **Echo** muddles the people near it; anchored, it gives knowledge
+- **Silence** puts the buildings about it out of use, beds and all; anchored, it holds chaos down
+
+### Testing
+
+- The gallery shows the great beasts and what they leave, and the new rifts
+- Under Menu, Testing, a great beast can be brought to the camp
+
+Saves from v0.14.2 still load.
+
 ## v0.14.2: Which way it faces
 
 ### Building

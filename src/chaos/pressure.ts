@@ -90,6 +90,10 @@ export function pressureOn(world: World): Pressure {
         return force(name, count * each, `${each} each, up to ${most}`);
     });
 
+    const hushed = world.chaos.outbreaks.anchored.filter((entry) => entry.kind === "silence").length;
+
+    sinks.push(force("Held silence", hushed * 9, "Nothing stirs where nothing sounds"));
+    sinks.push(force("The old oak", world.beasts.oakNear(world) ? 14 : 0, "Something old is keeping watch"));
     sinks.push(force("Customs", world.has("customs") ? 6 : 0, "Shared ways everyone keeps"));
     sinks.push(force("Wardens", world.jobCount("warden") * 4.5, "People keeping order"));
     sinks.push(force("Priests", world.jobCount("priest") * 2.5, "Counsel and ritual"));

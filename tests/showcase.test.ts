@@ -17,8 +17,10 @@ describe("the gallery", () => {
             expect(shown.some((building) => !building.site && !building.razing)).toBe(true);
         }
 
-        expect(sections.length).toBe(9);
-        expect(world.creatures.length).toBe(0);
+        expect(sections.length).toBe(10);
+        // Only the great beasts stand there; nothing else roams.
+        expect(world.creatures.every((creature) => creature.breed)).toBe(true);
+        expect(new Set(world.creatures.map((creature) => creature.breed)).size).toBe(6);
     });
 
     test("stands still and is never saved", () => {

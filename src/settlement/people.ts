@@ -87,6 +87,8 @@ export class Villager {
     fighting: number | null = null;
     /** The outbreak they have been sent to contain, if any. */
     mission: number | null = null;
+    /** The beast whose lights they have gone after, if any. */
+    lured: number | null = null;
     /** Sat by the fire of an evening. */
     sitting = false;
     /** How high the seat holds them, in pixels. */
@@ -185,6 +187,38 @@ export class Villager {
         this.indoors = null;
         this.refuge = null;
         this.pause = 0;
+    }
+
+    /** Sends them off after a beast's lights, or brings them to themselves. */
+    lure(beast: number | null) {
+        this.sitting = false;
+        this.lured = beast;
+        this.drop();
+        this.sulking = 0;
+        this.indoors = null;
+        this.refuge = null;
+        this.pause = 0;
+        this.activity = beast === null ? "Coming to their senses" : "Following the lights";
+    }
+
+    /** Trails after the lights they have taken to. */
+    private follow(world: World, delta: number): boolean {
+        const beast = world.wildlife.beasts.find((entry) => entry.id === this.lured);
+
+        if (!beast) {
+            return false;
+        }
+
+        const here = this.walker.tile;
+        const there = beast.walker.tile;
+
+        if (!this.walker.moving && Math.hypot(there.tx - here.tx, there.ty - here.ty) > 2) {
+            this.walker.goTo(world.settlement, there, 400);
+        }
+
+        this.walker.update(world.settlement, delta);
+
+        return true;
     }
 
     /** Goes to the outbreak they were sent to and works at its edge. */
@@ -440,6 +474,11 @@ export class Villager {
         return true;
     }
 
+    /** Whether they have stopped work for a while. */
+    get upset(): boolean {
+        return this.sulking > 0;
+    }
+
     /** Stops work for a while. */
     sulk(seconds: number, activity = "Sulking after a quarrel") {
         this.sitting = false;
@@ -580,6 +619,7 @@ export class Villager {
         this.hurt = Math.max(0, this.hurt - delta);
 
         if (
+            this.follow(world, delta) ||
             this.respond(world, delta) ||
             this.tend(world, delta) ||
             this.seek(world, delta) ||
@@ -620,7 +660,7 @@ export class Villager {
 
         if (this.plan) {
             // The whispering makes it hard to keep one's mind on a task.
-            const muddled = troubled?.kind === "whispers" || troubled?.kind === "timepocket";
+            const muddled = ["whispers", "timepocket", "echo"].includes(troubled?.kind ?? "");
 
             this.carryOut(this.plan, muddled ? delta * 0.5 : delta);
 

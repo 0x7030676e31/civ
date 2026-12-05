@@ -1,3 +1,5 @@
+import { spotNear } from "../../chaos/outbreaks";
+import { BREED_IDS, BREEDS } from "../../game/greatBeasts";
 import { useEffect, useState } from "react";
 import type { TimeMode, WeatherMode } from "../../atmosphere/sky";
 import { SEASONS, type Season } from "../../content/palette";
@@ -462,6 +464,9 @@ function TestingPage({ world, showcase, onShowcase }: Pick<Props, "world" | "sho
                             "embers",
                             "timepocket",
                             "bloom",
+                            "hollow",
+                            "echo",
+                            "silence",
                         ] as const;
                         const started = world.chaos.outbreaks.start(
                             world,
@@ -495,6 +500,22 @@ function TestingPage({ world, showcase, onShowcase }: Pick<Props, "world" | "sho
                     }}
                 >
                     Turn an animal
+                </button>
+                <button
+                    className="btn sm"
+                    onClick={() => {
+                        const breed = BREED_IDS[Math.floor(Math.random() * BREED_IDS.length)]!;
+                        const at = spotNear(world, world.site, 9, 13);
+                        const beast = at && world.beasts.arrive(world, breed, at);
+
+                        if (beast) {
+                            world.fog.reveal(at.tx, at.ty, 12);
+                        }
+
+                        setNote(beast ? `${BREEDS[breed].name} is near the camp.` : "No room for a beast.");
+                    }}
+                >
+                    Bring a great beast
                 </button>
                 <button
                     className="btn sm"

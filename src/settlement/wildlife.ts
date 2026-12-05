@@ -1,6 +1,7 @@
 import { DAY_SECONDS } from "../atmosphere/sky";
 import { createRng, hashSeed, type Rng } from "../core/rng";
 import type { BiomeId } from "../content/biomes";
+import { BREEDS, type BreedId } from "../game/greatBeasts";
 import type { Conditions } from "./conditions";
 import { walkCost, type Size } from "./navigation";
 import type { Settlement } from "./settlement";
@@ -199,6 +200,14 @@ export class Creature {
     marked = false;
     /** Seconds before a marked beast can do harm again. */
     spent = 0;
+    /** Which of the great beasts it is, if it is one. */
+    breed?: BreedId;
+    /** Left alone by hunters and wardens. */
+    spared = false;
+    /** When a great beast arrived. */
+    since = 0;
+    /** Where a great beast is making for, in place of creeping at the camp. */
+    bound: Tile | null = null;
     leader: Creature | null = null;
     private rest: number;
     private fleeing = 0;
@@ -326,10 +335,11 @@ export class Creature {
 
         this.rest = this.rng.range(4, 11);
 
-        const hunts = SAVAGE.includes(this.species) && person && person.distance < 7;
+        // The great ones have ways of their own and go after nobody.
+        const hunts = !this.breed && SAVAGE.includes(this.species) && person && person.distance < 7;
         // It creeps towards the settlement, a few steps at a time.
-        const goal = hunts ? person.to : around.camp;
-        const stride = hunts ? 1 : this.rng.range(0.1, 0.3);
+        const goal = hunts ? person.to : (this.bound ?? around.camp);
+        const stride = hunts ? 1 : this.bound ? 0.5 : this.rng.range(0.1, 0.3);
 
         this.wander(
             { tx: here.tx + (goal.tx - here.tx) * stride, ty: here.ty + (goal.ty - here.ty) * stride },
@@ -432,6 +442,9 @@ export interface BeastData {
     species: string;
     tx: number;
     ty: number;
+    breed?: BreedId;
+    spared?: boolean;
+    since?: number;
 }
 
 /**
@@ -466,8 +479,10 @@ export class Wildlife {
 
         this.found();
 
-        for (const { species, tx, ty } of beasts) {
-            this.summon(species, { tx, ty });
+        for (const { species, tx, ty, breed, spared, since } of beasts) {
+            const beast = this.summon(species, { tx, ty }, breed, since);
+
+            beast.spared = spared ?? beast.spared;
         }
 
         // The country around the camp is peopled from the start.
@@ -611,10 +626,17 @@ export class Wildlife {
     }
 
     /** Brings a marked beast into being at a spot. */
-    summon(species: string, at: Tile): Creature {
+    summon(species: string, at: Tile, breed?: BreedId, now = 0): Creature {
         const beast = new Creature(species, at, this.rng.range(0, 8), this.rng);
 
         beast.marked = true;
+
+        if (breed) {
+            beast.breed = breed;
+            beast.spared = BREEDS[breed].spared;
+            beast.since = now;
+        }
+
         this.beasts.push(beast);
         this.collect();
 
@@ -640,6 +662,7 @@ export class Wildlife {
 
         this.village = this.village.filter((other) => other !== creature);
         creature.marked = true;
+        creature.spared = false;
         creature.leader = null;
         creature.walker.stop();
         this.beasts.push(creature);
@@ -694,6 +717,10 @@ export class Wildlife {
     }
 
     toData(): BeastData[] {
-        return this.beasts.map(({ species, walker }) => ({ species, ...walker.tile }));
+        return this.beasts.map(({ species, walker, breed, spared, since }) => ({
+            species,
+            ...walker.tile,
+            ...(breed ? { breed, spared, since } : { spared: spared || undefined }),
+        }));
     }
 }

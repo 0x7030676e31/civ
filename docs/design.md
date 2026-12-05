@@ -202,6 +202,17 @@ Spring / summer / autumn / winter, with biome-specific weather (blizzards, monso
 - The campfire is a 3×2 cooking hearth. After dark people sit about it, on log seats or the ground, until
   half past ten. Log seats and cooking pots are scenery: no chaos, no fire.
 
+### 3.15 The great beasts and the later rifts (decided and built)
+- **Six marked beasts** (`src/game/greatBeasts.ts`, behaviour in `src/settlement/beasts.ts`) arrive unannounced
+  from day six or so, one at a time, stay three or four days and wander off. Clicking one shows what it does and
+  whether hunters and wardens are to **leave it be** or **hunt it**.
+- Mossback overgrows buildings and leaves picking; Pine ridge raises pines over paths and fields (good wood); Old
+  oak calms the village and daunts whoever comes close. Burning stag sets fires after dark; Wisp stag leads someone
+  off until morning, sometimes back with news of an old place; Lantern stag drops fruit giving food and Flux, with
+  a chance of whispers.
+- **Hollow** takes from the stores (anchored: stone), **Echo** muddles people (anchored: knowledge), **Silence**
+  stills buildings and puts out lamps (anchored: holds chaos down).
+
 ## 4. Eras
 
 Ten eras, numbered in Roman numerals (CIV = 104: the Grand Chaos tears through in "year 104" of the final age). Chaos goes through four phases across them.

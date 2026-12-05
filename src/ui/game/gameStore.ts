@@ -23,6 +23,7 @@ export interface GameState {
     selected: number | null;
     building: number | null;
     outbreak: number | null;
+    beast: number | null;
     site: string | null;
     /** The age just entered, while it is being announced. */
     arrival: number | null;
@@ -46,6 +47,7 @@ export const gameStore = createStore<GameState>((set) => ({
     selected: null,
     building: null,
     outbreak: null,
+    beast: null,
     site: null,
     arrival: null,
     follow: false,
@@ -62,9 +64,10 @@ export function inspect({
     selected = null,
     building = null,
     outbreak = null,
+    beast = null,
     site = null,
-}: Partial<Pick<GameState, "selected" | "building" | "outbreak" | "site">>) {
-    gameStore.getState().set({ selected, building, outbreak, site, follow: false });
+}: Partial<Pick<GameState, "selected" | "building" | "outbreak" | "beast" | "site">>) {
+    gameStore.getState().set({ selected, building, outbreak, beast, site, follow: false });
 }
 
 /** Opens a panel, or closes it if it is already open. */

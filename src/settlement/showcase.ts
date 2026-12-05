@@ -1,3 +1,4 @@
+import { BREED_IDS, BREEDS } from "../game/greatBeasts";
 import { flammable } from "../chaos/events";
 import { OUTBREAKS, type OutbreakKind } from "../chaos/outbreaks";
 import { FLUX_ROOM, INFUSABLE } from "../game/flux";
@@ -105,6 +106,22 @@ function statesOf(type: string): Exhibit[] {
     }
 
     if (INFUSABLE[type]) {
+        states.push(
+            {
+                type,
+                label: "Overgrown",
+                then: (building) => {
+                    building.stilled = { until: Infinity, by: "moss" };
+                },
+            },
+            {
+                type,
+                label: "Hushed",
+                then: (building) => {
+                    building.stilled = { until: Infinity, by: "silence" };
+                },
+            },
+        );
         states.push(
             {
                 type,
@@ -314,6 +331,36 @@ function surfaces(settlement: Settlement, top: number, labels: Label[]): number 
     return top + 15;
 }
 
+/** Each of the great beasts, and what they leave behind them. */
+function greatBeasts(world: World, top: number, labels: Label[]): number {
+    BREED_IDS.forEach((breed, index) => {
+        const tx = 5 + (index % 3) * 14;
+        const ty = top + 6 + Math.floor(index / 3) * 10;
+
+        world.wildlife.summon(BREEDS[breed].species, { tx, ty }, breed);
+        labels.push({ x: (tx + 0.5) * TILE, y: (ty + 2.4) * TILE, text: BREEDS[breed].name });
+    });
+
+    (
+        [
+            ["moss", "Moss left behind"],
+            ["pine", "Sprung pines"],
+            ["fruit", "Lantern fruit"],
+        ] as const
+    ).forEach(([kind, text], index) => {
+        const tx = 5 + index * 14;
+        const ty = top + 24;
+
+        for (const step of [-1, 0, 1]) {
+            world.beasts.growths.push({ kind, tx: tx + step * 2, ty, left: 1, until: Infinity });
+        }
+
+        labels.push({ x: (tx + 0.5) * TILE, y: (ty + 2.4) * TILE, text });
+    });
+
+    return top + 31;
+}
+
 /** Every kind of rift, half grown, and those that can be anchored once held. */
 function rifts(world: World, top: number, labels: Label[]): number {
     const kinds = Object.keys(OUTBREAKS) as OutbreakKind[];
@@ -388,6 +435,9 @@ export function createShowcase(): Showcase {
 
         top += 3;
     }
+
+    open("Great beasts");
+    top = greatBeasts(world, top, labels);
 
     open("Rifts");
     top = rifts(world, top, labels);

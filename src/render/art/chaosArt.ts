@@ -111,6 +111,64 @@ export function heartFrames(kind: Chaotic): KeyGrid[] {
 
                 painter.set(4 + rng.next() * 22, 24 - rise * 22, rise < 0.5 ? "Y" : "M");
             }
+        } else if (kind === "hollow") {
+            // A pit with a rim of torn earth and a light a long way down.
+            painter.ellipse(15, 26, 13, 6, "B");
+            painter.ellipse(15, 26.5, 11, 4.8, "k");
+            painter.ellipse(15, 27.5, 6 + Math.sin(phase) * 0.8, 2.4, "p");
+            painter.ellipse(15, 28, 2.5, 1, "P");
+
+            for (const [x, y, size, turn] of [
+                [7, 15, 3.6, 0],
+                [18, 8, 5, 2],
+                [25, 17, 2.8, 4],
+                [13, 2, 2, 1],
+            ] as const) {
+                const bob = Math.sin(phase + turn) * 1.6;
+
+                painter.ball(x, y + bob, size, size * 0.8, ["K", "g", "G", "w"]);
+                painter.line(x - 1, y + bob + size * 0.5, x + 1, y + bob + size + 1, "g");
+            }
+
+            for (let mote = 0; mote < 6; mote++) {
+                const fall = (frame / 8 + rng.next()) % 1;
+
+                painter.set(6 + rng.next() * 18, 6 + fall * 20, fall > 0.6 ? "m" : "M");
+            }
+        } else if (kind === "echo") {
+            // A ribbon of pale light that never stops winding.
+            painter.ellipse(15, 28, 10, 3, "U");
+
+            for (let y = 1; y < 28; y++) {
+                const along = y / 28;
+                const x = 15 + Math.sin(y / 4 + phase) * 4;
+                const wide = Math.max(0.5, Math.sin(along * Math.PI) * 4);
+
+                painter.rect(x - wide, y, wide * 2, 1, "U");
+                painter.rect(x - wide * 0.4, y, Math.max(1, wide * 0.8), 1, "i");
+            }
+
+            for (let mote = 0; mote < 7; mote++) {
+                const rise = (frame / 8 + rng.next()) % 1;
+
+                painter.set(3 + rng.next() * 24, 26 - rise * 24, "W");
+            }
+        } else if (kind === "silence") {
+            // A dull weight hanging still over ground gone to ash.
+            painter.ellipse(15, 27, 12, 4, "g");
+            painter.ellipse(15, 27, 8, 2.6, "K");
+
+            const sink = Math.round(Math.sin(phase));
+
+            painter.ball(15, 14 + sink, 7, 7, ["k", "K", "g", "G"]);
+            painter.ellipse(15, 14 + sink, 10, 2, "G");
+            painter.ball(15, 13 + sink, 5, 4.5, ["k", "K", "g"]);
+
+            for (let flake = 0; flake < 5; flake++) {
+                const fall = (frame / 8 + rng.next()) % 1;
+
+                painter.set(5 + rng.next() * 20, 4 + fall * 22, "w");
+            }
         } else if (kind === "blight") {
             painter.ellipse(15, 27, 12, 4, "K");
             painter.ellipse(15, 26, 8, 3, "g");
@@ -208,6 +266,16 @@ export function sproutGrid(kind: Chaotic, variant: number): KeyGrid {
             painter.ball(6 + lean, 6, 3, 2.6, [colours[1], colours[1], colours[2]]);
             painter.set(6 + lean, 6, "Y");
         }
+    } else if (kind === "hollow") {
+        painter.ball(6 + lean, 6 + (variant % 4), 2.6, 2.2, ["K", "g", "G"]);
+        painter.ellipse(6, 14, 3, 1, "B");
+    } else if (kind === "echo") {
+        painter.line(6, 14, 6 + lean * 2, 7, "U");
+        painter.line(6 + lean * 2, 7, 6 - lean, 3 + (variant % 3), "i");
+    } else if (kind === "silence") {
+        painter.line(6, 14, 6 + lean, 10, "g");
+        painter.line(4, 14, 3, 11, "G");
+        painter.set(8, 12 - (variant % 3), "w");
     } else if (kind === "blight") {
         painter.line(6, 14, 6 + lean * 2, 6, "g");
         painter.line(6, 10, 3, 7, "g");
@@ -268,4 +336,14 @@ export function taint(grid: KeyGrid, seed: number): KeyGrid {
     });
 
     return { ...grid, pixels };
+}
+
+/** A stone that has come adrift, in one of three sizes. */
+export function driftGrid(size: number): KeyGrid {
+    const painter = new Painter(10, 10, 1);
+
+    painter.ball(5, 5, 2 + size, 1.6 + size * 0.8, ["K", "g", "G", "w"]);
+    painter.outline("k");
+
+    return painter.grid;
 }

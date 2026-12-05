@@ -1,3 +1,5 @@
+import { BREEDS } from "./greatBeasts";
+import { Beasts } from "../settlement/beasts";
 import { ACTIONS, type ChaosAction } from "../chaos/chaos";
 import { OUTBREAKS, whereabouts } from "../chaos/outbreaks";
 import { fluxRoom, warded } from "../settlement/flux";
@@ -40,6 +42,41 @@ export interface ChaosInfo {
     sinks: Force[];
     actions: (ChaosAction & { ready: boolean; wait: string })[];
     outbreaks: OutbreakInfo[];
+}
+
+export interface BeastInfo {
+    id: number;
+    name: string;
+    text: string;
+    ways: string;
+    species: string;
+    variant: string;
+    flux: number;
+    risk: string;
+    spared: boolean;
+}
+
+function beastInfo(world: World, id: number): BeastInfo | null {
+    const beast = world.wildlife.beasts.find((entry) => entry.id === id);
+
+    if (!beast) {
+        return null;
+    }
+
+    const breed = beast.breed && BREEDS[beast.breed];
+    const risk = breed ? breed.risk : 0.18;
+
+    return {
+        id,
+        name: breed ? breed.name : `A ${beast.species} that is not right`,
+        text: breed ? breed.text : "It stands too still, in the wrong place, looking the wrong way.",
+        ways: breed ? breed.ways : "It makes for people and fields, and chaos gathers where it goes.",
+        species: beast.species,
+        variant: beast.breed ?? "marked",
+        flux: Beasts.yieldOf(beast),
+        risk: risk > 0.25 ? "great" : risk > 0.15 ? "real" : "some",
+        spared: beast.spared,
+    };
 }
 
 export interface OutbreakInfo {
@@ -110,6 +147,8 @@ export interface Snapshot {
     era: number;
     requirements: Requirement[];
     canAdvance: boolean;
+    /** The beast being looked at. */
+    beast: BeastInfo | null;
     daylight: string;
     /** The building being looked at. */
     building: BuildingInfo | null;
@@ -167,7 +206,12 @@ function chaosInfo(world: World): ChaosInfo {
     };
 }
 
-export function takeSnapshot(world: World, buildings: string[], selected: number | null): Snapshot {
+export function takeSnapshot(
+    world: World,
+    buildings: string[],
+    selected: number | null,
+    beast: number | null = null,
+): Snapshot {
     const orders = [...world.settlement.orders.values()];
 
     return {
@@ -178,6 +222,7 @@ export function takeSnapshot(world: World, buildings: string[], selected: number
         canAdvance: world.canAdvance,
         daylight: world.sky.daylightHours,
         building: selected === null ? null : buildingInfo(world, selected),
+        beast: beast === null ? null : beastInfo(world, beast),
         artifacts: world.artifacts,
         research: Object.fromEntries(
             DISCOVERIES.map(({ id }) => [id, world.has(id) ? "known" : world.researchBlock(id)]),

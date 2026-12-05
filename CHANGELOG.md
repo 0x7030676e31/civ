@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.13.3: The gallery
+
+### Testing
+
+- **Menu → Testing → Open the gallery** shows a world apart with every building in each of its states:
+  facing all four ways, awaiting materials, half built, being removed, on fire, cut off from the road or in
+  disrepair, the stages of the great works, storehouse levels, every crop at every stage, and each road and floor
+- It is set out in sections you can leap between, with a name under each exhibit and a switch for day or night
+- No time passes there and nothing is saved: your settlement is put away first and is as you left it on return
+
+Saves from v0.13.2 still load.
+
 ## v0.13.2: Every way round
 
 ### Building

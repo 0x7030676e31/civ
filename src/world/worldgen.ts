@@ -19,6 +19,9 @@ const INLAND_FLOOR = 0.068;
 /** Water colder than this is frozen solid all year. */
 export const ICE_TEMPERATURE = 0.12;
 
+/** The seed of the bare, level meadow in which the buildings are put on show. */
+export const SHOWCASE_SEED = "civ:every-building";
+
 /** Temperature thresholds between the frozen, cold, temperate and hot climates. */
 export const CLIMATE = { frozen: 0.14, cold: 0.32, temperate: 0.64 };
 
@@ -45,6 +48,8 @@ export const FIELD_NAMES = ["elevation", "temperature", "moisture", "lake", "rar
  */
 export class WorldGen {
     readonly seed: number;
+    /** Level meadow without end, with nothing growing on it. */
+    readonly flat: boolean;
 
     private continent: Noise2D;
     private detail: Noise2D;
@@ -61,6 +66,7 @@ export class WorldGen {
 
     constructor(seed: string | number) {
         this.seed = typeof seed === "number" ? seed >>> 0 : hashSeed(seed);
+        this.flat = seed === SHOWCASE_SEED;
 
         const stream = (salt: number) => createNoise2D(this.seed ^ salt);
 
@@ -113,6 +119,17 @@ export class WorldGen {
     }
 
     fields(x: number, y: number, out: Fields = {} as Fields): Fields {
+        if (this.flat) {
+            return Object.assign(out, {
+                elevation: 0.15,
+                temperature: 0.55,
+                moisture: 0.45,
+                lake: -100,
+                rare: 0,
+                grove: -1,
+            });
+        }
+
         const base = this.landBase(x, y);
         const belt = this.mountainBelt(x, y, base.continent);
         let elevation = base.elevation;

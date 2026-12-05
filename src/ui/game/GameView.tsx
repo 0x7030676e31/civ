@@ -3,6 +3,7 @@ import { FLOORS, ROADS } from "../../game/resources";
 import { DEFAULT_GRAPHICS } from "../../render/detail";
 import { takeSnapshot } from "../../game/snapshot";
 import { WorldRenderer, type RenderSettings } from "../../render/worldRenderer";
+import { createShowcase, type Showcase } from "../../settlement/showcase";
 import { currentWorld, loadWorld, newGame, type World, type WorldData } from "../../settlement/world";
 import { labStore, useLab } from "../lab/labStore";
 import { HomeButton } from "./HomeButton";
@@ -21,6 +22,7 @@ import { gameStore, MODAL, useGame } from "./gameStore";
 import { Hud } from "./Hud";
 import { MenuPanel } from "./MenuPanel";
 import { PeoplePanel, VillagerCard } from "./People";
+import { ShowcaseLabels, ShowcasePanel } from "./Showcase";
 import { TooltipLayer } from "./Tooltip";
 import { TopBar } from "./TopBar";
 
@@ -58,6 +60,9 @@ export function GameView() {
     const rendererRef = useRef<WorldRenderer | null>(null);
     const [world, setWorld] = useState<World>(currentWorld);
     const [fps, setFps] = useState(60);
+    /** The gallery of every building, while it is being looked at in place of the game. */
+    const [gallery, setGallery] = useState<Showcase | null>(null);
+    const showcase = gallery?.world === world ? gallery : null;
     const panel = useGame((state) => state.panel);
     const uiScale = useLab((state) => state.uiScale);
     const showFps = useLab((state) => state.showFps);
@@ -133,6 +138,9 @@ export function GameView() {
     const lookAtOutbreak = useCallback((id: number) => rendererRef.current?.lookAtOutbreak(id), []);
     const lookAtSite = useCallback((id: string) => rendererRef.current?.lookAtSite(id), []);
 
+    const project = useCallback((x: number, y: number) => rendererRef.current?.screenOf(x, y) ?? null, []);
+    const jumpTo = useCallback((x: number, y: number) => rendererRef.current?.jumpTo(x, y), []);
+
     /** Replaces the running world. The old renderer must not write its own over the new save. */
     const switchTo = (next: World) => {
         rendererRef.current?.abandon();
@@ -161,13 +169,33 @@ export function GameView() {
         }
     };
 
+    /** Puts the game safely away and opens the gallery. */
+    const openShowcase = () => {
+        rendererRef.current?.save();
+
+        const next = createShowcase();
+
+        setGallery(next);
+        switchTo(next.world);
+    };
+
+    const leaveShowcase = () => {
+        setGallery(null);
+        switchTo(currentWorld());
+    };
+
     return (
         <div className="game" style={{ "--ui-scale": uiScale } as CSSProperties}>
             <TopBar />
             <div className="world">
                 <div ref={hostRef} className="world-view" />
+                {showcase ? <ShowcaseLabels showcase={showcase} project={project} /> : null}
                 <div className="hud">
-                    <Hud onLookAtOutbreak={lookAtOutbreak} />
+                    {showcase ? (
+                        <ShowcasePanel showcase={showcase} onGo={jumpTo} onLeave={leaveShowcase} />
+                    ) : (
+                        <Hud onLookAtOutbreak={lookAtOutbreak} />
+                    )}
                     {panel === "build" ? <BuildPanel /> : null}
                     {panel === "people" ? (
                         <PeoplePanel world={world} onLook={look} onLookAtSite={lookAtSite} />
@@ -180,7 +208,7 @@ export function GameView() {
                     <OutbreakCard world={world} />
                     <SiteCard world={world} />
                     <ToolHint />
-                    <HomeButton onHome={goHome} />
+                    {showcase ? null : <HomeButton onHome={goHome} />}
                     {showFps ? <div className="hud-debug">{fps} fps</div> : null}
                 </div>
                 {panel === "era" ? <EraDialog world={world} /> : null}
@@ -190,6 +218,8 @@ export function GameView() {
                         onSave={() => rendererRef.current?.save() ?? false}
                         onNew={(seed) => switchTo(newGame(seed))}
                         onLoad={load}
+                        showcase={!!showcase}
+                        onShowcase={showcase ? leaveShowcase : openShowcase}
                     />
                 ) : null}
             </div>

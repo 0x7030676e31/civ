@@ -96,6 +96,10 @@ export function plantingAt(
     clearings: readonly Clearing[],
     fields: Fields,
 ): Planting | null {
+    if (gen.flat) {
+        return null;
+    }
+
     const seed = gen.seed;
     const stagger = row % 2 === 0 ? 0 : SPOT_WIDTH / 2;
     const x = Math.round(column * SPOT_WIDTH + stagger + (hash01(column, row, seed ^ 101) - 0.5) * 10);

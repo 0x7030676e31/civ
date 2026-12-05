@@ -458,6 +458,12 @@ export class Wildlife {
         beasts: BeastData[] = [],
     ) {
         this.rng = createRng(seed ^ 0xa21);
+
+        // Nothing roams the gallery to stand in the way of what is shown.
+        if (settlement.terrain.gen.flat) {
+            return;
+        }
+
         this.found();
 
         for (const { species, tx, ty } of beasts) {

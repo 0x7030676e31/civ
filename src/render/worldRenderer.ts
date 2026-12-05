@@ -249,6 +249,21 @@ export class WorldRenderer {
         this.applySettings();
     }
 
+    /** Where a spot of the world lies in the view, in CSS pixels. */
+    screenOf(worldX: number, worldY: number) {
+        const { x, y, zoom } = this.camera;
+
+        return {
+            x: (worldX - x) * zoom + this.host.clientWidth / 2,
+            y: (worldY - this.groundLift(worldX, worldY) - y) * zoom + this.host.clientHeight / 2,
+        };
+    }
+
+    /** Leaps to a spot of the world. */
+    jumpTo(x: number, y: number) {
+        this.camera.jumpTo(x, y);
+    }
+
     /** Moves the camera to a villager. */
     lookAt(id: number) {
         const villager = this.world.villagers.find((entry) => entry.id === id);

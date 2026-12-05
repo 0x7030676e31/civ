@@ -1763,3 +1763,41 @@ button.discovery {
 .menu-modal .kv {
     grid-template-columns: 190px 1fr;
 }
+
+/* The gallery of every building. */
+.showcase {
+    top: 12px;
+    left: 12px;
+    width: 296px;
+    display: grid;
+    gap: 10px;
+    font-size: 14px;
+}
+.showcase b {
+    font-size: 17px;
+}
+.showcase-sections {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+.exhibit-labels {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+.exhibit-label {
+    position: absolute;
+    left: 0;
+    top: 0;
+    padding: 1px 7px;
+    background: var(--panel);
+    box-shadow: 0 0 0 var(--px) var(--ink);
+    font-size: 12px;
+    white-space: nowrap;
+}
+.exhibit-label.heading {
+    font-size: 16px;
+    font-weight: 700;
+}

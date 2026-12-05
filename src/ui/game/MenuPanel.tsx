@@ -81,6 +81,10 @@ interface Props {
     onSave: () => boolean;
     onNew: (seed: string) => void;
     onLoad: (data: WorldData) => boolean;
+    /** Whether the gallery of every building is what is running. */
+    showcase: boolean;
+    /** Opens that gallery, or goes back from it. */
+    onShowcase: () => void;
 }
 
 /** The running game in figures. */
@@ -411,7 +415,7 @@ function ControlsPage() {
 }
 
 /** Overrides for trying out the looks without waiting for them. */
-function TestingPage({ world }: { world: World }) {
+function TestingPage({ world, showcase, onShowcase }: Pick<Props, "world" | "showcase" | "onShowcase">) {
     const [note, setNote] = useState("");
     const chaos = useLab((state) => state.chaos);
     const season = useLab((state) => state.season);
@@ -440,6 +444,12 @@ function TestingPage({ world }: { world: World }) {
                 value={chaos ?? 0}
                 onChange={(next) => set({ chaos: next })}
             />
+            <div className="row spread">
+                <span>Every building in every state</span>
+                <button className="btn sm" onClick={onShowcase}>
+                    {showcase ? "Back to my settlement" : "Open the gallery"}
+                </button>
+            </div>
             <span className="dim">These change the running game.</span>
             <div className="row">
                 <button
@@ -533,10 +543,23 @@ export function MenuPanel(props: Props) {
             </nav>
 
             <div className="page scrolls">
-                {page === "Game" ? <GamePage {...props} /> : null}
+                {page === "Game" ? (
+                    props.showcase ? (
+                        <>
+                            <span className="dim">
+                                You are in the gallery. Saving and loading wait until you are back.
+                            </span>
+                            <button className="btn" onClick={props.onShowcase}>
+                                Back to my settlement
+                            </button>
+                        </>
+                    ) : (
+                        <GamePage {...props} />
+                    )
+                ) : null}
                 {page === "Settings" ? <SettingsPage /> : null}
                 {page === "Controls" ? <ControlsPage /> : null}
-                {page === "Testing" ? <TestingPage world={props.world} /> : null}
+                {page === "Testing" ? <TestingPage {...props} /> : null}
             </div>
         </Modal>
     );

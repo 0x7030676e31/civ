@@ -211,14 +211,14 @@ export class World {
         this.gen = new WorldGen(seed);
         this.sky = new Sky(this.gen.seed);
         this.sky.hour = FIRST_HOUR;
-        this.site = findSite(this.gen);
+        this.site = this.gen.flat ? { tx: 0, ty: 0 } : findSite(this.gen);
         this.terrain = new TerrainMap(this.gen, [siteClearing(this.site)]);
         this.settlement = new Settlement(this.terrain);
         this.rng = createRng(this.gen.seed ^ 0x5e77);
 
         if (saved) {
             this.restore(saved);
-        } else {
+        } else if (!this.gen.flat) {
             this.found();
         }
 
@@ -228,7 +228,7 @@ export class World {
 
         this.fog.reveal(this.site.tx, this.site.ty, START_SIGHT);
         this.look();
-        this.sites = scatterSites(this);
+        this.sites = this.gen.flat ? [] : scatterSites(this);
         this.settlement.openGlades(this.sites);
         this.hearOfCrops();
 
@@ -1536,6 +1536,14 @@ export class World {
     // ───────────── the passing of time ─────────────
 
     update(delta: number) {
+        // The gallery stands still: only its light can be changed.
+        if (this.gen.flat) {
+            this.sky.update(this.sky.timeMode === "cycle" ? 0 : delta, "summer");
+            this.conditions = conditionsOf(this.sky);
+
+            return;
+        }
+
         this.elapsed += delta;
         this.survey(SURVEY_PER_STEP);
         this.sky.update(delta, this.season, this.chaos.level);
@@ -1742,6 +1750,10 @@ export function loadGame(): WorldData | null {
 }
 
 export function saveGame(world: World): boolean {
+    if (world.gen.flat) {
+        return false;
+    }
+
     try {
         localStorage.setItem(SAVE_KEY, JSON.stringify(world.save()));
 

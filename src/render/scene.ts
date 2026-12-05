@@ -2,6 +2,8 @@ import { driftGrid } from "./art/chaosArt";
 import type { Creature } from "../settlement/wildlife";
 import { BREEDS, type BreedId } from "../game/greatBeasts";
 import { growthGrid } from "./art/greatBeasts";
+import { LIES } from "../settlement/wildlife";
+import { tileOf } from "../settlement/tiles";
 import { reachOf, within, type Outbreak } from "../chaos/outbreaks";
 import { CROPS, type CropKind } from "../game/crops";
 import { rulesFor } from "../game/resources";
@@ -178,36 +180,46 @@ function addMotes(scene: Scene, building: Building, time: number) {
     }
 }
 
+/** The picture of a building as it shows right now, and where its foot goes. */
+export function buildingPicture(building: Building, time: number, held: Map<number, number>) {
+    const animation = pictureOf(building, held);
+    const effect: Effect | undefined = building.stilled
+        ? building.stilled.by === "moss"
+            ? "mossed"
+            : "hushed"
+        : building.woken
+          ? "woken"
+          : building.infused
+            ? "infused"
+            : undefined;
+    const { stage, site: work } = building;
+    // A great work shows how far it has come; a turned building shows the side that faces us.
+    const shown =
+        stage !== undefined && work
+            ? `stage${stage}`
+            : work && rulesFor(building.type).stages
+              ? "stage0"
+              : animation;
+    const image = frameAt(building.type, time, {
+        phase: building.id * 1.7,
+        animation: shown,
+        variant: building.facing,
+        effect,
+    });
+
+    return {
+        image,
+        effect,
+        x: (building.tx + building.width / 2) * TILE,
+        footY: (building.ty + building.height) * TILE - 2,
+    };
+}
+
 function addBuildings(scene: Scene, world: World, time: number) {
     const held = fluxHeld(world);
 
     for (const building of world.settlement.buildings.values()) {
-        const animation = pictureOf(building, held);
-        const effect: Effect | undefined = building.stilled
-            ? building.stilled.by === "moss"
-                ? "mossed"
-                : "hushed"
-            : building.woken
-              ? "woken"
-              : building.infused
-                ? "infused"
-                : undefined;
-        const { stage, site: work } = building;
-        // A great work shows how far it has come; a turned building shows the side that faces us.
-        const shown =
-            stage !== undefined && work
-                ? `stage${stage}`
-                : work && rulesFor(building.type).stages
-                  ? "stage0"
-                  : animation;
-        const image = frameAt(building.type, time, {
-            phase: building.id * 1.7,
-            animation: shown,
-            variant: building.facing,
-            effect,
-        });
-        const x = (building.tx + building.width / 2) * TILE;
-        const footY = (building.ty + building.height) * TILE - 2;
+        const { image, effect, x, footY } = buildingPicture(building, time, held);
         const flat = building.type === "crop-plot";
         const { site } = building;
 
@@ -424,6 +436,30 @@ function addGrowths(scene: Scene, world: World) {
     }
 }
 
+/** The bodies of slain beasts: whole at first, then bones that fade into the ground. */
+function addRemains(scene: Scene, world: World) {
+    for (const { species, breed, x, y, flip, at } of world.wildlife.remains) {
+        const tile = tileOf(x, y);
+
+        if (!world.fog.knows(tile.tx, tile.ty)) {
+            continue;
+        }
+
+        const age = world.elapsed - at;
+        const animation = age < LIES.body ? "dead" : "bones";
+        const left = LIES.body + LIES.bones - age;
+
+        scene.ground.push({
+            image: animationFrames(species, animation, breed ?? "marked")[0]!,
+            x,
+            footY: y + 3,
+            flip,
+            flat: true,
+            opacity: Math.max(0, Math.min(1, left / (LIES.bones * 0.4))),
+        });
+    }
+}
+
 function addCreatures(scene: Scene, world: World, time: number) {
     for (const creature of world.creatures) {
         const { walker, species, phase, marked, resting, breed } = creature;
@@ -438,7 +474,7 @@ function addCreatures(scene: Scene, world: World, time: number) {
             const { meat, full } = creature.carcass;
 
             scene.ground.push({
-                image: animationFrames(species, meat > full * 0.35 ? "dead" : "bones", breed)[0]!,
+                image: animationFrames(species, meat > full * 0.35 ? "dead" : "bones", variant)[0]!,
                 x: walker.x,
                 footY: walker.y + 3,
                 flip: walker.flipX,
@@ -1085,6 +1121,7 @@ export function buildScene(world: World, time: number, selected: number | null):
     addPeople(scene, world, time, selected);
     addCreatures(scene, world, time);
     addGrowths(scene, world);
+    addRemains(scene, world);
     addOutbreaks(scene, world, time);
     addPatches(scene, world, time);
     addSites(scene, world, time);

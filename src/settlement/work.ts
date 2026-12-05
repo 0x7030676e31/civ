@@ -1,4 +1,4 @@
-import { BREEDS, type GrowthKind } from "../game/greatBeasts";
+import { BREEDS, type Growth, type GrowthKind } from "../game/greatBeasts";
 import { DAY_SECONDS } from "../atmosphere/sky";
 import { rulesFor, surfaceOf, type Resource } from "../game/resources";
 import type { Job } from "../game/jobs";
@@ -6,7 +6,7 @@ import { isTree, type Planting } from "../world/vegetation";
 import { isFrozen } from "./fish";
 import { walkCost } from "./navigation";
 import { searchOutward } from "./search";
-import { doorOf, plantKey, tileFrom, type Building, type Order, type Site } from "./settlement";
+import { doorOf, isOpen, plantKey, tileFrom, type Building, type Order, type Site } from "./settlement";
 import { tileCenter, tileOf, type Tile, type TileArea } from "./tiles";
 import type { Facing } from "./walker";
 import type { Villager } from "./people";
@@ -57,9 +57,37 @@ function canStand(world: World, tile: Tile): boolean {
     return walkCost(world.settlement, "small")(tile.tx, tile.ty) !== Infinity;
 }
 
-/** A free tile beside a building, its doorstep for choice. */
-export function standBy(world: World, building: Building): Tile {
+/** The tiles that run along the four sides of an area. */
+function besides({ tx, ty, width, height }: TileArea): Tile[] {
+    return [
+        ...Array.from({ length: width }, (_, i) => [
+            { tx: tx + i, ty: ty + height },
+            { tx: tx + i, ty: ty - 1 },
+        ]),
+        ...Array.from({ length: height }, (_, i) => [
+            { tx: tx - 1, ty: ty + i },
+            { tx: tx + width, ty: ty + i },
+        ]),
+    ].flat();
+}
+
+/**
+ * A free tile beside a building. Something open all round is walked up to by
+ * whichever side is nearest to where one comes from; anything else by its doorstep.
+ */
+export function standBy(world: World, building: Building, from?: Tile): Tile {
     const door = doorOf(building);
+
+    if (from && isOpen(building.type)) {
+        const away = (tile: Tile) => Math.hypot(tile.tx - from.tx, tile.ty - from.ty);
+        const side = besides(building)
+            .sort((a, b) => away(a) - away(b))
+            .find((tile) => canStand(world, tile));
+
+        if (side) {
+            return side;
+        }
+    }
 
     if (canStand(world, door)) {
         return door;
@@ -108,7 +136,7 @@ export function depot(world: World, from: Tile, resource?: Resource): Building |
 function depotTile(world: World, from: Tile, resource?: Resource): Tile {
     const store = depot(world, from, resource);
 
-    return store ? standBy(world, store) : world.site;
+    return store ? standBy(world, store, from) : world.site;
 }
 
 /** The middle of an area of tiles, in world pixels. */
@@ -245,7 +273,9 @@ function cutWood(world: World, villager: Villager, home: Tile): Decision {
         return takeDown(world, villager, "Clearing the way", ordered.order, ordered.stand, "wood");
     }
 
-    const sprung = glean(world, villager, home, ["pine"]);
+    const sprung =
+        glean(world, villager, home, ["pine"], (growth) => !!growth.ordered) ??
+        glean(world, villager, home, ["pine"]);
 
     if (sprung) {
         return sprung;
@@ -292,9 +322,16 @@ function cutStone(world: World, villager: Villager, home: Tile): Decision {
 }
 
 /** Gathering what a great beast has left behind it. */
-function glean(world: World, villager: Villager, home: Tile, kinds: GrowthKind[]): Plan | null {
+function glean(
+    world: World,
+    villager: Villager,
+    home: Tile,
+    kinds: GrowthKind[],
+    wanted: (growth: Growth) => boolean = () => true,
+): Plan | null {
     const found = world.beasts.growths
-        .filter((growth) => kinds.includes(growth.kind) && world.fog.knows(growth.tx, growth.ty))
+        .filter((growth) => kinds.includes(growth.kind) && wanted(growth))
+        .filter((growth) => world.fog.knows(growth.tx, growth.ty))
         .map((growth) => ({ growth, distance: Math.hypot(growth.tx - home.tx, growth.ty - home.ty) }))
         .filter(
             ({ growth, distance }) => distance < REACH && !world.isClaimed(`glean:${growth.tx},${growth.ty}`),
@@ -444,7 +481,7 @@ function confront(
                 return;
             }
 
-            world.wildlife.remove(beast, Infinity);
+            world.wildlife.slay(beast, world.elapsed);
             villager.load = { resource: "flux", amount: Beasts.yieldOf(beast) };
 
             const breed = beast.breed && BREEDS[beast.breed];
@@ -564,18 +601,23 @@ function farm(world: World, villager: Villager): Decision {
         const crop = second && ripe.crop!.loads % 2 === 0 ? CROPS[second] : cropOf(ripe);
 
         return {
-            ...simple(`Harvesting ${crop.name.toLowerCase()}`, standBy(world, ripe), 5, () => {
-                if (ripe.crop!.loads > 0) {
-                    const milled = GRAINS.includes(crop.resource)
-                        ? 2 * world.settlement.strength("windmill", 1)
-                        : 0;
-                    const amount =
-                        Math.max(1, Math.round(crop.load * world.fieldFit(ripe, crop.id))) + milled;
+            ...simple(
+                `Harvesting ${crop.name.toLowerCase()}`,
+                standBy(world, ripe, villager.walker.tile),
+                5,
+                () => {
+                    if (ripe.crop!.loads > 0) {
+                        const milled = GRAINS.includes(crop.resource)
+                            ? 2 * world.settlement.strength("windmill", 1)
+                            : 0;
+                        const amount =
+                            Math.max(1, Math.round(crop.load * world.fieldFit(ripe, crop.id))) + milled;
 
-                    ripe.crop!.loads--;
-                    villager.load = { resource: crop.resource, amount };
-                }
-            }),
+                        ripe.crop!.loads--;
+                        villager.load = { resource: crop.resource, amount };
+                    }
+                },
+            ),
             look: toward(ripe),
         };
     }
@@ -589,11 +631,16 @@ function farm(world: World, villager: Villager): Decision {
     const plot = world.rng.pick(tended);
 
     return {
-        ...simple(`Tending the ${cropOf(plot).name.toLowerCase()}`, standBy(world, plot), 7, () => {
-            if (!plot.crop!.loads) {
-                plot.crop!.growth = Math.min(1, plot.crop!.growth + 0.04);
-            }
-        }),
+        ...simple(
+            `Tending the ${cropOf(plot).name.toLowerCase()}`,
+            standBy(world, plot, villager.walker.tile),
+            7,
+            () => {
+                if (!plot.crop!.loads) {
+                    plot.crop!.growth = Math.min(1, plot.crop!.growth + 0.04);
+                }
+            },
+        ),
         look: toward(plot),
     };
 }
@@ -760,7 +807,9 @@ function build(world: World, villager: Villager): Decision {
 
         if (MATERIALS.every((material) => site.delivered[material] >= site.need[material])) {
             return {
-                ...simple("Building", standBy(world, building), 4, () => world.workOn(building, 4)),
+                ...simple("Building", standBy(world, building, villager.walker.tile), 4, () =>
+                    world.workOn(building, 4),
+                ),
                 look: toward(building),
             };
         }
@@ -771,7 +820,7 @@ function build(world: World, villager: Villager): Decision {
 
         if (building.razing && !building.fire && !world.isClaimed(key)) {
             return claiming(world, key, {
-                ...simple("Taking a building down", standBy(world, building), 4, () =>
+                ...simple("Taking a building down", standBy(world, building, villager.walker.tile), 4, () =>
                     world.razeOn(building, 4),
                 ),
                 look: toward(building),
@@ -805,7 +854,7 @@ export function deliver(world: World, villager: Villager): Plan {
 
         return {
             label: `Carrying ${load.resource} to the building site`,
-            tile: standBy(world, target),
+            tile: standBy(world, target, villager.walker.tile),
             seconds: 0.8,
             facing: "up",
             look: toward(target),

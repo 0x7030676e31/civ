@@ -165,6 +165,11 @@ export function doorOf(building: Building): Tile {
     }
 }
 
+/** Whether a thing can be walked up to from any side. */
+export function isOpen(type: string): boolean {
+    return !!getSpriteDef(type).open;
+}
+
 /** Whether a thing stands on the grid, and so can be made to face any of four ways. */
 export function canTurn(type: string): boolean {
     return getSpriteDef(type).footprint !== undefined;

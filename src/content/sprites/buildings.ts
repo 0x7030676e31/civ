@@ -7,7 +7,10 @@ import type { KeyGrid } from "../../render/pixels";
 import { fields, raised, TURNED, vault } from "./turned";
 import type { LightSource, SpriteDef } from "./types";
 
-type Extras = Pick<SpriteDef, "door" | "lights" | "sideLights" | "sideFootprint" | "placement" | "fps">;
+type Extras = Pick<
+    SpriteDef,
+    "door" | "lights" | "sideLights" | "sideFootprint" | "placement" | "fps" | "open"
+>;
 
 /** Light colours: hearth fire, window glow and raw Flux. */
 const FIRE = 0xff8a3c;
@@ -131,6 +134,7 @@ export const BUILDING_SPRITES: SpriteDef[] = [
     structure("campfire", "Campfire", 1, [3, 2], idle(hearth), {
         fps: 9,
         placement: "ground",
+        open: true,
         sideFootprint: [3, 2],
         lights: [{ x: 0, up: 18, radius: 110, color: FIRE, flicker: 1 }],
     }),
@@ -235,7 +239,12 @@ export const PROP_SPRITES: SpriteDef[] = [
         1,
         [1, 1],
         () => ({ idle: cookPot() }),
-        { fps: 6, placement: "ground", lights: [{ x: 0, up: 6, radius: 26, color: FIRE, flicker: 0.8 }] },
+        {
+            fps: 6,
+            placement: "ground",
+            open: true,
+            lights: [{ x: 0, up: 6, radius: 26, color: FIRE, flicker: 0.8 }],
+        },
         "prop",
     ),
     structure(
@@ -244,7 +253,7 @@ export const PROP_SPRITES: SpriteDef[] = [
         2,
         [1, 1],
         () => ({ idle: fluxJar("empty"), half: fluxJar("half"), full: fluxJar("full") }),
-        { fps: 5, placement: "ground" },
+        { fps: 5, placement: "ground", open: true },
         "prop",
     ),
     structure(
@@ -262,12 +271,13 @@ export const PROP_SPRITES: SpriteDef[] = [
         2,
         [1, 1],
         () => ({ idle: wardStone(true), dark: wardStone(false) }),
-        { fps: 3, placement: "ground" },
+        { fps: 3, placement: "ground", open: true },
         "prop",
     ),
     structure("cairn", "Great Cairn", 1, [3, 2], () => raised(cairn), {
         fps: 4,
         placement: "ground",
+        open: true,
         lights: [{ x: 0, up: 51, radius: 46, color: FIRE, flicker: 0.6 }],
         sideLights: [{ x: 0, up: 55, radius: 46, color: FIRE, flicker: 0.6 }],
     }),
@@ -292,6 +302,7 @@ export const PROP_SPRITES: SpriteDef[] = [
         {
             fps: 2,
             placement: "ground",
+            open: true,
             lights: [{ x: 0, up: 28, radius: 26, color: FIRE, flicker: 0.3 }],
             sideLights: [{ x: -2, up: 34, radius: 26, color: FIRE, flicker: 0.3 }],
         },
@@ -307,8 +318,24 @@ export const PROP_SPRITES: SpriteDef[] = [
         "building",
     ),
     structure("well", "Well", 2, [2, 1], idle(art.well), { fps: 1 }, "prop"),
-    structure("woodpile", "Woodpile", 1, [2, 1], idle(art.woodpile), { fps: 1, placement: "ground" }, "prop"),
-    structure("crop-plot", "Field", 1, [4, 2], () => fields(), { fps: 3, placement: "ground" }, "prop"),
+    structure(
+        "woodpile",
+        "Woodpile",
+        1,
+        [2, 1],
+        idle(art.woodpile),
+        { fps: 1, placement: "ground", open: true },
+        "prop",
+    ),
+    structure(
+        "crop-plot",
+        "Field",
+        1,
+        [4, 2],
+        () => fields(),
+        { fps: 3, placement: "ground", open: true },
+        "prop",
+    ),
     structure(
         "lantern",
         "Lantern",

@@ -270,9 +270,31 @@ export class Beasts {
         }
     }
 
+    /** The sprung pine on a tile, if there is one. */
+    pineAt({ tx, ty }: Tile): Growth | undefined {
+        return this.growths.find((growth) => growth.kind === "pine" && growth.tx === tx && growth.ty === ty);
+    }
+
+    /** Asks for the sprung pines on some tiles to come down, or calls that off. Returns how many changed. */
+    orderPines(tiles: Tile[], ordered: boolean): number {
+        let changed = 0;
+
+        for (const tile of tiles) {
+            const pine = this.pineAt(tile);
+
+            if (pine && !!pine.ordered !== ordered) {
+                pine.ordered = ordered || undefined;
+                changed++;
+            }
+        }
+
+        return changed;
+    }
+
     /** One gathering from what a beast left. */
     gather(world: World, growth: Growth) {
-        growth.left--;
+        // One that was ordered down comes out roots and all.
+        growth.left = growth.ordered ? 0 : growth.left - 1;
 
         if (growth.kind === "fruit") {
             world.stock.flux += 1;

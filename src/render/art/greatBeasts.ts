@@ -3,7 +3,7 @@ import { createRng, hash01 } from "../../core/rng";
 import type { BreedId, GrowthKind } from "../../game/greatBeasts";
 import { createGrid, type KeyGrid } from "../pixels";
 import { eyeIn } from "../beastEyes";
-import { naturalAnimations } from "./animals";
+import { animalAnimations, naturalAnimations } from "./animals";
 import { Painter } from "./painter";
 
 /*
@@ -450,11 +450,21 @@ function oldOak(frame: KeyGrid) {
 const HIDE: Partial<Record<string, PaletteKey>> = { s: "w", B: "k", n: "K", N: "g", c: "w" };
 
 function darken(grid: KeyGrid): KeyGrid {
+    return remapped(grid, HIDE);
+}
+
+function remapped(grid: KeyGrid, keys: Partial<Record<string, PaletteKey>>): KeyGrid {
     return {
         ...grid,
-        pixels: grid.pixels.map((code) => HIDE[String.fromCharCode(code)]?.charCodeAt(0) ?? code),
+        pixels: grid.pixels.map((code) => keys[String.fromCharCode(code)]?.charCodeAt(0) ?? code),
     };
 }
+
+/** What the lit parts of a stag's antlers turn to once it is dead: ash, and withered skins. */
+const SPENT: Partial<Record<string, Partial<Record<string, PaletteKey>>>> = {
+    burntip: { e: "K", E: "g", Y: "g", q: "w" },
+    lanternfruit: { e: "B", E: "n", Y: "N", q: "s" },
+};
 
 type At = (x: number, y: number) => [number, number];
 
@@ -623,6 +633,8 @@ function pod(p: Painter, x: number, top: number) {
 
 /** Room about each kind for what grows from it. */
 const ROOM = { mammoth: [8, 30], deer: [14, 16] } as const;
+/** Where the antlers leave the head, as they are drawn. */
+const ROOTED = [47, 30] as const;
 /** Where the stag's antlers were drawn from, in its grown frame. */
 const DRAWN = 2;
 
@@ -654,13 +666,42 @@ export function breedAnimations(breed: BreedId): Record<string, KeyGrid[]> {
         return out;
     };
 
-    const fallen = (frame: KeyGrid) => grow(isMammoth(breed) ? frame : darken(frame), side, top);
+    // A body keeps what grew from it, with the light gone out. The lit eye of the
+    // plain frame shows where the head lies, and the unlit one is what is drawn.
+    const fallen = () => {
+        const body = animalAnimations(species).dead![0]!;
+        const out = grow(isMammoth(breed) ? body : darken(body), side, top);
+
+        if (isMammoth(breed)) {
+            MAMMOTHS[breed](out);
+
+            return out;
+        }
+
+        const eye = eyeIn(plain.dead![0]!) ?? home;
+        const dx = DRAWN + Math.round(eye.x - home.x);
+        const dy = DRAWN + Math.round(eye.y - home.y);
+        // The antlers have gone over with the head, and lie along the ground beyond it.
+        const [rootX, rootY] = ROOTED;
+        const at: At = (x, y) => [
+            rootX + dx + Math.round((rootY - y) * 0.9 + (x - rootX) * 0.2),
+            rootY + dy + Math.round((x - rootX) * 0.4 - (rootY - y) * 0.15),
+        ];
+
+        if (breed === "wisp") {
+            antlers(out, at);
+        } else {
+            STAGS[breed](out, at, 0);
+        }
+
+        return remapped(out, SPENT[breed] ?? {});
+    };
 
     return {
         walk: plain.walk!.map(dress),
         idle: plain.idle!.map(dress),
         sleep: plain.sleep!.map(dress),
-        dead: plain.dead!.map(fallen),
+        dead: [fallen()],
         bones: plain.bones!.map((frame) => grow(frame, side, top)),
     };
 }

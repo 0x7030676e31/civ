@@ -264,6 +264,12 @@ function drawQuadruped(anatomy: Anatomy, pose: Pose): KeyGrid {
 
     if (pose.marked) {
         const tainted = pose.natural ? painter.grid : taint(painter.grid, width);
+
+        // The light goes out of one that has died.
+        if (pose.dead && !pose.natural) {
+            return tainted;
+        }
+
         const eye = new Painter(width, height, 6);
 
         eye.grid.pixels.set(tainted.pixels);
@@ -408,12 +414,14 @@ export function animalAnimations(
     natural = false,
 ): Record<string, KeyGrid[]> {
     if (species === "hare") {
-        return withRemains(hareAnimations(marked), fallenHare());
+        const body = fallenHare();
+
+        return withRemains(hareAnimations(marked), marked ? taint(body, body.width) : body);
     }
 
     return withRemains(
         quadrupedAnimations(species, marked, natural),
-        drawQuadruped(SPECIES[species]!, { step: null, graze: 1, dead: true }),
+        drawQuadruped(SPECIES[species]!, { step: null, graze: 1, dead: true, marked, natural }),
     );
 }
 

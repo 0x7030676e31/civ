@@ -5,7 +5,7 @@ import { BREEDS, type BreedId } from "../game/greatBeasts";
 import type { Conditions } from "./conditions";
 import { walkCost, type Size } from "./navigation";
 import type { Settlement } from "./settlement";
-import { tileCenter, type Tile } from "./tiles";
+import { tileCenter, type Tile, tileOf } from "./tiles";
 import { Walker } from "./walker";
 
 export interface Species {
@@ -178,6 +178,21 @@ export interface Carcass {
     /** What it had to begin with. */
     full: number;
     until: number;
+}
+
+/** The days a slain beast lies whole, and then as bones, before the ground takes it. */
+export const LIES = { body: DAY_SECONDS * 2, bones: DAY_SECONDS };
+
+/** What is left of a beast chaos had touched. Nobody eats it. */
+export interface Remains {
+    species: string;
+    breed?: BreedId;
+    /** Where it fell, in world pixels, and which way it was turned. */
+    x: number;
+    y: number;
+    flip: boolean;
+    /** When it fell. */
+    at: number;
 }
 
 let created = 0;
@@ -457,6 +472,8 @@ export class Wildlife {
     /** The village's own animals, and those marked by chaos, which never fade away. */
     private village: Creature[] = [];
     beasts: Creature[] = [];
+    /** Bodies of the beasts that have been brought down. */
+    remains: Remains[] = [];
     /** Everything alive in the world just now. */
     creatures: Creature[] = [];
     /** Animals taken out of the wild, and when the wild makes up for them. */
@@ -680,8 +697,23 @@ export class Wildlife {
         creature.deadUntil = until;
     }
 
+    /** Brings down a marked beast, whose body stays where it dropped. */
+    slay(beast: Creature, now: number) {
+        const { species, breed, walker } = beast;
+
+        this.remains.push({ species, breed, x: walker.x, y: walker.y, flip: walker.flipX, at: now });
+        this.remove(beast, Infinity);
+    }
+
     /** Ages every animal, lets the old die and the long dead disappear. */
     pass(now: number, delta: number, returns: number) {
+        // A body is gone in time, or sooner if something is built over it.
+        this.remains = this.remains.filter(({ x, y, at }) => {
+            const { tx, ty } = tileOf(x, y);
+
+            return now - at < LIES.body + LIES.bones && !this.settlement.buildingAt(tx, ty);
+        });
+
         for (const creature of this.creatures) {
             if (creature.deadUntil) {
                 if (creature.deadUntil <= now) {

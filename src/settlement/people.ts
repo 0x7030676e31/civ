@@ -511,7 +511,7 @@ export class Villager {
             return false;
         }
 
-        const spot = standBy(world, fire);
+        const spot = standBy(world, fire, this.walker.tile);
         const here = this.walker.tile;
 
         if (Math.abs(here.tx - spot.tx) <= 1 && Math.abs(here.ty - spot.ty) <= 1 && !this.walker.moving) {

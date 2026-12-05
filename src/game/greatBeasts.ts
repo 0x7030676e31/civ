@@ -95,4 +95,6 @@ export interface Growth {
     /** Gatherings left in it. */
     left: number;
     until: number;
+    /** A sprung pine that has been asked to come down. */
+    ordered?: boolean;
 }

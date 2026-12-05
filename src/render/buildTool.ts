@@ -1,6 +1,6 @@
 import { findPath, roadCost } from "../settlement/navigation";
-import { canTurn, doorOf, footprintAt, TURNS, type Facing4 } from "../settlement/settlement";
-import { tileKey, tileLine, type Tile, type TileArea } from "../settlement/tiles";
+import { canTurn, doorOf, footprintAt, isOpen, TURNS, type Facing4 } from "../settlement/settlement";
+import { tileLine, type Tile, type TileArea } from "../settlement/tiles";
 import type { World } from "../settlement/world";
 import { smooth } from "../world/math";
 import { TILE } from "../world/worldgen";
@@ -23,6 +23,8 @@ export interface Preview {
     ghost: { type: string; facing: Facing4; x: number; footY: number; lift: number; alpha: number } | null;
     /** The side the building in hand will face: a line along it, and where the doorstep is. */
     front: { facing: Facing4; edge: number[]; x: number; y: number } | null;
+    /** For something open all round, the line about the whole of its ground. */
+    around: number[] | null;
 }
 
 /** How far from the cursor the grid is shown, in tiles. */
@@ -36,14 +38,6 @@ const CLEARING = 0xf3aa51;
 
 function brush({ tx, ty }: Tile): Tile[] {
     return [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => ({ tx: tx + dx, ty: ty + dy })));
-}
-
-/** What calling off a clearing covers: the brush, and the ground below where tall trees are rooted. */
-function reachOfClearing(tile: Tile): Tile[] {
-    return [
-        ...brush(tile),
-        ...[-1, 0, 1].flatMap((dx) => [2, 3].map((dy) => ({ tx: tile.tx + dx, ty: tile.ty + dy }))),
-    ];
 }
 
 /** Turns pointer input into changes on the grid, and draws the preview for them. */
@@ -143,7 +137,7 @@ export class BuildTool {
                 // Starting on something already marked takes the mark off.
                 this.keeping =
                     this.tool.kind === "clear"
-                        ? this.isMarked(tile)
+                        ? this.isOverMarked(tile)
                         : this.world().isBeingRemoved(tile.tx, tile.ty);
                 this.drag(tile);
                 break;
@@ -165,8 +159,19 @@ export class BuildTool {
     }
 
     /** Whether a tile, or the root of a tree standing up into it, is marked for clearing. */
-    private isMarked({ tx, ty }: Tile): boolean {
-        return [0, 1, 2].some((below) => this.world().settlement.marked.has(tileKey(tx, ty + below)));
+    private isOverMarked({ tx, ty }: Tile): boolean {
+        return [0, 1, 2].some((below) => this.world().isMarked({ tx, ty: ty + below }));
+    }
+
+    /**
+     * The middle of the brush while calling clearing off. Pointing high up a tall
+     * tree whose root is just out of reach, it settles a tile lower.
+     */
+    private aim(tile: Tile): Tile {
+        const { tx, ty } = tile;
+        const marked = (below: number) => this.world().isMarked({ tx, ty: ty + below });
+
+        return !marked(0) && !marked(1) && marked(2) ? { tx, ty: ty + 1 } : tile;
     }
 
     private drag(tile: Tile) {
@@ -191,7 +196,7 @@ export class BuildTool {
             }
         } else if (this.tool.kind === "clear") {
             const changed = this.keeping
-                ? settlement.unmark(stroke.flatMap(reachOfClearing))
+                ? this.world().unmark(stroke.flatMap((tile) => brush(this.aim(tile))))
                 : this.world().mark(stroke.flatMap(brush));
 
             if (changed) {
@@ -244,6 +249,23 @@ export class BuildTool {
         }
     }
 
+    /** The line about the whole of an area, following the ground. */
+    private outlineOf({ tx, ty, width, height }: TileArea, glide: { x: number; y: number }): number[] {
+        const along = (length: number) => Array.from({ length }, (_, step) => step);
+        const corners: [number, number][] = [
+            ...along(width).map((i): [number, number] => [tx + i, ty]),
+            ...along(height).map((i): [number, number] => [tx + width, ty + i]),
+            ...along(width).map((i): [number, number] => [tx + width - i, ty + height]),
+            ...along(height).map((i): [number, number] => [tx, ty + height - i]),
+        ];
+
+        return corners.flatMap(([cx, cy]) => {
+            const [x, y] = this.corner(cx, cy);
+
+            return [x + glide.x, y + glide.y];
+        });
+    }
+
     /** Which side of a footprint the building in hand will face, and its doorstep. */
     private frontOf(type: string, area: TileArea, glide: { x: number; y: number }): Preview["front"] {
         const facing = this.facing;
@@ -294,7 +316,7 @@ export class BuildTool {
 
         const { settlement } = this.world();
         const cursor = { ...hover, width: 1, height: 1 };
-        const preview: Preview = { fills: [], dots: [], ghost: null, front: null };
+        const preview: Preview = { fills: [], dots: [], ghost: null, front: null, around: null };
 
         this.addGrid(preview, hover);
 
@@ -341,9 +363,11 @@ export class BuildTool {
                             : 0.35,
                 };
 
-                if (canTurn(this.tool.type)) {
-                    const glide = { x: this.ghost.x - target.x, y: this.ghost.y - target.y };
+                const glide = { x: this.ghost.x - target.x, y: this.ghost.y - target.y };
 
+                if (isOpen(this.tool.type)) {
+                    preview.around = this.outlineOf(area, glide);
+                } else if (canTurn(this.tool.type)) {
                     preview.front = this.frontOf(this.tool.type, area, glide);
                 }
 
@@ -376,11 +400,12 @@ export class BuildTool {
             }
 
             case "clear": {
-                const lifting = this.anchor ? this.keeping : this.isMarked(hover);
+                const lifting = this.anchor ? this.keeping : this.isOverMarked(hover);
+                const { tx, ty } = lifting ? this.aim(hover) : hover;
 
                 this.fill(
                     preview,
-                    { tx: hover.tx - 1, ty: hover.ty - 1, width: 3, height: lifting ? 5 : 3 },
+                    { tx: tx - 1, ty: ty - 1, width: 3, height: 3 },
                     lifting ? VALID : CLEARING,
                     0.35,
                 );

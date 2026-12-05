@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.15.1: Easier handling
+
+- **Sprung pines** can be marked with the clearing tool, and woodcutters take those first
+- **Calling off a clearing** keeps the tool the same size
+- **Hovering and clicking buildings** follows their drawn shape, with the front one winning, and a rim shows which is meant
+- **Fields, the campfire, woodpiles, totems, cooking pots, Flux jars, ward stones and the Great Cairn** are reached from any side
+- **Slain beasts** leave a body, then bones; what grew on them stays
+
+Saves from v0.15.0 still load.
+
 ## v0.15.0: The great beasts
 
 ### Six marked beasts

@@ -5,8 +5,9 @@ import { DISTRICT } from "../chaos/heat";
 import { reachOf } from "../chaos/outbreaks";
 import type { Season } from "../content/palette";
 import { saveGame, type World } from "../settlement/world";
-import { tileOf, type Tile, type TileArea } from "../settlement/tiles";
-import { tileFrom } from "../settlement/settlement";
+import { tileKey, tileOf, type Tile, type TileArea } from "../settlement/tiles";
+import { fluxHeld } from "../settlement/flux";
+import { tileFrom, type Building } from "../settlement/settlement";
 import { CHUNK_PX, type ChunkData } from "../world/chunk";
 import { smooth } from "../world/math";
 import { mountainLift, MAX_LIFT } from "../world/relief";
@@ -17,7 +18,7 @@ import { BuildTool, type Preview } from "./buildTool";
 import { Camera } from "./camera";
 import { CloudLayer } from "./effects/cloud";
 import { RiftLayer } from "./effects/rifts";
-import { animationFrames, frameAt } from "./canvasSprites";
+import { animationFrames } from "./canvasSprites";
 import { ChunkView } from "./chunkView";
 import { RIFT_ONSET } from "./colorize";
 import {
@@ -36,7 +37,8 @@ import { WeatherEffects } from "./effects/weather";
 import { StandingLayer } from "./layers";
 import { buildingLights } from "./lights";
 import { pixiApp } from "./pixiApp";
-import { buildScene, type Drawable } from "./scene";
+import { buildingPicture, buildScene, type Drawable } from "./scene";
+import { covers, rimOf } from "./silhouette";
 import { canvasTexture } from "./textures";
 
 export interface RenderSettings {
@@ -105,6 +107,8 @@ function createLayers() {
     const cloud = new CloudLayer();
     const rifts = new RiftLayer();
     const ghost = new Sprite();
+    const chosen = new Sprite();
+    const hovered = new Sprite();
     const pointer = new Graphics();
     const flat = new Container();
     const cast = new Container();
@@ -114,7 +118,7 @@ function createLayers() {
     const vignette = new Sprite(effectTextures().vignette);
 
     screen.addChild(world, weather.shade, lighting.overlay, lighting.halos, weather.air, vignette);
-    overlay.addChild(marks, ghost, pointer);
+    overlay.addChild(marks, chosen, hovered, ghost, pointer);
 
     return {
         screen,
@@ -131,6 +135,8 @@ function createLayers() {
         cloud,
         rifts,
         ghost,
+        chosen,
+        hovered,
         pointer,
         lighting,
         weather,
@@ -428,26 +434,41 @@ export class WorldRenderer {
         }
     }
 
-    /** The building whose picture, or ground, lies under a point of the view. */
+    /** Where the picture of a building stands on screen, in world pixels. */
+    private standingPicture(building: Building, held: Map<number, number>) {
+        const { image, x, footY } = buildingPicture(building, this.time, held);
+
+        return {
+            image,
+            left: x - image.width / 2,
+            top: footY - this.groundLift(x, footY) - image.height + 3,
+            foot: footY,
+        };
+    }
+
+    /**
+     * The building under a point of the view: the frontmost one actually drawn
+     * there, or failing that the one whose ground is pointed at.
+     */
     buildingAt(viewX: number, viewY: number): number | null {
         const { x, y, zoom } = this.camera;
         const worldX = x + (viewX - this.host.clientWidth / 2) / zoom;
         const worldY = y + (viewY - this.host.clientHeight / 2) / zoom;
+        const held = fluxHeld(this.world);
         let front: { id: number; foot: number } | null = null;
 
         for (const building of this.world.settlement.buildings.values()) {
-            const centre = (building.tx + building.width / 2) * TILE;
-            const foot = (building.ty + building.height) * TILE - 2;
-            const image = frameAt(building.type, 0, { variant: building.facing });
-            const bottom = foot - this.groundLift(centre, foot) + 3;
-
-            // The edges of a picture are mostly air, so they do not count.
+            // Far off pictures are not worth looking into.
             if (
-                Math.abs(worldX - centre) < image.width / 2 - 4 &&
-                worldY < bottom &&
-                worldY > bottom - image.height + 8 &&
-                (!front || foot > front.foot)
+                Math.abs(worldX - (building.tx + building.width / 2) * TILE) > 80 ||
+                Math.abs(worldY - (building.ty + building.height) * TILE) > 200
             ) {
+                continue;
+            }
+
+            const { image, left, top, foot } = this.standingPicture(building, held);
+
+            if ((!front || foot > front.foot) && covers(image, worldX - left, worldY - top)) {
                 front = { id: building.id, foot };
             }
         }
@@ -459,6 +480,21 @@ export class WorldRenderer {
         const tile = this.tileAt(viewX, viewY);
 
         return this.world.settlement.buildingAt(tile.tx, tile.ty)?.id ?? null;
+    }
+
+    /** Draws a rim around a building's own shape, over anything standing in front of it. */
+    private rimBuilding(sprite: Sprite, id: number | null, color: string, alpha: number) {
+        const building = id === null ? undefined : this.world.settlement.buildings.get(id);
+
+        sprite.visible = !!building;
+
+        if (building) {
+            const { image, left, top } = this.standingPicture(building, fluxHeld(this.world));
+
+            sprite.texture = canvasTexture(rimOf(image, color));
+            sprite.position.set(left - 1, top - 1);
+            sprite.alpha = alpha;
+        }
     }
 
     private advance(delta: number) {
@@ -1122,6 +1158,7 @@ export class WorldRenderer {
      */
     private drawHover(marks: Graphics) {
         let clickable = false;
+        let pointed: number | null = null;
 
         if (this.pointer && !this.tool.active) {
             const { x, y } = this.pointer;
@@ -1144,14 +1181,23 @@ export class WorldRenderer {
                 this.ringBeast(marks, beast, 0xf8f2e6, 0.8);
             } else if (site !== null) {
                 this.ringSite(marks, site, 0.6);
-            } else if (building !== null) {
-                const { tx, ty, width, height } = this.world.settlement.buildings.get(building)!;
-                const left = tx * TILE;
-                const top = ty * TILE - this.groundLift(left + 8, ty * TILE + 8);
-
-                marks.rect(left - 1, top - 1, width * TILE + 2, height * TILE + 2);
-                marks.stroke({ color: 0xf8f2e6, alpha: 0.55, width: 1 });
             }
+
+            pointed = person === null && beast === null && site === null ? building : null;
+        }
+
+        // The remove tool works by the tile, so it rims whatever stands on that one.
+        if (this.pointer && this.tool.tool.kind === "demolish") {
+            const { tx, ty } = this.tileAt(this.pointer.x, this.pointer.y);
+
+            this.rimBuilding(
+                this.layers!.hovered,
+                this.world.settlement.buildingAt(tx, ty)?.id ?? null,
+                "#ff8a7a",
+                1,
+            );
+        } else {
+            this.rimBuilding(this.layers!.hovered, pointed, "#f8f2e6", 0.9);
         }
 
         const cursor = clickable ? "pointer" : "";
@@ -1195,6 +1241,12 @@ export class WorldRenderer {
             tile(key, 0xe27c40, 0.14);
         }
 
+        for (const { tx, ty, ordered } of this.world.beasts.growths) {
+            if (ordered) {
+                tile(tileKey(tx, ty), 0xe27c40, 0.14);
+            }
+        }
+
         if (this.tool.tool.kind === "build") {
             this.drawReach(marks, view);
         }
@@ -1219,14 +1271,7 @@ export class WorldRenderer {
             marks.stroke({ color: 0xff7ac8, alpha: 0.75, width: 1.5 });
         }
 
-        const looked =
-            this.settings.building === null ? undefined : settlement.buildings.get(this.settings.building);
-        const outline = looked && box(looked);
-
-        if (outline) {
-            marks.rect(outline.left - 1, outline.top - 1, outline.width + 2, outline.height + 2);
-            marks.stroke({ color: 0xfbd975, alpha: 0.9, width: 1.5 });
-        }
+        this.rimBuilding(this.layers!.chosen, this.settings.building, "#fbd975", 1);
     }
 
     private drawPreview(preview: Preview | null, view: View) {
@@ -1283,6 +1328,11 @@ export class WorldRenderer {
 
         if (preview.front) {
             this.drawFront(preview.front);
+        }
+
+        if (preview.around) {
+            pointer.poly(preview.around).stroke({ color: 0x2a1c2e, width: 3.5 });
+            pointer.poly(preview.around).stroke({ color: 0xfbd975, width: 1.5 });
         }
     }
 

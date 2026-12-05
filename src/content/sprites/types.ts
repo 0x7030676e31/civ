@@ -27,6 +27,8 @@ export interface SpriteDef {
      * "ground": stands on bare earth. "street": only on a road or foundation.
      */
     placement?: "foundation" | "ground" | "street";
+    /** Has no way in of its own: it can be walked up to from any side, whichever way it faces. */
+    open?: boolean;
     /** Where the entrance is, across from the middle of the footprint, in pixels. */
     door?: number;
     /** Windows, lamps and fires that shine at night. */

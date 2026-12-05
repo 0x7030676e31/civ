@@ -1,4 +1,4 @@
-import { BREED_IDS, BREEDS } from "../game/greatBeasts";
+import { BREED_IDS, BREEDS, type BreedId } from "../game/greatBeasts";
 import { flammable } from "../chaos/events";
 import { OUTBREAKS, type OutbreakKind } from "../chaos/outbreaks";
 import { FLUX_ROOM, INFUSABLE } from "../game/flux";
@@ -15,7 +15,7 @@ import {
     type Settlement,
     type Site,
 } from "./settlement";
-import type { Tile, TileArea } from "./tiles";
+import { tileCenter, type Tile, type TileArea } from "./tiles";
 import { World } from "./world";
 
 /** Words standing in the gallery, at a spot on the ground in world pixels. */
@@ -358,7 +358,27 @@ function greatBeasts(world: World, top: number, labels: Label[]): number {
         labels.push({ x: (tx + 0.5) * TILE, y: (ty + 2.4) * TILE, text });
     });
 
-    return top + 31;
+    const slain: [string, BreedId | undefined, string][] = [
+        ...BREED_IDS.map((breed): [string, BreedId, string] => [
+            BREEDS[breed].species,
+            breed,
+            BREEDS[breed].name,
+        ]),
+        ["deer", undefined, "Marked deer"],
+        ["boar", undefined, "Marked boar"],
+        ["wolf", undefined, "Marked wolf"],
+    ];
+
+    slain.forEach(([species, breed, name], index) => {
+        const tx = 5 + (index % 3) * 14;
+        const ty = top + 33 + Math.floor(index / 3) * 8;
+        const { x, y } = tileCenter(tx, ty);
+
+        world.wildlife.remains.push({ species, breed, x, y, flip: false, at: world.elapsed });
+        labels.push({ x: (tx + 0.5) * TILE, y: (ty + 2.4) * TILE, text: `${name}, slain` });
+    });
+
+    return top + 58;
 }
 
 /** Every kind of rift, half grown, and those that can be anchored once held. */

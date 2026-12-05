@@ -60,7 +60,7 @@ import { TerrainMap } from "./terrainMap";
 import { tileKey, type Tile, type TileArea } from "./tiles";
 import { findSite, foundVillage, siteClearing } from "./village";
 import { Beasts } from "./beasts";
-import { Wildlife, type BeastData, type Creature, type Surroundings } from "./wildlife";
+import { Wildlife, type BeastData, type Creature, type Remains, type Surroundings } from "./wildlife";
 import { razeWork } from "./work";
 
 const WATERS = ["lake", "shallows", "ocean", "deepOcean"];
@@ -137,6 +137,7 @@ export interface WorldData {
     beasts?: BeastData[];
     beastDue?: number;
     growths?: Growth[];
+    remains?: Remains[];
     crops?: Record<CropKind, CropKnowledge>;
     discovered?: DiscoveryId[];
     artifacts?: number;
@@ -246,6 +247,7 @@ export class World {
         this.beasts.seen = saved?.beastSeen ?? false;
         this.beasts.due = saved?.beastDue ?? Math.max(this.beasts.due, saved?.elapsed ?? 0);
         this.beasts.growths = saved?.growths?.map((growth) => ({ ...growth })) ?? [];
+        this.wildlife.remains = saved?.remains?.map((body) => ({ ...body })) ?? [];
         this.fish = spawnFish(this.terrain, this.site, this.rng);
 
         if (saved?.chaos) {
@@ -348,6 +350,7 @@ export class World {
             beastSeen: this.beasts.seen,
             beastDue: this.beasts.due,
             growths: this.beasts.growths,
+            remains: this.wildlife.remains,
         });
     }
 
@@ -635,7 +638,7 @@ export class World {
 
     /** Asks for ground to be cleared. */
     mark(tiles: Tile[]): number {
-        const marked = this.settlement.mark(tiles);
+        const marked = this.settlement.mark(tiles) + this.beasts.orderPines(tiles, true);
 
         if (marked) {
             this.checkHands();
@@ -644,9 +647,21 @@ export class World {
         return marked;
     }
 
+    /** Calls off the clearing of some tiles. */
+    unmark(tiles: Tile[]): number {
+        return this.settlement.unmark(tiles) + this.beasts.orderPines(tiles, false);
+    }
+
+    /** Whether the plants rooted on a tile have been asked to come down. */
+    isMarked({ tx, ty }: Tile): boolean {
+        return this.settlement.marked.has(tileKey(tx, ty)) || !!this.beasts.pineAt({ tx, ty })?.ordered;
+    }
+
     /** Warns when ordered work has nobody to do it. */
     private checkHands() {
-        const trees = [...this.settlement.orders.values()].some((order) => order.tree);
+        const trees =
+            [...this.settlement.orders.values()].some((order) => order.tree) ||
+            this.beasts.growths.some((growth) => growth.ordered);
         const building =
             this.settlement.plans.size > 0 ||
             [...this.settlement.buildings.values()].some((entry) => entry.site || entry.razing);

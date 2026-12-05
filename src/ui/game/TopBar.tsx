@@ -9,9 +9,10 @@ import { useLab } from "../lab/labStore";
 import { togglePanel, useGame } from "./gameStore";
 import { Tip, TipText } from "./Tooltip";
 
-const TABS: { id: "build" | "people" | "chaos" | "menu"; label: string; icon: string }[] = [
+const TABS: { id: "build" | "people" | "stores" | "chaos" | "menu"; label: string; icon: string }[] = [
     { id: "build", label: "Build", icon: "icon-build" },
     { id: "people", label: "People", icon: "icon-people" },
+    { id: "stores", label: "Stores", icon: "icon-stores" },
     {
         id: "chaos",
         label: "Chaos",
@@ -51,9 +52,12 @@ function Resources() {
         return null;
     }
 
-    const { stock, food, appetite, villagers, beds, free, insight, room } = snapshot;
+    const { stock, food, appetite, villagers, beds, free, insight, room, goods } = snapshot;
     const spilling = (name: Resource) => stock[name] > room[name] + 1;
-    const kept = (name: Resource) => `${name}: ${Math.floor(stock[name])} of ${room[name]} kept`;
+    // Only the foods actually held are worth listing.
+    const larder = goods
+        .filter((good) => good.value && good.amount)
+        .map((good) => `${good.name}: ${good.amount}, ${good.value!.toFixed(2)} food each`);
     const days = appetite ? food / appetite : 0;
 
     const item = (icon: string, value: string, title: string, lines: string[], warn = false) => (
@@ -91,10 +95,7 @@ function Resources() {
                 "icon-food",
                 `${Math.floor(food)} · ${days.toFixed(1)}d`,
                 "Food",
-                [
-                    ...FOODS.map(kept),
-                    `Eaten: ${Math.round(appetite)} a day, so it lasts ${days.toFixed(1)} days`,
-                ],
+                [...larder, `Eaten: ${Math.round(appetite)} a day, so it lasts ${days.toFixed(1)} days`],
                 days < 1 || FOODS.some(spilling),
             )}
             {item(

@@ -59,6 +59,78 @@ function returnFocus(signal: AbortSignal) {
     );
 }
 
+/**
+ * Drifting the view towards the pointer for as long as a side button or its key is
+ * held: hardly at all near the middle, and quickly at the edges.
+ */
+class Glide {
+    private holders = new Set<"button" | "key">();
+    private pointer: { x: number; y: number } | null = null;
+
+    constructor(
+        private view: HTMLElement,
+        private renderer: WorldRenderer,
+    ) {}
+
+    aim(x: number, y: number) {
+        this.pointer = { x, y };
+        this.steer();
+    }
+
+    hold(holder: "button" | "key", x?: number, y?: number) {
+        this.holders.add(holder);
+        gameStore.getState().set({ follow: false });
+
+        if (x !== undefined && y !== undefined) {
+            this.pointer = { x, y };
+        }
+
+        this.steer();
+    }
+
+    release(holder: "button" | "key") {
+        this.holders.delete(holder);
+        this.steer();
+    }
+
+    stop() {
+        this.holders.clear();
+        this.steer();
+    }
+
+    private steer() {
+        if (!this.holders.size || !this.pointer) {
+            this.renderer.camera.glide = { x: 0, y: 0 };
+
+            return;
+        }
+
+        const half = { x: this.view.clientWidth / 2, y: this.view.clientHeight / 2 };
+        const away = { x: (this.pointer.x - half.x) / half.x, y: (this.pointer.y - half.y) / half.y };
+        const length = Math.hypot(away.x, away.y) || 1;
+        const speed = Math.max(0, Math.min(1, length) - 0.08) * GLIDE;
+
+        this.renderer.camera.glide = { x: (away.x / length) * speed, y: (away.y / length) * speed };
+    }
+}
+
+/**
+ * Browsers that keep the side buttons to themselves would walk out of the game. A
+ * spare entry in the history takes the step instead, and is put back each time.
+ */
+function stayPut(signal: AbortSignal) {
+    const guard = () => {
+        if (!(history.state as { civ?: boolean } | null)?.civ) {
+            history.pushState({ civ: true }, "");
+        }
+    };
+
+    // Browsers ignore entries added before the player has touched the page.
+    window.addEventListener("pointerdown", guard, { signal });
+    window.addEventListener("keydown", guard, { signal });
+    window.addEventListener("popstate", () => history.pushState({ civ: true }, ""), { signal });
+}
+
 /** Takes up whatever is under the pointer as the thing to build, like an eyedropper. */
 function pickUp(renderer: WorldRenderer, viewX: number, viewY: number) {
     const { settlement } = renderer.world;
@@ -69,6 +141,9 @@ function pickUp(renderer: WorldRenderer, viewX: number, viewY: number) {
     const road = settlement.roadTier(tx, ty);
     const floor = settlement.floorTier(tx, ty);
 
+    // The build panel comes up whatever was clicked, turned to its page if it is something buildable.
+    gameStore.getState().set({ panel: "build" });
+
     if (building && BUILDING_RULES[building.type] && known(rulesFor(building.type).era)) {
         gameStore.getState().set({ category: rulesFor(building.type).category });
         pickTool({ kind: "build", type: building.type });
@@ -78,10 +153,6 @@ function pickUp(renderer: WorldRenderer, viewX: number, viewY: number) {
     } else if (floor && known(surfaceOf("floor", floor).era)) {
         gameStore.getState().set({ category: "floors" });
         pickTool({ kind: "foundation", tier: floor });
-    } else {
-        playSfx("ui-error");
-
-        return;
     }
 
     playSfx("ui-click");
@@ -93,25 +164,8 @@ function pickUp(renderer: WorldRenderer, viewX: number, viewY: number) {
  * the middle button picks up what it points at; a side button held glides towards
  * the pointer.
  */
-function attachPointer(view: HTMLElement, renderer: WorldRenderer, signal: AbortSignal) {
+function attachPointer(view: HTMLElement, renderer: WorldRenderer, glide: Glide, signal: AbortSignal) {
     let panning: { x: number; y: number; moved: number; button: number } | null = null;
-    let gliding = false;
-
-    const steerTowards = (x: number, y: number) => {
-        const half = { x: view.clientWidth / 2, y: view.clientHeight / 2 };
-        const away = { x: (x - half.x) / half.x, y: (y - half.y) / half.y };
-        const distance = Math.min(1, Math.hypot(away.x, away.y));
-        // Hardly at all near the middle, and quickly at the edges.
-        const speed = Math.max(0, distance - 0.08) * GLIDE;
-        const length = Math.hypot(away.x, away.y) || 1;
-
-        renderer.camera.glide = { x: (away.x / length) * speed, y: (away.y / length) * speed };
-    };
-
-    const stopGliding = () => {
-        gliding = false;
-        renderer.camera.glide = { x: 0, y: 0 };
-    };
 
     view.addEventListener(
         "pointerdown",
@@ -125,9 +179,7 @@ function attachPointer(view: HTMLElement, renderer: WorldRenderer, signal: Abort
 
             if (SIDE.includes(event.button)) {
                 event.preventDefault();
-                gliding = true;
-                gameStore.getState().set({ follow: false });
-                steerTowards(event.offsetX, event.offsetY);
+                glide.hold("button", event.offsetX, event.offsetY);
             } else if (event.button === MIDDLE) {
                 event.preventDefault();
                 pickUp(renderer, event.offsetX, event.offsetY);
@@ -161,18 +213,15 @@ function attachPointer(view: HTMLElement, renderer: WorldRenderer, signal: Abort
                 }
             }
 
-            if (gliding) {
-                steerTowards(event.offsetX, event.offsetY);
-            }
-
+            glide.aim(event.offsetX, event.offsetY);
             renderer.pointer = { x: event.offsetX, y: event.offsetY };
         },
         { signal },
     );
 
     const finish = (event: PointerEvent) => {
-        if (gliding) {
-            stopGliding();
+        if (SIDE.includes(event.button)) {
+            glide.release("button");
 
             return;
         }
@@ -220,7 +269,7 @@ function attachPointer(view: HTMLElement, renderer: WorldRenderer, signal: Abort
                     event.preventDefault();
 
                     if (type === "mouseup") {
-                        stopGliding();
+                        glide.release("button");
                     }
                 }
             },
@@ -228,7 +277,7 @@ function attachPointer(view: HTMLElement, renderer: WorldRenderer, signal: Abort
         );
     }
 
-    window.addEventListener("blur", stopGliding, { signal });
+    window.addEventListener("blur", () => glide.stop(), { signal });
     view.addEventListener(
         "wheel",
         (event) => {
@@ -259,6 +308,7 @@ function commandFor(action: ActionId, renderer: WorldRenderer): () => void {
             return () => set({ tool: { kind: "demolish" } });
         case "build":
         case "people":
+        case "stores":
         case "chaos":
         case "menu":
             return () => togglePanel(action);
@@ -307,9 +357,15 @@ function back() {
     }
 }
 
-/** Number keys pick from the page of the build panel last looked at. */
+/** While building, number keys pick from the page of the build panel last looked at. */
 function pickNumbered(code: string): (() => void) | null {
     const state = gameStore.getState();
+    const building = state.panel === "build" || ["build", "road", "foundation"].includes(state.tool.kind);
+
+    if (!building) {
+        return null;
+    }
+
     const entry = /^Digit[1-9]$/.test(code)
         ? entriesOf(state.category)[Number(code.slice(5)) - 1]
         : undefined;
@@ -317,7 +373,7 @@ function pickNumbered(code: string): (() => void) | null {
     return entry && entry.era <= (state.snapshot?.era ?? 1) ? () => pickTool(entry.tool) : null;
 }
 
-function attachKeyboard(renderer: WorldRenderer, signal: AbortSignal) {
+function attachKeyboard(renderer: WorldRenderer, glide: Glide, signal: AbortSignal) {
     const held = new Map<string, [number, number]>();
 
     const steer = () => {
@@ -346,6 +402,13 @@ function attachKeyboard(renderer: WorldRenderer, signal: AbortSignal) {
 
             // While a box covers the screen only closing it is of any use.
             if (panel && MODAL.includes(panel) && event.code !== "Escape" && action !== "menu") {
+                return;
+            }
+
+            if (action === "glide") {
+                event.preventDefault();
+                glide.hold("key");
+
                 return;
             }
 
@@ -385,6 +448,10 @@ function attachKeyboard(renderer: WorldRenderer, signal: AbortSignal) {
         (event) => {
             renderer.camera.boost = event.shiftKey ? 2.2 : 1;
 
+            if (actionFor(labStore.getState().bindings, event.code) === "glide") {
+                glide.release("key");
+            }
+
             if (held.delete(event.code)) {
                 steer();
             }
@@ -407,8 +474,11 @@ function attachKeyboard(renderer: WorldRenderer, signal: AbortSignal) {
 export function attachControls(view: HTMLElement, renderer: WorldRenderer) {
     const listeners = new AbortController();
 
-    attachPointer(view, renderer, listeners.signal);
-    attachKeyboard(renderer, listeners.signal);
+    const glide = new Glide(view, renderer);
+
+    attachPointer(view, renderer, glide, listeners.signal);
+    attachKeyboard(renderer, glide, listeners.signal);
+    stayPut(listeners.signal);
     returnFocus(listeners.signal);
 
     renderer.tool.onEffect = playSfx;

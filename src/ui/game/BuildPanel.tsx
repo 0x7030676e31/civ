@@ -66,6 +66,16 @@ function Card({ entry }: { entry: Entry }) {
     const locked = entry.era > era;
     const { cost } = entry.surface ?? rulesFor(entry.id);
 
+    // What lies more than an age ahead is not yet imagined.
+    if (entry.era > era + 1) {
+        return (
+            <span className="btn card-btn locked unimagined">
+                <span className="mystery">?</span>
+                <span className="name">Unknown</span>
+            </span>
+        );
+    }
+
     return (
         <Tip content={<EntryTip entry={entry} />}>
             <button
@@ -191,8 +201,8 @@ export function BuildPanel() {
                     return own.length ? (
                         <div className={`era-column ${age.id > era ? "locked" : ""}`} key={age.id}>
                             <span className="era-title">
-                                <SpriteCanvas id={age.icon} scale={1} />
-                                {age.numeral} · {age.name}
+                                {age.id > era + 1 ? null : <SpriteCanvas id={age.icon} scale={1} />}
+                                {age.numeral} · {age.id > era + 1 ? "???" : age.name}
                             </span>
                             <div className="row cards-row">
                                 {own.map((entry) => (

@@ -32,8 +32,11 @@ const MOUSE: [string, string][] = [
     ["Left click", "Use the tool, or look at a person, building or outbreak"],
     ["Left or right drag", "Move around"],
     ["Right click", "Put the tool away"],
-    ["Middle click", "Take up what is pointed at as the thing to build"],
-    ["Hold a side button", "Glide towards the pointer, faster the farther from the middle"],
+    ["Middle click", "Open the build panel, taking up whatever is pointed at"],
+    [
+        "Hold a side button",
+        "Glide towards the pointer (Firefox from version 162; the glide key works always)",
+    ],
     ["Wheel", "Zoom"],
 ];
 

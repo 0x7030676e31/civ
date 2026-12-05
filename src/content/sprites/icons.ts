@@ -1,3 +1,5 @@
+import { RESOURCE_NAMES, RESOURCES } from "../../game/resources";
+import { goodGrid } from "../../render/art/goods";
 import { surfaceSwatch } from "../../render/art/swatches";
 import { parseGrid } from "../../render/pixels";
 import type { SpriteDef } from "./types";
@@ -16,8 +18,39 @@ function swatch(kind: "road" | "floor", tier: number, name: string): SpriteDef {
     };
 }
 
+/** A picture of each of the goods. */
+const goods: SpriteDef[] = RESOURCES.map((resource) => ({
+    id: `good-${resource}`,
+    name: RESOURCE_NAMES[resource],
+    kind: "icon",
+    fps: 1,
+    build: () => ({ idle: [goodGrid(resource)] }),
+}));
+
 /** Icons for the HUD: small ones authored by hand, and samples of each surface. */
 export const ICON_SPRITES: SpriteDef[] = [
+    ...goods,
+    icon("icon-shut", "Shut", [
+        "...kkkk...",
+        "..kWWWWk..",
+        "..kWkkWk..",
+        ".kkWkkWkk.",
+        ".kYYYYYYk.",
+        ".kYYkkYYk.",
+        ".kEEkkEEk.",
+        ".kEEEEEEk.",
+        ".kkkkkkkk.",
+    ]),
+    icon("icon-stores", "Stores", [
+        ".kkkkkk.",
+        "kNNNNNNk",
+        "kkkkkkkk",
+        "kNkNNkNk",
+        "kNNYYNNk",
+        "kNkNNkNk",
+        "kNNNNNNk",
+        ".kkkkkk.",
+    ]),
     icon("icon-wood", "Wood", [
         "........",
         ".kkkkkk.",

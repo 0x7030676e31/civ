@@ -12,7 +12,7 @@ import type { Villager } from "./people";
 import { DISTRICT } from "../chaos/heat";
 import type { World } from "./world";
 import type { Creature } from "./wildlife";
-import { CROPS } from "../game/crops";
+import { CROPS, GRAINS } from "../game/crops";
 import { Beasts } from "./beasts";
 import { inGrace } from "../game/calendar";
 
@@ -468,7 +468,9 @@ function farm(world: World, villager: Villager): Decision {
             ...simple(`Harvesting ${crop.name.toLowerCase()}`, standBy(world, ripe), 5, () => {
                 if (ripe.crop!.loads > 0) {
                     const milled =
-                        crop.resource === "grain" && world.settlement.finished("windmill").length ? 2 : 0;
+                        GRAINS.includes(crop.resource) && world.settlement.finished("windmill").length
+                            ? 2
+                            : 0;
                     const amount = Math.max(1, Math.round(crop.load * world.fieldFit(ripe))) + milled;
 
                     ripe.crop!.loads--;

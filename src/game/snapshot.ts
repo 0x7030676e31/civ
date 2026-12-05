@@ -5,7 +5,7 @@ import { homes } from "../settlement/work";
 import type { Message, Requirement, World } from "../settlement/world";
 import { JOBS, type Job } from "./jobs";
 import { foodIn, RESOURCES, type Cost, type Stock } from "./resources";
-import { buildingInfo, type BuildingInfo } from "./buildingInfo";
+import { buildingInfo, goodsOf, type BuildingInfo, type Good } from "./buildingInfo";
 import type { Season } from "../content/palette";
 
 export interface VillagerInfo {
@@ -92,6 +92,7 @@ export interface Snapshot {
     building: BuildingInfo | null;
     /** How much of each goods there is room to keep. */
     room: Stock;
+    goods: Good[];
     /** Orders still waiting to be carried out. */
     pending: { trees: number; boulders: number; tiles: number };
     clock: string;
@@ -147,6 +148,7 @@ export function takeSnapshot(world: World, buildings: string[], selected: number
         canAdvance: world.canAdvance,
         daylight: world.sky.daylightHours,
         building: selected === null ? null : buildingInfo(world, selected),
+        goods: goodsOf(world),
         room: Object.fromEntries(RESOURCES.map((resource) => [resource, world.capacity(resource)])) as Stock,
         pending: {
             trees: orders.filter((order) => order.tree).length,

@@ -1,97 +1,10 @@
-import type { FieldInfo, StoreInfo } from "../../game/buildingInfo";
 import { eraOf } from "../../game/eras";
 import type { World } from "../../settlement/world";
 import { SpriteCanvas } from "../SpriteCanvas";
 import { playSfx } from "../lab/audioBridge";
-import { costText } from "./BuildPanel";
+import { CropSlots, StoreSlots } from "./Slots";
 import { useGame } from "./gameStore";
 import { Tip, TipText } from "./Tooltip";
-
-/** What a storehouse keeps, and the way to a bigger one. */
-function StoreControls({ world, id, store }: { world: World; id: number; store: StoreInfo }) {
-    return (
-        <>
-            <b>
-                Keeps {store.slots === 1 ? "one kind" : `${store.slots} kinds`} of goods, {store.capacity} of
-                each
-            </b>
-            <div className="choices">
-                {store.goods.map((good) => (
-                    <button
-                        key={good.id}
-                        className={`btn sm good ${good.kept ? "active" : "ghost"}`}
-                        onClick={() => playSfx(world.chooseGoods(id, good.id) ? "ui-click" : "ui-error")}
-                    >
-                        <span>{good.id}</span>
-                        <span className={`num ${good.amount > good.room ? "warn" : "dim"}`}>
-                            {good.amount}/{good.room}
-                        </span>
-                    </button>
-                ))}
-            </div>
-            {store.upgrade && !store.upgrading ? (
-                <Tip
-                    content={
-                        <TipText title={store.upgrade.name}>
-                            <span>
-                                {store.upgrade.slots} kinds of goods, {store.upgrade.capacity} of each
-                            </span>
-                            <span>Costs {costText(store.upgrade.cost)}</span>
-                            {store.upgrade.block ? <span className="warn">{store.upgrade.block}</span> : null}
-                        </TipText>
-                    }
-                >
-                    <button
-                        className="btn sm"
-                        disabled={!!store.upgrade.block}
-                        onClick={() => playSfx(world.upgrade(id) ? "place-building" : "ui-error")}
-                    >
-                        Enlarge · {costText(store.upgrade.cost)}
-                    </button>
-                </Tip>
-            ) : null}
-        </>
-    );
-}
-
-/** What a field grows, and what else it could. */
-function FieldControls({ world, id, field }: { world: World; id: number; field: FieldInfo }) {
-    return (
-        <>
-            <span>{field.state}</span>
-            <b>Sow</b>
-            <div className="choices">
-                {field.crops.map((crop) => (
-                    <Tip
-                        key={crop.id}
-                        block
-                        content={
-                            <TipText title={crop.name}>
-                                <span>{crop.about}</span>
-                                <span>On this ground it yields {Math.round(crop.fit * 100)}%</span>
-                                {crop.locked ? <span className="warn">{crop.locked}</span> : null}
-                                {crop.chosen ? null : (
-                                    <span className="dim">Sowing it loses what stands</span>
-                                )}
-                            </TipText>
-                        }
-                    >
-                        <button
-                            className={`btn sm good ${crop.chosen ? "active" : "ghost"}`}
-                            disabled={!!crop.locked}
-                            onClick={() => playSfx(world.sow(id, crop.id) ? "ui-click" : "ui-error")}
-                        >
-                            <span>{crop.name}</span>
-                            <span className={`num ${crop.fit < 0.8 ? "warn" : "dim"}`}>
-                                {Math.round(crop.fit * 100)}%
-                            </span>
-                        </button>
-                    </Tip>
-                ))}
-            </div>
-        </>
-    );
-}
 
 /** Everything about the building that has been clicked, and what can be done with it. */
 export function BuildingCard({ world }: { world: World }) {
@@ -184,8 +97,8 @@ export function BuildingCard({ world }: { world: World }) {
                 ))}
             </dl>
 
-            {info.store ? <StoreControls world={world} id={info.id} store={info.store} /> : null}
-            {info.field ? <FieldControls world={world} id={info.id} field={info.field} /> : null}
+            {info.store ? <StoreSlots key={info.id} world={world} id={info.id} store={info.store} /> : null}
+            {info.field ? <CropSlots key={info.id} world={world} id={info.id} field={info.field} /> : null}
 
             <div className="row">
                 {info.site ? (
@@ -204,9 +117,14 @@ export function BuildingCard({ world }: { world: World }) {
                     </button>
                 ) : null}
                 {info.type === "campfire" ? (
-                    <button className="btn sm" onClick={() => set({ panel: "era" })}>
-                        Eras
-                    </button>
+                    <>
+                        <button className="btn sm" onClick={() => set({ panel: "era" })}>
+                            Eras
+                        </button>
+                        <button className="btn sm" onClick={() => set({ panel: "stores" })}>
+                            Stores
+                        </button>
+                    </>
                 ) : null}
                 <Tip
                     content={

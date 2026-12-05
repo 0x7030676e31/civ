@@ -1,7 +1,10 @@
-import type { Cost, Resource } from "./resources";
+import { FOODS, type Cost, type Resource } from "./resources";
+
+/** The most places any storehouse can come to have. */
+export const MOST_SLOTS = 4;
 
 /** Goods that need somewhere to be kept. Knowledge and Flux look after themselves. */
-export const STORABLE: Resource[] = ["wood", "stone", "berries", "grain", "roots", "fish", "meat"];
+export const STORABLE: Resource[] = ["wood", "stone", ...FOODS];
 
 export interface StoreLevel {
     level: number;
@@ -29,11 +32,9 @@ export const CAMP_PILE = 40;
 /** Extra room for wood on a woodpile, and for harvests in a granary. */
 export const WOODPILE_ROOM = 60;
 export const GRANARY_ROOM = 50;
-export const GRANARY_GOODS: Resource[] = ["grain", "roots"];
-
-const FOODSTUFF: Resource[] = ["berries", "grain", "roots", "fish", "meat"];
+export const GRANARY_GOODS: Resource[] = ["grain", "roots", "barley", "pumpkin", "maize", "rice"];
 
 /** Share of whatever is left lying outside that is lost in a day. */
 export function spoilRate(resource: Resource): number {
-    return FOODSTUFF.includes(resource) ? 0.4 : 0.15;
+    return FOODS.includes(resource) ? 0.4 : 0.15;
 }

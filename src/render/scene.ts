@@ -1,5 +1,9 @@
 import { reachOf } from "../chaos/outbreaks";
+import { CROPS, type CropKind } from "../game/crops";
 import { STORABLE } from "../game/storage";
+import { inUse } from "../settlement/settlement";
+import type { Tile } from "../settlement/tiles";
+import { wildFrames } from "./art/crops";
 import { pulseOf } from "./pulse";
 import type { Season } from "../content/palette";
 import { hash01 } from "../core/rng";
@@ -12,7 +16,7 @@ import { beastFrame } from "./beastEyes";
 import { animationFrames, frameAt, gridToCanvas } from "./canvasSprites";
 import { heartFrames, sproutGrid } from "./art/chaosArt";
 import { scaffold } from "./art/buildings";
-import { blazeFrames, bundleGrid } from "./art/goods";
+import { blazeFrames, bundleGrid, goodGrid } from "./art/goods";
 import { parseGrid } from "./pixels";
 
 /** Something to draw this frame. */
@@ -587,27 +591,106 @@ function addOrders(scene: Scene, world: World, time: number) {
     }
 }
 
-/** Whatever has no room lies in heaps about the campfire. */
-function addHeaps(scene: Scene, world: World) {
-    const [fire] = world.settlement.finished("campfire");
+const badges = new Map<string, HTMLCanvasElement>();
 
-    if (!fire) {
-        return;
+/** A little plaque showing one of the goods, rimmed by how its room stands. */
+function badge(resource: Resource | null, state: "fine" | "full" | "over") {
+    const key = `${resource}:${state}`;
+    let image = badges.get(key);
+
+    if (!image) {
+        image = document.createElement("canvas");
+        image.width = 13;
+        image.height = 12;
+
+        const context = image.getContext("2d")!;
+
+        context.fillStyle = { fine: "#2e1f2e", full: "#f3aa51", over: "#dc5046" }[state];
+        context.fillRect(0, 0, 13, 12);
+        context.fillStyle = "#c6bdbb";
+        context.fillRect(1, 1, 11, 10);
+
+        if (resource) {
+            context.drawImage(gridToCanvas(goodGrid(resource)), 1, 2);
+        } else {
+            context.fillStyle = "#655b69";
+            context.fillRect(4, 5, 5, 2);
+        }
+
+        badges.set(key, image);
     }
 
-    let placed = 0;
+    return image;
+}
 
-    for (const resource of STORABLE) {
-        const heaps = Math.min(4, Math.ceil((world.stock[resource] - world.capacity(resource)) / 15));
+function roomState(world: World, resource: Resource) {
+    const over = world.stock[resource] - world.capacity(resource);
 
-        for (let i = 0; i < heaps; i++, placed++) {
-            scene.ground.push({
-                image: bundleImage(resource),
-                x: (fire.tx + fire.width) * TILE + 6 + (placed % 5) * 9 + (Math.floor(placed / 5) % 2) * 4,
-                footY: (fire.ty + fire.height) * TILE - 6 + Math.floor(placed / 5) * 6,
-                flat: true,
-            });
+    return over > 1 ? "over" : over > -5 ? "full" : "fine";
+}
+
+/** Marks on buildings showing what they hold and whether they are full, kept within their walls. */
+function addBadges(scene: Scene, world: World, time: number) {
+    for (const building of world.settlement.buildings.values()) {
+        if (!inUse(building)) {
+            continue;
         }
+
+        let shown: [Resource | null, "fine" | "full" | "over"][] = [];
+
+        if (building.store) {
+            shown = building.store.goods.map((good) => [good, good ? roomState(world, good) : "fine"]);
+        } else if (building.type === "woodpile" && roomState(world, "wood") !== "fine") {
+            shown = [["wood", roomState(world, "wood")]];
+        } else if (building.type === "campfire") {
+            // The campfire only speaks up about whatever is lying outside, one thing at a time.
+            const spilling = STORABLE.filter((good) => roomState(world, good) === "over");
+
+            if (spilling.length) {
+                shown = [[spilling[Math.floor(time / 1.5) % spilling.length]!, "over"]];
+            }
+        } else if (building.crop) {
+            const crop = CROPS[building.crop.kind ?? "wheat"];
+
+            shown = [[crop.resource, building.crop.loads ? "full" : "fine"]];
+        }
+
+        const centre = (building.tx + building.width / 2) * TILE;
+        const footY = (building.ty + building.height) * TILE - 1;
+
+        shown.forEach(([resource, state], index) => {
+            scene.air.push({
+                image: badge(resource, state),
+                x: centre + (index - (shown.length - 1) / 2) * 12,
+                footY,
+                altitude: building.crop ? 0 : 1,
+            });
+        });
+    }
+}
+
+const wild = new Map<CropKind, HTMLCanvasElement[]>();
+
+/** The wild patches of crops that have been heard of. */
+function addPatches(scene: Scene, world: World, time: number) {
+    for (const [kind, tile] of Object.entries(world.patches) as [CropKind, Tile][]) {
+        let frames = wild.get(kind);
+
+        if (!frames) {
+            frames = wildFrames(kind).map((grid) => gridToCanvas(grid));
+            wild.set(kind, frames);
+        }
+
+        const x = (tile.tx + 0.5) * TILE;
+        const footY = (tile.ty + 1) * TILE;
+
+        scene.ground.push({ image: frames[Math.floor(time * 3) % frames.length]!, x, footY, flat: true });
+        scene.air.push({
+            image: badge(CROPS[kind].resource, "full"),
+            x,
+            footY,
+            altitude: 20 + Math.sin(time * 3) * 2,
+        });
     }
 }
 
@@ -619,7 +702,8 @@ export function buildScene(world: World, time: number, selected: number | null):
     addPeople(scene, world, time, selected);
     addCreatures(scene, world, time);
     addOutbreaks(scene, world, time);
-    addHeaps(scene, world);
+    addPatches(scene, world, time);
+    addBadges(scene, world, time);
 
     for (const fish of world.fish) {
         if (!isFrozen(world.terrain, fish.x, fish.y, world.season)) {

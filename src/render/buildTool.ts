@@ -104,6 +104,8 @@ export class BuildTool {
 
                 if (!built && !world.canAfford(this.tool.type)) {
                     world.log("Not enough materials for that yet.", "bad");
+                } else if (!built && !world.inReach(footprintAt(this.tool.type, tile))) {
+                    world.log("Too far out: build closer to what already stands.", "bad");
                 }
 
                 this.onEffect(built ? "place-building" : "ui-error");
@@ -244,7 +246,9 @@ export class BuildTool {
 
                 for (let ty = area.ty; ty < area.ty + area.height; ty++) {
                     for (let tx = area.tx; tx < area.tx + area.width; tx++) {
-                        const color = settlement.canBuildOn(tx, ty, this.tool.type) ? VALID : INVALID;
+                        const fine =
+                            settlement.canBuildOn(tx, ty, this.tool.type) && this.world().inReach(area);
+                        const color = fine ? VALID : INVALID;
 
                         this.fill(preview, { tx, ty, width: 1, height: 1 }, color);
                     }
@@ -266,7 +270,9 @@ export class BuildTool {
                     x: this.ghost.x,
                     footY: this.ghost.y,
                     alpha:
-                        settlement.canBuild(area, this.tool.type) && this.world().canAfford(this.tool.type)
+                        settlement.canBuild(area, this.tool.type) &&
+                        this.world().inReach(area) &&
+                        this.world().canAfford(this.tool.type)
                             ? 0.72 + Math.sin(time * 5) * 0.08
                             : 0.35,
                 };

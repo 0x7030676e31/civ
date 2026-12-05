@@ -4,6 +4,10 @@ export const RESOURCES = [
     "berries",
     "grain",
     "roots",
+    "barley",
+    "pumpkin",
+    "maize",
+    "rice",
     "fish",
     "meat",
     "knowledge",
@@ -13,7 +17,46 @@ export const RESOURCES = [
 export type Resource = (typeof RESOURCES)[number];
 
 /** What people can eat, in the order it is eaten: what keeps worst goes first. */
-export const FOODS: Resource[] = ["berries", "fish", "meat", "roots", "grain"];
+export const FOODS: Resource[] = [
+    "berries",
+    "fish",
+    "meat",
+    "pumpkin",
+    "maize",
+    "roots",
+    "rice",
+    "barley",
+    "grain",
+];
+
+/** How far one unit of each food goes. */
+export const FOOD_VALUE: Partial<Record<Resource, number>> = {
+    berries: 0.7,
+    fish: 1.1,
+    meat: 1.5,
+    pumpkin: 0.8,
+    maize: 1.1,
+    roots: 0.9,
+    rice: 1.35,
+    barley: 1,
+    grain: 1.2,
+};
+
+export const RESOURCE_NAMES: Record<Resource, string> = {
+    wood: "Wood",
+    stone: "Stone",
+    berries: "Berries",
+    grain: "Wheat",
+    roots: "Turnips",
+    barley: "Barley",
+    pumpkin: "Pumpkins",
+    maize: "Maize",
+    rice: "Rice",
+    fish: "Fish",
+    meat: "Meat",
+    knowledge: "Knowledge",
+    flux: "Flux",
+};
 
 export type Stock = Record<Resource, number>;
 
@@ -22,7 +65,7 @@ export function emptyStock(): Stock {
 }
 
 export function foodIn(stock: Stock): number {
-    return FOODS.reduce((sum, food) => sum + stock[food], 0);
+    return FOODS.reduce((sum, food) => sum + stock[food] * FOOD_VALUE[food]!, 0);
 }
 
 /** Building materials. */
@@ -68,7 +111,7 @@ export const BUILDING_RULES: Record<string, BuildingRules> = {
     "round-hut": rules(2, "homes", 20, 3, "A home for 4", 4),
     cottage: rules(3, "homes", 30, 13, "A home for 6", 6),
 
-    "crop-plot": rules(1, "food", 8, 0, "A field. Click it to choose what grows there"),
+    "crop-plot": rules(1, "food", 8, 0, "A field. Click it to choose what is sown there"),
     granary: rules(
         2,
         "food",
@@ -83,7 +126,7 @@ export const BUILDING_RULES: Record<string, BuildingRules> = {
         "craft",
         30,
         3,
-        "Keeps one kind of goods, chosen by clicking it. Can be enlarged later",
+        "Holds goods in its places. Click it to set them; it can be enlarged later",
     ),
     woodpile: rules(1, "craft", 3, 0, "Room for 60 more wood, and a place for woodcutters to drop it"),
     smithy: rules(3, "craft", 40, 34, "Better tools: wood and stone loads are 1 larger"),

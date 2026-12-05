@@ -12,6 +12,7 @@ import { EraDialog } from "./EraDialog";
 import { BUILDABLE } from "./buildings";
 import { ChaosPanel } from "./ChaosPanel";
 import { OutbreakCard } from "./OutbreakCard";
+import { StoresPanel } from "./StoresPanel";
 import { attachControls } from "./controls";
 import { gameStore, MODAL, useGame } from "./gameStore";
 import { Hud } from "./Hud";
@@ -155,6 +156,7 @@ export function GameView() {
                     <Hud onLookAtOutbreak={lookAtOutbreak} />
                     {panel === "build" ? <BuildPanel /> : null}
                     {panel === "people" ? <PeoplePanel world={world} onLook={look} /> : null}
+                    {panel === "stores" ? <StoresPanel /> : null}
                     {panel === "chaos" ? <ChaosPanel world={world} onLook={lookAtOutbreak} /> : null}
                     <VillagerCard world={world} onLook={look} />
                     <BuildingCard world={world} />

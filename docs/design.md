@@ -161,7 +161,15 @@ Spring / summer / autumn / winter, with biome-specific weather (blizzards, monso
   after two days.
 - **Animals** age and die; hunters strip bodies in trips; bodies rot after a day and a half.
 
-### 3.11 Planned next (decided)
+### 3.11 Places, crops and reach (decided and built)
+- Storehouses have **places** (1, 2, 3 by level; a fourth reserved for research), each holding one chosen good.
+- Foods have **different food values** (`FOOD_VALUE`); the stock total is shown in food.
+- Crops are **known / revealed / hidden**. Eras reveal them; a revealed crop is learnt by fetching seed from
+  its wild patch. A second crop per field is reserved for research.
+- New buildings must be within **8 + 2 × era tiles of any standing building**.
+
+### 3.12 Planned next (decided)
+- **Fog over the whole map**, lifted by expeditions the player sends and by explorers who roam on their own.
 **Slower, richer ages:** a research tree per era, era needs, ruins in the wild with small rewards and an
 artifact required to advance, an era monument, an advancing animation, and buildings that rotate to face any
 of four ways.

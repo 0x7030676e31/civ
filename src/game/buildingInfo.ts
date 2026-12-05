@@ -2,10 +2,10 @@ import { placementOf, type Building } from "../settlement/settlement";
 import { getSpriteDef } from "../render/sprites";
 import type { World } from "../settlement/world";
 import { JOB_NAMES, type Job } from "./jobs";
-import { CROPS, type CropKind } from "./crops";
-import { eraOf } from "./eras";
-import { FLOORS, rulesFor, type Cost, type Resource } from "./resources";
-import { CAMP_PILE, STORABLE, STORE_LEVELS, storeLevel } from "./storage";
+import { whereabouts } from "../chaos/outbreaks";
+import { CROP_KINDS, CROPS, type CropKind, type CropKnowledge } from "./crops";
+import { FLOORS, FOOD_VALUE, RESOURCE_NAMES, rulesFor, type Cost, type Resource } from "./resources";
+import { CAMP_PILE, MOST_SLOTS, STORABLE, STORE_LEVELS, storeLevel } from "./storage";
 
 export interface BuildingInfo {
     id: number;
@@ -27,25 +27,62 @@ export interface BuildingInfo {
     field: FieldInfo | null;
 }
 
+export interface Good {
+    id: Resource;
+    name: string;
+    amount: number;
+    room: number;
+    /** How far one unit goes as food, if it is food. */
+    value: number | null;
+}
+
 export interface StoreInfo {
     name: string;
-    slots: number;
     capacity: number;
-    goods: { id: Resource; kept: boolean; amount: number; room: number }[];
+    /** The places that are open, and what each holds. */
+    slots: (Resource | null)[];
+    /** Why each place still shut is shut. */
+    locked: string[];
+    goods: Good[];
     upgrade: { name: string; cost: Cost; block: string | null; slots: number; capacity: number } | null;
     upgrading: boolean;
 }
 
+export interface CropChoice {
+    id: CropKind;
+    name: string;
+    resource: Resource;
+    about: string;
+    knowledge: CropKnowledge;
+    /** Yield on this ground, and how far a unit of it goes as food. */
+    fit: number;
+    value: number;
+    /** Where it grows wild, while only heard of; and who is after it. */
+    wild: string | null;
+    seeker: string | null;
+}
+
 export interface FieldInfo {
     state: string;
-    crops: {
-        id: CropKind;
-        name: string;
-        about: string;
-        chosen: boolean;
-        locked: string | null;
-        fit: number;
-    }[];
+    chosen: CropKind;
+    crops: CropChoice[];
+}
+
+/** Whether a goods is something the settlement has any notion of: unheard-of crops stay a secret. */
+function imagined(world: World, resource: Resource): boolean {
+    const grown = CROP_KINDS.filter((kind) => CROPS[kind].resource === resource);
+
+    return !grown.length || world.stock[resource] > 0 || grown.some((kind) => world.crops[kind] !== "hidden");
+}
+
+export function goodsOf(world: World): Good[] {
+    return STORABLE.filter((id) => imagined(world, id)).map((id) => ({
+        id,
+        name: RESOURCE_NAMES[id],
+        amount: Math.floor(world.stock[id]),
+        room: world.capacity(id),
+        value: FOOD_VALUE[id] ?? null,
+    }));
 }
 
 function storeInfo(world: World, building: Building): StoreInfo | null {
@@ -60,14 +97,14 @@ function storeInfo(world: World, building: Building): StoreInfo | null {
 
     return {
         name: level.name,
-        slots: level.slots,
         capacity: level.capacity,
-        goods: STORABLE.map((id) => ({
-            id,
-            kept: store.goods.includes(id),
-            amount: Math.floor(world.stock[id]),
-            room: world.capacity(id),
-        })),
+        slots: store.goods,
+        locked: Array.from({ length: MOST_SLOTS - level.slots }, (_, index) => {
+            const opening = STORE_LEVELS.find((entry) => entry.slots === level.slots + index + 1);
+
+            return opening ? `Opens as a ${opening.name.toLowerCase()}` : "Opens through research";
+        }),
+        goods: goodsOf(world),
         upgrade: next
             ? {
                   name: next.name,
@@ -88,20 +125,26 @@ function fieldInfo(world: World, building: Building): FieldInfo | null {
         return null;
     }
 
-    const chosen = crop.kind ?? "wheat";
-
     return {
         state: crop.loads
             ? `Ripe, ${crop.loads} loads to bring in`
             : `${Math.round(crop.growth * 100)}% grown`,
-        crops: Object.values(CROPS).map(({ id, name, about, era }) => ({
-            id,
-            name,
-            about,
-            chosen: id === chosen,
-            locked: era > world.era ? `From the ${eraOf(era).name} era` : null,
-            fit: world.fieldFit(building, id),
-        })),
+        chosen: crop.kind ?? "wheat",
+        crops: Object.values(CROPS).map(({ id, name, about, resource }) => {
+            const patch = world.patches[id];
+
+            return {
+                id,
+                name,
+                about,
+                resource,
+                knowledge: world.crops[id],
+                fit: world.fieldFit(building, id),
+                value: FOOD_VALUE[resource]!,
+                wild: patch ? whereabouts(world, patch) : null,
+                seeker: world.seekerOf(id)?.name ?? null,
+            };
+        }),
     };
 }
 

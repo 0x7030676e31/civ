@@ -9,6 +9,8 @@ export const ACTIONS = [
     { id: "pause", label: "Pause and resume", key: "Space" },
     { id: "faster", label: "Change speed", key: "Tab" },
     { id: "home", label: "Return to the village", key: "KeyG" },
+    { id: "glide", label: "Hold to glide towards the pointer", key: "KeyZ" },
+    { id: "stores", label: "Stores panel", key: "KeyI" },
     { id: "build", label: "Build panel", key: "KeyB" },
     { id: "people", label: "People panel", key: "KeyV" },
     { id: "chaos", label: "Chaos panel", key: "KeyC" },

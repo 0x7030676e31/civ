@@ -1,5 +1,37 @@
 # Changelog
 
+## v0.12.0: Places and seeds
+
+### Stores and food
+
+- Storehouses have **places**: click one and pick what goes in it, or leave it empty. Two places with the same
+  goods hold twice as much; places not yet open show a lock
+- Buildings wear **small plaques** showing what they keep, amber when full and red when overflowing. The loose
+  heaps by the campfire are gone
+- A new **Stores** panel (`I`) lists every goods, its room and what it is worth as food
+- **Foods differ** in how far they go. The top bar shows the total
+
+### Crops
+
+- Crops are **known**, **heard of** or **unheard of**. Send somebody to fetch seed from where a heard-of crop
+  grows wild before sowing it
+- New crops: **pumpkins** and **rice**, and barley and maize are now goods of their own
+
+### Building
+
+- New buildings must stand **near something already standing**; the reach grows with each age and is shown
+  while placing
+- Things more than one age ahead are hidden behind a question mark
+
+### Controls
+
+- Middle click opens the build panel, taking up whatever you point at
+- Hold `Z` to glide towards the pointer. Side buttons do the same in browsers that pass them on (Firefox from
+  version 162), and the Back button no longer leaves the game
+- Number keys pick buildings only while building
+
+Saves from v0.11.0 still load; crops already open to them stay known.
+
 ## v0.11.0: Stores and seasons
 
 ### Storage and farming

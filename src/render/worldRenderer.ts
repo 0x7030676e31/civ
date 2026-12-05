@@ -793,6 +793,43 @@ export class WorldRenderer {
         }
     }
 
+    /** Shows how far out building may go: the ground beyond is shaded and its edge drawn. */
+    private drawReach(marks: Graphics, view: View) {
+        const first = { tx: Math.floor(view.left / TILE) - 1, ty: Math.floor(view.top / TILE) - 1 };
+        const columns = Math.ceil(view.width / TILE) + 3;
+        const rows = Math.ceil(view.height / TILE) + 5;
+        const inside = Array.from({ length: columns * rows }, (_, index) =>
+            this.world.inReach({
+                tx: first.tx + (index % columns),
+                ty: first.ty + Math.floor(index / columns),
+                width: 1,
+                height: 1,
+            }),
+        );
+
+        for (let row = 0; row < rows - 1; row++) {
+            for (let column = 0; column < columns - 1; column++) {
+                const here = inside[row * columns + column]!;
+                const left = (first.tx + column) * TILE;
+                const top = (first.ty + row) * TILE - this.groundLift(left + 8, (first.ty + row) * TILE + 8);
+
+                if (!here) {
+                    marks.rect(left, top, TILE, TILE).fill({ color: 0x1a1020, alpha: 0.3 });
+                }
+
+                if (here !== inside[row * columns + column + 1]) {
+                    marks.moveTo(left + TILE, top).lineTo(left + TILE, top + TILE);
+                    marks.stroke({ color: 0xfbd975, alpha: 0.8, width: 1 });
+                }
+
+                if (here !== inside[(row + 1) * columns + column]) {
+                    marks.moveTo(left, top + TILE).lineTo(left + TILE, top + TILE);
+                    marks.stroke({ color: 0xfbd975, alpha: 0.8, width: 1 });
+                }
+            }
+        }
+    }
+
     /** Rings spreading from each outbreak with its beat. */
     private drawRipples(marks: Graphics, view: View) {
         const colours = { leak: 0xe86ad8, blight: 0x9a90a0, whispers: 0x9fd0ff, embers: 0xff9a4a };
@@ -853,6 +890,10 @@ export class WorldRenderer {
 
         for (const key of settlement.marked) {
             tile(key, 0xe27c40, 0.14);
+        }
+
+        if (this.tool.tool.kind === "build") {
+            this.drawReach(marks, view);
         }
 
         this.drawRipples(marks, view);

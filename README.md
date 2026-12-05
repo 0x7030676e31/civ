@@ -16,19 +16,19 @@ bun scripts/preview-terrain.ts out.png <seed> <cx> <cy> <w> <h> [season] [chaos]
 
 ## Controls
 
-| Mouse              | Does                                                          |
-| ------------------ | ------------------------------------------------------------- |
-| Left click         | Use the tool, or look at a person, building or outbreak       |
-| Left or right drag | Move around                                                   |
-| Right click        | Put the tool away                                             |
-| Middle click       | Take up what is pointed at as the thing to build              |
-| Hold a side button | Glide towards the pointer, faster the farther from the middle |
-| Wheel              | Zoom                                                          |
+| Mouse                     | Does                                                                            |
+| ------------------------- | ------------------------------------------------------------------------------- |
+| Left click                | Use the tool, or look at a person, building or outbreak                         |
+| Left or right drag        | Move around                                                                     |
+| Right click               | Put the tool away                                                               |
+| Middle click              | Take up what is pointed at as the thing to build                                |
+| Hold a side button or `Z` | Glide towards the pointer (side buttons need Firefox 162 or a Chromium browser) |
+| Wheel                     | Zoom                                                                            |
 
 Keys, all changeable under **Menu → Controls**: `WASD` or arrows move (`Shift` faster), `Q` `E` zoom,
 `Space` pause, `Tab` change speed, `G` or `Home` return to the village, `B` build, `V` people, `C` chaos,
-`M` menu, `R` road, `F` floor, `T` mark for clearing, `X` mark for removal, `H` chaos heat. `1` to `9` pick from
-the open page of the build panel and `Esc` backs out, opening the menu when there is nothing left to close.
+`I` stores, `M` menu, `R` road, `F` floor, `T` mark for clearing, `X` mark for removal, `H` chaos heat. While building, `1` to `9` pick
+from the open page of the build panel and `Esc` backs out, opening the menu when there is nothing left to close.
 
 ## Playing a release (offline)
 

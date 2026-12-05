@@ -1,4 +1,6 @@
 import { OUTBREAKS, within } from "../chaos/outbreaks";
+import { CROPS } from "../game/crops";
+import { GATHER_SECONDS, type Errand } from "./seeds";
 import type { Rng } from "../core/rng";
 import type { Job } from "../game/jobs";
 import type { Resource } from "../game/resources";
@@ -76,6 +78,8 @@ export class Villager {
     fighting: number | null = null;
     /** The outbreak they have been sent to contain, if any. */
     mission: number | null = null;
+    /** Seeds they have gone out to fetch, if any. */
+    errand: Errand | null = null;
 
     private sulking = 0;
     /** Errands in a row that could not be reached. */
@@ -185,6 +189,76 @@ export class Villager {
         return true;
     }
 
+    sendFor(errand: Errand | null) {
+        this.errand = errand;
+        this.send(null);
+    }
+
+    /** Walks out to a wild patch, gathers its seed and brings it home. */
+    private seek(world: World, delta: number): boolean {
+        const { errand } = this;
+
+        if (!errand) {
+            return false;
+        }
+
+        const patch = world.patches[errand.kind];
+        const name = CROPS[errand.kind].name.toLowerCase();
+
+        if (!patch || this.hurt) {
+            this.sendFor(null);
+
+            return false;
+        }
+
+        const goal = errand.back ? { tx: world.site.tx, ty: world.site.ty + 2 } : patch;
+        const here = this.walker.tile;
+        const there = Math.hypot(here.tx - goal.tx, here.ty - goal.ty) <= 2;
+
+        this.activity = errand.back ? `Bringing ${name} seed home` : `Setting out to find ${name}`;
+        this.working = false;
+
+        if (there && !this.walker.moving) {
+            if (errand.back) {
+                this.errand = null;
+                world.learn(errand.kind);
+
+                return false;
+            }
+
+            this.working = true;
+            this.activity = `Gathering ${name} seed`;
+            this.walker.lookAt(...middleOf({ ...patch, width: 1, height: 1 }));
+            this.remaining = (this.remaining ?? GATHER_SECONDS) - delta;
+
+            if (this.remaining <= 0) {
+                this.remaining = null;
+                errand.back = true;
+            }
+
+            return true;
+        }
+
+        if (!this.walker.moving) {
+            this.pause -= delta;
+
+            if (this.pause <= 0 && !this.walker.goTo(world.settlement, goal, 30000)) {
+                this.pause = 4;
+                this.failures++;
+
+                if (this.failures > 5) {
+                    this.failures = 0;
+                    this.sendFor(null);
+                    world.log(`${this.name} could not find a way to the wild ${name} and gave up.`, "bad");
+                }
+            }
+        }
+
+        this.walker.update(world.settlement, delta);
+
+        return true;
+    }
+
     /** Stops work for a while. */
     sulk(seconds: number, activity = "Sulking after a quarrel") {
         this.drop();
@@ -267,7 +341,7 @@ export class Villager {
         };
         this.hurt = Math.max(0, this.hurt - delta);
 
-        if (this.respond(world, delta) || this.tend(world, delta)) {
+        if (this.respond(world, delta) || this.tend(world, delta) || this.seek(world, delta)) {
             this.indoors = null;
             this.refuge = null;
 

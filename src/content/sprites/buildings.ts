@@ -110,7 +110,7 @@ export const PROP_SPRITES: SpriteDef[] = [
             growing: art.cropStage("growing"),
             sown: art.cropStage("sown"),
             ...Object.fromEntries(
-                (["turnip", "barley", "maize"] as const).flatMap((kind) =>
+                (["turnip", "barley", "pumpkin", "maize", "rice"] as const).flatMap((kind) =>
                     (["ripe", "growing", "sown"] as const).map((stage) => [
                         `${kind}-${stage}`,
                         fieldFrames(kind, stage),

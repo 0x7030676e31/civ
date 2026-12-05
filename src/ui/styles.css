@@ -784,16 +784,112 @@ input[type="text"] {
     justify-content: center;
     min-width: 64px;
 }
-/* Rows of things to choose among, on a building's card. */
-.choices {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 6px;
+/* Places that hold one thing each: goods in a storehouse, a crop in a field. */
+.slot-row {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
 }
-.btn.good {
-    justify-content: space-between;
+.slot-box {
+    display: grid;
+    grid-template-rows: 1fr auto;
+    place-items: center;
+    width: 62px;
+    min-height: 58px;
+    padding: 5px 3px 3px;
+    border: 0;
+    background: var(--ink);
+    box-shadow: 0 0 0 2px var(--stone-dark);
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+}
+button.slot-box:hover,
+.slot-box.open {
+    box-shadow: 0 0 0 2px var(--amber);
+}
+.slot-box.over {
+    box-shadow: 0 0 0 2px var(--ember);
+}
+.slot-box .num {
+    font-size: 12px;
+}
+.slot-box.shut {
+    grid-template-rows: 1fr;
+    cursor: default;
+    opacity: 0.55;
+}
+.slot-note {
+    align-self: center;
+}
+.picker {
+    display: grid;
+    gap: 2px;
+    max-height: 250px;
+    overflow: auto;
+    padding: 3px;
+    background: var(--ink);
+}
+.pick {
+    display: grid;
+    grid-template-columns: 30px 1fr auto;
+    align-items: center;
+    gap: 10px;
     width: 100%;
-    text-transform: capitalize;
+    padding: 6px 8px;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+}
+button.pick {
+    cursor: pointer;
+}
+button.pick:hover,
+.pick.chosen {
+    background: var(--panel-hi);
+}
+.pick canvas {
+    justify-self: center;
+}
+.pick .shade canvas {
+    filter: brightness(0.35);
+}
+.mystery {
+    font-family: var(--font-title);
+    font-size: 30px;
+    line-height: 1;
+    text-align: center;
+    color: var(--text-dim);
+}
+.btn.card-btn.unimagined {
+    cursor: default;
+}
+.btn.card-btn.unimagined:hover {
+    background: var(--ink);
+}
+
+.stores-panel {
+    display: grid;
+    gap: 12px;
+    width: 420px;
+}
+.goods {
+    display: grid;
+    gap: 4px;
+}
+.good-line {
+    display: grid;
+    grid-template-columns: 26px 1fr 96px 76px;
+    align-items: center;
+    gap: 8px;
+}
+.good-line .num {
+    text-align: right;
+}
+.good-line.none {
+    opacity: 0.45;
 }
 /* Volumes are plain sliders: the chaos colours mean nothing here. */
 .volume input[type="range"]::-webkit-slider-runnable-track {
@@ -803,7 +899,7 @@ input[type="text"] {
     background: var(--stone-dark);
 }
 /* Panels from the top bar make room for the card of whatever was clicked. */
-.hud:has(.hud-card) .drop {
+.hud:has(.hud-card) .build-panel {
     max-width: calc(100% - 670px);
 }
 kbd {

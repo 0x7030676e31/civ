@@ -40,7 +40,8 @@ export interface Field {
 
 export interface Store {
     level: number;
-    goods: Resource[];
+    /** What each place holds; an empty place is null. */
+    goods: (Resource | null)[];
 }
 
 export interface Building extends TileArea {

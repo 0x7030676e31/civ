@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { CROPS, suitability } from "../src/game/crops";
+import { suitability } from "../src/game/crops";
+import { FOOD_VALUE } from "../src/game/resources";
 import { CAMP_PILE, STORE_LEVELS } from "../src/game/storage";
 import { standingTrees } from "../src/settlement/navigation";
 import { footprintAt } from "../src/settlement/settlement";
@@ -39,14 +40,14 @@ describe("storage", () => {
         }
     });
 
-    test("a storehouse keeps what it is told to, and enlarged keeps more", () => {
+    test("each place in a storehouse holds what it is set to, and enlarging opens another", () => {
         const world = new World("civ");
         const [store] = world.settlement.finished("storehouse");
 
-        expect(world.chooseGoods(store!.id, "stone")).toBe(true);
+        expect(world.setSlot(store!.id, 0, "stone")).toBe(true);
         expect(store!.store!.goods).toEqual(["stone"]);
         expect(world.capacity("stone")).toBe(CAMP_PILE + STORE_LEVELS[0]!.capacity);
-        expect(world.chooseGoods(store!.id, "stone")).toBe(false);
+        expect(world.setSlot(store!.id, 1, "wood")).toBe(false);
 
         world.era = 2;
         Object.assign(world.stock, { wood: 200, stone: 100 });
@@ -55,7 +56,14 @@ describe("storage", () => {
         expect(world.capacity("stone")).toBeGreaterThan(CAMP_PILE);
         pass(world, 200);
         expect(store!.store!.level).toBe(2);
-        expect(store!.store!.goods.length).toBe(2);
+        expect(world.setSlot(store!.id, 1, "stone")).toBe(true);
+        // Two places with the same thing hold twice as much of it.
+        expect(world.capacity("stone")).toBe(CAMP_PILE + STORE_LEVELS[1]!.capacity * 2);
+
+        world.setSlot(store!.id, 0, null);
+        expect(
+            new World(world.seed, world.save()).settlement.finished("storehouse")[0]!.store!.goods[0],
+        ).toBeNull();
     });
 
     test("what has no room spoils, but not during the grace period", () => {
@@ -76,12 +84,20 @@ describe("fields", () => {
         expect(suitability("barley", 0.3, 0.3)).toBeGreaterThan(suitability("barley", 0.8, 0.7));
     });
 
-    test("later crops wait for their age, and a harvest brings in that crop's goods", () => {
+    test("a crop only heard of must be fetched from where it grows wild", () => {
         const world = new World("civ");
         const [plot] = world.settlement.finished("crop-plot");
 
+        expect(world.crops.turnip).toBe("revealed");
+        expect(world.crops.maize).toBe("hidden");
+        expect(world.patches.turnip).toBeDefined();
         expect(world.sow(plot!.id, "turnip")).toBe(false);
-        world.era = 2;
+        expect(world.fetchSeeds("maize")).toBe(false);
+        expect(world.fetchSeeds("turnip")).toBe(true);
+        expect(world.fetchSeeds("turnip")).toBe(false);
+        world.stock.grain = 2000;
+        pass(world, DAY, 0.2);
+        expect(world.crops.turnip).toBe("known");
         expect(world.sow(plot!.id, "turnip")).toBe(true);
         plot!.crop!.loads = 4;
         pass(world, 90);
@@ -89,7 +105,32 @@ describe("fields", () => {
             world.stock.roots +
                 world.villagers.reduce((sum, v) => sum + (v.load?.resource === "roots" ? 1 : 0), 0),
         ).toBeGreaterThan(0);
-        expect(CROPS.turnip.resource).toBe("roots");
+    });
+
+    test("foods go different distances", () => {
+        const world = new World("civ");
+
+        Object.assign(world.stock, { berries: 0, grain: 0, meat: 10 });
+        expect(world.food).toBeCloseTo(10 * FOOD_VALUE.meat!);
+        world.loseFood(7.5);
+        expect(world.stock.meat).toBeCloseTo(5);
+    });
+});
+
+describe("room to build", () => {
+    test("nothing can be put up far from everything else", () => {
+        const world = new World("civ");
+        const far = search(
+            world,
+            (tile) =>
+                Math.hypot(tile.tx - world.site.tx, tile.ty - world.site.ty) > 34 &&
+                world.settlement.canBuild(footprintAt("hide-tent", tile), "hide-tent"),
+        );
+
+        world.stock.wood = 100;
+        expect(world.inReach(footprintAt("hide-tent", far))).toBe(false);
+        expect(world.place("hide-tent", footprintAt("hide-tent", far))).toBeNull();
+        expect(world.inReach(footprintAt("hide-tent", world.site))).toBe(true);
     });
 });
 

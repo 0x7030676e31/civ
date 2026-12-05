@@ -50,18 +50,28 @@ export function EraDialog({ world }: { world: World }) {
     return (
         <Modal title="The ages" className="era-modal">
             <div className="row era-strip">
-                {ERAS.map((era) => (
-                    <div
-                        key={era.id}
-                        className={`era-step ${era.id === current.id ? "current" : ""} ${era.id > current.id ? "ahead" : ""}`}
-                    >
-                        <SpriteCanvas id={era.icon} scale={3} />
-                        <b>
-                            {era.numeral} · {era.name}
-                        </b>
-                        <span className="dim">{era.summary}</span>
-                    </div>
-                ))}
+                {ERAS.map((era) => {
+                    const unimagined = era.id > current.id + 1;
+
+                    return (
+                        <div
+                            key={era.id}
+                            className={`era-step ${era.id === current.id ? "current" : ""} ${era.id > current.id ? "ahead" : ""}`}
+                        >
+                            {unimagined ? (
+                                <span className="mystery">?</span>
+                            ) : (
+                                <SpriteCanvas id={era.icon} scale={3} />
+                            )}
+                            <b>
+                                {era.numeral} · {unimagined ? "???" : era.name}
+                            </b>
+                            <span className="dim">
+                                {unimagined ? "Too far ahead to imagine" : era.summary}
+                            </span>
+                        </div>
+                    );
+                })}
             </div>
 
             {next ? (

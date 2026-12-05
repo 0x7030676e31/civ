@@ -4,7 +4,7 @@ import type { Snapshot } from "../../game/snapshot";
 import type { Tool } from "../../render/buildTool";
 import type { BuildCategory } from "./buildings";
 
-export type PanelId = "build" | "people" | "chaos" | "menu" | "era";
+export type PanelId = "build" | "people" | "stores" | "chaos" | "menu" | "era";
 
 /** Panels that cover the middle of the screen and hold time still. */
 export const MODAL: PanelId[] = ["menu", "era"];

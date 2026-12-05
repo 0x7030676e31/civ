@@ -226,7 +226,13 @@ function attachKeyboard(renderer: WorldRenderer, signal: AbortSignal) {
                 return;
             }
 
-            const command = commandFor(event.code);
+            const command =
+                event.code === "Home" || event.code === "KeyG"
+                    ? () => {
+                          gameStore.getState().set({ follow: false });
+                          renderer.goHome();
+                      }
+                    : commandFor(event.code);
 
             if (!command && !PAN_KEYS[event.code]) {
                 return;

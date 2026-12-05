@@ -191,6 +191,8 @@ describe("economy", () => {
         const wood = village.stock.wood;
 
         village.demolish(store.tx, store.ty);
+        expect(village.stock.wood).toBe(wood);
+        village.razeOn(store, 1000);
         expect(village.stock.wood).toBe(wood + 15);
     });
 

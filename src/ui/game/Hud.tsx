@@ -19,48 +19,30 @@ function DayPanel() {
 
     return (
         <div className="panel hud-day">
-            <Tip
-                block
-                content={
-                    <TipText title={`Era ${era.numeral}: ${era.name}`}>
-                        <span>{era.summary}</span>
-                        <span className="dim">Click to see the ages</span>
-                    </TipText>
-                }
+            <button
+                className="era-badge"
+                onClick={() => {
+                    gameStore.getState().set({ panel: "era" });
+                    playSfx("ui-click");
+                }}
             >
-                <button
-                    className="era-badge"
-                    onClick={() => {
-                        gameStore.getState().set({ panel: "era" });
-                        playSfx("ui-click");
-                    }}
-                >
-                    <SpriteCanvas id={era.icon} scale={3} />
-                    <span>
-                        <span className="title">{era.name}</span>
-                        <span className={canAdvance ? "grace" : "dim"}>
-                            {canAdvance ? "Ready to advance!" : `Era ${era.numeral}`}
-                        </span>
+                <SpriteCanvas id={era.icon} scale={3} />
+                <span>
+                    <span className="title">{era.name}</span>
+                    <span className={canAdvance ? "grace" : "dim"}>
+                        {canAdvance ? "Ready to advance!" : `Era ${era.numeral} · see the ages`}
                     </span>
-                </button>
-            </Tip>
-            <Tip
-                block
-                content={
-                    <TipText title="Calendar">
-                        <span>A day lasts 5 minutes, a season {DAYS_PER_SEASON} days.</span>
-                        <span>{daylight}. Summer days are long, winter nights longer.</span>
-                        <span>Nothing grows in winter and the water freezes.</span>
-                    </TipText>
-                }
-            >
+                </span>
+            </button>
+            <div>
                 <b>
                     Day {day} · <span style={{ textTransform: "capitalize" }}>{season}</span>
                 </b>
-                <span className="dim">
+                <span className="dim block">
                     {clock}, {weather} · season day {((day - 1) % DAYS_PER_SEASON) + 1} of {DAYS_PER_SEASON}
                 </span>
-            </Tip>
+                <span className="dim block">{daylight}</span>
+            </div>
             {graceDays ? (
                 <Tip
                     block
@@ -75,21 +57,14 @@ function DayPanel() {
                     </span>
                 </Tip>
             ) : null}
-            <Tip
-                block
-                content={
-                    <TipText title={sky.title}>
-                        {sky.notes.map((note) => (
-                            <span key={note}>{note}</span>
-                        ))}
-                    </TipText>
-                }
-            >
-                <span className="sky-line">
-                    <b>{sky.title}</b>
-                    <span className="dim">{sky.notes[0]}</span>
-                </span>
-            </Tip>
+            <div className="sky-line">
+                <b>{sky.title}</b>
+                {sky.notes.map((note) => (
+                    <span key={note} className="dim">
+                        {note}
+                    </span>
+                ))}
+            </div>
         </div>
     );
 }
@@ -118,24 +93,16 @@ function SpeedControls() {
     return (
         <div className="panel hud-speed">
             {SPEEDS.map((option) => (
-                <Tip
+                <button
                     key={option}
-                    content={
-                        <TipText title={option ? `${option}× speed` : "Pause (Space)"}>
-                            {option ? "" : "You can still look around and give orders."}
-                        </TipText>
-                    }
+                    className={`btn sm ${speed === option ? "active" : ""}`}
+                    onClick={() => {
+                        set({ speed: option });
+                        playSfx("ui-click");
+                    }}
                 >
-                    <button
-                        className={`btn sm ${speed === option ? "active" : ""}`}
-                        onClick={() => {
-                            set({ speed: option });
-                            playSfx("ui-click");
-                        }}
-                    >
-                        {option ? `${option}×` : "Pause"}
-                    </button>
-                </Tip>
+                    {option ? `${option}×` : "Pause"}
+                </button>
             ))}
         </div>
     );

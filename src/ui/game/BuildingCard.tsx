@@ -1,16 +1,15 @@
-import { useState } from "react";
 import { eraOf } from "../../game/eras";
 import type { World } from "../../settlement/world";
 import { SpriteCanvas } from "../SpriteCanvas";
 import { playSfx } from "../lab/audioBridge";
 import { useGame } from "./gameStore";
+import { Tip, TipText } from "./Tooltip";
 
 /** Everything about the building that has been clicked, and what can be done with it. */
 export function BuildingCard({ world }: { world: World }) {
     const info = useGame((state) => state.snapshot?.building);
     const selected = useGame((state) => state.building);
     const set = useGame((state) => state.set);
-    const [confirming, setConfirming] = useState<number | null>(null);
 
     // The snapshot may still describe the building looked at a moment ago.
     if (selected === null || info?.id !== selected) {
@@ -118,27 +117,34 @@ export function BuildingCard({ world }: { world: World }) {
                         Eras
                     </button>
                 ) : null}
-                <button
-                    className={`btn sm ${confirming === info.id ? "primary" : "ghost"}`}
-                    onClick={() => {
-                        if (confirming !== info.id) {
-                            setConfirming(info.id);
-
-                            return;
-                        }
-
-                        const building = world.settlement.buildings.get(info.id);
-
-                        if (building) {
-                            world.demolish(building.tx, building.ty);
-                            playSfx("mine-stone");
-                        }
-
-                        close();
-                    }}
+                <Tip
+                    content={
+                        <TipText title={info.razing ? "Keep it" : "Remove"}>
+                            {info.razing
+                                ? "Calls the removal off"
+                                : "Builders take it down. Half of its materials come back"}
+                        </TipText>
+                    }
                 >
-                    {confirming === info.id ? "Press again to remove" : "Remove"}
-                </button>
+                    <button
+                        className={`btn sm ${info.razing ? "active" : "ghost"}`}
+                        onClick={() => {
+                            const building = world.settlement.buildings.get(info.id);
+
+                            if (!building) {
+                                return;
+                            }
+
+                            const done = info.razing
+                                ? world.keep(building.tx, building.ty)
+                                : world.demolish(building.tx, building.ty);
+
+                            playSfx(done ? "ui-click" : "ui-error");
+                        }}
+                    >
+                        {info.razing ? "Keep it" : "Remove"}
+                    </button>
+                </Tip>
             </div>
         </div>
     );

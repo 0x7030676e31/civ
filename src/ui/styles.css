@@ -3,12 +3,12 @@
 :root {
     --px: 2px;
     --font-title: "Jacquard 24", serif;
-    --font-ui: "Pixelify Sans", system-ui, sans-serif;
-    --font-num: "Silkscreen", monospace;
+    --font-ui: "Nunito", system-ui, sans-serif;
+    --font-num: "Nunito", system-ui, sans-serif;
     --panel: var(--shadow);
     --panel-hi: #3a3146;
     --text: var(--bone);
-    --text-dim: var(--stone);
+    --text-dim: #bcb2bf;
     --chaos: 0;
     color-scheme: dark;
 }
@@ -26,10 +26,9 @@ body {
     background: var(--ink);
     color: var(--text);
     font-family: var(--font-ui);
-    font-size: 15px;
+    font-size: 16px;
     line-height: 1.45;
-    -webkit-font-smoothing: none;
-    font-smooth: never;
+    font-weight: 600;
 }
 canvas {
     image-rendering: pixelated;
@@ -117,7 +116,7 @@ button {
 }
 .btn.sm {
     padding: 3px 8px 4px;
-    font-size: 13px;
+    font-size: 15px;
 }
 
 /* ── type ── */
@@ -129,7 +128,9 @@ button {
 }
 .num {
     font-family: var(--font-num);
-    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 800;
+    font-size: 14px;
     letter-spacing: 0.02em;
 }
 .dim {
@@ -143,7 +144,7 @@ h2.section {
     color: var(--amber);
 }
 h3 {
-    font-size: 17px;
+    font-size: 18px;
     font-weight: 600;
     margin: 0 0 8px;
 }
@@ -179,7 +180,7 @@ p {
     display: flex;
     align-items: center;
     gap: 10px;
-    font-size: 13px;
+    font-size: 15px;
 }
 .lab-controls .row {
     gap: 5px !important;
@@ -274,7 +275,7 @@ p {
 }
 .logo-sub {
     font-family: var(--font-num);
-    font-size: 11px;
+    font-size: 13.5px;
     color: var(--stone);
 }
 
@@ -288,7 +289,7 @@ p {
     display: flex;
     justify-content: space-between;
     gap: 10px;
-    font-size: 13px;
+    font-size: 15px;
 }
 input[type="range"] {
     appearance: none;
@@ -354,8 +355,9 @@ input[type="text"] {
 }
 .top-bar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 18px;
+    gap: 10px 18px;
     padding: 8px 16px;
     background: var(--shadow);
     box-shadow:
@@ -392,7 +394,7 @@ input[type="text"] {
     background: transparent;
     color: var(--text);
     font: inherit;
-    font-size: 13px;
+    font-size: 15px;
     text-align: left;
     cursor: pointer;
 }
@@ -415,12 +417,12 @@ input[type="text"] {
     gap: 3px;
     max-width: 280px;
     padding: 8px 10px;
-    font-size: 12.5px;
+    font-size: 14.5px;
     pointer-events: none;
 }
 .tooltip b {
     color: var(--amber);
-    font-size: 13.5px;
+    font-size: 15.5px;
 }
 
 /* ── world view + HUD ── */
@@ -462,17 +464,17 @@ input[type="text"] {
 .hud-left {
     top: 12px;
     left: 12px;
-    width: 270px;
+    width: 300px;
     display: grid;
     gap: 8px;
 }
 .hud-day {
     display: grid;
     gap: 6px;
-    font-size: 13px;
+    font-size: 15px;
 }
 .hud-day b {
-    font-size: 16px;
+    font-size: 17px;
 }
 .sky-line {
     display: grid;
@@ -480,7 +482,7 @@ input[type="text"] {
     padding-top: 5px;
 }
 .sky-line b {
-    font-size: 14px;
+    font-size: 16px;
 }
 .grace {
     color: var(--meadow);
@@ -494,8 +496,8 @@ input[type="text"] {
     gap: 6px;
 }
 .res canvas {
-    width: 16px !important;
-    height: 16px !important;
+    width: 20px !important;
+    height: 20px !important;
 }
 .band {
     position: relative;
@@ -547,15 +549,15 @@ input[type="text"] {
 /* panels that drop from the top bar */
 .drop {
     top: 12px;
-    left: 294px;
+    left: 324px;
     max-height: calc(100% - 90px);
     overflow: auto;
-    font-size: 13px;
+    font-size: 15px;
 }
 .build-panel {
     display: grid;
     gap: 12px;
-    max-width: calc(100% - 306px);
+    max-width: calc(100% - 336px);
 }
 .build-head {
     flex-wrap: wrap;
@@ -601,7 +603,7 @@ input[type="text"] {
     align-items: center;
     gap: 2px;
     padding: 4px 3px 5px;
-    font-size: 11.5px;
+    font-size: 13.5px;
     line-height: 1.15;
     text-align: center;
 }
@@ -620,7 +622,7 @@ input[type="text"] {
     align-items: center;
     gap: 3px;
     font-family: var(--font-num);
-    font-size: 9px;
+    font-size: 13px;
     color: var(--sand);
 }
 .card-btn.poor .cost {
@@ -680,7 +682,7 @@ input[type="text"] {
     color: var(--text);
     text-align: left;
     font: inherit;
-    font-size: 13px;
+    font-size: 15px;
     cursor: pointer;
 }
 .villager:hover,
@@ -689,7 +691,7 @@ input[type="text"] {
 }
 .villager .doing {
     display: block;
-    font-size: 12px;
+    font-size: 14px;
 }
 .chaos-panel {
     width: 440px;
@@ -723,15 +725,91 @@ input[type="text"] {
     color: var(--amber);
 }
 .menu-modal {
-    width: 340px;
+    width: 620px;
+    height: min(620px, calc(100% - 40px));
+    grid-template-rows: auto auto 1fr;
 }
-.menu-modal > .btn,
-.menu-modal form .btn {
-    justify-content: center;
+.menu-modal .pages {
+    gap: 8px;
+    border-bottom: 2px solid var(--ink);
+    padding-bottom: 10px;
+}
+.menu-modal .page {
+    display: grid;
+    gap: 10px;
+    align-content: start;
+    overflow: auto;
+    padding: 2px;
+}
+.menu-modal h3 {
+    margin: 6px 0 0;
+    color: var(--amber);
+}
+.menu-modal input[type="text"] {
+    width: 220px;
+}
+.menu-modal .kv {
+    margin: 0;
+}
+.slots {
+    display: grid;
+    gap: 8px;
+}
+.slot {
+    display: grid;
+    grid-template-columns: 1fr auto auto auto;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    background: var(--ink);
+}
+.volume {
+    display: grid;
+    grid-template-columns: 160px 1fr 48px;
+    align-items: center;
+    gap: 10px;
+}
+.note {
+    color: var(--sand);
+}
+/* Volumes are plain sliders: the chaos colours mean nothing here. */
+.volume input[type="range"]::-webkit-slider-runnable-track {
+    background: var(--stone-dark);
+}
+.volume input[type="range"]::-moz-range-track {
+    background: var(--stone-dark);
+}
+/* Panels from the top bar make room for the card of whatever was clicked. */
+.hud:has(.hud-card) .drop {
+    max-width: calc(100% - 670px);
+}
+kbd {
+    font: inherit;
+    font-size: 12px;
+    padding: 0 5px;
+    color: var(--text-dim);
+    background: var(--ink);
+}
+.hud-home {
+    bottom: 56px;
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+}
+.hud > .hud-home:active {
+    transform: translateX(-50%) translateY(1px);
+}
+
+/* The player's choice of interface size. */
+.game .top-bar,
+.game .hud > *,
+.game .modal,
+.game .dilemma {
+    zoom: var(--ui-scale, 1);
 }
 .era-modal {
     width: 640px;
-    font-size: 13px;
+    font-size: 15px;
 }
 .era-strip {
     gap: 8px;
@@ -747,10 +825,10 @@ input[type="text"] {
     text-align: center;
     padding: 10px 8px;
     background: var(--ink);
-    font-size: 12px;
+    font-size: 14px;
 }
 .era-step b {
-    font-size: 14px;
+    font-size: 16px;
 }
 .era-step.current {
     box-shadow: 0 0 0 2px var(--amber);
@@ -803,7 +881,7 @@ input[type="text"] {
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 12px;
+    font-size: 14px;
 }
 .era-title canvas {
     width: 12px !important;
@@ -834,7 +912,7 @@ input[type="text"] {
 }
 .btn.choice .dim {
     color: var(--sand);
-    font-size: 13px;
+    font-size: 15px;
 }
 .btn.choice {
     display: grid;
@@ -845,18 +923,21 @@ input[type="text"] {
 }
 
 .hud-card {
-    bottom: 64px;
+    top: 12px;
     right: 12px;
-    width: 270px;
+    max-height: calc(100% - 90px);
+    overflow: auto;
+    z-index: 3;
+    width: 310px;
     display: grid;
     gap: 8px;
-    font-size: 13px;
+    font-size: 15px;
 }
 .hud-hint {
     bottom: 14px;
     left: 50%;
     transform: translateX(-50%);
-    font-size: 13px;
+    font-size: 15px;
     color: var(--bone);
     background: rgba(20, 16, 26, 0.8);
     padding: 4px 12px;
@@ -873,7 +954,7 @@ input[type="text"] {
     bottom: 12px;
     left: 12px;
     font-family: var(--font-num);
-    font-size: 10px;
+    font-size: 13px;
     color: var(--stone);
     background: rgba(20, 16, 26, 0.7);
     padding: 4px 8px;
@@ -885,7 +966,7 @@ input[type="text"] {
     grid-template-columns: 4px 1fr;
     gap: 10px;
     padding: 8px 10px;
-    font-size: 13px;
+    font-size: 15px;
 }
 .event::before {
     content: "";
@@ -894,7 +975,7 @@ input[type="text"] {
 .event b {
     display: block;
     font-weight: 600;
-    font-size: 14px;
+    font-size: 16px;
 }
 .event.nature {
     --accent: var(--grass);
@@ -962,7 +1043,7 @@ input[type="text"] {
     align-self: end;
 }
 .card .name {
-    font-size: 13px;
+    font-size: 15px;
 }
 .card .tag {
     justify-self: center;
@@ -988,7 +1069,7 @@ input[type="text"] {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 8px;
-    font-size: 13px;
+    font-size: 15px;
 }
 .biome-list .row {
     gap: 6px;
@@ -1000,7 +1081,7 @@ input[type="text"] {
 }
 .palette-label {
     width: 110px;
-    font-size: 13px;
+    font-size: 15px;
 }
 .swatch {
     display: grid;
@@ -1018,7 +1099,7 @@ input[type="text"] {
     display: inline-block;
     padding: 1px 6px;
     font-family: var(--font-num);
-    font-size: 10px;
+    font-size: 13px;
     background: var(--ink);
     color: var(--amber);
 }
@@ -1069,7 +1150,7 @@ input[type="text"] {
     display: grid;
     grid-template-columns: auto 1fr;
     gap: 4px 12px;
-    font-size: 13px;
+    font-size: 15px;
 }
 .kv dt {
     color: var(--text-dim);

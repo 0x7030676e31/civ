@@ -30,7 +30,13 @@ export function ensureAudio() {
     bridge = { engine, music, ambience };
 
     const apply = (state = labStore.getState()) => {
-        music.setEra(state.era);
+        const snapshot = gameStore.getState().snapshot;
+
+        // In the game the music follows the settlement; in the gallery, its own picker.
+        music.setEra(state.view === "game" ? (snapshot?.era ?? 1) : state.era);
+        engine.sfx.gain.value = state.sfxVolume;
+        engine.music.gain.value = state.musicVolume;
+        engine.ambience.gain.value = state.ambienceVolume;
         const chaos = state.chaos ?? (gameStore.getState().snapshot?.chaos.level ?? 15) / 100;
 
         music.setChaos(chaos);

@@ -44,6 +44,8 @@ export class BuildTool {
     private last: Tile | null = null;
     private anchor: Tile | null = null;
     private route: Tile[] = [];
+    /** Whether this stroke of the remove tool is calling removals off instead. */
+    private keeping = false;
     private ghost: { x: number; y: number } | null = null;
     private fields = {} as Fields;
 
@@ -108,6 +110,8 @@ export class BuildTool {
             case "foundation":
             case "clear":
             case "demolish":
+                // Starting on something already marked for removal takes the mark off.
+                this.keeping = this.world().isBeingRemoved(tile.tx, tile.ty);
                 this.drag(tile);
                 break;
         }
@@ -152,7 +156,10 @@ export class BuildTool {
                 this.onEffect("chop-wood");
             }
         } else if (this.tool.kind === "demolish") {
-            if (stroke.map(({ tx, ty }) => this.world().demolish(tx, ty)).some(Boolean)) {
+            const world = this.world();
+            const change = ({ tx, ty }: Tile) => (this.keeping ? world.keep(tx, ty) : world.demolish(tx, ty));
+
+            if (stroke.map(change).some(Boolean)) {
                 this.onEffect("mine-stone");
             }
         }

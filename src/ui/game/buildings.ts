@@ -5,14 +5,14 @@ import type { Tool } from "../../render/buildTool";
 
 export type BuildCategory = "paths" | "floors" | Category;
 
-export const CATEGORIES: { id: BuildCategory; label: string; hint: string }[] = [
-    { id: "paths", label: "Roads", hint: "Better roads are walked faster and last longer" },
-    { id: "floors", label: "Floors", hint: "Better foundations improve the buildings that stand on them" },
-    { id: "homes", label: "Homes", hint: "Beds. Spare ones draw newcomers" },
-    { id: "food", label: "Food", hint: "Growing and keeping food" },
-    { id: "craft", label: "Works", hint: "Stores, tools and labour" },
-    { id: "order", label: "Order", hint: "What calms chaos, and what harvests it" },
-    { id: "decor", label: "Street", hint: "Things that stand on roads and floors" },
+export const CATEGORIES: { id: BuildCategory; label: string }[] = [
+    { id: "paths", label: "Roads" },
+    { id: "floors", label: "Floors" },
+    { id: "homes", label: "Homes" },
+    { id: "food", label: "Food" },
+    { id: "craft", label: "Works" },
+    { id: "order", label: "Order" },
+    { id: "decor", label: "Street" },
 ];
 
 const SPRITES = [...BUILDING_SPRITES, ...PROP_SPRITES];

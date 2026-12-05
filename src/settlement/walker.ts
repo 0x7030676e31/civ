@@ -1,8 +1,9 @@
 import { ROAD_PACE } from "../game/resources";
 import { smooth } from "../world/math";
 import { findPath, walkCost, waypoint, type Size } from "./navigation";
+import { searchOutward } from "./search";
 import type { Settlement } from "./settlement";
-import { tileOf, type Tile } from "./tiles";
+import { tileCenter, tileOf, type Tile } from "./tiles";
 
 export type Facing = "down" | "up" | "side";
 
@@ -29,6 +30,8 @@ export class Walker {
     stride: (gait: number) => number = () => 1;
 
     private path: { x: number; y: number; tile: Tile }[] = [];
+    /** Making its way out from under something that was built over it. */
+    private escaping = false;
     private headingX = 0;
     private headingY = 1;
 
@@ -51,6 +54,7 @@ export class Walker {
 
     stop() {
         this.path = [];
+        this.escaping = false;
     }
 
     /** Turns to look at a spot in the world. */
@@ -80,11 +84,31 @@ export class Walker {
         }
 
         this.path = tiles.map((tile) => ({ ...waypoint(settlement, tile.tx, tile.ty), tile }));
+        this.escaping = false;
 
         return true;
     }
 
+    /** Heads for the nearest open tile if a building now stands where this walker is. */
+    private escape(settlement: Settlement) {
+        const here = this.tile;
+
+        if (this.escaping || !settlement.obstacleAt(here.tx, here.ty)) {
+            return;
+        }
+
+        const costOf = walkCost(settlement, "small");
+        const out = searchOutward(here, 12, (tile) => (costOf(tile.tx, tile.ty) === Infinity ? null : tile));
+
+        if (out) {
+            this.path = [{ ...tileCenter(out.tx, out.ty), tile: out }];
+            this.escaping = true;
+        }
+    }
+
     update(settlement: Settlement, delta: number) {
+        this.escape(settlement);
+
         const next = this.path[0];
 
         if (!next) {
@@ -121,6 +145,7 @@ export class Walker {
             this.x = next.x;
             this.y = next.y;
             this.path.shift();
+            this.escaping &&= this.path.length > 0;
 
             return;
         }

@@ -3,7 +3,7 @@ import { Sky } from "../src/atmosphere/sky";
 import { ERAS } from "../src/game/eras";
 import { standingTrees } from "../src/settlement/navigation";
 import { footprintAt } from "../src/settlement/settlement";
-import { tileKey, type Tile } from "../src/settlement/tiles";
+import { tileCenter, tileKey, type Tile } from "../src/settlement/tiles";
 import { World } from "../src/settlement/world";
 
 /** A village with plenty in store and nothing going wrong. */
@@ -167,6 +167,77 @@ describe("eras and grades", () => {
 
         world.settlement.roads.set(key!, 3);
         expect(new World(world.seed, world.save()).settlement.roads.get(key!)).toBe(3);
+    });
+});
+
+describe("removal and the way out", () => {
+    test("a standing building is only taken down by builders", () => {
+        const world = village();
+        const [tent] = world.settlement.finished("hide-tent");
+        const wood = world.stock.wood;
+
+        expect(world.demolish(tent!.tx, tent!.ty)).toBe(true);
+        expect(world.settlement.buildings.has(tent!.id)).toBe(true);
+        expect(world.settlement.bedsIn(tent!)).toBe(0);
+        pass(world, 400);
+        expect(world.settlement.buildings.has(tent!.id)).toBe(false);
+        expect(world.stock.wood).toBeGreaterThanOrEqual(wood);
+    });
+
+    test("a removal can be called off", () => {
+        const world = village();
+        const [tent] = world.settlement.finished("hide-tent");
+
+        world.demolish(tent!.tx, tent!.ty);
+        expect(world.keep(tent!.tx, tent!.ty)).toBe(true);
+        expect(tent!.razing).toBeUndefined();
+    });
+
+    test("nobody stays stuck inside something built over them", () => {
+        const world = village();
+        const villager = world.villagers[0]!;
+        const spot = search(world, (at) => world.settlement.canBuild(footprintAt("cottage", at), "cottage"));
+        const centre = tileCenter(spot.tx, spot.ty);
+
+        villager.drop();
+        villager.walker.x = centre.x;
+        villager.walker.y = centre.y;
+        world.settlement.build("cottage", footprintAt("cottage", spot));
+        pass(world, 10);
+
+        const { tx, ty } = villager.walker.tile;
+
+        expect(world.settlement.obstacleAt(tx, ty)).toBeUndefined();
+    });
+
+    test("no tree is left standing across a diagonal road", () => {
+        const world = village();
+        const start = search(
+            world,
+            (at) =>
+                [0, 1, 2, 3].every((step) => world.settlement.canPave(at.tx + step, at.ty + step)) &&
+                standingTrees(world.settlement, at.tx + 1, at.ty + 1) > 0,
+        );
+        const road = [0, 1, 2, 3].map((step) => ({ tx: start.tx + step, ty: start.ty + step }));
+
+        world.settlement.pave(road);
+
+        // The middle of each diagonal stretch is free of trunks and crowns.
+        for (let step = 0; step < 3; step++) {
+            const x = (start.tx + step + 1) * 16;
+            const y = (start.ty + step + 1) * 16;
+            const across = [-2, -1, 0, 1].flatMap((dx) =>
+                [-1, 0, 1, 2].flatMap(
+                    (dy) => world.terrain.at(start.tx + step + 1 + dx, start.ty + step + 1 + dy).plants,
+                ),
+            );
+
+            for (const plant of across) {
+                if (!world.settlement.isRemoved(plant)) {
+                    expect(Math.hypot(plant.x - x, plant.y - y)).toBeGreaterThan(4);
+                }
+            }
+        }
     });
 });
 

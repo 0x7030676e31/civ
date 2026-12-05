@@ -117,6 +117,22 @@ function addBuildings(scene: Scene, world: World, time: number) {
                     });
                 }
             });
+        } else if (building.razing) {
+            // The building thins out behind its scaffolding as it is taken apart.
+            scene.ground.push({
+                image,
+                x,
+                footY,
+                flat: true,
+                opacity: 0.95 - building.razing.progress * 0.6,
+            });
+            scene.ground.push({ image: scaffoldImage(building.width), x, footY: footY + 0.5, flat: true });
+            scene.air.push({
+                image: frameAt("tool-remove", 0),
+                x,
+                footY,
+                altitude: image.height - 4 + Math.sin(time * 3 + building.id) * 2,
+            });
         } else {
             scene.ground.push({ image, x, footY, flat });
         }

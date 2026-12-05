@@ -21,20 +21,17 @@ export function UiKit() {
                     </p>
                 </div>
                 <div className="panel stack">
-                    <span className="tag">Interface · Pixelify Sans</span>
+                    <span className="tag">Interface · Nunito</span>
                     <p style={{ fontSize: 20, fontWeight: 600 }}>Assign 3 woodcutters</p>
-                    <p>
-                        Body text, tooltips and panels. It stays readable at 15px and sits cleanly on the 2px
-                        grid.
-                    </p>
+                    <p>Body text, tooltips and panels. Rounded and warm, and readable at every size.</p>
                 </div>
                 <div className="panel stack">
-                    <span className="tag">Numbers · Silkscreen</span>
+                    <span className="tag">Numbers · Nunito, tabular</span>
                     <p className="num" style={{ fontSize: 22 }}>
                         412 +14 · 23:14
                     </p>
                     <p className="dim" style={{ fontSize: 13 }}>
-                        Counters, timers and hotkeys. Monospaced-looking, so numbers don't jitter as they
+                        Counters, timers and hotkeys. Figures of equal width, so numbers don't jitter as they
                         change.
                     </p>
                 </div>

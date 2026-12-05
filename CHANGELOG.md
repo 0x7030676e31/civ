@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.9.0: Comfort
+
+### Fixed
+
+- Resizing the window no longer leaves a strip without night lighting
+- Trees no longer hang over diagonal roads, or over roads and buildings from the side
+- People and animals walk out from under anything built where they stand, and somebody walled in is helped
+  back to camp
+
+### Removing things
+
+- Removal is now ordered work: builders take buildings down and take up roads and floors. Half of a
+  building's materials come back once it is down
+- Anything not yet begun is simply called off. Start a stroke of the remove tool on something marked, or
+  press **Keep it** on its card, to take the mark off
+
+### Interface
+
+- A rounder, larger and more legible font throughout, brighter secondary text and bigger resource icons
+- The top bar shows the logo alone, leaving more room
+- The card of a clicked person or building sits at the top right
+- A larger **menu**: three save slots, export to and import from a file, new worlds, interface size, world
+  detail, sound volumes, a list of controls and the test controls
+- **Return to the village** appears when no building is in sight (`Home` or `G`)
+- Fewer tooltips: only where there is something to explain
+
+Saves from v0.8.0 still load.
+
 ## v0.8.0: Ages
 
 ### Eras

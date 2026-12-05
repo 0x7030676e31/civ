@@ -40,15 +40,17 @@ export interface Building extends TileArea {
     site?: Site;
     crop?: Crop;
     fire?: Fire;
+    /** Present while it is being taken down. */
+    razing?: { progress: number };
 }
 
 export function plantKey(plant: { x: number; y: number }): string {
     return `${plant.x},${plant.y}`;
 }
 
-/** A tile of road or foundation that has been ordered but not yet laid. */
+/** Work ordered on a tile: road or foundation to be laid, or whatever lies there to be taken up. */
 export interface Planned {
-    kind: SurfaceKind;
+    kind: SurfaceKind | "remove";
     tier: number;
 }
 
@@ -107,8 +109,27 @@ export function footprintAt(type: string, cursor: Tile): TileArea {
     return { tx: cursor.tx - Math.floor((width - 1) / 2), ty: cursor.ty - height + 1, width, height };
 }
 
-/** How far north of its foot, in pixels, a tree would cover whatever lies there. */
-const CROWN_REACH = [TILE * 0.6, TILE * 1.35];
+/** Spots, from its foot, that a tree's picture covers: across, and up, in pixels. */
+const CROWN = [-7, 0, 7].flatMap((dx) => [1, 10, 21].map((up): [number, number] => [dx, up]));
+/** How near the middle line of a diagonal stretch of road a thing is in its way, in pixels. */
+const LINK_REACH = 8;
+
+type Rooted = { x: number; y: number; kind: Parameters<typeof isTree>[0] };
+
+/** The spots a plant takes up on screen: its foot, and for a tree the whole of its crown. */
+function spotsOf(plant: Rooted): [number, number][] {
+    return isTree(plant.kind)
+        ? [[plant.x, plant.y], ...CROWN.map(([dx, up]): [number, number] => [plant.x + dx, plant.y - up])]
+        : [[plant.x, plant.y]];
+}
+
+function distanceToSegment(x: number, y: number, x1: number, y1: number, x2: number, y2: number) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const along = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy)));
+
+    return Math.hypot(x - x1 - dx * along, y - y1 - dy * along);
+}
 
 /** `plantsOnly` means the ground picture is unchanged and only vegetation differs. */
 type Listener = (area: TileArea, plantsOnly: boolean) => void;
@@ -146,6 +167,8 @@ export class Settlement {
     /** Single plants that were felled or broken up, and when each grows back. */
     readonly felled = new Map<string, number>();
 
+    /** Which plants are hidden by what has been built, remembered until something changes. */
+    private hidden = new Map<string, boolean>();
     private solid = new Map<number, number>();
     private street = new Map<number, number>();
     private listeners = new Set<Listener>();
@@ -162,6 +185,8 @@ export class Settlement {
     }
 
     private notify(area: TileArea, plantsOnly = false) {
+        this.hidden.clear();
+
         for (const listener of this.listeners) {
             listener(area, plantsOnly);
         }
@@ -277,6 +302,8 @@ export class Settlement {
 
     /** Readies the ground under a building: cleared, and floored if it needs a foundation. */
     private prepare(building: Building) {
+        this.hidden.clear();
+
         for (const { tx, ty } of tilesOf(building)) {
             const key = tileKey(tx, ty);
 
@@ -292,6 +319,7 @@ export class Settlement {
         const index = placementOf(building.type) === "street" ? this.street : this.solid;
 
         this.buildings.set(building.id, building);
+        this.hidden.clear();
 
         for (const { tx, ty } of tilesOf(building)) {
             index.set(tileKey(tx, ty), building.id);
@@ -303,9 +331,11 @@ export class Settlement {
         this.notify(building);
     }
 
-    /** Buildings that are finished and of the given type. */
+    /** Buildings of the given type that are finished and in use. */
     finished(type: string): Building[] {
-        return [...this.buildings.values()].filter((building) => building.type === type && !building.site);
+        return [...this.buildings.values()].filter(
+            (building) => building.type === type && !building.site && !building.razing,
+        );
     }
 
     /** Felled plants that will grow back, which leave the land stripped until then. */
@@ -380,7 +410,7 @@ export class Settlement {
     bedsIn(building: Building): number {
         const { beds } = rulesFor(building.type);
 
-        return beds && !building.site ? beds + FLOOR_BEDS[this.floorUnder(building)]! : 0;
+        return beds && !building.site && !building.razing ? beds + FLOOR_BEDS[this.floorUnder(building)]! : 0;
     }
 
     /** Whether laying this grade on a tile would change anything. */
@@ -448,7 +478,20 @@ export class Settlement {
         return ordered;
     }
 
-    /** Lays a planned tile. */
+    /** Orders the road or foundation on a tile to be taken up. */
+    planRemoval(tx: number, ty: number): boolean {
+        const key = tileKey(tx, ty);
+
+        if (!this.isPaved(tx, ty) || this.plans.get(key)?.kind === "remove") {
+            return false;
+        }
+
+        this.plans.set(key, { kind: "remove", tier: 0 });
+
+        return true;
+    }
+
+    /** Lays a planned tile, or takes it up. */
     complete(key: number): boolean {
         const planned = this.plans.get(key);
 
@@ -457,6 +500,19 @@ export class Settlement {
         }
 
         const { tx, ty } = tileFrom(key);
+
+        if (planned.kind === "remove") {
+            this.plans.delete(key);
+
+            if (!this.roads.delete(key) && !this.foundations.delete(key)) {
+                return false;
+            }
+
+            this.notify({ tx, ty, width: 1, height: 1 });
+            this.refreshOrders();
+
+            return true;
+        }
 
         if (!this.wants(planned.kind, planned.tier, tx, ty)) {
             this.plans.delete(key);
@@ -495,30 +551,54 @@ export class Settlement {
             );
     }
 
+    /** Whether road lies, or is going to lie, on a tile. */
+    private willPave(tx: number, ty: number): boolean {
+        return this.hasRoad(tx, ty) || this.plans.get(tileKey(tx, ty))?.kind === "road";
+    }
+
+    /** The diagonal stretches of road that would leave a tile, as pixel segments. */
+    private diagonalsFrom({ tx, ty }: Tile): [number, number, number, number][] {
+        const x = (tx + 0.5) * TILE;
+        const y = (ty + 0.5) * TILE;
+
+        return [-1, 1].flatMap((sx) =>
+            [-1, 1].flatMap((sy): [number, number, number, number][] =>
+                this.willPave(tx + sx, ty + sy) && !this.willPave(tx + sx, ty) && !this.willPave(tx, ty + sy)
+                    ? [[x, y, x + sx * TILE, y + sy * TILE]]
+                    : [],
+            ),
+        );
+    }
+
     /** What stands in the way of building on an area, counting crowns that would hang over it. */
-    obstructions(area: TileArea) {
-        return tilesOf(area).flatMap((tile) => {
-            const found = this.standingOn(tile);
-
-            for (const below of [1, 2]) {
-                for (const plant of this.standingOn({ tx: tile.tx, ty: tile.ty + below })) {
-                    const covers = CROWN_REACH.some(
-                        (reach) => Math.floor((plant.y - reach) / TILE) === tile.ty,
-                    );
-
-                    if (isTree(plant.kind) && covers) {
-                        found.push(plant);
-                    }
-                }
-            }
-
-            return found;
+    obstructions(area: TileArea, road = false) {
+        const links = road ? this.diagonalsFrom(area) : [];
+        const inside = (x: number, y: number) =>
+            (x >= area.tx * TILE &&
+                x < (area.tx + area.width) * TILE &&
+                y >= area.ty * TILE &&
+                y < (area.ty + area.height) * TILE) ||
+            links.some((link) => distanceToSegment(x, y, ...link) < LINK_REACH);
+        const around = tilesOf({
+            tx: area.tx - 1,
+            ty: area.ty - 1,
+            width: area.width + 2,
+            height: area.height + 3,
         });
+
+        return around.flatMap((tile) =>
+            this.standingOn(tile).filter((plant) => spotsOf(plant).some(([x, y]) => inside(x, y))),
+        );
     }
 
     /** Whether a planned tile can be laid now. */
     isReady(key: number): boolean {
-        return !this.obstructions({ ...tileFrom(key), width: 1, height: 1 }).length;
+        const planned = this.plans.get(key);
+
+        return (
+            planned?.kind === "remove" ||
+            !this.obstructions({ ...tileFrom(key), width: 1, height: 1 }, planned?.kind === "road").length
+        );
     }
 
     /** Gathers up everything that stands in the way, and moves on whatever no longer waits. */
@@ -547,8 +627,10 @@ export class Settlement {
             }
         }
 
-        for (const key of this.plans.keys()) {
-            want(this.obstructions({ ...tileFrom(key), width: 1, height: 1 }));
+        for (const [key, { kind }] of this.plans) {
+            if (kind !== "remove") {
+                want(this.obstructions({ ...tileFrom(key), width: 1, height: 1 }, kind === "road"));
+            }
         }
 
         for (const key of this.marked) {
@@ -624,19 +706,52 @@ export class Settlement {
         return building !== undefined && !building.site?.blocked;
     }
 
-    /** Whether a plant standing at a world position has been removed. */
-    isRemoved(plant: { x: number; y: number; kind: Parameters<typeof isTree>[0] }): boolean {
-        const { tx, ty } = tileOf(plant.x, plant.y);
+    /** Whether something built shows at a pixel of the world, diagonal stretches of road included. */
+    private isBuiltAt(x: number, y: number): boolean {
+        const tx = Math.floor(x / TILE);
+        const ty = Math.floor(y / TILE);
 
-        if (this.cleared.has(tileKey(tx, ty)) || this.felled.has(plantKey(plant))) {
+        if (this.isBuiltOver(tx, ty)) {
             return true;
         }
 
-        // A tree just south of a road or building would hang its crown over it.
-        return (
-            isTree(plant.kind) &&
-            CROWN_REACH.some((reach) => this.isBuiltOver(tx, Math.floor((plant.y - reach) / TILE)))
+        // A diagonal road between two neighbours cuts across this tile's corner.
+        return [-1, 1].some((sx) =>
+            [-1, 1].some(
+                (sy) =>
+                    this.hasRoad(tx + sx, ty) &&
+                    this.hasRoad(tx, ty + sy) &&
+                    !this.hasRoad(tx + sx, ty + sy) &&
+                    distanceToSegment(
+                        x,
+                        y,
+                        (tx + sx + 0.5) * TILE,
+                        (ty + 0.5) * TILE,
+                        (tx + 0.5) * TILE,
+                        (ty + sy + 0.5) * TILE,
+                    ) < LINK_REACH,
+            ),
         );
+    }
+
+    /** Whether a plant standing at a world position has been removed. */
+    isRemoved(plant: Rooted): boolean {
+        const { tx, ty } = tileOf(plant.x, plant.y);
+        const key = plantKey(plant);
+
+        if (this.cleared.has(tileKey(tx, ty)) || this.felled.has(key)) {
+            return true;
+        }
+
+        let hidden = this.hidden.get(key);
+
+        if (hidden === undefined) {
+            // A tree beside a road or building would hang its crown over it.
+            hidden = spotsOf(plant).some(([x, y]) => this.isBuiltAt(x, y));
+            this.hidden.set(key, hidden);
+        }
+
+        return hidden;
     }
 
     /** Whether a felled tree should leave a stump: only on open cleared ground. */
@@ -679,6 +794,7 @@ export class Settlement {
         data.plans?.forEach(([key, planned]) => this.plans.set(key, { ...planned }));
         data.marked?.forEach((key) => this.marked.add(key));
         this.nextId = data.nextId;
+        this.hidden.clear();
         this.refreshOrders();
     }
 }

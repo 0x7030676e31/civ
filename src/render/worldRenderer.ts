@@ -232,6 +232,42 @@ export class WorldRenderer {
         }
     }
 
+    /** The middle of the building closest to where the camera is, in world pixels. */
+    private nearestBuilding() {
+        let best: { x: number; y: number; distance: number } | null = null;
+
+        for (const building of this.world.settlement.buildings.values()) {
+            const x = (building.tx + building.width / 2) * TILE;
+            const y = (building.ty + building.height / 2) * TILE;
+            const distance = Math.hypot(x - this.camera.x, y - this.camera.y);
+
+            if (!best || distance < best.distance) {
+                best = { x, y, distance };
+            }
+        }
+
+        return best;
+    }
+
+    /** How many tiles away the nearest building is, if the view has lost sight of them all. */
+    stray(): number | null {
+        const near = this.nearestBuilding();
+        const reach =
+            Math.hypot(this.host.clientWidth, this.host.clientHeight) / 2 / this.camera.zoom + 6 * TILE;
+
+        return near && near.distance > reach ? Math.round(near.distance / TILE) : null;
+    }
+
+    goHome() {
+        const near = this.nearestBuilding();
+
+        if (near) {
+            this.camera.follow(near.x, near.y);
+        } else {
+            this.camera.follow(this.world.site.tx * TILE, this.world.site.ty * TILE);
+        }
+    }
+
     /** The villager drawn under a point of the view, if any. */
     villagerAt(viewX: number, viewY: number): number | null {
         const { x, y, zoom } = this.camera;
@@ -727,7 +763,7 @@ export class WorldRenderer {
         };
 
         for (const [key, { kind }] of settlement.plans) {
-            tile(key, kind === "road" ? 0xfbd975 : 0xc7ece4, 0.2);
+            tile(key, kind === "road" ? 0xfbd975 : kind === "floor" ? 0xc7ece4 : 0xdc5046, 0.2);
         }
 
         for (const key of settlement.marked) {

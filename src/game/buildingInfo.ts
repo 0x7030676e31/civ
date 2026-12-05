@@ -12,6 +12,7 @@ export interface BuildingInfo {
     use: string;
     /** What is happening to it, most pressing first. */
     status: { text: string; tone: "bad" | "plain" | "good" }[];
+    razing: boolean;
     site: { progress: number; need: Cost; delivered: Cost; urgent: boolean } | null;
     floor: { name: string; use: string } | null;
     beds: number;
@@ -58,6 +59,13 @@ export function buildingInfo(world: World, id: number): BuildingInfo | null {
         status.push({ text: "No road reaches the door", tone: "bad" });
     }
 
+    if (building.razing) {
+        status.push({
+            text: `Marked for removal: ${Math.round(building.razing.progress * 100)}% taken down`,
+            tone: "bad",
+        });
+    }
+
     if (!status.length) {
         status.push({ text: "In good order", tone: "good" });
     }
@@ -85,6 +93,7 @@ export function buildingInfo(world: World, id: number): BuildingInfo | null {
         era: rules.era,
         use: rules.use,
         status,
+        razing: !!building.razing,
         site: site
             ? {
                   progress: site.progress,

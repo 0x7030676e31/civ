@@ -7,17 +7,16 @@ import { ChaosBar } from "./ChaosPanel";
 import { togglePanel, useGame, type PanelId } from "./gameStore";
 import { Tip, TipText } from "./Tooltip";
 
-const TABS: { id: PanelId; label: string; icon: string; key: string; hint: string }[] = [
-    { id: "build", label: "Build", icon: "icon-build", key: "B", hint: "Buildings, roads and clearing" },
-    { id: "people", label: "People", icon: "icon-people", key: "V", hint: "Jobs and each of your villagers" },
+const TABS: { id: PanelId; label: string; icon: string; key: string }[] = [
+    { id: "build", label: "Build", icon: "icon-build", key: "B" },
+    { id: "people", label: "People", icon: "icon-people", key: "V" },
     {
         id: "chaos",
         label: "Chaos",
         icon: "icon-chaos",
         key: "K",
-        hint: "What stirs chaos up, what calms it, and what you can do",
     },
-    { id: "menu", label: "Menu", icon: "icon-menu", key: "M", hint: "Save, new game and settings" },
+    { id: "menu", label: "Menu", icon: "icon-menu", key: "M" },
 ];
 
 function Tabs() {
@@ -26,25 +25,18 @@ function Tabs() {
     return (
         <nav className="tabs">
             {TABS.map((tab) => (
-                <Tip
+                <button
                     key={tab.id}
-                    content={
-                        <TipText title={`${tab.label} (${tab.key})`}>
-                            <span>{tab.hint}</span>
-                        </TipText>
-                    }
+                    className={`btn tab ${panel === tab.id ? "active" : ""}`}
+                    onClick={() => {
+                        togglePanel(tab.id);
+                        playSfx("ui-click");
+                    }}
                 >
-                    <button
-                        className={`btn tab ${panel === tab.id ? "active" : ""}`}
-                        onClick={() => {
-                            togglePanel(tab.id);
-                            playSfx("ui-click");
-                        }}
-                    >
-                        <SpriteCanvas id={tab.icon} scale={2} />
-                        {tab.label}
-                    </button>
-                </Tip>
+                    <SpriteCanvas id={tab.icon} scale={2} />
+                    {tab.label}
+                    <kbd>{tab.key}</kbd>
+                </button>
             ))}
         </nav>
     );
@@ -161,7 +153,7 @@ function ChaosGauge() {
 export function TopBar() {
     return (
         <header className="top-bar">
-            <Logo sub="Chaos is Vital" />
+            <Logo sub="" />
             <Tabs />
             <Resources />
             <ChaosGauge />

@@ -138,6 +138,18 @@ Spring / summer / autumn / winter, with biome-specific weather (blizzards, monso
   less chaos), stone flags (III, 2 stone: +2 beds, half chaos, half fire damage). A building gets the grade of
   its poorest tile.
 
+- **Removal is ordered work too:** builders take buildings down (half the building work) and take up paving.
+  Orders not yet begun are just cancelled.
+
+### 3.9 Planned next (decided)
+1. **Living chaos:** local outbreaks (such as leaking Flux) with a notification instead of a pausing choice,
+   answered by paying or by sending people; ignored ones spread. Chaos shows in weather and land; marked
+   animals behave eerily, the first encounter above all. Animals live across the whole map and differ in
+   behaviour (night sleep, herds, preferred land).
+2. **Slower, richer ages:** a research tree per era, era needs, ruins in the wild with small rewards and an
+   artifact required to advance, an era monument, an advancing animation, and buildings that rotate to face
+   any of four ways.
+
 ## 4. Eras
 
 Ten eras, numbered in Roman numerals (CIV = 104: the Grand Chaos tears through in "year 104" of the final age). Chaos goes through four phases across them.

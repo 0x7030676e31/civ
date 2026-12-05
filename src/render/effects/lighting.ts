@@ -72,7 +72,8 @@ export class Lighting {
     private scene = new Container();
     private ambient = new Graphics();
     private lamps = new Container();
-    private target = RenderTexture.create({ width: 2, height: 2, scaleMode: "linear" });
+    /** Dynamic, so that the sprite showing it notices when it is resized with the window. */
+    private target = RenderTexture.create({ width: 2, height: 2, scaleMode: "linear", dynamic: true });
     private lampPool = new SpritePool(this.lamps, glowSprite);
     private haloPool = new SpritePool(this.halos, glowSprite);
 

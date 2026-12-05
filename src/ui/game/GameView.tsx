@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { FLOORS, ROADS } from "../../game/resources";
 import { takeSnapshot } from "../../game/snapshot";
 import { WorldRenderer, type RenderSettings } from "../../render/worldRenderer";
-import { currentWorld, newGame, type World } from "../../settlement/world";
-import { labStore } from "../lab/labStore";
+import { currentWorld, loadWorld, newGame, type World, type WorldData } from "../../settlement/world";
+import { labStore, useLab } from "../lab/labStore";
+import { HomeButton } from "./HomeButton";
 import { BuildPanel, ToolHint } from "./BuildPanel";
 import { BuildingCard } from "./BuildingCard";
 import { EraDialog } from "./EraDialog";
@@ -49,6 +50,7 @@ export function GameView() {
     const [world, setWorld] = useState<World>(currentWorld);
     const [fps, setFps] = useState(60);
     const panel = useGame((state) => state.panel);
+    const uiScale = useLab((state) => state.uiScale);
 
     useEffect(() => {
         const host = hostRef.current!;
@@ -58,7 +60,10 @@ export function GameView() {
         void renderer.start();
 
         const publish = () => {
-            gameStore.getState().set({ snapshot: takeSnapshot(world, TYPES, gameStore.getState().building) });
+            gameStore.getState().set({
+                snapshot: takeSnapshot(world, TYPES, gameStore.getState().building),
+                away: renderer.stray(),
+            });
             setFps(Math.round(renderer.stats.fps));
         };
 
@@ -108,9 +113,29 @@ export function GameView() {
     }, [world]);
 
     const look = useCallback((id: number) => rendererRef.current?.lookAt(id), []);
+    const goHome = useCallback(() => rendererRef.current?.goHome(), []);
+
+    /** Replaces the running world. The old renderer must not write its own over the new save. */
+    const switchTo = (next: World) => {
+        rendererRef.current?.abandon();
+        gameStore
+            .getState()
+            .set({ selected: null, building: null, follow: false, speed: 1, panel: null, away: null });
+        setWorld(next);
+    };
+
+    const load = (data: WorldData) => {
+        try {
+            switchTo(loadWorld(data));
+
+            return true;
+        } catch {
+            return false;
+        }
+    };
 
     return (
-        <div className="game">
+        <div className="game" style={{ "--ui-scale": uiScale } as CSSProperties}>
             <TopBar />
             <div className="world">
                 <div ref={hostRef} className="world-view" />
@@ -122,26 +147,16 @@ export function GameView() {
                     <VillagerCard world={world} onLook={look} />
                     <BuildingCard world={world} />
                     <ToolHint />
+                    <HomeButton onHome={goHome} />
                     <div className="hud-debug">{fps} fps</div>
                 </div>
                 {panel === "era" ? <EraDialog world={world} /> : null}
                 {panel === "menu" ? (
                     <MenuPanel
-                        key={world.seed}
-                        seed={world.seed}
+                        world={world}
                         onSave={() => rendererRef.current?.save() ?? false}
-                        onNew={(seed) => {
-                            // The old renderer must not write its world over the new save on the way out.
-                            rendererRef.current?.abandon();
-                            gameStore.getState().set({
-                                selected: null,
-                                building: null,
-                                follow: false,
-                                speed: 1,
-                                panel: null,
-                            });
-                            setWorld(newGame(seed));
-                        }}
+                        onNew={(seed) => switchTo(newGame(seed))}
+                        onLoad={load}
                     />
                 ) : null}
                 <DilemmaDialog world={world} />

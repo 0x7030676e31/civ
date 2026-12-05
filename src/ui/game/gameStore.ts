@@ -25,6 +25,8 @@ export interface GameState {
     follow: boolean;
     /** Whether the districts are tinted by how much chaos gathers in them. */
     heat: boolean;
+    /** Tiles to the nearest building, while none is in sight; otherwise null. */
+    away: number | null;
     /** The latest copy of the game, or null before the first one is taken. */
     snapshot: Snapshot | null;
     set: (patch: Partial<Omit<GameState, "set">>) => void;
@@ -41,6 +43,7 @@ export const gameStore = createStore<GameState>((set) => ({
     building: null,
     follow: false,
     heat: false,
+    away: null,
     snapshot: null,
     set: (patch) => set(patch),
 }));

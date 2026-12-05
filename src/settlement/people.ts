@@ -2,6 +2,7 @@ import type { Rng } from "../core/rng";
 import type { Job } from "../game/jobs";
 import type { Resource } from "../game/resources";
 import type { Conditions } from "./conditions";
+import { findPath, walkCost } from "./navigation";
 import { doorOf, type Building } from "./settlement";
 import { tileCenter, type Tile } from "./tiles";
 import { Walker } from "./walker";
@@ -74,6 +75,8 @@ export class Villager {
     fighting: number | null = null;
 
     private sulking = 0;
+    /** Errands in a row that could not be reached. */
+    private lost = 0;
     private plan: Plan | null = null;
     /** Seconds left of the work at the destination; null while still walking there. */
     private remaining: number | null = null;
@@ -258,13 +261,32 @@ export class Villager {
             this.activity = "Cannot find a way there";
             this.pause = this.rng.range(2, 5);
             this.stroll(world);
+            this.rescue(world);
 
             return;
         }
 
+        this.lost = 0;
         this.plan = decision;
         this.remaining = null;
         this.activity = decision.label;
+    }
+
+    /** Somebody walled in, who can no longer get back to camp, is helped out. */
+    private rescue(world: World) {
+        if (++this.lost < 4) {
+            return;
+        }
+
+        this.lost = 0;
+
+        const camp = tileCenter(world.site.tx, world.site.ty + 2);
+
+        if (!findPath(this.walker.tile, world.site, walkCost(world.settlement, "small"), 7000)) {
+            this.walker.stop();
+            this.walker.x = camp.x;
+            this.walker.y = camp.y;
+        }
     }
 
     private carryOut(plan: Plan, delta: number) {

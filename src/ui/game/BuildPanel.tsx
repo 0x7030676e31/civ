@@ -20,7 +20,7 @@ const TOOLS = [
         label: "Remove",
         key: "X",
         icon: "tool-remove",
-        hint: "Drag to remove buildings, roads and orders. Half of a building's materials come back",
+        hint: "Drag to mark buildings and roads for builders to take away; unstarted orders are just called off. Start on a marked one to keep it",
     },
 ] as const;
 
@@ -155,18 +155,17 @@ export function BuildPanel() {
             <div className="row spread build-head">
                 <div className="row categories">
                     {CATEGORIES.map((entry) => (
-                        <Tip key={entry.id} content={<TipText title={entry.label}>{entry.hint}</TipText>}>
-                            <button
-                                className={`btn category ${category === entry.id ? "active" : ""}`}
-                                onClick={() => {
-                                    set({ category: entry.id });
-                                    playSfx("ui-click");
-                                }}
-                            >
-                                <SpriteCanvas id={`cat-${entry.id}`} scale={2} />
-                                {entry.label}
-                            </button>
-                        </Tip>
+                        <button
+                            key={entry.id}
+                            className={`btn category ${category === entry.id ? "active" : ""}`}
+                            onClick={() => {
+                                set({ category: entry.id });
+                                playSfx("ui-click");
+                            }}
+                        >
+                            <SpriteCanvas id={`cat-${entry.id}`} scale={2} />
+                            {entry.label}
+                        </button>
                     ))}
                 </div>
                 <div className="row">

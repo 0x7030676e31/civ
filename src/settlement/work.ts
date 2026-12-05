@@ -1,5 +1,5 @@
 import { DAY_SECONDS } from "../atmosphere/sky";
-import { surfaceOf, type Resource } from "../game/resources";
+import { rulesFor, surfaceOf, type Resource } from "../game/resources";
 import type { Job } from "../game/jobs";
 import { isTree, type Planting } from "../world/vegetation";
 import { isFrozen } from "./fish";
@@ -401,7 +401,15 @@ function missing(site: Site, material: (typeof MATERIALS)[number]): number {
     return site.need[material] - site.delivered[material] - site.coming[material];
 }
 
-/** Planned tiles ready to be laid that nobody has taken on, nearest first. */
+/** Taking something down is half the work of putting it up. */
+export function razeWork(type: string): number {
+    return rulesFor(type).work * 0.5;
+}
+
+/** Roads and floors cost nothing to take up. */
+const REMOVAL = { name: "road", work: 1.4, cost: { wood: 0, stone: 0 } };
+
+/** Planned tiles ready to be worked on that nobody has taken on, nearest first. */
 function readyPlans(world: World, villager: Villager) {
     const here = villager.walker;
 
@@ -414,7 +422,12 @@ function readyPlans(world: World, villager: Villager) {
 
     return [...world.settlement.plans]
         .filter(([key]) => !world.isClaimed(`plan:${key}`) && world.settlement.isReady(key))
-        .map(([key, planned]) => ({ key, surface: surfaceOf(planned.kind, planned.tier), at: distance(key) }))
+        .map(([key, { kind, tier }]) => ({
+            key,
+            removal: kind === "remove",
+            surface: kind === "remove" ? REMOVAL : surfaceOf(kind, tier),
+            at: distance(key),
+        }))
         .sort((a, b) => a.at - b.at);
 }
 
@@ -437,7 +450,7 @@ function layTile(
     const material = materialOf(ready.surface.cost);
 
     return claiming(world, `plan:${ready.key}`, {
-        label: `Laying ${ready.surface.name.toLowerCase()}`,
+        label: ready.removal ? "Taking up paving" : `Laying ${ready.surface.name.toLowerCase()}`,
         tile: stand,
         seconds: ready.surface.work,
         facing: "down",
@@ -547,6 +560,19 @@ function build(world: World, villager: Villager): Decision {
                 ...simple("Building", standBy(world, building), 4, () => world.workOn(building, 4)),
                 look: toward(building),
             };
+        }
+    }
+
+    for (const building of world.settlement.buildings.values()) {
+        const key = `raze:${building.id}`;
+
+        if (building.razing && !building.fire && !world.isClaimed(key)) {
+            return claiming(world, key, {
+                ...simple("Taking a building down", standBy(world, building), 4, () =>
+                    world.razeOn(building, 4),
+                ),
+                look: toward(building),
+            });
         }
     }
 

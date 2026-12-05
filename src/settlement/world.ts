@@ -29,6 +29,7 @@ import { TerrainMap } from "./terrainMap";
 import { tileKey, type Tile, type TileArea } from "./tiles";
 import { findSite, foundVillage, siteClearing } from "./village";
 import { spawnCreatures, type Creature } from "./wildlife";
+import { razeWork } from "./work";
 
 /** Food each person eats in a day. */
 export const APPETITE = 3.5;
@@ -367,6 +368,10 @@ export class World {
         }
 
         for (const { kind, tier } of this.settlement.plans.values()) {
+            if (kind === "remove") {
+                continue;
+            }
+
             const { cost } = surfaceOf(kind, tier);
 
             free.wood -= cost.wood;
@@ -473,7 +478,7 @@ export class World {
         const trees = [...this.settlement.orders.values()].some((order) => order.tree);
         const building =
             this.settlement.plans.size > 0 ||
-            [...this.settlement.buildings.values()].some((entry) => entry.site);
+            [...this.settlement.buildings.values()].some((entry) => entry.site || entry.razing);
 
         const warn = (text: string) => {
             if (!this.messages.some((message) => message.text === text && this.elapsed - message.at < 60)) {
@@ -509,20 +514,93 @@ export class World {
         }
     }
 
-    /** Pulls down what is on a tile. Half the materials of a finished building are recovered. */
+    /**
+     * Orders what is on a tile to be taken away. Things not yet begun are simply
+     * called off; anything standing waits for builders to take it down.
+     */
     demolish(tx: number, ty: number): boolean {
-        const building = this.settlement.buildingAt(tx, ty);
+        const { settlement } = this;
+        const building = settlement.buildingAt(tx, ty);
+        const key = tileKey(tx, ty);
 
         if (building) {
             const { site } = building;
-            const back = site ? site.delivered : rulesFor(building.type).cost;
-            const share = site ? 1 : 0.5;
 
-            this.stock.wood += Math.floor(back.wood * share);
-            this.stock.stone += Math.floor(back.stone * share);
+            if (site && !site.progress && !site.delivered.wood && !site.delivered.stone) {
+                return settlement.demolish(tx, ty);
+            }
+
+            if (building.razing) {
+                return false;
+            }
+
+            building.razing = { progress: 0 };
+            settlement.touch(building);
+            this.checkHands();
+
+            return true;
         }
 
-        return this.settlement.demolish(tx, ty);
+        if (settlement.plans.get(key)?.kind === "remove") {
+            return false;
+        }
+
+        if (settlement.plans.has(key) || settlement.marked.has(key)) {
+            return settlement.demolish(tx, ty);
+        }
+
+        const ordered = settlement.planRemoval(tx, ty);
+
+        if (ordered) {
+            this.checkHands();
+        }
+
+        return ordered;
+    }
+
+    isBeingRemoved(tx: number, ty: number): boolean {
+        return (
+            !!this.settlement.buildingAt(tx, ty)?.razing ||
+            this.settlement.plans.get(tileKey(tx, ty))?.kind === "remove"
+        );
+    }
+
+    /** Calls off an order to take something away. */
+    keep(tx: number, ty: number): boolean {
+        const building = this.settlement.buildingAt(tx, ty);
+        const key = tileKey(tx, ty);
+
+        if (building?.razing) {
+            building.razing = undefined;
+            this.settlement.touch(building);
+
+            return true;
+        }
+
+        return this.settlement.plans.get(key)?.kind === "remove" && this.settlement.plans.delete(key);
+    }
+
+    /** A builder's labour at taking a building down, in seconds. Half its materials are recovered. */
+    razeOn(building: Building, seconds: number) {
+        const { razing, site } = building;
+
+        if (!razing) {
+            return;
+        }
+
+        razing.progress += seconds / razeWork(building.type);
+
+        if (razing.progress < 1) {
+            return;
+        }
+
+        const back = site ? site.delivered : rulesFor(building.type).cost;
+        const share = site ? 1 : 0.5;
+
+        this.stock.wood += Math.floor(back.wood * share);
+        this.stock.stone += Math.floor(back.stone * share);
+        this.settlement.demolish(building.tx, building.ty);
+        this.log(`${getSpriteDef(building.type).name} taken down.`, "plain");
     }
 
     // ───────────── eras ─────────────
@@ -926,6 +1004,14 @@ export function currentWorld(): World {
 
         current = saved ? new World(saved.seed, saved) : new World("civ");
     }
+
+    return current;
+}
+
+/** Takes up a saved game in place of the running one. */
+export function loadWorld(data: WorldData): World {
+    current = new World(data.seed, data);
+    saveGame(current);
 
     return current;
 }

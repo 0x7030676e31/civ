@@ -17,7 +17,36 @@ export interface LabState {
     quality: Quality;
     musicOn: boolean;
     ambienceOn: boolean;
+    /** Volumes from 0 to 1. */
+    sfxVolume: number;
+    musicVolume: number;
+    ambienceVolume: number;
+    /** How large the interface is drawn. */
+    uiScale: number;
     set: (patch: Partial<Omit<LabState, "set">>) => void;
+}
+
+export const UI_SCALES = [0.9, 1, 1.15, 1.3];
+
+/** The choices that are the player's own, kept between visits. */
+const KEPT = [
+    "quality",
+    "musicOn",
+    "ambienceOn",
+    "sfxVolume",
+    "musicVolume",
+    "ambienceVolume",
+    "uiScale",
+] as const;
+
+const SETTINGS_KEY = "civ.settings.v1";
+
+function storedSettings(): Partial<LabState> {
+    try {
+        return JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") as Partial<LabState>;
+    } catch {
+        return {};
+    }
 }
 
 /**
@@ -34,8 +63,24 @@ export const labStore = createStore<LabState>((set) => ({
     quality: "auto",
     musicOn: false,
     ambienceOn: false,
+    sfxVolume: 1,
+    musicVolume: 0.7,
+    ambienceVolume: 0.6,
+    uiScale: 1,
+    ...storedSettings(),
     set: (patch) => set(patch),
 }));
+
+labStore.subscribe((state) => {
+    try {
+        localStorage.setItem(
+            SETTINGS_KEY,
+            JSON.stringify(Object.fromEntries(KEPT.map((name) => [name, state[name]]))),
+        );
+    } catch {
+        // Settings that cannot be stored simply last as long as the page.
+    }
+});
 
 export const useLab = <T>(selector: (state: LabState) => T) => useStore(labStore, selector);
 

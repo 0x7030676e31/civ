@@ -29,6 +29,8 @@ export interface SpriteDef {
     door?: number;
     /** Windows, lamps and fires that shine at night. */
     lights?: LightSource[];
+    /** Where they are once turned with the way in to the west, if not where the front has them. */
+    sideLights?: LightSource[];
     /** Builds every animation. `variant` selects a recolour or role, where supported. */
     build: (variant?: string) => Record<string, KeyGrid[]>;
 }

@@ -2,7 +2,7 @@ import { CanvasSource, Container, Sprite, Texture } from "pixi.js";
 import type { Settlement } from "../settlement/settlement";
 import { CHUNK_PX, type ChunkData, type PlacedPlant } from "../world/chunk";
 import { isTree } from "../world/vegetation";
-import { applyChaos } from "./colorize";
+import { applyChaos, riftStrength } from "./colorize";
 import { effectTextures } from "./effects/textures";
 import { composeChunk, plantOrigin } from "./compose";
 import type { Detail } from "./detail";
@@ -75,6 +75,8 @@ export class ChunkView {
     stale = true;
     /** Only vegetation changed: the ground picture still holds. */
     plantsStale = false;
+    /** Where rifts can open here, as the layer that breathes them reads it; null if nowhere. */
+    rifts: Sprite | null = null;
     /** Which chaos level the ground was last painted with. */
     paintedKey = "";
     lastSeen = 0;
@@ -111,6 +113,17 @@ export class ChunkView {
             glint.alpha = 0;
             this.glintGroup.addChild(glint);
             this.glints.push(glint);
+        }
+
+        const strength = new Uint8ClampedArray(CHUNK_PX * CHUNK_PX * 4);
+
+        if (riftStrength(data, strength)) {
+            const picture = paintedTexture(CHUNK_PX, CHUNK_PX);
+
+            picture.canvas.getContext("2d")!.putImageData(new ImageData(strength, CHUNK_PX, CHUNK_PX), 0, 0);
+            picture.texture.source.update();
+            this.rifts = new Sprite(picture.texture);
+            this.rifts.position.copyFrom(this.ground.position);
         }
 
         water.addChild(this.glintGroup);
@@ -260,6 +273,10 @@ export class ChunkView {
     set visible(shown: boolean) {
         this.ground.visible = shown;
 
+        if (this.rifts) {
+            this.rifts.visible = shown;
+        }
+
         for (const entry of this.plants) {
             entry.sprite.renderable = shown;
         }
@@ -345,6 +362,10 @@ export class ChunkView {
     set opacity(value: number) {
         this.ground.alpha = value;
 
+        if (this.rifts) {
+            this.rifts.alpha = value;
+        }
+
         for (const { sprite } of this.plants) {
             sprite.alpha = value;
         }
@@ -376,6 +397,9 @@ export class ChunkView {
 
         this.glintGroup.destroy({ children: true });
         this.shadowGroup.destroy({ children: true });
+
+        this.rifts?.removeFromParent();
+        this.rifts?.destroy({ texture: true, textureSource: true });
 
         this.ground.removeFromParent();
         this.ground.destroy({ texture: true, textureSource: true });

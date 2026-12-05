@@ -7,6 +7,10 @@ const RIFT_EDGE = hexToRgb(PALETTE.p);
 
 /** Rifts start to show above this chaos level. */
 export const RIFT_ONSET = 0.45;
+/** How much of the way down from full strength the rifts have opened at the very height of chaos. */
+export const RIFT_SPREAD = 0.55;
+/** How much farther a full breath opens them, in the same steps of strength, 0 to 255. */
+export const RIFT_SWELL = 34;
 
 /** Copies a composed chunk picture and tears chaos rifts into it. Cheap enough for the main thread. */
 export function applyChaos(
@@ -23,7 +27,7 @@ export function applyChaos(
         return out;
     }
 
-    const threshold = 255 * (1 - 0.55 * reveal);
+    const threshold = 255 * (1 - RIFT_SPREAD * reveal);
 
     for (let index = 0; index < chunk.rift.length; index++) {
         const strength = chunk.rift[index]! - threshold;
@@ -40,4 +44,26 @@ export function applyChaos(
     }
 
     return out;
+}
+
+/**
+ * Writes how near each pixel of a chunk is to tearing open into the red of a
+ * picture, for the breathing rifts to work from. Returns false if none ever could.
+ */
+export function riftStrength(chunk: ChunkData, out: Uint8ClampedArray): boolean {
+    // Anything below this stays shut however wild things get and however deep the breath.
+    const floor = 255 * (1 - RIFT_SPREAD) - RIFT_SWELL - 4;
+    let any = false;
+
+    for (let index = 0; index < chunk.rift.length; index++) {
+        const strength = chunk.rift[index]!;
+
+        if (strength > floor) {
+            out[index * 4] = strength;
+            out[index * 4 + 3] = 255;
+            any = true;
+        }
+    }
+
+    return any;
 }

@@ -229,6 +229,7 @@ export class World {
         this.fog.reveal(this.site.tx, this.site.ty, START_SIGHT);
         this.look();
         this.sites = scatterSites(this);
+        this.settlement.openGlades(this.sites);
         this.hearOfCrops();
 
         while (this.surveyed < SURVEY_AT_ONCE) {

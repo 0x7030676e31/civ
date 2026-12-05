@@ -1409,7 +1409,6 @@ kbd {
 /* ── our own lists and switches ── */
 .dropdown {
     display: grid;
-    gap: 2px;
     min-width: 150px;
 }
 .dropdown-face {
@@ -1430,8 +1429,10 @@ kbd {
     box-shadow: 0 0 0 2px var(--amber);
 }
 .dropdown-list {
+    position: fixed;
+    z-index: 30;
     display: grid;
-    max-height: 190px;
+    align-content: start;
     overflow: auto;
     padding: 3px;
     background: var(--ink);
@@ -1741,4 +1742,24 @@ button.discovery {
 }
 .people-panel {
     height: min(500px, calc(100% - 90px));
+}
+
+/* Every key sits on one line with its name, however long the name. */
+.keys {
+    grid-template-columns: 1fr;
+    gap: 6px;
+}
+.keys .row.spread {
+    flex-wrap: nowrap;
+    gap: 16px;
+}
+.keys .btn {
+    flex: none;
+    min-width: 84px;
+}
+.menu-modal .page > .btn {
+    justify-self: start;
+}
+.menu-modal .kv {
+    grid-template-columns: 190px 1fr;
 }

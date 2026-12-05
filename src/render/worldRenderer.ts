@@ -14,6 +14,7 @@ import type { ChunkRequest, ChunkResponse } from "../worker/chunkWorker";
 import { BuildTool, type Preview } from "./buildTool";
 import { Camera } from "./camera";
 import { CloudLayer } from "./effects/cloud";
+import { RiftLayer } from "./effects/rifts";
 import { animationFrames, frameAt } from "./canvasSprites";
 import { ChunkView } from "./chunkView";
 import { RIFT_ONSET } from "./colorize";
@@ -46,6 +47,8 @@ export interface RenderSettings {
     building: number | null;
     /** The outbreak being looked at, whose reach is drawn. */
     outbreak: number | null;
+    /** The old place being looked at. */
+    site: string | null;
     follow: boolean;
     /** Whether districts are tinted by their chaos. */
     heat: boolean;
@@ -61,6 +64,9 @@ const MAX_CACHED_CHUNKS = 48;
 const MAX_REPAINTS_PER_FRAME = 2;
 const FADE_RATE = 5;
 const CHAOS_RATE = 4;
+/** Half the width of an old place's picture, and how far up it and its marker reach. */
+const SITE_HALF = 23;
+const SITE_HEIGHT = 56;
 /** Tiles beyond sight of any building before the way back is offered. */
 const STRAY_TILES = 30;
 /** How far outside the view a chunk's plants may still reach into it. */
@@ -92,12 +98,13 @@ function createLayers() {
     const overlay = new Container();
     const marks = new Graphics();
     const cloud = new CloudLayer();
+    const rifts = new RiftLayer();
     const ghost = new Sprite();
     const flat = new Container();
     const cast = new Container();
 
     shadows.addChild(cast);
-    world.addChild(ground, water, flat, shadows, standing.container, air, cloud.container);
+    world.addChild(ground, rifts.container, water, flat, shadows, standing.container, air, cloud.container);
     const vignette = new Sprite(effectTextures().vignette);
 
     screen.addChild(world, weather.shade, lighting.overlay, lighting.halos, weather.air, vignette);
@@ -116,6 +123,7 @@ function createLayers() {
         overlay,
         marks,
         cloud,
+        rifts,
         ghost,
         lighting,
         weather,
@@ -318,16 +326,25 @@ export class WorldRenderer {
         const worldX = x + (viewX - this.host.clientWidth / 2) / zoom;
         const worldY = y + (viewY - this.host.clientHeight / 2) / zoom;
         const found = this.world.sites.find((place) => {
-            const centreX = (place.tx + 0.5) * TILE;
-            const centreY = (place.ty + 0.5) * TILE - this.groundLift(centreX, place.ty * TILE) - 8;
+            if (!this.world.fog.knows(place.tx, place.ty)) {
+                return false;
+            }
 
-            return (
-                this.world.fog.knows(place.tx, place.ty) &&
-                Math.hypot(worldX - centreX, worldY - centreY) < 24
-            );
+            const { x: centre, foot } = this.siteFoot(place);
+
+            // The whole picture counts, and the marker bobbing over it.
+            return Math.abs(worldX - centre) < SITE_HALF && worldY < foot + 4 && worldY > foot - SITE_HEIGHT;
         });
 
         return found?.id ?? null;
+    }
+
+    /** Where the foot of an old place is drawn, in world pixels as seen on screen. */
+    private siteFoot({ tx, ty }: { tx: number; ty: number }) {
+        const x = (tx + 0.5) * TILE;
+        const y = (ty + 1) * TILE + 2;
+
+        return { x, foot: y - this.groundLift(x, y) };
     }
 
     lookAtSite(id: string) {
@@ -480,6 +497,7 @@ export class WorldRenderer {
             this.layers.standing.clear();
             this.layers.lighting.destroy();
             this.layers.weather.destroy();
+            this.layers.rifts.destroy();
             this.layers.screen.destroy({ children: true });
             this.layers.overlay.destroy({ children: true });
             this.app.canvas.remove();
@@ -571,6 +589,11 @@ export class WorldRenderer {
         view.lastSeen = this.frame;
         view.visible = false;
         ground.addChild(view.ground);
+
+        if (view.rifts) {
+            this.layers.rifts.container.addChild(view.rifts);
+        }
+
         this.chunks.set(key, view);
     }
 
@@ -875,15 +898,70 @@ export class WorldRenderer {
             }
 
             const { intensity, phase } = pulseOf(this.world, outbreak);
-            const radius = reachOf(outbreak) * TILE * (0.15 + phase * (0.75 + intensity * 0.35));
-            const alpha = (1 - phase) ** 1.5 * Math.min(0.95, intensity * 0.8);
+            const radius = reachOf(outbreak) * TILE * (0.3 + phase * (0.6 + intensity * 0.1));
+            const alpha = (1 - phase) ** 2 * Math.min(0.32, intensity * 0.22);
 
             marks.ellipse(x, y - this.groundLift(x, y), radius, radius * 0.8);
             marks.stroke({
                 color: colours[outbreak.kind as keyof typeof colours],
                 alpha,
-                width: 1 + intensity,
+                width: 1,
             });
+        }
+    }
+
+    /** A ring about the foot of an old place. */
+    private ringSite(marks: Graphics, id: string, alpha: number) {
+        const place = this.world.sites.find((entry) => entry.id === id);
+
+        if (place) {
+            const { x, foot } = this.siteFoot(place);
+            const swell = Math.sin(this.time * 3) * 1.2;
+
+            marks.ellipse(x, foot - 7, SITE_HALF + 3 + swell, 14 + swell * 0.6);
+            marks.stroke({ color: 0xfbd975, alpha, width: 1.5 });
+        }
+    }
+
+    /**
+     * Shows that whatever lies under the pointer can be clicked: a faint mark about
+     * it and a pointing hand.
+     */
+    private drawHover(marks: Graphics) {
+        let clickable = false;
+
+        if (this.pointer && !this.tool.active) {
+            const { x, y } = this.pointer;
+            const person = this.villagerAt(x, y);
+            const outbreak = person === null ? this.outbreakAt(x, y) : null;
+            const site = person === null && outbreak === null ? this.siteAt(x, y) : null;
+            const building =
+                person === null && outbreak === null && site === null ? this.buildingAt(x, y) : null;
+
+            clickable = person !== null || outbreak !== null || site !== null || building !== null;
+
+            if (person !== null) {
+                const villager = this.world.villagers.find((entry) => entry.id === person)!;
+                const { walker } = villager;
+
+                marks.ellipse(walker.x, walker.y + 3 - this.groundLift(walker.x, walker.y), 9, 4);
+                marks.stroke({ color: 0xf8f2e6, alpha: 0.8, width: 1 });
+            } else if (site !== null) {
+                this.ringSite(marks, site, 0.6);
+            } else if (building !== null) {
+                const { tx, ty, width, height } = this.world.settlement.buildings.get(building)!;
+                const left = tx * TILE;
+                const top = ty * TILE - this.groundLift(left + 8, ty * TILE + 8);
+
+                marks.rect(left - 1, top - 1, width * TILE + 2, height * TILE + 2);
+                marks.stroke({ color: 0xf8f2e6, alpha: 0.55, width: 1 });
+            }
+        }
+
+        const cursor = clickable ? "pointer" : "";
+
+        if (this.host.style.cursor !== cursor) {
+            this.host.style.cursor = cursor;
         }
     }
 
@@ -964,6 +1042,11 @@ export class WorldRenderer {
         }
 
         this.drawOrders(marks, view);
+        this.drawHover(marks);
+
+        if (this.settings.site !== null) {
+            this.ringSite(marks, this.settings.site, 0.95);
+        }
 
         if (!preview) {
             return;
@@ -1037,6 +1120,7 @@ export class WorldRenderer {
         this.updateChunks(view);
         this.drawScene(view);
         layers.cloud.update(this.world.fog, view, this.time);
+        layers.rifts.update(this.chaos, this.delta);
 
         // The cursor tile is read every frame: the camera can move under a resting mouse.
         if (this.pointer) {

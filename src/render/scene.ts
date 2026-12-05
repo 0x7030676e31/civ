@@ -436,14 +436,7 @@ function addOutbreaks(scene: Scene, world: World, time: number) {
         const radius = reachOf(outbreak);
         const { intensity, beat } = pulseOf(world, outbreak);
 
-        addStain(
-            scene,
-            kind,
-            tx,
-            ty,
-            radius,
-            Math.min(1, (0.4 + strength * 0.4) * (0.75 + beat * 0.35 * intensity)),
-        );
+        addStain(scene, kind, tx, ty, radius, Math.min(1, (0.45 + strength * 0.35) * (0.92 + beat * 0.1)));
 
         let frames = hearts.get(kind);
 
@@ -453,11 +446,11 @@ function addOutbreaks(scene: Scene, world: World, time: number) {
         }
 
         scene.ground.push({
-            image: frames[Math.floor(time * (5 + intensity * 3) + id) % frames.length]!,
+            image: frames[Math.floor(time * 6 + id) % frames.length]!,
             x,
             footY: y + 8,
             flat: true,
-            scale: 0.9 + intensity * 0.25 + beat * 0.14 * intensity,
+            scale: 0.96 + intensity * 0.07 + beat * 0.04 * intensity,
         });
 
         const count = Math.floor(strength * 18);

@@ -227,6 +227,8 @@ export class Settlement {
     /** Single plants that were felled or broken up, and when each grows back. */
     readonly felled = new Map<string, number>();
 
+    /** Spots in the wild that no tree grows over, so that what stands there can be seen. */
+    private glades: { x: number; y: number }[] = [];
     /** Which plants are hidden by what has been built, remembered until something changes. */
     private hidden = new Map<string, boolean>();
     private solid = new Map<number, number>();
@@ -820,12 +822,25 @@ export class Settlement {
         );
     }
 
+    /** Keeps trees off some places, given by the tile each stands on. */
+    openGlades(places: Tile[]) {
+        this.glades = places.map(({ tx, ty }) => ({ x: (tx + 0.5) * TILE, y: (ty + 1) * TILE }));
+        this.hidden.clear();
+    }
+
+    private inGlade({ x, y }: Rooted): boolean {
+        // A tree a little way south reaches up over the place, so more is cleared that way.
+        return this.glades.some(
+            (glade) => Math.abs(x - glade.x) < 36 && y > glade.y - 30 && y < glade.y + 42,
+        );
+    }
+
     /** Whether a plant standing at a world position has been removed. */
     isRemoved(plant: Rooted): boolean {
         const { tx, ty } = tileOf(plant.x, plant.y);
         const key = plantKey(plant);
 
-        if (this.cleared.has(tileKey(tx, ty)) || this.felled.has(key)) {
+        if (this.cleared.has(tileKey(tx, ty)) || this.felled.has(key) || this.inGlade(plant)) {
             return true;
         }
 

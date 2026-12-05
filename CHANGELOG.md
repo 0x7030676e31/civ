@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.13.1: Yards and breathing rifts
+
+### Buildings
+
+- **Turned buildings are redrawn** from the side: pitched roofs and gable ends, a small awning over the way
+  in, a proper side for the hide tent, and doors set round the curve of the hut and windmill
+- Every building with a way in now has a **yard** of its own things, whichever way it faces: crates by the
+  storehouse, a fire and drying hide by the tent, an anvil at the smithy, a garden before the cottage
+- Night glows follow the windows, doors and fires wherever a turned building has them
+
+### The wild and the chaos
+
+- Old places in the wild can be **seen and picked**: they stand in clearings, light up under the pointer and
+  are ringed when chosen
+- Rifts across the land now **breathe**: they swell, shrink and shift in colour, growing with the chaos
+- Outbreaks pulse far more gently
+
+### Interface
+
+- Drop-down lists float over the page instead of pushing it down; `Esc` closes just the list
+- The list of keys is laid out one to a line
+
+Saves from v0.13.0 still load.
+
 ## v0.13.0: Into the unknown
 
 ### Exploring

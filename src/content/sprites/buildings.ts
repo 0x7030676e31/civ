@@ -1,10 +1,11 @@
 import * as art from "../../render/art/buildings";
+import { onPlot, withForecourt } from "../../render/art/yards";
 import { cairn, greatHall } from "../../render/art/wonders";
 import type { KeyGrid } from "../../render/pixels";
 import { fieldFrames } from "../../render/art/crops";
 import type { SpriteDef } from "./types";
 
-type Extras = Pick<SpriteDef, "door" | "lights" | "placement" | "fps">;
+type Extras = Pick<SpriteDef, "door" | "lights" | "sideLights" | "placement" | "fps">;
 
 /** Light colours: hearth fire, window glow and raw Flux. */
 const FIRE = 0xff8a3c;
@@ -22,6 +23,24 @@ function mirrored(grid: KeyGrid): KeyGrid {
     return { ...grid, pixels };
 }
 
+/** A building as it stands with its way in to the west, before it is set on its plot. */
+function sideView(id: string, depth: number, front: () => KeyGrid[]): KeyGrid[] {
+    switch (id) {
+        case "round-hut":
+        case "windmill":
+            return art.fromAside(front);
+        case "workshop":
+            return art.workshopSide();
+        case "shrine":
+            return art.shrineSide();
+        // Open on every side, so only its plot changes.
+        case "flux-altar":
+            return front();
+        default:
+            return art.sideOn(id, depth, depth);
+    }
+}
+
 /**
  * The animations of a building with a way in, by which way that faces: "n" is
  * seen from behind, "w" and "e" side on. Anything else faces the viewer.
@@ -29,22 +48,29 @@ function mirrored(grid: KeyGrid): KeyGrid {
 function turning(id: string, footprint: [number, number], paint: SpriteDef["build"]): SpriteDef["build"] {
     return (facing) => {
         if (facing === "n") {
-            return { idle: art.fromBehind(() => paint().idle!) };
+            return {
+                idle: withForecourt(
+                    id,
+                    art.fromBehind(() => paint().idle!),
+                    footprint[0],
+                ),
+            };
         }
 
         if (facing === "w" || facing === "e") {
-            // The altar is much the same from any side.
-            if (id === "flux-altar" || id === "well") {
-                return paint();
-            }
-
+            // Turned, the ground it covers swaps about: as wide as it was deep.
             const [width, depth] = footprint;
-            const side = art.sideOn(id, depth, width);
+            const west = onPlot(
+                id,
+                sideView(id, depth, () => paint().idle!),
+                depth,
+                width,
+            );
 
-            return { idle: facing === "w" ? side : side.map(mirrored) };
+            return { idle: facing === "w" ? west : west.map(mirrored) };
         }
 
-        return paint();
+        return { idle: withForecourt(id, paint().idle!, footprint[0]) };
     };
 }
 
@@ -59,7 +85,17 @@ function structure(
 ): SpriteDef {
     const build = extras.door === undefined ? paint : turning(id, footprint, paint);
 
-    return { id, name, kind, era, footprint, fps: 7, placement: "foundation", build, ...extras };
+    return {
+        id,
+        name,
+        kind,
+        era,
+        footprint,
+        fps: 7,
+        placement: "foundation",
+        build,
+        ...extras,
+    };
 }
 
 const idle = (paint: () => ReturnType<typeof art.well>) => () => ({ idle: paint() });
@@ -72,57 +108,84 @@ export const BUILDING_SPRITES: SpriteDef[] = [
     }),
     structure("storehouse", "Storehouse", 1, [3, 2], idle(art.storehouse), {
         door: 0,
-        lights: [{ x: 0, up: 22, radius: 30, color: WINDOW }],
+        lights: [{ x: 0, up: 30, radius: 30, color: WINDOW }],
+        sideLights: [{ x: 7, up: 27, radius: 30, color: WINDOW }],
     }),
     structure("hide-tent", "Hide Tent", 1, [3, 2], idle(art.hideTent), {
         door: 0,
-        lights: [{ x: 0, up: 8, radius: 30, color: FIRE, flicker: 0.6 }],
+        lights: [
+            { x: 0, up: 16, radius: 30, color: FIRE, flicker: 0.6 },
+            { x: -16, up: 6, radius: 30, color: FIRE, flicker: 1 },
+        ],
+        sideLights: [
+            { x: -14, up: 23, radius: 30, color: FIRE, flicker: 0.6 },
+            { x: -6, up: 6, radius: 30, color: FIRE, flicker: 1 },
+        ],
     }),
     structure("round-hut", "Thatched Hut", 2, [3, 2], idle(art.roundHut), {
         door: -3,
-        lights: [{ x: -3, up: 10, radius: 34, color: WINDOW }],
+        lights: [{ x: -3, up: 18, radius: 34, color: WINDOW }],
+        sideLights: [{ x: -7, up: 25, radius: 34, color: WINDOW }],
     }),
     structure("cottage", "Cottage", 3, [3, 2], idle(art.cottage), {
         door: 0,
         fps: 5,
         lights: [
-            { x: -13, up: 14, radius: 34, color: WINDOW },
-            { x: 13, up: 14, radius: 34, color: WINDOW },
+            { x: -13, up: 22, radius: 34, color: WINDOW },
+            { x: 13, up: 22, radius: 34, color: WINDOW },
         ],
+        sideLights: [{ x: 0, up: 27, radius: 38, color: WINDOW }],
     }),
     structure("smithy", "Bronze Smithy", 3, [4, 2], idle(art.smithy), {
         door: 4,
         fps: 6,
         lights: [
-            { x: -21, up: 10, radius: 52, color: FIRE, flicker: 1 },
-            { x: 22, up: 14, radius: 30, color: WINDOW },
+            { x: -21, up: 18, radius: 52, color: FIRE, flicker: 1 },
+            { x: 22, up: 22, radius: 30, color: WINDOW },
         ],
+        sideLights: [{ x: -4, up: 30, radius: 52, color: FIRE, flicker: 1 }],
     }),
     structure("shrine", "Shrine", 2, [2, 1], idle(art.shrine), {
         fps: 3,
         door: 0,
-        lights: [{ x: 0, up: 8, radius: 38, color: FLUX, flicker: 0.4 }],
+        lights: [{ x: 0, up: 16, radius: 38, color: FLUX, flicker: 0.4 }],
+        sideLights: [{ x: 0, up: 15, radius: 38, color: FLUX, flicker: 0.4 }],
     }),
     structure("temple", "Temple", 3, [4, 2], idle(art.temple), {
         door: 0,
-        lights: [{ x: 0, up: 16, radius: 60, color: FIRE, flicker: 0.5 }],
+        lights: [
+            { x: 0, up: 24, radius: 60, color: FIRE, flicker: 0.5 },
+            { x: -17, up: 17, radius: 28, color: FIRE, flicker: 1 },
+            { x: 17, up: 17, radius: 28, color: FIRE, flicker: 1 },
+        ],
+        sideLights: [
+            { x: -14, up: 33, radius: 40, color: FIRE, flicker: 0.5 },
+            { x: -12, up: 17, radius: 28, color: FIRE, flicker: 1 },
+            { x: 12, up: 17, radius: 28, color: FIRE, flicker: 1 },
+        ],
     }),
     structure("flux-altar", "Flux Altar", 3, [3, 2], idle(art.fluxAltar), {
         door: 0,
-        lights: [{ x: 0, up: 34, radius: 72, color: FLUX, flicker: 0.8 }],
+        lights: [{ x: 0, up: 42, radius: 72, color: FLUX, flicker: 0.8 }],
+        sideLights: [{ x: 0, up: 49, radius: 72, color: FLUX, flicker: 0.8 }],
     }),
     structure("windmill", "Windmill", 3, [4, 2], idle(art.windmill), {
         door: -2,
-        lights: [{ x: 0, up: 24, radius: 32, color: WINDOW }],
+        lights: [{ x: 0, up: 32, radius: 32, color: WINDOW }],
+        sideLights: [{ x: 0, up: 48, radius: 32, color: WINDOW }],
     }),
     structure("workshop", "Workshop", 3, [5, 2], idle(art.workshop), {
         door: 2,
         fps: 5,
         lights: [
-            { x: -25, up: 14, radius: 34, color: WINDOW },
-            { x: -12, up: 14, radius: 34, color: WINDOW },
-            { x: 16, up: 14, radius: 34, color: WINDOW },
-            { x: 29, up: 14, radius: 34, color: WINDOW },
+            { x: -25, up: 22, radius: 34, color: WINDOW },
+            { x: -12, up: 22, radius: 34, color: WINDOW },
+            { x: 16, up: 22, radius: 34, color: WINDOW },
+            { x: 29, up: 22, radius: 34, color: WINDOW },
+        ],
+        sideLights: [
+            { x: -1, up: 47, radius: 34, color: WINDOW },
+            { x: 9, up: 47, radius: 34, color: WINDOW },
         ],
     }),
 ];

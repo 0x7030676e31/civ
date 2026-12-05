@@ -33,12 +33,14 @@ export function buildingLights(
             continue;
         }
 
-        // Turned side on, windows sit closer to the middle of a narrower front.
-        const squeeze = building.facing === "w" || building.facing === "e" ? 0.45 : 1;
+        const { lights: front, sideLights } = getSpriteDef(building.type);
+        const sideways = building.facing === "w" || building.facing === "e";
+        // A building turned east is drawn as the mirror of one turned west.
+        const mirror = building.facing === "e" ? -1 : 1;
 
-        for (const source of getSpriteDef(building.type).lights ?? []) {
+        for (const source of (sideways ? (sideLights ?? front) : front) ?? []) {
             lights.push({
-                x: x + source.x * squeeze,
+                x: x + source.x * mirror,
                 y: footY - source.up,
                 radius: source.radius,
                 color: source.color,
@@ -75,9 +77,9 @@ export function buildingLights(
         lights.push({
             x,
             y: y - lift(x, y),
-            radius: (30 + outbreak.strength * 60) * (0.8 + intensity * 0.25 + beat * 0.3 * intensity),
+            radius: (30 + outbreak.strength * 60) * (0.85 + intensity * 0.15 + beat * 0.08 * intensity),
             color: glow[outbreak.kind]!,
-            flicker: 0.5,
+            flicker: 0.25,
         });
     }
 

@@ -29,7 +29,7 @@ const TYPES = [...BUILDABLE.map((building) => building.id), ...[...ROADS, ...FLO
 
 function settings(): RenderSettings {
     const { season, chaos, time, weather, quality, graphics } = labStore.getState();
-    const { speed, selected, building, outbreak, follow, heat, panel, arrival } = gameStore.getState();
+    const { speed, selected, building, outbreak, site, follow, heat, panel, arrival } = gameStore.getState();
 
     return {
         season,
@@ -42,6 +42,7 @@ function settings(): RenderSettings {
         selected,
         building,
         outbreak,
+        site,
         follow,
         heat: heat || panel === "chaos",
     };

@@ -360,9 +360,10 @@ export class Outbreaks {
                     within(outbreak, villager.walker.tile.tx, villager.walker.tile.ty),
             );
             const skill = helpers.reduce((sum, villager) => sum + (SKILL[villager.job] ?? 0), 0);
+            const bound = world.has("rites") ? 1.6 : 1;
 
             if (skill > 0) {
-                outbreak.contained += (delta * skill) / (CONTAIN * (0.5 + outbreak.strength));
+                outbreak.contained += (delta * skill * bound) / (CONTAIN * (0.5 + outbreak.strength));
 
                 // Tending a ripe outbreak is dangerous work.
                 if (outbreak.strength > 0.75 && !inGrace(world.elapsed) && world.rng.chance(delta / 220)) {

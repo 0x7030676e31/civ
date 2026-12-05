@@ -27,7 +27,7 @@ bun scripts/preview-terrain.ts out.png <seed> <cx> <cy> <w> <h> [season] [chaos]
 
 Keys, all changeable under **Menu → Controls**: `WASD` or arrows move (`Shift` faster), `Q` `E` zoom,
 `Space` pause, `Tab` change speed, `G` or `Home` return to the village, `B` build, `V` people, `C` chaos,
-`I` stores, `M` menu, `R` road, `F` floor, `T` mark for clearing, `X` mark for removal, `H` chaos heat. While building, `1` to `9` pick
+`I` stores, `U` research, `M` menu, `R` road (turns a building in hand), `F` floor, `T` mark for clearing, `X` mark for removal, `H` chaos heat. While building, `1` to `9` pick
 from the open page of the build panel and `Esc` backs out, opening the menu when there is nothing left to close.
 
 ## Playing a release (offline)

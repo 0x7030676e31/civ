@@ -52,7 +52,7 @@ export function StoreSlots({ world, id, store }: { world: World; id: number; sto
             </div>
 
             {open === null ? null : (
-                <div className="picker">
+                <div className="picker scrolls">
                     {store.goods.map((good) => (
                         <button
                             key={good.id}
@@ -109,8 +109,15 @@ export function StoreSlots({ world, id, store }: { world: World; id: number; sto
 
 /** What a field grows, and the crops known, heard of and unheard of. */
 export function CropSlots({ world, id, field }: { world: World; id: number; field: FieldInfo }) {
-    const [open, setOpen] = useState(false);
+    const [open, setOpen] = useState<"first" | "second" | null>(null);
     const chosen = field.crops.find((crop) => crop.id === field.chosen)!;
+    const second = field.crops.find((crop) => crop.id === field.second);
+
+    const toggle = (slot: "first" | "second") => {
+        setOpen(open === slot ? null : slot);
+        playSfx("ui-click");
+    };
+
     const unheard = field.crops.filter((crop) => crop.knowledge === "hidden").length;
 
     return (
@@ -119,25 +126,33 @@ export function CropSlots({ world, id, field }: { world: World; id: number; fiel
             <b>Sown with</b>
             <div className="slot-row">
                 <button
-                    className={`slot-box ${open ? "open" : ""}`}
+                    className={`slot-box ${open === "first" ? "open" : ""}`}
                     aria-label={chosen.name}
-                    onClick={() => {
-                        setOpen(!open);
-                        playSfx("ui-click");
-                    }}
+                    onClick={() => toggle("first")}
                 >
                     <SpriteCanvas id={`good-${chosen.resource}`} scale={3} />
                     <span className="num">{Math.round(chosen.fit * 100)}%</span>
                 </button>
-                <Locked why="A second crop in the same field opens through research" />
+                {field.shared ? (
+                    <button
+                        className={`slot-box ${open === "second" ? "open" : ""}`}
+                        aria-label="Second crop"
+                        onClick={() => toggle("second")}
+                    >
+                        {second ? <SpriteCanvas id={`good-${second.resource}`} scale={3} /> : null}
+                        <span className="num">{second ? `${Math.round(second.fit * 100)}%` : "empty"}</span>
+                    </button>
+                ) : (
+                    <Locked why="A second crop in the same field opens with crop rotation, researched" />
+                )}
                 <span className="slot-note">
-                    <b>{chosen.name}</b>
+                    <b>{second ? `${chosen.name} and ${second.name.toLowerCase()}` : chosen.name}</b>
                     <span className="dim block">Food {chosen.value.toFixed(2)} a unit</span>
                 </span>
             </div>
 
             {open ? (
-                <div className="picker crops">
+                <div className="picker scrolls crops">
                     {field.crops
                         .filter((crop) => crop.knowledge !== "hidden")
                         .map((crop) =>
@@ -157,10 +172,14 @@ export function CropSlots({ world, id, field }: { world: World; id: number; fiel
                                     }
                                 >
                                     <button
-                                        className={`pick ${crop.id === field.chosen ? "chosen" : ""}`}
+                                        className={`pick ${crop.id === (open === "second" ? field.second : field.chosen) ? "chosen" : ""}`}
                                         onClick={() => {
-                                            sound(world.sow(id, crop.id));
-                                            setOpen(false);
+                                            sound(
+                                                open === "second"
+                                                    ? world.sowSecond(id, crop.id)
+                                                    : world.sow(id, crop.id),
+                                            );
+                                            setOpen(null);
                                         }}
                                     >
                                         <SpriteCanvas id={`good-${crop.resource}`} scale={2} />
@@ -195,6 +214,18 @@ export function CropSlots({ world, id, field }: { world: World; id: number; fiel
                                 </div>
                             ) : null,
                         )}
+                    {open === "second" && field.second ? (
+                        <button
+                            className="pick"
+                            onClick={() => {
+                                sound(world.sowSecond(id, null));
+                                setOpen(null);
+                            }}
+                        >
+                            <span />
+                            <span>Leave empty</span>
+                        </button>
+                    ) : null}
                     {unheard ? (
                         <div className="pick unknown">
                             <span className="mystery">?</span>

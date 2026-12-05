@@ -1,6 +1,7 @@
 import { OUTBREAKS, within } from "../chaos/outbreaks";
 import { CROPS } from "../game/crops";
-import { GATHER_SECONDS, type Errand } from "./seeds";
+import { SITES } from "./sites";
+import { journey, type Errand } from "./travel";
 import type { Rng } from "../core/rng";
 import type { Job } from "../game/jobs";
 import type { Resource } from "../game/resources";
@@ -21,8 +22,12 @@ export interface Load {
     plan?: boolean;
 }
 
+/** How long it takes to gather seed, and to search an old place. */
+const GATHER_SECONDS = 15;
+const SEARCH_SECONDS = 25;
+
 /** Flux is worked by night, so its weavers keep other hours. */
-const NIGHT_JOBS: Job[] = ["flux-weaver"];
+const NIGHT_JOBS: Job[] = ["flux-weaver", "explorer"];
 
 export const NAMES = [
     "Aldo",
@@ -84,6 +89,10 @@ export class Villager {
     private sulking = 0;
     /** Errands in a row that could not be reached. */
     private lost = 0;
+    /** On the long way back from somewhere far. */
+    private straggling = false;
+    /** Where an explorer is making for. */
+    private heading: Tile | null = null;
     private failures = 0;
     private plan: Plan | null = null;
     /** Seconds left of the work at the destination; null while still walking there. */
@@ -194,7 +203,20 @@ export class Villager {
         this.send(null);
     }
 
-    /** Walks out to a wild patch, gathers its seed and brings it home. */
+    /** Where an errand leads, and what to call it. */
+    private bound(world: World, errand: Errand): { tile: Tile; name: string } | null {
+        if (errand.crop) {
+            const patch = world.patches[errand.crop];
+
+            return patch ? { tile: patch, name: `wild ${CROPS[errand.crop].name.toLowerCase()}` } : null;
+        }
+
+        const place = world.sites.find((entry) => entry.id === errand.site);
+
+        return place ? { tile: place, name: `the ${SITES[place.kind].name.toLowerCase()}` } : null;
+    }
+
+    /** Walks out to a wild patch or an old place, does what is to be done there and comes home. */
     private seek(world: World, delta: number): boolean {
         const { errand } = this;
 
@@ -202,54 +224,166 @@ export class Villager {
             return false;
         }
 
-        const patch = world.patches[errand.kind];
-        const name = CROPS[errand.kind].name.toLowerCase();
+        const target = this.bound(world, errand);
 
-        if (!patch || this.hurt) {
+        if (!target || this.hurt) {
+            // Whatever was already in hand still counts.
+            if (errand.haul) {
+                world.unpack(this, errand.haul);
+            }
+
             this.sendFor(null);
 
             return false;
         }
 
-        const goal = errand.back ? { tx: world.site.tx, ty: world.site.ty + 2 } : patch;
-        const here = this.walker.tile;
-        const there = Math.hypot(here.tx - goal.tx, here.ty - goal.ty) <= 2;
+        const home = { tx: world.site.tx, ty: world.site.ty + 2 };
 
-        this.activity = errand.back ? `Bringing ${name} seed home` : `Setting out to find ${name}`;
+        this.activity = errand.back ? `Coming home from ${target.name}` : `Travelling to ${target.name}`;
         this.working = false;
+        this.pause -= delta;
 
-        if (there && !this.walker.moving) {
+        const progress =
+            this.pause > 0 && !this.walker.moving
+                ? "going"
+                : journey(world, this.walker, errand.back ? home : target.tile, this.failures);
+
+        if (progress === "arrived") {
+            this.failures = 0;
+
             if (errand.back) {
                 this.errand = null;
-                world.learn(errand.kind);
+
+                if (errand.crop) {
+                    world.learn(errand.crop);
+                } else if (errand.haul) {
+                    world.unpack(this, errand.haul);
+                }
 
                 return false;
             }
 
             this.working = true;
-            this.activity = `Gathering ${name} seed`;
-            this.walker.lookAt(...middleOf({ ...patch, width: 1, height: 1 }));
-            this.remaining = (this.remaining ?? GATHER_SECONDS) - delta;
+            this.activity = errand.crop ? "Gathering seed" : `Searching ${target.name}`;
+            this.walker.lookAt(...middleOf({ ...target.tile, width: 1, height: 1 }));
+            this.remaining = (this.remaining ?? (errand.crop ? GATHER_SECONDS : SEARCH_SECONDS)) - delta;
 
             if (this.remaining <= 0) {
                 this.remaining = null;
+
+                if (errand.site) {
+                    world.searched(this);
+                }
+
                 errand.back = true;
             }
 
             return true;
         }
 
-        if (!this.walker.moving) {
-            this.pause -= delta;
+        if (progress === "lost") {
+            this.pause = 2;
 
-            if (this.pause <= 0 && !this.walker.goTo(world.settlement, goal, 30000)) {
-                this.pause = 4;
-                this.failures++;
+            if (++this.failures > 6) {
+                this.failures = 0;
 
-                if (this.failures > 5) {
+                if (!errand.back) {
+                    errand.back = true;
+                    world.log(`${this.name} could not find a way to ${target.name} and turned back.`, "bad");
+                } else {
+                    // Rather than be lost for good, they find their own way in the end.
+                    const camp = tileCenter(home.tx, home.ty);
+
+                    this.walker.x = camp.x;
+                    this.walker.y = camp.y;
+                }
+            }
+        }
+
+        this.walker.update(world.settlement, delta);
+
+        return true;
+    }
+
+    /**
+     * Somebody a long way out with no journey to make walks home a leg at a time:
+     * looking for the whole way at once, to bed or to work, would be very slow.
+     */
+    private comeHome(world: World, delta: number): boolean {
+        const here = this.walker.tile;
+        const away = Math.hypot(here.tx - world.site.tx, here.ty - world.site.ty);
+        const roaming = this.job === "explorer" && !this.hurt;
+
+        if (roaming || this.errand || away < (this.straggling ? 12 : 45)) {
+            this.straggling = false;
+
+            return false;
+        }
+
+        if (!this.straggling) {
+            this.drop();
+            this.straggling = true;
+            this.indoors = null;
+            this.refuge = null;
+        }
+
+        this.activity = "Making their way home";
+        this.pause -= delta;
+
+        if (this.pause <= 0 || this.walker.moving) {
+            if (
+                journey(world, this.walker, { tx: world.site.tx, ty: world.site.ty + 2 }, this.failures) ===
+                "lost"
+            ) {
+                this.pause = 2;
+
+                if (++this.failures > 6) {
+                    const camp = tileCenter(world.site.tx, world.site.ty + 2);
+
                     this.failures = 0;
-                    this.sendFor(null);
-                    world.log(`${this.name} could not find a way to the wild ${name} and gave up.`, "bad");
+                    this.walker.x = camp.x;
+                    this.walker.y = camp.y;
+                }
+            }
+        }
+
+        this.walker.update(world.settlement, delta);
+
+        return true;
+    }
+
+    /** Explorers make for the edge of what is known, one patch of cloud after another. */
+    private roam(world: World, delta: number): boolean {
+        if (this.job !== "explorer" || this.load || this.hurt) {
+            this.heading = null;
+
+            return false;
+        }
+
+        this.working = false;
+        this.pause -= delta;
+        this.heading ??= world.frontierFor(this);
+
+        if (!this.heading) {
+            this.activity = "Has seen all there is to see";
+
+            return false;
+        }
+
+        this.activity = "Exploring";
+
+        if (this.pause <= 0 || this.walker.moving) {
+            const progress = journey(world, this.walker, this.heading, this.failures);
+
+            if (progress === "arrived" || world.fog.knows(this.heading.tx, this.heading.ty)) {
+                this.heading = null;
+                this.failures = 0;
+            } else if (progress === "lost") {
+                this.pause = 1.5;
+
+                if (++this.failures > 4) {
+                    this.heading = null;
+                    this.failures = 0;
                 }
             }
         }
@@ -334,14 +468,22 @@ export class Villager {
         const troubled = world.chaos.outbreaks.active.find((entry) => within(entry, tx, ty));
         // Chaos underfoot drags at those who were not sent to face it.
         const drag = troubled && this.mission === null ? 0.7 : 1;
+        const travelling = this.errand || this.job === "explorer";
+        const stride = travelling && world.has("wayfinding") ? 1.25 : 1;
 
         this.walker.footing = {
-            pace: conditions.pace * vigour * limp * drag,
-            pavedPace: conditions.pavedPace * vigour * limp * drag,
+            pace: conditions.pace * vigour * limp * drag * stride,
+            pavedPace: conditions.pavedPace * vigour * limp * drag * stride,
         };
         this.hurt = Math.max(0, this.hurt - delta);
 
-        if (this.respond(world, delta) || this.tend(world, delta) || this.seek(world, delta)) {
+        if (
+            this.respond(world, delta) ||
+            this.tend(world, delta) ||
+            this.seek(world, delta) ||
+            this.comeHome(world, delta) ||
+            this.roam(world, delta)
+        ) {
             this.indoors = null;
             this.refuge = null;
 

@@ -5,6 +5,20 @@ import { Painter } from "./painter";
 
 // ───────────────────────── shared parts ─────────────────────────
 
+/** Set while a building is painted from behind, where no way in is to be seen. */
+let behind = false;
+
+/** Paints a building turned away from the viewer. */
+export function fromBehind(paint: () => KeyGrid[]): KeyGrid[] {
+    behind = true;
+
+    try {
+        return paint();
+    } finally {
+        behind = false;
+    }
+}
+
 /*
  * Buildings face the viewer squarely and are seen from above and in front: a
  * straight front wall, and a deep roof that reaches back over the footprint.
@@ -240,6 +254,10 @@ function litWindow(painter: Painter, x: number, y: number, width = 5, height = 5
 }
 
 function door(painter: Painter, x: number, bottom: number, width = 7, height = 10) {
+    if (behind) {
+        return;
+    }
+
     painter.rect(x - 1, bottom - height, width + 2, height, "b");
     painter.ellipse(x + width / 2, bottom - height, width / 2 + 1, 2.5, "b");
     painter.rect(x, bottom - height, width, height, "n");
@@ -253,6 +271,10 @@ function door(painter: Painter, x: number, bottom: number, width = 7, height = 1
 }
 
 function flowerBox(painter: Painter, x: number, y: number, width: number) {
+    if (behind) {
+        return;
+    }
+
     painter.rect(x, y + 1, width, 2, "B");
 
     for (let i = 0; i < width; i++) {
@@ -344,23 +366,26 @@ export function hideTent(): KeyGrid[] {
     const painter = new Painter(48, 42, MARGIN);
 
     frontGableRoof(painter, 5, 38, 38, 22, 13, { dark: "B", mid: "n", light: "N" }, "s");
-    painter.polygon(
-        [
-            [24, 21],
-            [31, 38],
-            [17, 38],
-        ],
-        "b",
-    );
-    painter.polygon(
-        [
-            [24, 23],
-            [20, 38],
-            [17, 38],
-        ],
-        "c",
-    );
-    painter.ellipse(24, 35, 3, 2.5, "e");
+
+    if (!behind) {
+        painter.polygon(
+            [
+                [24, 21],
+                [31, 38],
+                [17, 38],
+            ],
+            "b",
+        );
+        painter.polygon(
+            [
+                [24, 23],
+                [20, 38],
+                [17, 38],
+            ],
+            "c",
+        );
+        painter.ellipse(24, 35, 3, 2.5, "e");
+    }
 
     for (let x = 14; x < 35; x += 4) {
         painter.rect(x, 32 - Math.max(0, 10 - Math.abs(x - 23)), 2, 2, "R");
@@ -463,9 +488,12 @@ export function temple(): KeyGrid[] {
     }
 
     painter.rect(9, 33, 46, 17, "K");
-    painter.rect(27, 37, 10, 13, "b");
-    painter.ellipse(32, 45, 3.6, 4, "E");
-    painter.ellipse(32, 47, 1.8, 2, "q");
+
+    if (!behind) {
+        painter.rect(27, 37, 10, 13, "b");
+        painter.ellipse(32, 45, 3.6, 4, "E");
+        painter.ellipse(32, 47, 1.8, 2, "q");
+    }
 
     for (const x of [9, 18, 41, 50]) {
         painter.rect(x, 33, 5, 17, "W");
@@ -774,13 +802,16 @@ export function storehouse(): KeyGrid[] {
     }
 
     // Wide open doors, with goods stacked inside.
-    painter.rect(16, 36, 16, 12, "k");
-    painter.rect(14, 36, 2, 12, "N");
-    painter.rect(32, 36, 2, 12, "N");
-    painter.ball(20, 45, 3.5, 3, ["b", "B", "n"]);
-    painter.ball(27, 45, 3.5, 3, ["n", "N", "s"]);
-    painter.rect(21, 39, 6, 4, "N");
-    painter.rect(21, 41, 6, 1, "B");
+    if (!behind) {
+        painter.rect(16, 36, 16, 12, "k");
+        painter.rect(14, 36, 2, 12, "N");
+        painter.rect(32, 36, 2, 12, "N");
+        painter.ball(20, 45, 3.5, 3, ["b", "B", "n"]);
+        painter.ball(27, 45, 3.5, 3, ["n", "N", "s"]);
+        painter.rect(21, 39, 6, 4, "N");
+        painter.rect(21, 41, 6, 1, "B");
+    }
+
     frontGableRoof(painter, 2, 32, 44, 13, 17, { dark: "b", mid: "B", light: "n" }, "N");
     painter.rect(21, 23, 7, 6, "b");
     painter.rect(22, 24, 5, 4, "E");
@@ -905,6 +936,178 @@ export function granary(): KeyGrid[] {
     painter.ball(41, 44, 3.5, 3.4, ["n", "N", "s"]);
     painter.rect(39, 40, 4, 1, "B");
     painter.shadow(27, 48, 22, 2.5);
+
+    return [painter.grid];
+}
+
+// ───────────────────────── seen from the side ─────────────────────────
+
+interface Side {
+    wall: Colours;
+    roof: RoofColours;
+    gable: PaletteKey;
+    /** Height of the wall under the eaves. */
+    height: number;
+    /** What marks the building out, drawn over its end wall. */
+    extra?: (painter: Painter, width: number, bottom: number) => void;
+}
+
+const THATCH: RoofColours = { dark: "n", mid: "N", light: "s" };
+const DARK_THATCH: RoofColours = { dark: "b", mid: "B", light: "n" };
+const HIDE: RoofColours = { dark: "B", mid: "n", light: "N" };
+
+const SIDES: Record<string, Side> = {
+    storehouse: {
+        wall: TIMBER,
+        roof: DARK_THATCH,
+        gable: "N",
+        height: 16,
+        extra: (painter, width, bottom) => {
+            painter.ball(width - 8, bottom - 3, 4, 4, ["b", "B", "n"]);
+            painter.rect(width / 2 - 3, bottom - 12, 6, 6, "E");
+        },
+    },
+    "hide-tent": {
+        wall: { face: "s", line: "N", shade: "N" },
+        roof: HIDE,
+        gable: "s",
+        height: 5,
+        extra: (painter, width, bottom) => {
+            painter.line(width / 2, bottom - 18, width / 2 - 4, bottom - 26, "b");
+            painter.line(width / 2, bottom - 18, width / 2 + 4, bottom - 26, "b");
+
+            for (let x = 6; x < width - 6; x += 5) {
+                painter.rect(x, bottom - 4, 2, 2, "R");
+            }
+        },
+    },
+    cottage: {
+        wall: PLASTER,
+        roof: TILES,
+        gable: "c",
+        height: 17,
+        extra: (painter, width, bottom) => {
+            litWindow(painter, width / 2 - 3, bottom - 12, 5, 5);
+            post(painter, width - 11, bottom - 34, 6, 8, STONE, "w");
+        },
+    },
+    smithy: {
+        wall: TIMBER,
+        roof: SLATE,
+        gable: "g",
+        height: 18,
+        extra: (painter, width, bottom) => {
+            post(painter, width - 14, bottom, 12, 30, STONE, "w", 4);
+            painter.ellipse(width - 8, bottom - 6, 3.5, 4, "e");
+            painter.ellipse(width - 8, bottom - 5, 1.8, 2, "Y");
+        },
+    },
+    temple: {
+        wall: { face: "K", line: "g", shade: "g" },
+        roof: TILES,
+        gable: "c",
+        height: 18,
+        extra: (painter, width, bottom) => {
+            for (const x of [4, width / 2 - 3, width - 9]) {
+                painter.rect(x, bottom - 17, 5, 17, "W");
+                painter.rect(x + 3, bottom - 17, 2, 17, "w");
+            }
+
+            painter.rect(2, bottom - 21, width - 4, 4, "c");
+        },
+    },
+    windmill: {
+        wall: { face: "s", line: "N", shade: "N" },
+        roof: TILES,
+        gable: "c",
+        height: 30,
+        extra: (painter, width, bottom) => {
+            const hub = { x: width / 2, y: bottom - 30 };
+
+            // Seen edge on, only two of the sails show.
+            painter.rect(hub.x - 1, hub.y - 24, 3, 48 - 24, "W");
+            painter.line(hub.x, hub.y - 24, hub.x, hub.y + 14, "B");
+            painter.ball(hub.x, hub.y, 3, 3, ["b", "B", "N"]);
+            litWindow(painter, hub.x - 3, bottom - 14, 5, 4);
+        },
+    },
+    workshop: {
+        wall: BRICK,
+        roof: SLATE,
+        gable: "r",
+        height: 20,
+        extra: (painter, width, bottom) => {
+            litWindow(painter, 8, bottom - 13, 5, 6);
+            litWindow(painter, width - 13, bottom - 13, 5, 6);
+            post(painter, width - 12, bottom - 40, 7, 14, BRICK, "g");
+        },
+    },
+    granary: {
+        wall: { face: "N", line: "n", shade: "n" },
+        roof: THATCH,
+        gable: "n",
+        height: 18,
+        extra: (painter, width, bottom) => {
+            painter.rect(2, bottom - 4, width - 4, 2, "b");
+
+            for (const x of [5, width - 9]) {
+                painter.ball(x + 2, bottom, 4, 2.4, ["g", "G", "w"]);
+            }
+        },
+    },
+    "round-hut": {
+        wall: { face: "N", line: "n", shade: "n" },
+        roof: THATCH,
+        gable: "n",
+        height: 13,
+    },
+    shrine: {
+        wall: { face: "K", line: "b", shade: "b" },
+        roof: TILES,
+        gable: "B",
+        height: 12,
+        extra: (painter, width, bottom) => {
+            painter.ball(width / 2, bottom - 5, 3, 5, ["g", "G", "w"]);
+        },
+    },
+};
+
+/**
+ * A building turned side on, its way in to the west: the end wall faces the
+ * viewer and the roof runs back from it, with a porch jutting out halfway along.
+ */
+export function sideOn(id: string, tiles: number, deep: number): KeyGrid[] {
+    const side = SIDES[id]!;
+    const width = tiles * 16;
+    const height = deep * 16 + 30;
+    const painter = new Painter(width, height, 8);
+    const bottom = height - 4;
+    const eave = bottom - side.height;
+    const rise = Math.min(15, Math.round(width * 0.36));
+    const depth = Math.max(8, deep * 16 - side.height - 2);
+
+    frontWall(painter, 3, bottom, width - 6, side.height, side.wall, 4);
+    frontGableRoof(painter, 1, eave, width - 2, rise, depth, side.roof, side.gable);
+    side.extra?.(painter, width, bottom);
+
+    // The porch: a little roof over a dark doorway, standing proud of the western side.
+    const middle = bottom - deep * 8;
+
+    painter.rect(-2, middle - 3, 8, 12, side.wall.face);
+    painter.rect(-1, middle - 1, 5, 10, "b");
+    painter.rect(0, middle, 3, 9, "k");
+    painter.polygon(
+        [
+            [-5, middle - 2],
+            [2, middle - 9],
+            [9, middle - 5],
+            [9, middle - 2],
+        ],
+        side.roof.dark,
+    );
+    painter.line(-5, middle - 2, 2, middle - 9, side.roof.light);
+    painter.outline("k");
+    painter.shadow(width / 2 + 4, bottom, width / 2 + 2, 3);
 
     return [painter.grid];
 }

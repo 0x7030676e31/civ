@@ -114,9 +114,24 @@ export interface EffectTextures {
     streak: Texture;
     glint: Texture;
     leaf: Texture;
+    puff: Texture;
 }
 
 let textures: EffectTextures | null = null;
+
+/** A soft, ragged heap of cloud, lit from above. */
+function puff(): Texture {
+    const noise = createNoise2D(71);
+
+    return paint(64, 64, (x, y) => {
+        const away = Math.hypot(x - 31.5, y - 31.5) / 32;
+        const ragged = away + fbm(noise, x / 13, y / 13, 3) * 0.28;
+        const solid = Math.max(0, Math.min(1, (1 - ragged) * 2.6));
+        const lit = Math.round(Math.max(0, 1 - y / 64 + fbm(noise, x / 9 + 5, y / 9, 2) * 0.35) * 4) / 4;
+
+        return [150 + lit * 62, 150 + lit * 64, 172 + lit * 60, Math.round(solid * 6) * (255 / 6)];
+    });
+}
 
 export function effectTextures(): EffectTextures {
     textures ??= {
@@ -128,6 +143,7 @@ export function effectTextures(): EffectTextures {
         streak: streak(),
         glint: glint(),
         leaf: leaf(),
+        puff: puff(),
     };
 
     return textures;

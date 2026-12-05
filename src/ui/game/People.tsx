@@ -4,6 +4,7 @@ import type { World } from "../../settlement/world";
 import { SpriteCanvas } from "../SpriteCanvas";
 import { playSfx } from "../lab/audioBridge";
 import { inspect, useGame } from "./gameStore";
+import { Dropdown } from "./Widgets";
 import { Tip, TipText } from "./Tooltip";
 
 /** How many people work each job. Workers move to and from the unassigned. */
@@ -20,7 +21,7 @@ function Jobs({ world }: { world: World }) {
     };
 
     return (
-        <div className="jobs">
+        <div className="jobs scrolls">
             <div className="row spread">
                 <b>Jobs</b>
                 <span className={`num ${jobs.idle ? "" : "dim"}`}>{jobs.idle} unassigned</span>
@@ -64,15 +65,57 @@ function Jobs({ world }: { world: World }) {
     );
 }
 
-export function PeoplePanel({ world, onLook }: { world: World; onLook: (id: number) => void }) {
+/** The old places that have been sighted, so that none needs hunting for twice. */
+function Places({ onLook }: { onLook: (id: string) => void }) {
+    const sites = useGame((state) => state.snapshot?.sites);
+    const open = sites?.filter((site) => !site.emptied) ?? [];
+
+    return (
+        <div className="places">
+            <b>Places sighted</b>
+            {open.length ? null : <span className="dim">None yet. Explorers find them</span>}
+            {open.map((site) => (
+                <button
+                    key={site.id}
+                    className="villager place"
+                    onClick={() => {
+                        inspect({ site: site.id });
+                        onLook(site.id);
+                    }}
+                >
+                    <SpriteCanvas id="icon-explore" scale={2} />
+                    <span>
+                        <b>{site.name}</b>
+                        <span className="dim doing">
+                            {site.party.length ? `${site.party.join(", ")} on the way` : site.where}
+                        </span>
+                    </span>
+                </button>
+            ))}
+        </div>
+    );
+}
+
+export function PeoplePanel({
+    world,
+    onLook,
+    onLookAtSite,
+}: {
+    world: World;
+    onLook: (id: number) => void;
+    onLookAtSite: (id: string) => void;
+}) {
     const villagers = useGame((state) => state.snapshot?.villagers);
     const selected = useGame((state) => state.selected);
 
     return (
         <div className="panel drop people-panel">
-            <Jobs world={world} />
+            <div className="stack scrolls jobs-column">
+                <Jobs world={world} />
+                <Places onLook={onLookAtSite} />
+            </div>
 
-            <div className="villager-list">
+            <div className="villager-list scrolls">
                 {villagers?.map((villager) => (
                     <button
                         key={villager.id}
@@ -115,7 +158,7 @@ export function VillagerCard({ world, onLook }: { world: World; onLook: (id: num
     }
 
     return (
-        <div className="panel hud-card">
+        <div className="panel hud-card scrolls">
             <div className="row spread">
                 <div className="row" style={{ gap: 8 }}>
                     <SpriteCanvas id="citizen" variant={villager.job} animation="walk-down" scale={2} />
@@ -137,16 +180,16 @@ export function VillagerCard({ world, onLook }: { world: World; onLook: (id: num
                 </dd>
                 <dt>Job</dt>
                 <dd>
-                    <select
+                    <Dropdown
+                        label="Job"
                         value={villager.job}
-                        onChange={(event) => world.assign(villager.id, event.target.value as Job)}
-                    >
-                        {JOBS.map((job) => (
-                            <option key={job} value={job} disabled={(JOB_ERA[job] ?? 1) > era}>
-                                {JOB_NAMES[job]}
-                            </option>
-                        ))}
-                    </select>
+                        options={JOBS.map((job) => ({
+                            value: job,
+                            label: JOB_NAMES[job],
+                            disabled: (JOB_ERA[job] ?? 1) > era,
+                        }))}
+                        onChange={(job) => world.assign(villager.id, job)}
+                    />
                 </dd>
             </dl>
             <span className="dim">{JOB_HINTS[villager.job]}</span>

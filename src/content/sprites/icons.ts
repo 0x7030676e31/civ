@@ -30,6 +30,28 @@ const goods: SpriteDef[] = RESOURCES.map((resource) => ({
 /** Icons for the HUD: small ones authored by hand, and samples of each surface. */
 export const ICON_SPRITES: SpriteDef[] = [
     ...goods,
+    icon("icon-explore", "Explore", [
+        "...kkkk...",
+        "..kWWWWk..",
+        ".kWWkkRWk.",
+        "kWWkkRRkWk",
+        "kWkkRRkkWk",
+        "kWkGGkkWWk",
+        ".kWGkkWWk.",
+        "..kWWWWk..",
+        "...kkkk...",
+    ]),
+    icon("icon-research", "Research", [
+        "...kkkk...",
+        "..kYYYYk..",
+        ".kYqqYYEk.",
+        ".kYqYYYEk.",
+        ".kYYYYEEk.",
+        "..kYYEEk..",
+        "...kGGk...",
+        "...kggk...",
+        "....kk....",
+    ]),
     icon("icon-shut", "Shut", [
         "...kkkk...",
         "..kWWWWk..",

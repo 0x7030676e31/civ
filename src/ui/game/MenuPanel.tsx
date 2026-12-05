@@ -9,6 +9,7 @@ import { labStore, UI_SCALES, useLab } from "../lab/labStore";
 import { ACTIONS, FIXED, keyFor, keyName, rebind, type ActionId } from "./keys";
 import { useGame } from "./gameStore";
 import { Modal } from "./Modal";
+import { Dropdown, plainOptions, Switch } from "./Widgets";
 import { clearSlot, describeSave, downloadSave, parseSave, readSlot, SLOTS, writeSlot } from "./saves";
 
 const SEASON_CHOICES: (Season | "auto")[] = ["auto", ...SEASONS];
@@ -50,14 +51,10 @@ function Choice<T extends string>(props: {
     onChange: (value: T) => void;
 }) {
     return (
-        <label className="row spread">
+        <div className="row spread">
             <span>{props.label}</span>
-            <select value={props.value} onChange={(event) => props.onChange(event.target.value as T)}>
-                {props.options.map((option) => (
-                    <option key={option}>{option}</option>
-                ))}
-            </select>
-        </label>
+            <Dropdown {...props} options={plainOptions(props.options)} />
+        </div>
     );
 }
 
@@ -260,19 +257,6 @@ function GamePage({ world, onSave, onNew, onLoad }: Props) {
     );
 }
 
-function Toggle(props: { label: string; value: boolean; onChange: (value: boolean) => void }) {
-    return (
-        <label className="row spread">
-            <span>{props.label}</span>
-            <input
-                type="checkbox"
-                checked={props.value}
-                onChange={(event) => props.onChange(event.target.checked)}
-            />
-        </label>
-    );
-}
-
 function SettingsPage() {
     const settings = useLab((state) => state);
     const { set } = settings;
@@ -296,7 +280,7 @@ function SettingsPage() {
                     ))}
                 </div>
             </div>
-            <Toggle
+            <Switch
                 label="Show frame rate"
                 value={settings.showFps}
                 onChange={(showFps) => set({ showFps })}
@@ -324,8 +308,8 @@ function SettingsPage() {
                 options={["full", "few", "none"]}
                 onChange={(particles) => change({ particles })}
             />
-            <Toggle label="Swaying plants" value={graphics.sway} onChange={(sway) => change({ sway })} />
-            <Toggle
+            <Switch label="Swaying plants" value={graphics.sway} onChange={(sway) => change({ sway })} />
+            <Switch
                 label="Tree and cloud shadows"
                 value={graphics.shadows}
                 onChange={(shadows) => change({ shadows })}
@@ -495,6 +479,24 @@ function TestingPage({ world }: { world: World }) {
                 >
                     Turn an animal
                 </button>
+                <button
+                    className="btn sm"
+                    onClick={() => {
+                        world.stock.knowledge += 50;
+                        setNote("Fifty knowledge granted.");
+                    }}
+                >
+                    Grant knowledge
+                </button>
+                <button
+                    className="btn sm"
+                    onClick={() => {
+                        world.fog.reveal(world.site.tx, world.site.ty, 90);
+                        setNote("The cloud is lifted far around.");
+                    }}
+                >
+                    Lift the cloud
+                </button>
             </div>
             {note ? <span className="note">{note}</span> : null}
 
@@ -530,7 +532,7 @@ export function MenuPanel(props: Props) {
                 ))}
             </nav>
 
-            <div className="page">
+            <div className="page scrolls">
                 {page === "Game" ? <GamePage {...props} /> : null}
                 {page === "Settings" ? <SettingsPage /> : null}
                 {page === "Controls" ? <ControlsPage /> : null}

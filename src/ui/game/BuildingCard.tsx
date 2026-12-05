@@ -21,7 +21,7 @@ export function BuildingCard({ world }: { world: World }) {
     const era = eraOf(info.era);
 
     return (
-        <div className="panel hud-card">
+        <div className="panel hud-card scrolls">
             <div className="row spread">
                 <div className="row" style={{ gap: 8 }}>
                     <SpriteCanvas id={info.type} scale={2} fit={56} />

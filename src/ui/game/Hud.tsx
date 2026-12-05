@@ -44,7 +44,7 @@ function DayPanel() {
         return null;
     }
 
-    const { day, season, clock, weather, graceDays, sky, daylight } = snapshot;
+    const { day, season, clock, weather, graceDays, sky, daylight, demands } = snapshot;
 
     return (
         <div className="panel hud-day">
@@ -77,6 +77,13 @@ function DayPanel() {
                             </span>
                         </Tip>
                     ) : null}
+                    {demands
+                        .filter((demand) => !demand.met)
+                        .map((demand) => (
+                            <span key={demand.label} className="warn">
+                                Lacking: {demand.label.toLowerCase()}
+                            </span>
+                        ))}
                     <div className="sky-line">
                         <b>{sky.title}</b>
                         {sky.notes.map((note) => (
@@ -190,7 +197,7 @@ function SpeedControls() {
 export function Hud({ onLookAtOutbreak }: { onLookAtOutbreak: (id: number) => void }) {
     return (
         <>
-            <div className="hud-left">
+            <div className="hud-left scrolls">
                 <DayPanel />
                 <Alerts onLook={onLookAtOutbreak} />
                 <News />

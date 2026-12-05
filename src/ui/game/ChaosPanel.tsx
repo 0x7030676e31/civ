@@ -48,7 +48,7 @@ export function ChaosPanel({ world, onLook }: { world: World; onLook: (id: numbe
     }
 
     return (
-        <div className="panel drop chaos-panel">
+        <div className="panel drop scrolls chaos-panel">
             <div className="stack">
                 <ChaosBar level={chaos.level} target={chaos.target} />
                 <span className="dim">{chaos.summary}</span>

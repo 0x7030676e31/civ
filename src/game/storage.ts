@@ -30,7 +30,7 @@ export function storeLevel(level: number): StoreLevel {
 /** What can be heaped by the campfire, of each kind of goods. */
 export const CAMP_PILE = 40;
 /** Extra room for wood on a woodpile, and for harvests in a granary. */
-export const WOODPILE_ROOM = 60;
+export const WOODPILE_ROOM = 40;
 export const GRANARY_ROOM = 50;
 export const GRANARY_GOODS: Resource[] = ["grain", "roots", "barley", "pumpkin", "maize", "rice"];
 

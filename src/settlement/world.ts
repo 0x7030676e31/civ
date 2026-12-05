@@ -5,7 +5,11 @@ import { createRng, type Rng } from "../core/rng";
 import { isTree } from "../world/vegetation";
 import { getSpriteDef } from "../render/sprites";
 import type { Season } from "../content/palette";
-import { ERAS, eraOf, type Era } from "../game/eras";
+import { ERAS, eraOf, FIREWOOD, PLENTY, type Era } from "../game/eras";
+import { DISCOVERIES, discoveryOf, type DiscoveryId } from "../game/research";
+import { Fog, FOG_CELL } from "./fog";
+import { haulOf, scatterSites, SITES, type Haul, type Site as Place } from "./sites";
+import type { Errand } from "./travel";
 import { dayNumber, FIRST_HOUR, GRACE_DAYS, inGrace, seasonAt } from "../game/calendar";
 import { JOB_ERA, JOB_NAMES, type Job } from "../game/jobs";
 import {
@@ -30,6 +34,7 @@ import {
     CAMP_PILE,
     GRANARY_GOODS,
     GRANARY_ROOM,
+    MOST_SLOTS,
     spoilRate,
     STORABLE,
     STORE_LEVELS,
@@ -40,13 +45,28 @@ import { CALM, conditionsOf, type Conditions } from "./conditions";
 import { spawnFish, type Fish } from "./fish";
 import { NAMES, Villager, type Load } from "./people";
 import { searchOutward } from "./search";
-import { placementOf, Settlement, type Building, type SettlementData, type Site } from "./settlement";
+import {
+    placementOf,
+    Settlement,
+    type Building,
+    type Facing4,
+    type SettlementData,
+    type Site,
+} from "./settlement";
 import { TerrainMap } from "./terrainMap";
 import { tileKey, type Tile, type TileArea } from "./tiles";
 import { findSite, foundVillage, siteClearing } from "./village";
 import { Beasts } from "./beasts";
 import { Wildlife, type BeastData, type Creature, type Surroundings } from "./wildlife";
 import { razeWork } from "./work";
+
+const WATERS = ["lake", "shallows", "ocean", "deepOcean"];
+
+/** How far the cloud is lifted at the start, and by those who are about, in tiles. */
+const START_SIGHT = 30;
+const BUILDING_SIGHT = 14;
+const PERSON_SIGHT = 8;
+const SCOUT_SIGHT = 13;
 
 /** Food each person eats in a day. */
 export const APPETITE = 3.5;
@@ -98,7 +118,7 @@ export interface VillagerData {
     y: number;
     phase: number;
     load: Load | null;
-    errand?: Villager["errand"];
+    errand?: Errand | null;
 }
 
 export interface WorldData {
@@ -113,6 +133,10 @@ export interface WorldData {
     era?: number;
     beasts?: BeastData[];
     crops?: Record<CropKind, CropKnowledge>;
+    discovered?: DiscoveryId[];
+    artifacts?: number;
+    fog?: string[];
+    looted?: string[];
     patches?: Partial<Record<CropKind, Tile>>;
     beastSeen?: boolean;
 }
@@ -150,6 +174,15 @@ export class World {
     ) as Record<CropKind, CropKnowledge>;
 
     patches: Partial<Record<CropKind, Tile>> = {};
+    /** What has been worked out by research. */
+    readonly discovered = new Set<DiscoveryId>();
+    /** Old things brought back from the ruins. */
+    artifacts = 0;
+    /** What of the world has been seen. */
+    readonly fog = new Fog();
+    /** Places worth walking to, and those already emptied. */
+    sites: Place[] = [];
+    readonly looted = new Set<string>();
     messages: Message[] = [];
     /** Overrides the calendar's season, for looking at the seasons in turn. */
     forcedSeason: Season | null = null;
@@ -164,6 +197,7 @@ export class World {
     private fruitless = new Map<string, number>();
     private shores = new Map<number, Shore[]>();
     private nextMessage = 1;
+    private noticed = new Set<string>();
     private tick = 0;
     private wasNight = false;
     private wasHungry = false;
@@ -192,6 +226,9 @@ export class World {
             this.fitOut(store);
         }
 
+        this.fog.reveal(this.site.tx, this.site.ty, START_SIGHT);
+        this.look();
+        this.sites = scatterSites(this);
         this.hearOfCrops();
 
         while (this.surveyed < SURVEY_AT_ONCE) {
@@ -237,6 +274,10 @@ export class World {
         this.elapsed = data.elapsed;
         this.hunger = data.hunger;
         this.era = data.era ?? 1;
+        data.discovered?.forEach((id) => this.discovered.add(id));
+        this.artifacts = data.artifacts ?? 0;
+        this.fog.restore(data.fog ?? []);
+        data.looted?.forEach((id) => this.looted.add(id));
 
         if (data.crops) {
             Object.assign(this.crops, data.crops);
@@ -277,6 +318,10 @@ export class World {
             hunger: this.hunger,
             settlement: this.settlement.toData(),
             crops: this.crops,
+            discovered: [...this.discovered],
+            artifacts: this.artifacts,
+            fog: this.fog.toData(),
+            looted: [...this.looted],
             patches: this.patches,
             villagers: this.villagers.map(({ id, name, job, walker, phase, load, errand }) => ({
                 id,
@@ -471,6 +516,17 @@ export class World {
             : gapBetween(area, { ...this.site, width: 1, height: 1 }) <= reach;
     }
 
+    /** Whether as many of a building stand as ever may. */
+    atLimit(type: string): boolean {
+        const { most } = rulesFor(type);
+
+        return (
+            most !== undefined &&
+            [...this.settlement.buildings.values()].filter((building) => building.type === type).length >=
+                most
+        );
+    }
+
     canAfford(type: string): boolean {
         const surface = [...ROADS, ...FLOORS].find(({ id }) => id === type);
         const { cost } = surface ?? rulesFor(type);
@@ -481,8 +537,8 @@ export class World {
     }
 
     /** Marks out a building site. Builders fetch the materials and put it up. */
-    place(type: string, area: TileArea): Building | null {
-        if (!this.knows(type) || !this.canAfford(type) || !this.inReach(area)) {
+    place(type: string, area: TileArea, facing?: Facing4): Building | null {
+        if (!this.knows(type) || !this.canAfford(type) || !this.inReach(area) || this.atLimit(type)) {
             return null;
         }
 
@@ -493,7 +549,7 @@ export class World {
             coming: { wood: 0, stone: 0 },
             progress: 0,
         };
-        const building = this.settlement.build(type, area, site);
+        const building = this.settlement.build(type, area, site, facing);
 
         if (building) {
             this.checkHands();
@@ -582,11 +638,34 @@ export class World {
         }
 
         const workshops = Math.min(2, this.settlement.finished("workshop").length);
+        const haste = (1 + workshops * 0.25) * (this.has("smelting") ? 1.25 : 1);
 
-        site.progress += (seconds * (1 + workshops * 0.25)) / rulesFor(building.type).work;
+        site.progress += (seconds * haste) / rulesFor(building.type).work;
 
         if (site.progress >= 1) {
             building.site = undefined;
+
+            const { stages, cost } = rulesFor(building.type);
+
+            if (stages) {
+                building.stage = (building.stage ?? 0) + 1;
+
+                if (building.stage < stages) {
+                    building.site = {
+                        need: { ...cost },
+                        delivered: { wood: 0, stone: 0 },
+                        coming: { wood: 0, stone: 0 },
+                        progress: 0,
+                    };
+                    this.settlement.touch(building);
+                    this.log(
+                        `${getSpriteDef(building.type).name}: stage ${building.stage} of ${stages} raised.`,
+                        "good",
+                    );
+
+                    return;
+                }
+            }
 
             if (site.upgrade) {
                 building.store!.level++;
@@ -619,8 +698,7 @@ export class World {
 
         for (const { store } of settlement.finished("storehouse")) {
             if (store) {
-                room +=
-                    store.goods.filter((good) => good === resource).length * storeLevel(store.level).capacity;
+                room += store.goods.filter((good) => good === resource).length * this.placeRoom(store.level);
             }
         }
 
@@ -633,6 +711,16 @@ export class World {
         }
 
         return room;
+    }
+
+    /** How many places a storehouse of some level has. */
+    placesIn(level: number): number {
+        return Math.min(MOST_SLOTS, storeLevel(level).slots + (this.has("bins") ? 1 : 0));
+    }
+
+    /** How much each of those places holds. */
+    placeRoom(level: number): number {
+        return Math.round(storeLevel(level).capacity * (this.has("cellars") ? 1.5 : 1));
     }
 
     /** The goods furthest short of room, most pressing first. */
@@ -655,7 +743,7 @@ export class World {
 
         const { store } = building;
 
-        while (store.goods.length < storeLevel(store.level).slots) {
+        while (store.goods.length < this.placesIn(store.level)) {
             store.goods.push(this.crowded.find((resource) => !store.goods.includes(resource))!);
         }
     }
@@ -664,7 +752,7 @@ export class World {
     setSlot(id: number, slot: number, resource: Resource | null): boolean {
         const store = this.settlement.buildings.get(id)?.store;
 
-        if (!store || slot < 0 || slot >= storeLevel(store.level).slots) {
+        if (!store || slot < 0 || slot >= this.placesIn(store.level)) {
             return false;
         }
 
@@ -729,8 +817,21 @@ export class World {
             return false;
         }
 
-        building.crop = { kind, growth: 0, loads: 0 };
+        building.crop = { kind, second: building.crop.second, growth: 0, loads: 0 };
         this.settlement.touch(building);
+
+        return true;
+    }
+
+    /** Sows or clears the second crop of a field, once rotation is understood. */
+    sowSecond(id: number, kind: CropKind | null): boolean {
+        const building = this.settlement.buildings.get(id);
+
+        if (!building?.crop || !this.has("rotation") || (kind && this.crops[kind] !== "known")) {
+            return false;
+        }
+
+        building.crop.second = kind ?? undefined;
 
         return true;
     }
@@ -750,7 +851,7 @@ export class World {
 
     /** Whether somebody is already out after a crop. */
     seekerOf(kind: CropKind): Villager | undefined {
-        return this.villagers.find((villager) => villager.errand?.kind === kind);
+        return this.villagers.find((villager) => villager.errand?.crop === kind);
     }
 
     /** Sends somebody out for the seed of a crop that has been heard of. */
@@ -759,22 +860,232 @@ export class World {
             return false;
         }
 
-        const free = this.villagers.filter(
-            (villager) => !villager.hurt && !villager.errand && villager.mission === null && !villager.load,
-        );
-        const chosen =
-            free.find((villager) => villager.job === "idle") ??
-            free.find((villager) => villager.job === "forager") ??
-            free[0];
+        const [chosen] = this.travellers;
 
         if (!chosen) {
             return false;
         }
 
-        chosen.sendFor({ kind, back: false });
+        chosen.sendFor({ crop: kind, back: false });
         this.log(`${chosen.name} sets out to find wild ${CROPS[kind].name.toLowerCase()}.`);
 
         return true;
+    }
+
+    // ───────────── research ─────────────
+
+    has(id: DiscoveryId): boolean {
+        return this.discovered.has(id);
+    }
+
+    /** Why something cannot be worked out just now, or null if it can. */
+    researchBlock(id: DiscoveryId): string | null {
+        const { era, after, cost } = discoveryOf(id);
+
+        if (this.has(id)) {
+            return "Already understood";
+        }
+
+        if (era > this.era) {
+            return `Needs the ${eraOf(era).name} era`;
+        }
+
+        if (after && !this.has(after)) {
+            return `Needs ${discoveryOf(after).name.toLowerCase()} first`;
+        }
+
+        return this.stock.knowledge < cost ? "Not enough knowledge" : null;
+    }
+
+    research(id: DiscoveryId): boolean {
+        if (this.researchBlock(id)) {
+            return false;
+        }
+
+        this.stock.knowledge -= discoveryOf(id).cost;
+        this.discovered.add(id);
+
+        if (id === "bins") {
+            // The new place stands empty until somebody says what goes in it.
+            for (const { store } of this.settlement.buildings.values()) {
+                if (store && store.goods.length < this.placesIn(store.level)) {
+                    store.goods.push(null);
+                }
+            }
+        }
+
+        this.log(`${discoveryOf(id).name} understood.`, "good");
+
+        return true;
+    }
+
+    // ───────────── the wider world ─────────────
+
+    /** Lifts the cloud around everything built and everyone out of doors. */
+    private look() {
+        for (const building of this.settlement.buildings.values()) {
+            this.fog.reveal(building.tx, building.ty, BUILDING_SIGHT);
+        }
+
+        for (const villager of this.villagers) {
+            const { tx, ty } = villager.walker.tile;
+            const far = villager.job === "explorer" || !!villager.errand;
+            const sight = far ? SCOUT_SIGHT + (this.has("wayfinding") ? 5 : 0) : PERSON_SIGHT;
+
+            if (this.fog.reveal(tx, ty, sight) && far) {
+                this.noticeSites(tx, ty, sight);
+            }
+        }
+    }
+
+    /** Word of places that have just come into sight. */
+    private noticeSites(tx: number, ty: number, sight: number) {
+        for (const place of this.sites) {
+            const near = Math.hypot(place.tx - tx, place.ty - ty) <= sight + FOG_CELL;
+
+            if (near && !this.noticed.has(place.id) && this.fog.knows(place.tx, place.ty)) {
+                this.noticed.add(place.id);
+                this.log(`Something has been sighted: ${SITES[place.kind].name.toLowerCase()}.`, "good");
+            }
+        }
+    }
+
+    /** A square of the unknown for an explorer to make for: close by, on the edge of what is known. */
+    frontierFor(villager: Villager): Tile | null {
+        const { tx, ty } = villager.walker.tile;
+        const column = Math.floor(this.site.tx / FOG_CELL);
+        const row = Math.floor(this.site.ty / FOG_CELL);
+        let best: { tile: Tile; score: number; key: string } | null = null;
+
+        // Rings out from home; anything much farther than the best found could not score better.
+        for (let reach = 1; reach <= 40 && !(best && reach * 3 > best.score); reach++) {
+            for (let dy = -reach; dy <= reach; dy++) {
+                for (let dx = -reach; dx <= reach; dx++) {
+                    if (
+                        Math.max(Math.abs(dx), Math.abs(dy)) !== reach ||
+                        this.fog.cell(column + dx, row + dy)
+                    ) {
+                        continue;
+                    }
+
+                    const key = `fog:${column + dx},${row + dy}`;
+                    const tile = {
+                        tx: (column + dx) * FOG_CELL + FOG_CELL / 2,
+                        ty: (row + dy) * FOG_CELL + FOG_CELL / 2,
+                    };
+
+                    // Asking only what kind of country it is spares making all of it just to rule it out.
+                    if (this.isClaimed(key) || WATERS.includes(this.gen.biomeAt(tile.tx, tile.ty))) {
+                        continue;
+                    }
+
+                    // Near to hand counts for more than near to home.
+                    const score = Math.hypot(tile.tx - tx, tile.ty - ty) + reach * 3;
+
+                    if (!best || score < best.score) {
+                        best = { tile, score, key };
+                    }
+                }
+            }
+        }
+
+        if (best) {
+            this.claim(best.key, 240);
+        }
+
+        return best?.tile ?? null;
+    }
+
+    /** Whoever is free to go on a journey, the best suited first. */
+    get travellers(): Villager[] {
+        const keen = (villager: Villager) =>
+            villager.job === "explorer" ? 2 : villager.job === "idle" ? 1 : 0;
+
+        return this.villagers
+            .filter(
+                (villager) =>
+                    !villager.hurt && !villager.errand && villager.mission === null && !villager.load,
+            )
+            .sort((a, b) => keen(b) - keen(a));
+    }
+
+    partyAt(id: string): Villager[] {
+        return this.villagers.filter((villager) => villager.errand?.site === id);
+    }
+
+    /** Sends a party to search a place that has been seen. */
+    expedition(id: string, size: number): boolean {
+        const place = this.sites.find((entry) => entry.id === id);
+
+        if (!place || this.looted.has(id) || this.partyAt(id).length || !this.fog.knows(place.tx, place.ty)) {
+            return false;
+        }
+
+        // Somebody has to stay behind.
+        const party = this.travellers.slice(0, Math.max(0, Math.min(size, 3, this.villagers.length - 2)));
+
+        for (const villager of party) {
+            villager.sendFor({ site: id, back: false });
+        }
+
+        if (party.length) {
+            const names = party.map((villager) => villager.name).join(" and ");
+
+            this.log(`${names} set out for the ${SITES[place.kind].name.toLowerCase()}.`);
+        }
+
+        return party.length > 0;
+    }
+
+    /** The first of a party to finish searching takes what there is. */
+    searched(villager: Villager) {
+        const place = this.sites.find((entry) => entry.id === villager.errand?.site);
+
+        if (!place || this.looted.has(place.id)) {
+            return;
+        }
+
+        const company = this.partyAt(place.id).length;
+        const share = (1 + 0.25 * (company - 1)) * (this.has("cartography") ? 1.5 : 1);
+        const haul = haulOf(this.seed, place);
+
+        for (const [what, amount] of Object.entries(haul.goods) as [Resource, number][]) {
+            haul.goods[what] = Math.round(amount * share);
+        }
+
+        this.looted.add(place.id);
+        villager.errand!.haul = haul;
+
+        // Old places are not always safe, least of all alone.
+        if (!inGrace(this.elapsed) && this.rng.chance(0.22 / company)) {
+            this.injure(villager, `was hurt searching the ${SITES[place.kind].name.toLowerCase()}`);
+        }
+    }
+
+    /** What a traveller carried home is added to the stores. */
+    unpack(villager: Villager, haul: Haul) {
+        const got = Object.entries(haul.goods).map(([what, amount]) => `${amount} ${what}`);
+
+        for (const [what, amount] of Object.entries(haul.goods) as [Resource, number][]) {
+            this.stock[what] += amount;
+        }
+
+        if (haul.artifacts) {
+            this.artifacts += haul.artifacts;
+            got.push("an artifact");
+        }
+
+        if (haul.seed) {
+            const unfamiliar = CROP_KINDS.filter((kind) => this.crops[kind] !== "known");
+
+            if (unfamiliar.length) {
+                this.learn(
+                    unfamiliar.find((kind) => this.crops[kind] === "revealed") ?? this.rng.pick(unfamiliar),
+                );
+            }
+        }
+
+        this.log(`${villager.name} is back with ${got.join(", ")}.`, "good");
     }
 
     /** Seed has been brought home. */
@@ -797,7 +1108,9 @@ export class World {
                 continue;
             }
 
-            this.stock[resource] -= over * Math.min(1, (spoilRate(resource) * delta) / DAY_SECONDS);
+            const smoked = this.has("smoking") && FOODS.includes(resource) ? 0.5 : 1;
+
+            this.stock[resource] -= over * Math.min(1, (spoilRate(resource) * smoked * delta) / DAY_SECONDS);
 
             if (over > 25 && this.elapsed - this.toldSpoil > DAY_SECONDS) {
                 this.toldSpoil = this.elapsed;
@@ -943,6 +1256,11 @@ export class World {
         return ERAS[this.era] ?? null;
     }
 
+    /** Kinds of food there is plenty of. */
+    get foodKinds(): number {
+        return FOODS.filter((food) => this.stock[food] >= PLENTY).length;
+    }
+
     /** What the next era asks for, and how far along the settlement is. */
     requirements(): Requirement[] {
         const needs = this.nextEra?.needs;
@@ -950,6 +1268,8 @@ export class World {
         if (!needs) {
             return [];
         }
+
+        const worked = DISCOVERIES.filter((entry) => entry.era === this.era && this.has(entry.id)).length;
 
         return [
             { label: "knowledge", have: Math.floor(this.stock.knowledge), need: needs.knowledge },
@@ -959,7 +1279,38 @@ export class World {
                 have: types.reduce((sum, type) => sum + this.settlement.finished(type).length, 0),
                 need: count,
             })),
+            { label: `discoveries of ${eraOf(this.era).name}`, have: worked, need: needs.discoveries },
+            { label: "artifacts", have: this.artifacts, need: needs.artifacts },
+            {
+                label: getSpriteDef(needs.monument).name.toLowerCase(),
+                have: this.settlement.finished(needs.monument).length,
+                need: 1,
+            },
+            { label: "kinds of food in plenty", have: this.foodKinds, need: needs.foods },
         ];
+    }
+
+    /** What life in this age asks for, and whether it is being given. */
+    demands(): { label: string; met: boolean; force: number }[] {
+        const demands: { label: string; met: boolean; force: number }[] = [];
+
+        if (this.era >= 2 && this.season === "winter") {
+            demands.push({ label: "Firewood for the winter", met: this.stock.wood >= 1, force: 10 });
+        }
+
+        if (this.era >= 3) {
+            const holy =
+                this.settlement.finished("shrine").length + this.settlement.finished("temple").length * 2;
+
+            demands.push({ label: "Three kinds of food", met: this.foodKinds >= 3, force: 6 });
+            demands.push({
+                label: "A shrine for every dozen people",
+                met: holy >= Math.ceil(this.villagers.length / 12),
+                force: 5,
+            });
+        }
+
+        return demands;
     }
 
     get canAdvance(): boolean {
@@ -1207,6 +1558,7 @@ export class World {
         if (this.tick > 2) {
             this.tick = 0;
             this.settlement.regrow(this.elapsed);
+            this.look();
         }
     }
 
@@ -1249,6 +1601,12 @@ export class World {
     }
 
     private eat(delta: number) {
+        if (this.era >= 2 && this.season === "winter") {
+            const burned = (this.villagers.length * FIREWOOD * delta) / DAY_SECONDS;
+
+            this.stock.wood = Math.max(0, this.stock.wood - burned);
+        }
+
         const needed = (this.appetite * delta) / DAY_SECONDS;
         const wanted = needed - this.loseFood(needed);
 
@@ -1307,13 +1665,18 @@ export class World {
             const kind = CROPS[crop.kind ?? "wheat"];
             const seasonal = this.season === "winter" ? kind.hardiness * 0.5 : rate;
             const rotting = blighted.some((entry) => within(entry, plot.tx + 1, plot.ty));
-            const growth = rotting ? -0.4 : battered ? -battered : seasonal * kind.pace * rained * choked;
+            const watered = this.has("irrigation") ? 1.25 : 1;
+            const growth = rotting
+                ? -0.4
+                : battered
+                  ? -battered
+                  : seasonal * kind.pace * rained * choked * watered;
 
             crop.growth = Math.max(0, crop.growth + (growth * delta) / DAY_SECONDS);
 
             if (crop.growth >= 1) {
                 crop.growth = 0;
-                crop.loads = 4;
+                crop.loads = crop.second ? 5 : 4;
             }
         }
     }

@@ -65,6 +65,9 @@ export interface CropChoice {
 export interface FieldInfo {
     state: string;
     chosen: CropKind;
+    /** The second crop of a shared field, and whether the field can be shared yet. */
+    second: CropKind | null;
+    shared: boolean;
     crops: CropChoice[];
 }
 
@@ -94,15 +97,20 @@ function storeInfo(world: World, building: Building): StoreInfo | null {
 
     const level = storeLevel(store.level);
     const next = STORE_LEVELS[store.level];
+    const open = world.placesIn(store.level);
 
     return {
         name: level.name,
-        capacity: level.capacity,
+        capacity: world.placeRoom(store.level),
         slots: store.goods,
-        locked: Array.from({ length: MOST_SLOTS - level.slots }, (_, index) => {
-            const opening = STORE_LEVELS.find((entry) => entry.slots === level.slots + index + 1);
+        locked: Array.from({ length: MOST_SLOTS - open }, (_, index) => {
+            const wanted = open + index + 1;
+            const bins = world.has("bins") ? 1 : 0;
+            const opening = STORE_LEVELS.find((entry) => entry.slots + bins === wanted);
 
-            return opening ? `Opens as a ${opening.name.toLowerCase()}` : "Opens through research";
+            return opening
+                ? `Opens as a ${opening.name.toLowerCase()}`
+                : "Opens with storage bins, researched";
         }),
         goods: goodsOf(world),
         upgrade: next
@@ -130,6 +138,8 @@ function fieldInfo(world: World, building: Building): FieldInfo | null {
             ? `Ripe, ${crop.loads} loads to bring in`
             : `${Math.round(crop.growth * 100)}% grown`,
         chosen: crop.kind ?? "wheat",
+        second: crop.second ?? null,
+        shared: world.has("rotation"),
         crops: Object.values(CROPS).map(({ id, name, about, resource }) => {
             const patch = world.patches[id];
 
@@ -171,6 +181,12 @@ export function buildingInfo(world: World, id: number): BuildingInfo | null {
 
     if (fire) {
         status.push({ text: `On fire: ${Math.round(fire.damage * 100)}% destroyed`, tone: "bad" });
+    }
+
+    const { stages } = rules;
+
+    if (stages && site) {
+        status.push({ text: `Stage ${(building.stage ?? 0) + 1} of ${stages}`, tone: "plain" });
     }
 
     if (site?.upgrade) {

@@ -1,5 +1,7 @@
 import { ACTIONS, type ChaosAction } from "../chaos/chaos";
 import { OUTBREAKS, whereabouts } from "../chaos/outbreaks";
+import { SITES } from "../settlement/sites";
+import { DISCOVERIES, type DiscoveryId } from "./research";
 import type { Force } from "../chaos/pressure";
 import { homes } from "../settlement/work";
 import type { Message, Requirement, World } from "../settlement/world";
@@ -7,6 +9,16 @@ import { JOBS, type Job } from "./jobs";
 import { foodIn, RESOURCES, type Cost, type Stock } from "./resources";
 import { buildingInfo, goodsOf, type BuildingInfo, type Good } from "./buildingInfo";
 import type { Season } from "../content/palette";
+
+export interface SiteInfo {
+    id: string;
+    name: string;
+    about: string;
+    promise: string;
+    where: string;
+    emptied: boolean;
+    party: string[];
+}
 
 export interface VillagerInfo {
     id: number;
@@ -90,6 +102,11 @@ export interface Snapshot {
     daylight: string;
     /** The building being looked at. */
     building: BuildingInfo | null;
+    artifacts: number;
+    /** For each discovery: understood, ready (null), or why not. */
+    research: Record<DiscoveryId, string | null>;
+    demands: { label: string; met: boolean }[];
+    sites: SiteInfo[];
     /** How much of each goods there is room to keep. */
     room: Stock;
     goods: Good[];
@@ -148,6 +165,20 @@ export function takeSnapshot(world: World, buildings: string[], selected: number
         canAdvance: world.canAdvance,
         daylight: world.sky.daylightHours,
         building: selected === null ? null : buildingInfo(world, selected),
+        artifacts: world.artifacts,
+        research: Object.fromEntries(
+            DISCOVERIES.map(({ id }) => [id, world.has(id) ? "known" : world.researchBlock(id)]),
+        ) as Record<DiscoveryId, string | null>,
+        demands: world.demands(),
+        sites: world.sites
+            .filter((site) => world.fog.knows(site.tx, site.ty))
+            .map((site) => ({
+                id: site.id,
+                ...SITES[site.kind],
+                where: whereabouts(world, site),
+                emptied: world.looted.has(site.id),
+                party: world.partyAt(site.id).map(({ name }) => name),
+            })),
         goods: goodsOf(world),
         room: Object.fromEntries(RESOURCES.map((resource) => [resource, world.capacity(resource)])) as Stock,
         pending: {

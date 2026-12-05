@@ -5,6 +5,14 @@ export interface EraNeeds {
     people: number;
     /** Finished buildings: any of the listed types counts towards the number. */
     buildings: { label: string; types: string[]; count: number }[];
+    /** Discoveries of the age being left. */
+    discoveries: number;
+    /** Old things found in the ruins out in the wild. They are kept, not spent. */
+    artifacts: number;
+    /** The great work that closes the age being left. */
+    monument: string;
+    /** Kinds of food in store, to feed a greater age on. */
+    foods: number;
 }
 
 export interface Era {
@@ -15,6 +23,8 @@ export interface Era {
     summary: string;
     /** What it takes to enter this era from the one before. */
     needs?: EraNeeds;
+    /** What life in it asks for from then on. */
+    demands?: string[];
 }
 
 export const ERAS: Era[] = [
@@ -32,13 +42,18 @@ export const ERAS: Era[] = [
         icon: "era-2",
         summary: "Settled life: huts, wells, shrines, gravel roads and timber floors",
         needs: {
-            knowledge: 18,
+            knowledge: 16,
             people: 10,
             buildings: [
                 { label: "homes", types: ["hide-tent"], count: 4 },
                 { label: "totem", types: ["totem"], count: 1 },
             ],
+            discoveries: 2,
+            artifacts: 1,
+            monument: "cairn",
+            foods: 2,
         },
+        demands: ["Hearths burn wood through the winter"],
     },
     {
         id: 3,
@@ -47,13 +62,18 @@ export const ERAS: Era[] = [
         icon: "era-3",
         summary: "The first town: smithy, temple, stone roads, and Flux to be drawn",
         needs: {
-            knowledge: 50,
+            knowledge: 30,
             people: 14,
             buildings: [
                 { label: "huts", types: ["round-hut"], count: 2 },
                 { label: "shrine", types: ["shrine"], count: 1 },
             ],
+            discoveries: 2,
+            artifacts: 3,
+            monument: "great-hall",
+            foods: 3,
         },
+        demands: ["Three kinds of food in store", "A shrine or temple for every dozen people"],
     },
 ];
 
@@ -63,3 +83,8 @@ export function eraOf(id: number): Era {
 
 /** How much faster the Grand Chaos comes for each era reached. */
 export const CLOCK_PER_ERA = 0.15;
+
+/** Wood burned per person in a day of winter, from the second age. */
+export const FIREWOOD = 0.35;
+/** How much of a food must be in store for it to count as being on the table. */
+export const PLENTY = 8;

@@ -170,7 +170,7 @@ export function BuildPanel() {
     const entries = entriesOf(category);
 
     return (
-        <div className="panel drop build-panel">
+        <div className="panel drop scrolls build-panel">
             <div className="row spread build-head">
                 <div className="row categories">
                     {CATEGORIES.map((entry) => (
@@ -219,12 +219,13 @@ export function BuildPanel() {
     );
 }
 
-function hintFor(tool: Exclude<Tool, { kind: "select" }>): string {
+function hintFor(tool: Exclude<Tool, { kind: "select" }>, turnKey: string): string {
     switch (tool.kind) {
         case "build": {
             const sprite = BUILDABLE.find((entry) => entry.id === tool.type)!;
+            const turns = sprite.door === undefined ? "" : `. ${turnKey} turns it`;
 
-            return `Placing: ${sprite.name} (${costText(rulesFor(tool.type).cost)})`;
+            return `Placing: ${sprite.name} (${costText(rulesFor(tool.type).cost)})${turns}`;
         }
 
         case "road":
@@ -243,8 +244,11 @@ function hintFor(tool: Exclude<Tool, { kind: "select" }>): string {
 /** A line at the foot of the screen saying what the tool in hand does. */
 export function ToolHint() {
     const tool = useGame((state) => state.tool);
+    const bindings = useLab((state) => state.bindings);
 
     return tool.kind === "select" ? null : (
-        <div className="hud-hint">{hintFor(tool)}. Right click or Esc to stop</div>
+        <div className="hud-hint">
+            {hintFor(tool, keyName(keyFor(bindings, "road")))}. Right click or Esc to stop
+        </div>
     );
 }

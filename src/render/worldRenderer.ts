@@ -13,6 +13,7 @@ import { TILE, type Fields } from "../world/worldgen";
 import type { ChunkRequest, ChunkResponse } from "../worker/chunkWorker";
 import { BuildTool, type Preview } from "./buildTool";
 import { Camera } from "./camera";
+import { CloudLayer } from "./effects/cloud";
 import { animationFrames, frameAt } from "./canvasSprites";
 import { ChunkView } from "./chunkView";
 import { RIFT_ONSET } from "./colorize";
@@ -90,12 +91,13 @@ function createLayers() {
     const air = new Container();
     const overlay = new Container();
     const marks = new Graphics();
+    const cloud = new CloudLayer();
     const ghost = new Sprite();
     const flat = new Container();
     const cast = new Container();
 
     shadows.addChild(cast);
-    world.addChild(ground, water, flat, shadows, standing.container, air);
+    world.addChild(ground, water, flat, shadows, standing.container, air, cloud.container);
     const vignette = new Sprite(effectTextures().vignette);
 
     screen.addChild(world, weather.shade, lighting.overlay, lighting.halos, weather.air, vignette);
@@ -113,6 +115,7 @@ function createLayers() {
         air,
         overlay,
         marks,
+        cloud,
         ghost,
         lighting,
         weather,
@@ -309,6 +312,32 @@ export class WorldRenderer {
         return best?.id ?? null;
     }
 
+    /** The old place under a point of the view, if it is in sight. */
+    siteAt(viewX: number, viewY: number): string | null {
+        const { x, y, zoom } = this.camera;
+        const worldX = x + (viewX - this.host.clientWidth / 2) / zoom;
+        const worldY = y + (viewY - this.host.clientHeight / 2) / zoom;
+        const found = this.world.sites.find((place) => {
+            const centreX = (place.tx + 0.5) * TILE;
+            const centreY = (place.ty + 0.5) * TILE - this.groundLift(centreX, place.ty * TILE) - 8;
+
+            return (
+                this.world.fog.knows(place.tx, place.ty) &&
+                Math.hypot(worldX - centreX, worldY - centreY) < 24
+            );
+        });
+
+        return found?.id ?? null;
+    }
+
+    lookAtSite(id: string) {
+        const place = this.world.sites.find((entry) => entry.id === id);
+
+        if (place) {
+            this.camera.follow((place.tx + 0.5) * TILE, (place.ty + 0.5) * TILE);
+        }
+    }
+
     /** The outbreak whose heart lies under a point of the view. */
     outbreakAt(viewX: number, viewY: number): number | null {
         const { x, y, zoom } = this.camera;
@@ -342,7 +371,7 @@ export class WorldRenderer {
         for (const building of this.world.settlement.buildings.values()) {
             const centre = (building.tx + building.width / 2) * TILE;
             const foot = (building.ty + building.height) * TILE - 2;
-            const image = frameAt(building.type, 0);
+            const image = frameAt(building.type, 0, { variant: building.facing });
             const bottom = foot - this.groundLift(centre, foot) + 3;
 
             // The edges of a picture are mostly air, so they do not count.
@@ -949,7 +978,8 @@ export class WorldRenderer {
         }
 
         if (preview.ghost) {
-            const image = animationFrames(preview.ghost.type)[0]!;
+            const { type, facing } = preview.ghost;
+            const image = animationFrames(type, "idle", facing === "s" ? undefined : facing)[0]!;
 
             ghost.visible = true;
             ghost.texture = canvasTexture(image);
@@ -1006,6 +1036,7 @@ export class WorldRenderer {
         layers.screen.filterArea = app.screen;
         this.updateChunks(view);
         this.drawScene(view);
+        layers.cloud.update(this.world.fog, view, this.time);
 
         // The cursor tile is read every frame: the camera can move under a resting mouse.
         if (this.pointer) {

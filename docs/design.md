@@ -168,11 +168,16 @@ Spring / summer / autumn / winter, with biome-specific weather (blizzards, monso
   its wild patch. A second crop per field is reserved for research.
 - New buildings must be within **8 + 2 × era tiles of any standing building**.
 
-### 3.12 Planned next (decided)
-- **Fog over the whole map**, lifted by expeditions the player sends and by explorers who roam on their own.
-**Slower, richer ages:** a research tree per era, era needs, ruins in the wild with small rewards and an
-artifact required to advance, an era monument, an advancing animation, and buildings that rotate to face any
-of four ways.
+### 3.12 Exploration, research and ages (decided and built)
+- **Fog:** 8-tile squares; lifted around the camp, buildings and people, much farther by explorers and
+  expeditions.
+- **Sites** (`src/settlement/sites.ts`): five kinds scattered from the seed, with promised ones reachable near
+  the village so artifacts can always be found. One expedition empties a site.
+- **Research** (`src/game/research.ts`): thirteen discoveries across eras I–III.
+- **Advancing** asks for knowledge, people, buildings, two discoveries of the age, artifacts (1, then 3), a
+  monument in three stages and 2 then 3 kinds of food. **Demands:** winter firewood from II; three foods and a
+  shrine per dozen people from III; unmet ones stir chaos.
+- **Rotation:** buildings with a door face any of four ways, with their own back and side views.
 
 ## 4. Eras
 

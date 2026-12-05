@@ -1,5 +1,36 @@
 # Changelog
 
+## v0.13.0: Into the unknown
+
+### Exploring
+
+- The world lies **under cloud** until somebody has seen it
+- A new job, the **explorer**, walks off into the unknown on their own
+- Old places lie out in the wild: fallen halls, barrows, abandoned camps, standing stones and overgrown
+  gardens. **Send an expedition** of up to three to bring back goods, knowledge, seed and **artifacts**
+
+### Ages
+
+- A **research tree** (`U`) bought with knowledge: better yields, storage, second crops, faster building and
+  more
+- Moving on now also asks for discoveries, artifacts, plenty of food kinds and a **great work** raised in
+  three stages: the Great Cairn, then the Great Hall
+- Later ages **ask for more**: winter firewood, varied food and enough shrines
+- Entering an age is now an occasion
+
+### Building
+
+- Buildings with a way in can be **turned to face any of four ways**: press `R` while placing
+- There is only ever one campfire. Woodpiles cost more and hold a little less
+
+### Interface
+
+- The game's own drop-down lists, switches and scrollbars, with content kept clear of the scrollbar
+- Tabs stand icon over word so the top bar holds on one line
+- The campfire no longer wears a plaque
+
+Saves from v0.12 still load, with the cloud lifted around what you have built.
+
 ## v0.12.1: Places and seeds
 
 ### Stores and food

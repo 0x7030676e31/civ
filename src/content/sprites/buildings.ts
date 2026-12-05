@@ -1,4 +1,6 @@
 import * as art from "../../render/art/buildings";
+import { cairn, greatHall } from "../../render/art/wonders";
+import type { KeyGrid } from "../../render/pixels";
 import { fieldFrames } from "../../render/art/crops";
 import type { SpriteDef } from "./types";
 
@@ -9,6 +11,43 @@ const FIRE = 0xff8a3c;
 const WINDOW = 0xffc97a;
 const FLUX = 0xe86ad8;
 
+/** A grid as in a mirror, which turns a western way in into an eastern one. */
+function mirrored(grid: KeyGrid): KeyGrid {
+    const pixels = grid.pixels.map((_, index) => {
+        const x = index % grid.width;
+
+        return grid.pixels[index - x + grid.width - 1 - x]!;
+    });
+
+    return { ...grid, pixels };
+}
+
+/**
+ * The animations of a building with a way in, by which way that faces: "n" is
+ * seen from behind, "w" and "e" side on. Anything else faces the viewer.
+ */
+function turning(id: string, footprint: [number, number], paint: SpriteDef["build"]): SpriteDef["build"] {
+    return (facing) => {
+        if (facing === "n") {
+            return { idle: art.fromBehind(() => paint().idle!) };
+        }
+
+        if (facing === "w" || facing === "e") {
+            // The altar is much the same from any side.
+            if (id === "flux-altar" || id === "well") {
+                return paint();
+            }
+
+            const [width, depth] = footprint;
+            const side = art.sideOn(id, depth, width);
+
+            return { idle: facing === "w" ? side : side.map(mirrored) };
+        }
+
+        return paint();
+    };
+}
+
 function structure(
     id: string,
     name: string,
@@ -18,7 +57,9 @@ function structure(
     extras: Partial<Extras> = {},
     kind: "building" | "prop" = "building",
 ): SpriteDef {
-    return { id, name, kind, era, footprint, fps: 7, placement: "foundation", build: paint, ...extras };
+    const build = extras.door === undefined ? paint : turning(id, footprint, paint);
+
+    return { id, name, kind, era, footprint, fps: 7, placement: "foundation", build, ...extras };
 }
 
 const idle = (paint: () => ReturnType<typeof art.well>) => () => ({ idle: paint() });
@@ -86,7 +127,28 @@ export const BUILDING_SPRITES: SpriteDef[] = [
     }),
 ];
 
+/** The stages of a great work, and the work finished. */
+const raised = (stage: (done: number) => KeyGrid[]) => () => ({
+    stage0: stage(0),
+    stage1: stage(1),
+    stage2: stage(2),
+    idle: stage(3),
+});
+
 export const PROP_SPRITES: SpriteDef[] = [
+    structure("cairn", "Great Cairn", 1, [3, 2], raised(cairn), {
+        fps: 4,
+        placement: "ground",
+        lights: [{ x: 0, up: 30, radius: 46, color: FIRE, flicker: 0.3 }],
+    }),
+    structure("great-hall", "Great Hall", 2, [4, 3], raised(greatHall), {
+        fps: 5,
+        placement: "ground",
+        lights: [
+            { x: -18, up: 14, radius: 40, color: WINDOW },
+            { x: 18, up: 14, radius: 40, color: WINDOW },
+        ],
+    }),
     structure(
         "totem",
         "Totem",

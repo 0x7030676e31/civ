@@ -13,6 +13,9 @@ import { BUILDABLE } from "./buildings";
 import { ChaosPanel } from "./ChaosPanel";
 import { OutbreakCard } from "./OutbreakCard";
 import { StoresPanel } from "./StoresPanel";
+import { AgeBanner } from "./AgeBanner";
+import { ResearchPanel } from "./ResearchPanel";
+import { SiteCard } from "./SiteCard";
 import { attachControls } from "./controls";
 import { gameStore, MODAL, useGame } from "./gameStore";
 import { Hud } from "./Hud";
@@ -26,7 +29,7 @@ const TYPES = [...BUILDABLE.map((building) => building.id), ...[...ROADS, ...FLO
 
 function settings(): RenderSettings {
     const { season, chaos, time, weather, quality, graphics } = labStore.getState();
-    const { speed, selected, building, outbreak, follow, heat, panel } = gameStore.getState();
+    const { speed, selected, building, outbreak, follow, heat, panel, arrival } = gameStore.getState();
 
     return {
         season,
@@ -35,7 +38,7 @@ function settings(): RenderSettings {
         weather,
         quality,
         graphics: { ...DEFAULT_GRAPHICS, ...graphics },
-        speed: panel && MODAL.includes(panel) ? 0 : speed,
+        speed: arrival !== null || (panel && MODAL.includes(panel)) ? 0 : speed,
         selected,
         building,
         outbreak,
@@ -66,9 +69,15 @@ export function GameView() {
         void renderer.start();
 
         const publish = () => {
+            const before = gameStore.getState().snapshot;
+            const snapshot = takeSnapshot(world, TYPES, gameStore.getState().building);
+            // A new age is announced the moment it is seen.
+            const advanced = before && snapshot.era > before.era;
+
             gameStore.getState().set({
-                snapshot: takeSnapshot(world, TYPES, gameStore.getState().building),
+                snapshot,
                 away: renderer.stray(),
+                ...(advanced ? { arrival: snapshot.era, panel: null } : {}),
             });
             setFps(Math.round(renderer.stats.fps));
         };
@@ -121,6 +130,7 @@ export function GameView() {
     const look = useCallback((id: number) => rendererRef.current?.lookAt(id), []);
     const goHome = useCallback(() => rendererRef.current?.goHome(), []);
     const lookAtOutbreak = useCallback((id: number) => rendererRef.current?.lookAtOutbreak(id), []);
+    const lookAtSite = useCallback((id: string) => rendererRef.current?.lookAtSite(id), []);
 
     /** Replaces the running world. The old renderer must not write its own over the new save. */
     const switchTo = (next: World) => {
@@ -129,6 +139,9 @@ export function GameView() {
             selected: null,
             building: null,
             outbreak: null,
+            site: null,
+            arrival: null,
+            snapshot: null,
             follow: false,
             speed: 1,
             panel: null,
@@ -155,12 +168,16 @@ export function GameView() {
                 <div className="hud">
                     <Hud onLookAtOutbreak={lookAtOutbreak} />
                     {panel === "build" ? <BuildPanel /> : null}
-                    {panel === "people" ? <PeoplePanel world={world} onLook={look} /> : null}
+                    {panel === "people" ? (
+                        <PeoplePanel world={world} onLook={look} onLookAtSite={lookAtSite} />
+                    ) : null}
                     {panel === "stores" ? <StoresPanel /> : null}
+                    {panel === "research" ? <ResearchPanel world={world} /> : null}
                     {panel === "chaos" ? <ChaosPanel world={world} onLook={lookAtOutbreak} /> : null}
                     <VillagerCard world={world} onLook={look} />
                     <BuildingCard world={world} />
                     <OutbreakCard world={world} />
+                    <SiteCard world={world} />
                     <ToolHint />
                     <HomeButton onHome={goHome} />
                     {showFps ? <div className="hud-debug">{fps} fps</div> : null}
@@ -175,6 +192,7 @@ export function GameView() {
                     />
                 ) : null}
             </div>
+            <AgeBanner />
             <TooltipLayer />
         </div>
     );

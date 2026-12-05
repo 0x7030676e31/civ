@@ -130,22 +130,29 @@ describe("eras and grades", () => {
         const world = village();
         const needs = ERAS[1]!.needs!;
 
-        world.stock.knowledge = needs.knowledge + 5;
+        Object.assign(world.stock, { grain: 100, berries: 100 });
+        world.stock.knowledge = needs.knowledge + 100;
+        world.artifacts = needs.artifacts;
 
         while (world.villagers.length < needs.people) {
             world.arrive();
         }
 
-        for (const type of ["hide-tent", "totem"]) {
+        for (const type of ["hide-tent", "totem", needs.monument]) {
             const spot = search(world, (at) => world.settlement.canBuild(footprintAt(type, at), type));
 
             world.settlement.build(type, footprintAt(type, spot));
         }
 
+        expect(world.canAdvance).toBe(false);
+        expect(world.research("axes")).toBe(true);
+        expect(world.research("baskets")).toBe(true);
+        world.stock.knowledge = needs.knowledge + 5;
         expect(world.canAdvance).toBe(true);
         expect(world.advance()).toBe(true);
         expect(world.era).toBe(2);
         expect(Math.round(world.stock.knowledge)).toBe(5);
+        expect(world.artifacts).toBe(needs.artifacts);
     });
 
     test("better floors under a home add beds", () => {

@@ -173,7 +173,7 @@ function approaches(grid: RoadGrid, tx: number, ty: number): Segment[] {
     const x = (tx + 0.5) * TILE;
     const y = (ty + 0.5) * TILE;
 
-    return grid.entrances(tx, ty).map((door) => [x, y, door.x, door.y - 2]);
+    return grid.entrances(tx, ty).map((door) => [x, y, door.x, door.y]);
 }
 
 function neighbourhood(grid: RoadGrid, tx: number, ty: number): Neighbourhood | null {

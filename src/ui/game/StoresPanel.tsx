@@ -32,7 +32,7 @@ export function StoresPanel() {
     );
 
     return (
-        <div className="panel drop stores-panel">
+        <div className="panel drop scrolls stores-panel">
             <span>
                 <b>{Math.floor(food)} food</b> in all, enough for {days.toFixed(1)} days
             </span>

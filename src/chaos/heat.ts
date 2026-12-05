@@ -22,6 +22,8 @@ const STRIPPED = 0.05;
 const SOOTHING: Record<string, { strength: number; reach: number }> = {
     campfire: { strength: 0.2, reach: 1 },
     totem: { strength: 0.3, reach: 1 },
+    cairn: { strength: 0.5, reach: 2 },
+    "great-hall": { strength: 0.7, reach: 2 },
     lantern: { strength: 0.12, reach: 0 },
     well: { strength: 0.12, reach: 0 },
     shrine: { strength: 0.55, reach: 1 },

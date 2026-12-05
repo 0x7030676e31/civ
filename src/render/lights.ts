@@ -33,9 +33,12 @@ export function buildingLights(
             continue;
         }
 
+        // Turned side on, windows sit closer to the middle of a narrower front.
+        const squeeze = building.facing === "w" || building.facing === "e" ? 0.45 : 1;
+
         for (const source of getSpriteDef(building.type).lights ?? []) {
             lights.push({
-                x: x + source.x,
+                x: x + source.x * squeeze,
                 y: footY - source.up,
                 radius: source.radius,
                 color: source.color,

@@ -24,7 +24,14 @@ export function composeChunk(chunk: ChunkData, settlement: Settlement | null, ou
         hasFoundation: (tx, ty) => settlement.hasFoundation(tx, ty),
         roadTier: (tx, ty) => settlement.roadTier(tx, ty),
         floorTier: (tx, ty) => settlement.floorTier(tx, ty),
-        entrances: (tx, ty) => settlement.entrancesOnto(tx, ty).map(entranceOf),
+        // The path runs a little way in under the doorway, whichever way it looks.
+        entrances: (tx, ty) =>
+            settlement.entrancesOnto(tx, ty).map((building) => {
+                const { x, y } = entranceOf(building);
+                const [dx, dy] = { s: [0, -2], n: [0, 2], w: [2, 0], e: [-2, 0] }[building.facing ?? "s"];
+
+                return { x: x + dx!, y: y + dy! };
+            }),
     };
     const originX = chunk.cx * CHUNK_PX;
     const originY = chunk.cy * CHUNK_PX;

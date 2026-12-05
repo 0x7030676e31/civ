@@ -18,7 +18,7 @@ export function OutbreakCard({ world }: { world: World }) {
     const sound = (done: boolean) => playSfx(done ? "ui-click" : "ui-error");
 
     return (
-        <div className="panel hud-card">
+        <div className="panel hud-card scrolls">
             <div className="row spread">
                 <div className="row" style={{ gap: 8 }}>
                     <SpriteCanvas id="icon-alert" scale={3} />

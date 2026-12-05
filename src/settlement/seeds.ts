@@ -4,16 +4,6 @@ import { findPath, walkCost } from "./navigation";
 import type { Tile } from "./tiles";
 import type { World } from "./world";
 
-/** A seeker sent out for the seeds of a crop. */
-export interface Errand {
-    kind: CropKind;
-    /** On the way home with them. */
-    back: boolean;
-}
-
-/** How long it takes to gather seed once there. */
-export const GATHER_SECONDS = 15;
-
 /**
  * Somewhere out in the country where a crop grows wild: a good walk away, on
  * ground that suits it, and somewhere a person can actually get to.

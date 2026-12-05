@@ -1,5 +1,5 @@
 import { findPath, roadCost } from "../settlement/navigation";
-import { footprintAt } from "../settlement/settlement";
+import { canTurn, footprintAt, TURNS, type Facing4 } from "../settlement/settlement";
 import { tileCenter, tileKey, tileLine, type Tile, type TileArea } from "../settlement/tiles";
 import type { World } from "../settlement/world";
 import { smooth } from "../world/math";
@@ -18,7 +18,7 @@ export type Tool =
 export interface Preview {
     fills: { x: number; y: number; width: number; height: number; color: number; alpha: number }[];
     dots: { x: number; y: number; alpha: number }[];
-    ghost: { type: string; x: number; footY: number; alpha: number } | null;
+    ghost: { type: string; facing: Facing4; x: number; footY: number; alpha: number } | null;
 }
 
 /** How far from the cursor the grid is shown, in tiles. */
@@ -45,6 +45,8 @@ function reachOfClearing(tile: Tile): Tile[] {
 /** Turns pointer input into changes on the grid, and draws the preview for them. */
 export class BuildTool {
     tool: Tool = { kind: "select" };
+    /** Which way the building in hand will face. */
+    facing: Facing4 = "s";
     /** Called with the name of a sound whenever something happens. */
     onEffect: (sound: string) => void = () => {};
 
@@ -61,6 +63,18 @@ export class BuildTool {
 
     get active() {
         return this.tool.kind !== "select";
+    }
+
+    /** Turns the building in hand a quarter way round. Returns whether it is one that turns. */
+    turn(): boolean {
+        if (this.tool.kind !== "build" || !canTurn(this.tool.type)) {
+            return false;
+        }
+
+        this.facing = TURNS[(TURNS.indexOf(this.facing) + 1) % TURNS.length]!;
+        this.ghost = null;
+
+        return true;
     }
 
     select(tool: Tool) {
@@ -100,11 +114,14 @@ export class BuildTool {
         switch (this.tool.kind) {
             case "build": {
                 const world = this.world();
-                const built = world.place(this.tool.type, footprintAt(this.tool.type, tile));
+                const area = footprintAt(this.tool.type, tile, this.facing);
+                const built = world.place(this.tool.type, area, this.facing);
 
-                if (!built && !world.canAfford(this.tool.type)) {
+                if (!built && world.atLimit(this.tool.type)) {
+                    world.log("Only one of those may stand at a time.", "bad");
+                } else if (!built && !world.canAfford(this.tool.type)) {
                     world.log("Not enough materials for that yet.", "bad");
-                } else if (!built && !world.inReach(footprintAt(this.tool.type, tile))) {
+                } else if (!built && !world.inReach(area)) {
                     world.log("Too far out: build closer to what already stands.", "bad");
                 }
 
@@ -242,7 +259,7 @@ export class BuildTool {
 
         switch (this.tool.kind) {
             case "build": {
-                const area = footprintAt(this.tool.type, hover);
+                const area = footprintAt(this.tool.type, hover, this.facing);
 
                 for (let ty = area.ty; ty < area.ty + area.height; ty++) {
                     for (let tx = area.tx; tx < area.tx + area.width; tx++) {
@@ -267,6 +284,7 @@ export class BuildTool {
                 };
                 preview.ghost = {
                     type: this.tool.type,
+                    facing: this.facing,
                     x: this.ghost.x,
                     footY: this.ghost.y,
                     alpha:

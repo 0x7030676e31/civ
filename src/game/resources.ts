@@ -87,6 +87,10 @@ export interface BuildingRules {
     use: string;
     /** How many people can sleep in it. */
     beds?: number;
+    /** The most that may stand at once. */
+    most?: number;
+    /** A great work is raised in stages, each taking the full cost again. */
+    stages?: number;
 }
 
 const rules = (
@@ -128,11 +132,25 @@ export const BUILDING_RULES: Record<string, BuildingRules> = {
         3,
         "Holds goods in its places. Click it to set them; it can be enlarged later",
     ),
-    woodpile: rules(1, "craft", 3, 0, "Room for 60 more wood, and a place for woodcutters to drop it"),
+    woodpile: rules(1, "craft", 10, 0, "Room for 40 more wood, and a place for woodcutters to drop it"),
     smithy: rules(3, "craft", 40, 34, "Better tools: wood and stone loads are 1 larger"),
     workshop: rules(3, "craft", 60, 40, "Builders work 25% faster. Up to 2 count"),
 
-    campfire: rules(1, "order", 4, 0, "A place to gather, which calms. Goods are dropped here too"),
+    cairn: rules(
+        1,
+        "order",
+        12,
+        10,
+        "The great work of Embers, raised in three stages. It calms far and wide",
+    ),
+    "great-hall": rules(
+        2,
+        "order",
+        26,
+        16,
+        "The great work of Hearth, raised in three stages. It calms far and wide",
+    ),
+    campfire: rules(1, "order", 4, 0, "The heart of the settlement. There is only ever one"),
     totem: rules(1, "order", 12, 4, "Something to believe in: calms a little around it"),
     lantern: rules(1, "order", 4, 0, "Lights the way, keeps wolves wary and calms a little"),
     well: rules(2, "order", 4, 12, "Water to fight fires nearby, and a little calm"),
@@ -143,6 +161,11 @@ export const BUILDING_RULES: Record<string, BuildingRules> = {
     signpost: rules(1, "decor", 2, 0, "Marks the way: gatherers roam 6 tiles farther. Up to 2 count"),
     "market-stall": rules(2, "decor", 12, 0, "Talk and trade: 15% more knowledge. Up to 3 count"),
 };
+
+// The settlement has one heart, and each great work is raised but once.
+BUILDING_RULES.campfire!.most = 1;
+Object.assign(BUILDING_RULES.cairn!, { most: 1, stages: 3 });
+Object.assign(BUILDING_RULES["great-hall"]!, { most: 1, stages: 3 });
 
 export function rulesFor(type: string): BuildingRules {
     return BUILDING_RULES[type] ?? rules(1, "decor", 0, 0, "");

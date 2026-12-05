@@ -24,6 +24,8 @@ const CALMING: Record<string, { each: number; most: number }> = {
     well: { each: 2, most: 3 },
     shrine: { each: 7, most: 5 },
     temple: { each: 13, most: 2 },
+    cairn: { each: 6, most: 1 },
+    "great-hall": { each: 10, most: 1 },
 };
 
 const force = (label: string, value: number, hint: string): Force => ({ label, value, hint });
@@ -52,6 +54,10 @@ export function pressureOn(world: World): Pressure {
         force("Hunger", Math.min(1, world.hunger) * 24 + (world.hunger > 0.08 ? 6 : 0), "Empty bellies"),
         force("Crowding", crowded * 3, "People without a bed"),
         force("Hoarded Flux", world.stock.flux * 0.45, "Flux hums with chaos while it sits in store"),
+        ...world
+            .demands()
+            .filter((demand) => !demand.met)
+            .map((demand) => force(demand.label, demand.force, "This age asks for it, and it is lacking")),
         force("Storm", world.conditions.storm ? 8 : 0, "Wild weather"),
         force(
             "Outbreaks",
@@ -68,11 +74,13 @@ export function pressureOn(world: World): Pressure {
 
     const sinks = Object.entries(CALMING).map(([type, { each, most }]) => {
         const count = Math.min(most, built.filter((building) => building.type === type).length);
-        const name = type.charAt(0).toUpperCase() + type.slice(1) + "s";
+        const words = type.replace("-", " ");
+        const name = words.charAt(0).toUpperCase() + words.slice(1) + (most > 1 ? "s" : "");
 
         return force(name, count * each, `${each} each, up to ${most}`);
     });
 
+    sinks.push(force("Customs", world.has("customs") ? 6 : 0, "Shared ways everyone keeps"));
     sinks.push(force("Wardens", world.jobCount("warden") * 4.5, "People keeping order"));
     sinks.push(force("Priests", world.jobCount("priest") * 2.5, "Counsel and ritual"));
 

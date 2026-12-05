@@ -337,7 +337,6 @@ input[type="range"]::-moz-range-thumb {
     border: 0;
     border-radius: 0;
 }
-select,
 input[type="text"] {
     font: inherit;
     color: var(--text);
@@ -1378,4 +1377,368 @@ kbd {
 }
 .kv dd {
     margin: 0;
+}
+
+/* ── scrolling: a slim bar in the game's colours, with room kept clear of it ── */
+.scrolls {
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: var(--stone-dark) transparent;
+}
+.panel.scrolls {
+    padding-right: 10px;
+}
+.picker.scrolls,
+.menu-modal .page.scrolls,
+.jobs.scrolls,
+.villager-list.scrolls,
+.dropdown-list.scrolls {
+    padding-right: 10px;
+}
+.hud-left.scrolls {
+    width: 316px;
+    padding-right: 10px;
+}
+.drop {
+    left: 336px;
+}
+.build-panel {
+    max-width: calc(100% - 348px);
+}
+
+/* ── our own lists and switches ── */
+.dropdown {
+    display: grid;
+    gap: 2px;
+    min-width: 150px;
+}
+.dropdown-face {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 5px 10px 6px;
+    border: 0;
+    background: var(--ink);
+    box-shadow: 0 0 0 2px var(--stone-dark);
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+}
+.dropdown-face:hover,
+.dropdown.open .dropdown-face {
+    box-shadow: 0 0 0 2px var(--amber);
+}
+.dropdown-list {
+    display: grid;
+    max-height: 190px;
+    overflow: auto;
+    padding: 3px;
+    background: var(--ink);
+    box-shadow: 0 0 0 2px var(--stone-dark);
+}
+.dropdown-item {
+    padding: 4px 8px;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.dropdown-item:hover {
+    background: var(--panel-hi);
+}
+.dropdown-item.chosen {
+    color: var(--amber);
+}
+.dropdown-item:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+.switch-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 3px 0;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.switch {
+    position: relative;
+    flex: none;
+    width: 40px;
+    height: 20px;
+    background: var(--ink);
+    box-shadow: 0 0 0 2px var(--stone-dark);
+}
+.switch > i {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 14px;
+    height: 14px;
+    background: var(--stone);
+    transition:
+        left 0.12s,
+        background 0.12s;
+}
+.switch.on > i {
+    left: 23px;
+    background: var(--amber);
+}
+.switch-row:hover .switch {
+    box-shadow: 0 0 0 2px var(--amber);
+}
+
+/* ── research ── */
+.research-panel {
+    display: grid;
+    gap: 10px;
+    max-width: calc(100% - 348px);
+}
+.research-ages {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(170px, 210px));
+    gap: 14px;
+}
+.research-age {
+    display: grid;
+    gap: 7px;
+    align-content: start;
+}
+.discovery {
+    display: grid;
+    grid-template-columns: 26px 1fr;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    min-height: 54px;
+    padding: 6px 9px;
+    border: 0;
+    background: var(--ink);
+    box-shadow: 0 0 0 2px var(--stone-dark);
+    color: var(--text);
+    font: inherit;
+    font-size: 14px;
+    line-height: 1.2;
+    text-align: left;
+}
+button.discovery {
+    cursor: pointer;
+}
+.discovery canvas,
+.discovery .mystery {
+    justify-self: center;
+}
+.discovery.ready {
+    box-shadow: 0 0 0 2px var(--amber);
+}
+.discovery.ready:hover {
+    background: var(--panel-hi);
+}
+.discovery.blocked,
+.discovery.unimagined {
+    opacity: 0.55;
+}
+.discovery.known {
+    background: var(--panel-hi);
+    box-shadow: 0 0 0 2px var(--grass);
+}
+
+.jobs-column {
+    overflow: auto;
+    align-content: start;
+    gap: 12px;
+    padding-right: 10px;
+}
+.jobs-column .jobs {
+    overflow: visible;
+    padding-right: 0;
+}
+.places {
+    display: grid;
+    gap: 4px;
+}
+
+/* ── a new age ── */
+.age-banner {
+    position: absolute;
+    inset: 0;
+    z-index: 12;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 10px;
+    overflow: hidden;
+    padding: 20px;
+    border: 0;
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+    background: radial-gradient(circle at 50% 42%, rgba(122, 76, 52, 0.82), rgba(16, 12, 22, 0.95) 62%);
+    animation: age-in 0.7s ease-out both;
+}
+.age-seal {
+    position: relative;
+    animation: age-seal 1.1s cubic-bezier(0.2, 1.5, 0.4, 1) 0.25s both;
+    filter: drop-shadow(0 0 22px rgba(251, 217, 117, 0.75));
+}
+.age-count {
+    font-size: 17px;
+    color: var(--sand);
+    animation: age-rise 0.7s ease-out 0.8s both;
+}
+.age-name {
+    font-size: 76px;
+    line-height: 1;
+    color: var(--amber);
+    text-shadow: 0 4px 0 var(--ink);
+    animation: age-rise 0.9s ease-out 0.95s both;
+}
+.age-summary {
+    max-width: 560px;
+    text-align: center;
+    animation: age-rise 0.7s ease-out 1.2s both;
+}
+.age-unlocks {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    max-width: 660px;
+    margin-top: 14px;
+}
+.age-unlocks .unlock {
+    animation: age-rise 0.5s ease-out both;
+    box-shadow: 0 0 0 2px var(--amber);
+}
+.age-skip {
+    margin-top: 16px;
+    color: var(--text-dim);
+    animation: age-in 0.8s ease-in 3s both;
+}
+.age-ring {
+    position: absolute;
+    top: 42%;
+    left: 50%;
+    width: 60px;
+    height: 60px;
+    margin: -30px;
+    border: 3px solid var(--flame);
+    border-radius: 50%;
+    animation: age-ring 2.4s ease-out 0.35s both;
+    pointer-events: none;
+}
+.age-ring.late {
+    animation-delay: 0.9s;
+}
+.age-spark {
+    position: absolute;
+    top: 42%;
+    left: 50%;
+    width: 4px;
+    height: 4px;
+    background: var(--flame);
+    animation: age-spark 2.2s ease-out infinite;
+    pointer-events: none;
+}
+@keyframes age-in {
+    from {
+        opacity: 0;
+    }
+}
+@keyframes age-seal {
+    from {
+        opacity: 0;
+        scale: 0.2;
+        rotate: -25deg;
+    }
+}
+@keyframes age-rise {
+    from {
+        opacity: 0;
+        translate: 0 18px;
+    }
+}
+@keyframes age-ring {
+    from {
+        opacity: 1;
+        scale: 0.4;
+    }
+    to {
+        opacity: 0;
+        scale: 18;
+    }
+}
+@keyframes age-spark {
+    from {
+        opacity: 1;
+        translate: 0 -50px;
+    }
+    to {
+        opacity: 0;
+        translate: 0 -370px;
+    }
+}
+
+/* Tabs stand icon over word, so that the bar holds on one line. */
+.top-bar {
+    gap: 8px 14px;
+}
+.tabs {
+    gap: 5px;
+}
+.btn.tab.tab {
+    position: relative;
+}
+.tabs .btn.tab {
+    display: grid;
+    justify-items: center;
+    gap: 3px;
+    min-width: 66px;
+    padding: 5px 8px 4px;
+    font-size: 13px;
+    line-height: 1.1;
+}
+.tabs .btn.tab kbd {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    padding: 0 3px;
+    font-size: 10px;
+    line-height: 1.3;
+}
+.bar-resources {
+    gap: 11px;
+}
+.bar-chaos {
+    width: 160px;
+}
+.res {
+    gap: 4px;
+}
+
+.menu-modal .row.spread:has(.dropdown) {
+    align-items: flex-start;
+}
+.menu-modal .row.spread:has(.dropdown) > span {
+    padding-top: 5px;
+}
+.hud-card > .row.spread:first-child {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+}
+
+/* A card's picture and name stay side by side, however long the name's neighbourhood. */
+.hud-card > .row.spread:first-child > .row {
+    flex-wrap: nowrap;
+}
+.people-panel {
+    height: min(500px, calc(100% - 90px));
 }

@@ -15,7 +15,7 @@ export function Modal({
 
     return (
         <div className="veil" onPointerDown={(event) => event.target === event.currentTarget && close()}>
-            <div className={`panel modal ${className ?? ""}`}>
+            <div className={`panel modal scrolls ${className ?? ""}`}>
                 <div className="row spread">
                     <h2 className="title">{title}</h2>
                     <button className="btn sm ghost" onClick={close}>

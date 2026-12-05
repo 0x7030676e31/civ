@@ -9,10 +9,15 @@ import { useLab } from "../lab/labStore";
 import { togglePanel, useGame } from "./gameStore";
 import { Tip, TipText } from "./Tooltip";
 
-const TABS: { id: "build" | "people" | "stores" | "chaos" | "menu"; label: string; icon: string }[] = [
+const TABS: {
+    id: "build" | "people" | "stores" | "research" | "chaos" | "menu";
+    label: string;
+    icon: string;
+}[] = [
     { id: "build", label: "Build", icon: "icon-build" },
     { id: "people", label: "People", icon: "icon-people" },
     { id: "stores", label: "Stores", icon: "icon-stores" },
+    { id: "research", label: "Research", icon: "icon-research" },
     {
         id: "chaos",
         label: "Chaos",
@@ -37,7 +42,7 @@ function Tabs() {
                     }}
                 >
                     <SpriteCanvas id={tab.icon} scale={2} />
-                    {tab.label}
+                    <span>{tab.label}</span>
                     <kbd>{keyName(keyFor(bindings, tab.id))}</kbd>
                 </button>
             ))}
@@ -122,7 +127,11 @@ function Resources() {
             )}
             {item("icon-knowledge", amount("knowledge"), "Knowledge", [
                 `People come upon ${insight.toFixed(1)} a day as things stand`,
-                "Priests gather more. It is spent to enter new eras",
+                "Priests gather more. It buys research and new eras",
+            ])}
+            {item("icon-explore", String(snapshot.artifacts), "Artifacts", [
+                "Brought back from old places in the wild",
+                "Later ages ask for them. They are kept, not spent",
             ])}
             {item("icon-flux", amount("flux"), "Flux", [
                 "Drawn at altars and from chaos itself",

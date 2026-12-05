@@ -4,7 +4,7 @@ import type { Snapshot } from "../../game/snapshot";
 import type { Tool } from "../../render/buildTool";
 import type { BuildCategory } from "./buildings";
 
-export type PanelId = "build" | "people" | "stores" | "chaos" | "menu" | "era";
+export type PanelId = "build" | "people" | "stores" | "research" | "chaos" | "menu" | "era";
 
 /** Panels that cover the middle of the screen and hold time still. */
 export const MODAL: PanelId[] = ["menu", "era"];
@@ -23,6 +23,9 @@ export interface GameState {
     selected: number | null;
     building: number | null;
     outbreak: number | null;
+    site: string | null;
+    /** The age just entered, while it is being announced. */
+    arrival: number | null;
     follow: boolean;
     /** Whether the districts are tinted by how much chaos gathers in them. */
     heat: boolean;
@@ -43,6 +46,8 @@ export const gameStore = createStore<GameState>((set) => ({
     selected: null,
     building: null,
     outbreak: null,
+    site: null,
+    arrival: null,
     follow: false,
     heat: false,
     away: null,
@@ -57,8 +62,9 @@ export function inspect({
     selected = null,
     building = null,
     outbreak = null,
-}: Partial<Pick<GameState, "selected" | "building" | "outbreak">>) {
-    gameStore.getState().set({ selected, building, outbreak, follow: false });
+    site = null,
+}: Partial<Pick<GameState, "selected" | "building" | "outbreak" | "site">>) {
+    gameStore.getState().set({ selected, building, outbreak, site, follow: false });
 }
 
 /** Opens a panel, or closes it if it is already open. */

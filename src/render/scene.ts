@@ -1,6 +1,7 @@
 import { reachOf } from "../chaos/outbreaks";
 import { CROPS, type CropKind } from "../game/crops";
-import { STORABLE } from "../game/storage";
+import { rulesFor } from "../game/resources";
+import { siteGrid } from "./art/wonders";
 import { inUse } from "../settlement/settlement";
 import type { Tile } from "../settlement/tiles";
 import { wildFrames } from "./art/crops";
@@ -113,13 +114,28 @@ function cropAnimation(building: Building): string {
 function addBuildings(scene: Scene, world: World, time: number) {
     for (const building of world.settlement.buildings.values()) {
         const animation = building.crop && !building.site ? cropAnimation(building) : "idle";
-        const image = frameAt(building.type, time, { phase: building.id * 1.7, animation });
+        const { stage, site: work } = building;
+        // A great work shows how far it has come; a turned building shows the side that faces us.
+        const shown =
+            stage !== undefined && work
+                ? `stage${stage}`
+                : work && rulesFor(building.type).stages
+                  ? "stage0"
+                  : animation;
+        const image = frameAt(building.type, time, {
+            phase: building.id * 1.7,
+            animation: shown,
+            variant: building.facing,
+        });
         const x = (building.tx + building.width / 2) * TILE;
         const footY = (building.ty + building.height) * TILE - 2;
         const flat = building.type === "crop-plot";
         const { site } = building;
 
-        if (site?.upgrade) {
+        if (site && rulesFor(building.type).stages) {
+            // The picture of a great work shows its own progress.
+            scene.ground.push({ image, x, footY, flat: true });
+        } else if (site?.upgrade) {
             // An enlargement goes on around a building that is still in use.
             scene.ground.push({ image, x, footY, flat });
             scene.ground.push({ image: scaffoldImage(building.width), x, footY: footY + 0.5, flat: true });
@@ -265,7 +281,7 @@ function addCreatures(scene: Scene, world: World, time: number) {
     for (const creature of world.creatures) {
         const { walker, species, phase, marked, resting } = creature;
 
-        if (creature.deadUntil) {
+        if (creature.deadUntil || !world.fog.knows(walker.tile.tx, walker.tile.ty)) {
             continue;
         }
 
@@ -630,7 +646,7 @@ function roomState(world: World, resource: Resource) {
 }
 
 /** Marks on buildings showing what they hold and whether they are full, kept within their walls. */
-function addBadges(scene: Scene, world: World, time: number) {
+function addBadges(scene: Scene, world: World) {
     for (const building of world.settlement.buildings.values()) {
         if (!inUse(building)) {
             continue;
@@ -642,13 +658,6 @@ function addBadges(scene: Scene, world: World, time: number) {
             shown = building.store.goods.map((good) => [good, good ? roomState(world, good) : "fine"]);
         } else if (building.type === "woodpile" && roomState(world, "wood") !== "fine") {
             shown = [["wood", roomState(world, "wood")]];
-        } else if (building.type === "campfire") {
-            // The campfire only speaks up about whatever is lying outside, one thing at a time.
-            const spilling = STORABLE.filter((good) => roomState(world, good) === "over");
-
-            if (spilling.length) {
-                shown = [[spilling[Math.floor(time / 1.5) % spilling.length]!, "over"]];
-            }
         } else if (building.crop) {
             const crop = CROPS[building.crop.kind ?? "wheat"];
 
@@ -694,6 +703,39 @@ function addPatches(scene: Scene, world: World, time: number) {
     }
 }
 
+const places = new Map<string, HTMLCanvasElement>();
+
+/** The old places out in the wild, once the cloud is off them. */
+function addSites(scene: Scene, world: World, time: number) {
+    for (const place of world.sites) {
+        if (!world.fog.knows(place.tx, place.ty)) {
+            continue;
+        }
+
+        let image = places.get(place.kind);
+
+        if (!image) {
+            image = gridToCanvas(siteGrid(place.kind));
+            places.set(place.kind, image);
+        }
+
+        const x = (place.tx + 0.5) * TILE;
+        const footY = (place.ty + 1) * TILE + 2;
+        const emptied = world.looted.has(place.id);
+
+        scene.ground.push({ image, x, footY, flat: true, opacity: emptied ? 0.6 : 1 });
+
+        if (!emptied) {
+            scene.air.push({
+                image: frameAt("icon-explore", 0),
+                x,
+                footY,
+                altitude: image.height - 2 + Math.sin(time * 2.5 + place.tx) * 2,
+            });
+        }
+    }
+}
+
 export function buildScene(world: World, time: number, selected: number | null): Scene {
     const scene: Scene = { water: [], ground: [], air: [] };
 
@@ -703,7 +745,8 @@ export function buildScene(world: World, time: number, selected: number | null):
     addCreatures(scene, world, time);
     addOutbreaks(scene, world, time);
     addPatches(scene, world, time);
-    addBadges(scene, world, time);
+    addSites(scene, world, time);
+    addBadges(scene, world);
 
     for (const fish of world.fish) {
         if (!isFrozen(world.terrain, fish.x, fish.y, world.season)) {

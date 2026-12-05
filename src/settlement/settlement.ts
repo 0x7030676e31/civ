@@ -32,6 +32,8 @@ export interface Fire {
 export interface Field {
     /** What grows here; wheat if nothing else was chosen. */
     kind?: CropKind;
+    /** A second crop sharing the field. */
+    second?: CropKind;
     /** 0 (sown) to 1 (ripe). */
     growth: number;
     /** Loads still standing once ripe. */
@@ -44,13 +46,21 @@ export interface Store {
     goods: (Resource | null)[];
 }
 
+/** Which way a building's entrance looks: to the south, towards the viewer, unless turned. */
+export type Facing4 = "s" | "w" | "n" | "e";
+
+export const TURNS: Facing4[] = ["s", "w", "n", "e"];
+
 export interface Building extends TileArea {
+    facing?: Facing4;
     id: number;
     type: string;
     /** Present until the building is finished. */
     site?: Site;
     crop?: Field;
     store?: Store;
+    /** Stages of a great work already raised. */
+    stage?: number;
     /** How far a street item without a path beside it has fallen into disrepair, 0 to 1. */
     decay?: number;
     fire?: Fire;
@@ -105,25 +115,56 @@ export function inUse(building: Building): boolean {
 /** The pixel where a building meets the ground in front of its entrance. */
 export function entranceOf(building: Building): { x: number; y: number } {
     const door = getSpriteDef(building.type).door ?? 0;
+    const left = building.tx * TILE;
+    const top = building.ty * TILE;
+    const across = building.width * TILE;
+    const deep = building.height * TILE;
 
-    return {
-        x: (building.tx + building.width / 2) * TILE + door,
-        y: (building.ty + building.height) * TILE,
-    };
+    switch (building.facing) {
+        case "n":
+            return { x: left + across / 2 - door, y: top };
+        case "w":
+            return { x: left, y: top + deep / 2 };
+        case "e":
+            return { x: left + across, y: top + deep / 2 };
+        default:
+            return { x: left + across / 2 + door, y: top + deep };
+    }
 }
 
 /** The tile in front of a building's entrance. */
 export function doorOf(building: Building): Tile {
-    return { tx: Math.floor(entranceOf(building).x / TILE), ty: building.ty + building.height };
+    const { x, y } = entranceOf(building);
+
+    switch (building.facing) {
+        case "n":
+            return { tx: Math.floor(x / TILE), ty: building.ty - 1 };
+        case "w":
+            return { tx: building.tx - 1, ty: Math.floor(y / TILE) };
+        case "e":
+            return { tx: building.tx + building.width, ty: Math.floor(y / TILE) };
+        default:
+            return { tx: Math.floor(x / TILE), ty: building.ty + building.height };
+    }
 }
 
-export function footprintOf(type: string): [number, number] {
-    return getSpriteDef(type).footprint ?? [1, 1];
+/** Whether a building has a way in, which can be made to face any of four ways. */
+export function canTurn(type: string): boolean {
+    return getSpriteDef(type).door !== undefined;
+}
+
+const SIDEWAYS: Facing4[] = ["w", "e"];
+
+/** The ground a building covers, which swaps about when it stands side on. */
+export function footprintOf(type: string, facing: Facing4 = "s"): [number, number] {
+    const [width, height] = getSpriteDef(type).footprint ?? [1, 1];
+
+    return canTurn(type) && SIDEWAYS.includes(facing) ? [height, width] : [width, height];
 }
 
 /** The footprint of a building whose cursor tile is its bottom middle. */
-export function footprintAt(type: string, cursor: Tile): TileArea {
-    const [width, height] = footprintOf(type);
+export function footprintAt(type: string, cursor: Tile, facing: Facing4 = "s"): TileArea {
+    const [width, height] = footprintOf(type, facing);
 
     return { tx: cursor.tx - Math.floor((width - 1) / 2), ty: cursor.ty - height + 1, width, height };
 }
@@ -246,9 +287,14 @@ export class Settlement {
     entrancesOnto(tx: number, ty: number): Building[] {
         const found: Building[] = [];
 
-        // Footprints are at most a few tiles wide, so only tiles just above need checking.
-        for (let dx = -2; dx <= 2; dx++) {
-            const building = this.lookUp(this.solid, tx + dx, ty - 1);
+        // A doorstep always lies right beside the building it serves.
+        for (const [dx, dy] of [
+            [0, -1],
+            [0, 1],
+            [-1, 0],
+            [1, 0],
+        ]) {
+            const building = this.lookUp(this.solid, tx + dx!, ty + dy!);
 
             if (building && !found.includes(building) && placementOf(building.type) === "foundation") {
                 const door = doorOf(building);
@@ -294,13 +340,17 @@ export class Settlement {
      * Places a structure. Without a site it stands at once and the ground is cleared
      * for it. A site waits until whatever grows there has been taken down.
      */
-    build(type: string, area: TileArea, site?: Site): Building | null {
+    build(type: string, area: TileArea, site?: Site, facing: Facing4 = "s"): Building | null {
         if (!this.canBuild(area, type)) {
             return null;
         }
 
         const { tx, ty, width, height } = area;
         const building: Building = { tx, ty, width, height, id: this.nextId++, type, site };
+
+        if (facing !== "s" && canTurn(type)) {
+            building.facing = facing;
+        }
 
         if (type === "crop-plot") {
             building.crop = { growth: 0, loads: 0 };

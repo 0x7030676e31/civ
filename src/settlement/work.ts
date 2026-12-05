@@ -210,7 +210,9 @@ function nearestOrder(world: World, villager: Villager, tree: boolean) {
 
 /** How much a trip for wood or stone brings in, with the tools there are. */
 function haul(world: World, resource: "wood" | "stone"): number {
-    return YIELD[resource] + (world.settlement.finished("smithy").length ? 1 : 0);
+    const skill = world.has(resource === "wood" ? "axes" : "masonry") ? 1 : 0;
+
+    return YIELD[resource] + skill + (world.settlement.finished("smithy").length ? 1 : 0);
 }
 
 function takeDown(
@@ -300,7 +302,7 @@ function forage(world: World, villager: Villager, home: Tile): Decision {
         ...simple("Picking berries", found.tile, 10, () => {
             // A picked bush stands, but bears nothing for a day.
             world.claim(`pick:${plantKey(found.plant)}`, REGROWTH.bush);
-            villager.load = { resource: "berries", amount: YIELD.berries };
+            villager.load = { resource: "berries", amount: YIELD.berries + (world.has("baskets") ? 1 : 0) };
         }),
         look: { x: found.plant.x, y: found.plant.y - 4 },
     });
@@ -324,7 +326,9 @@ function fish(world: World, villager: Villager, home: Tile): Decision {
 
     return {
         ...simple("Fishing", spot.land, 9, () => {
-            villager.load = { resource: "fish", amount: YIELD.fish + (lucky ? 1 : 0) };
+            const extra = (lucky ? 1 : 0) + (world.has("baskets") ? 1 : 0);
+
+            villager.load = { resource: "fish", amount: YIELD.fish + extra };
         }),
         look: tileCenter(spot.water.tx, spot.water.ty),
     };
@@ -462,7 +466,9 @@ function farm(world: World, villager: Villager): Decision {
     const cropOf = (plot: Building) => CROPS[plot.crop!.kind ?? "wheat"];
 
     if (ripe) {
-        const crop = cropOf(ripe);
+        // In a shared field the two crops come in by turns.
+        const second = ripe.crop!.second;
+        const crop = second && ripe.crop!.loads % 2 === 0 ? CROPS[second] : cropOf(ripe);
 
         return {
             ...simple(`Harvesting ${crop.name.toLowerCase()}`, standBy(world, ripe), 5, () => {
@@ -471,7 +477,8 @@ function farm(world: World, villager: Villager): Decision {
                         GRAINS.includes(crop.resource) && world.settlement.finished("windmill").length
                             ? 2
                             : 0;
-                    const amount = Math.max(1, Math.round(crop.load * world.fieldFit(ripe))) + milled;
+                    const amount =
+                        Math.max(1, Math.round(crop.load * world.fieldFit(ripe, crop.id))) + milled;
 
                     ripe.crop!.loads--;
                     villager.load = { resource: crop.resource, amount };
@@ -821,6 +828,8 @@ export function decide(world: World, villager: Villager, job: Job): Decision {
                 },
                 "There is no Flux altar",
             );
+        case "explorer":
+            return "Resting between journeys";
         case "idle":
             return "Waiting for work";
     }

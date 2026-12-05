@@ -234,12 +234,16 @@ function attachPointer(view: HTMLElement, renderer: WorldRenderer, glide: Glide,
             // People come first: they are small and often stand in front of things.
             const id = renderer.villagerAt(event.offsetX, event.offsetY);
             const outbreak = id === null ? renderer.outbreakAt(event.offsetX, event.offsetY) : null;
+            const site =
+                id === null && outbreak === null ? renderer.siteAt(event.offsetX, event.offsetY) : null;
             const building =
-                id === null && outbreak === null ? renderer.buildingAt(event.offsetX, event.offsetY) : null;
+                id === null && outbreak === null && site === null
+                    ? renderer.buildingAt(event.offsetX, event.offsetY)
+                    : null;
 
-            inspect({ selected: id, building, outbreak });
+            inspect({ selected: id, building, outbreak, site });
 
-            if (id !== null || building !== null || outbreak !== null) {
+            if (id !== null || building !== null || outbreak !== null || site !== null) {
                 playSfx("ui-click");
             }
         }
@@ -299,7 +303,13 @@ function commandFor(action: ActionId, renderer: WorldRenderer): () => void {
 
     switch (action) {
         case "road":
-            return () => pickTool({ kind: "road", tier: state.roadTier });
+            // With a building in hand the key turns it instead.
+            return () => {
+                if (!renderer.tool.turn()) {
+                    pickTool({ kind: "road", tier: state.roadTier });
+                }
+            };
+
         case "floor":
             return () => pickTool({ kind: "foundation", tier: state.floorTier });
         case "clear":
@@ -309,6 +319,7 @@ function commandFor(action: ActionId, renderer: WorldRenderer): () => void {
         case "build":
         case "people":
         case "stores":
+        case "research":
         case "chaos":
         case "menu":
             return () => togglePanel(action);
@@ -350,8 +361,13 @@ function back() {
         set({ tool: { kind: "select" } });
     } else if (state.panel) {
         set({ panel: null });
-    } else if (state.selected !== null || state.building !== null || state.outbreak !== null) {
-        set({ selected: null, building: null, outbreak: null, follow: false });
+    } else if (
+        state.selected !== null ||
+        state.building !== null ||
+        state.outbreak !== null ||
+        state.site !== null
+    ) {
+        inspect({});
     } else {
         set({ panel: "menu" });
     }

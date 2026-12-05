@@ -29,6 +29,10 @@ export class Camera {
     zoom = 2;
     /** Held direction keys, each axis from -1 to 1. */
     steer = { x: 0, y: 0 };
+    /** Drifting towards the pointer while a side button is held: as a share of key speed. */
+    glide = { x: 0, y: 0 };
+    /** How much faster the keys move the view just now. */
+    boost = 1;
 
     private targetX = 0;
     private targetY = 0;
@@ -81,8 +85,11 @@ export class Camera {
     }
 
     update(delta: number) {
-        this.velocityX = smooth(this.velocityX, this.steer.x * KEY_SPEED, KEY_RATE, delta);
-        this.velocityY = smooth(this.velocityY, this.steer.y * KEY_SPEED, KEY_RATE, delta);
+        const pushX = this.steer.x * this.boost + this.glide.x;
+        const pushY = this.steer.y * this.boost + this.glide.y;
+
+        this.velocityX = smooth(this.velocityX, pushX * KEY_SPEED, KEY_RATE, delta);
+        this.velocityY = smooth(this.velocityY, pushY * KEY_SPEED, KEY_RATE, delta);
 
         const moveX = (this.velocityX / this.zoom) * delta;
         const moveY = (this.velocityY / this.zoom) * delta;
@@ -97,7 +104,7 @@ export class Camera {
         }
 
         if (this.anchor) {
-            if (this.steer.x || this.steer.y) {
+            if (pushX || pushY) {
                 this.anchor = null;
             } else {
                 this.x = this.targetX = this.anchor.worldX - this.anchor.offsetX / this.zoom;

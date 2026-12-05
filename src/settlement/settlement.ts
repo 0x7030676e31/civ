@@ -1,4 +1,5 @@
-import { FLOOR_BEDS, rulesFor, type Cost, type SurfaceKind } from "../game/resources";
+import type { CropKind } from "../game/crops";
+import { FLOOR_BEDS, rulesFor, type Cost, type Resource, type SurfaceKind } from "../game/resources";
 import { getSpriteDef } from "../render/sprites";
 import { isTree } from "../world/vegetation";
 import { TILE } from "../world/worldgen";
@@ -17,6 +18,8 @@ export interface Site {
     blocked?: boolean;
     /** Builders see to it before other sites. */
     urgent?: boolean;
+    /** The building stands and is in use; this is work on enlarging it. */
+    upgrade?: boolean;
 }
 
 export interface Fire {
@@ -26,11 +29,18 @@ export interface Fire {
     damage: number;
 }
 
-export interface Crop {
+export interface Field {
+    /** What grows here; wheat if nothing else was chosen. */
+    kind?: CropKind;
     /** 0 (sown) to 1 (ripe). */
     growth: number;
-    /** Loads of grain still standing once ripe. */
+    /** Loads still standing once ripe. */
     loads: number;
+}
+
+export interface Store {
+    level: number;
+    goods: Resource[];
 }
 
 export interface Building extends TileArea {
@@ -38,7 +48,10 @@ export interface Building extends TileArea {
     type: string;
     /** Present until the building is finished. */
     site?: Site;
-    crop?: Crop;
+    crop?: Field;
+    store?: Store;
+    /** How far a street item without a path beside it has fallen into disrepair, 0 to 1. */
+    decay?: number;
     fire?: Fire;
     /** Present while it is being taken down. */
     razing?: { progress: number };
@@ -81,6 +94,11 @@ export interface SettlementData {
 
 export function placementOf(type: string) {
     return getSpriteDef(type).placement ?? "ground";
+}
+
+/** Whether a building is standing and doing its job. */
+export function inUse(building: Building): boolean {
+    return (!building.site || !!building.site.upgrade) && !building.razing && !building.decay;
 }
 
 /** The pixel where a building meets the ground in front of its entrance. */
@@ -261,7 +279,7 @@ export class Settlement {
         }
 
         if (placementOf(type) === "street") {
-            return this.isPaved(tx, ty);
+            return this.hasPathBy(tx, ty);
         }
 
         return !this.hasRoad(tx, ty) && this.plans.get(tileKey(tx, ty))?.kind !== "road";
@@ -336,9 +354,12 @@ export class Settlement {
 
     /** Buildings of the given type that are finished and in use. */
     finished(type: string): Building[] {
-        return [...this.buildings.values()].filter(
-            (building) => building.type === type && !building.site && !building.razing,
-        );
+        return [...this.buildings.values()].filter((building) => building.type === type && inUse(building));
+    }
+
+    /** Whether a path or floor lies on a tile or right beside it, which street items need. */
+    hasPathBy(tx: number, ty: number): boolean {
+        return [-1, 0, 1].some((dy) => [-1, 0, 1].some((dx) => this.isPaved(tx + dx, ty + dy)));
     }
 
     /** Felled plants that will grow back, which leave the land stripped until then. */
@@ -527,6 +548,17 @@ export class Settlement {
         this.refreshOrders();
 
         return true;
+    }
+
+    /** Calls off the clearing of some tiles. */
+    unmark(tiles: Tile[]): number {
+        const lifted = tiles.filter(({ tx, ty }) => this.marked.delete(tileKey(tx, ty))).length;
+
+        if (lifted) {
+            this.refreshOrders();
+        }
+
+        return lifted;
     }
 
     /** Asks for the trees and boulders on some tiles to be taken down. */

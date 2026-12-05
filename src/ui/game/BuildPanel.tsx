@@ -5,20 +5,22 @@ import { SpriteCanvas } from "../SpriteCanvas";
 import { playSfx } from "../lab/audioBridge";
 import { BUILDABLE, CATEGORIES, entriesOf, isTool, type Entry } from "./buildings";
 import { pickTool, useGame } from "./gameStore";
+import { keyFor, keyName } from "./keys";
+import { useLab } from "../lab/labStore";
 import { Tip, TipText } from "./Tooltip";
 
 const TOOLS = [
     {
         kind: "clear",
         label: "Clear",
-        key: "C",
+        action: "clear",
         icon: "tool-fell",
-        hint: "Drag to mark trees and boulders. Woodcutters and stonecutters take them down",
+        hint: "Drag to mark trees and boulders for taking down. Start on a marked one to call it off",
     },
     {
         kind: "demolish",
         label: "Remove",
-        key: "X",
+        action: "remove",
         icon: "tool-remove",
         hint: "Drag to mark buildings and roads for builders to take away; unstarted orders are just called off. Start on a marked one to keep it",
     },
@@ -45,7 +47,7 @@ function EntryTip({ entry }: { entry: Entry }) {
             {sprite ? (
                 <span className="dim">
                     {sprite.footprint!.join(" × ")} tiles
-                    {sprite.placement === "street" ? ", on a road or floor" : ""}
+                    {sprite.placement === "street" ? ", on or beside a path" : ""}
                 </span>
             ) : null}
             {entry.era > era ? (
@@ -110,9 +112,16 @@ function Card({ entry }: { entry: Entry }) {
 
 function ToolButton({ tool }: { tool: (typeof TOOLS)[number] }) {
     const current = useGame((state) => state.tool.kind);
+    const bindings = useLab((state) => state.bindings);
 
     return (
-        <Tip content={<TipText title={`${tool.label} (${tool.key})`}>{tool.hint}</TipText>}>
+        <Tip
+            content={
+                <TipText title={`${tool.label} (${keyName(keyFor(bindings, tool.action))})`}>
+                    {tool.hint}
+                </TipText>
+            }
+        >
             <button
                 className={`btn tab ${current === tool.kind ? "active" : ""}`}
                 onClick={() => {

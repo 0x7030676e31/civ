@@ -132,8 +132,12 @@ function placeOnStreet(settlement: Settlement, type: string, tx: number, ty: num
             for (let dx = -radius; dx <= radius; dx++) {
                 const area = { tx: tx + dx, ty: ty + dy, width, height };
 
-                // Doorways stay free.
-                if (!settlement.entrancesOnto(area.tx, area.ty).length && settlement.build(type, area)) {
+                // Doorways stay free, and the founders keep their lamps on the road itself.
+                if (
+                    settlement.isPaved(area.tx, area.ty) &&
+                    !settlement.entrancesOnto(area.tx, area.ty).length &&
+                    settlement.build(type, area)
+                ) {
                     return;
                 }
             }
@@ -169,6 +173,10 @@ export function foundVillage(settlement: Settlement, site: Tile, rng: Rng) {
         if (route) {
             settlement.pave([hub, ...route]);
         }
+    }
+
+    for (const store of settlement.finished("storehouse")) {
+        store.store = { level: 1, goods: ["grain"] };
     }
 
     for (const [type, dx, dy] of STREET) {

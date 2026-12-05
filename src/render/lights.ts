@@ -1,6 +1,8 @@
 import type { World } from "../settlement/world";
 import { TILE } from "../world/worldgen";
+import { eyeOf } from "./beastEyes";
 import type { Light } from "./effects/lighting";
+import { pulseOf } from "./pulse";
 import { getSpriteDef } from "./sprites";
 
 const REACH = 120;
@@ -9,10 +11,16 @@ const REACH = 120;
 export function buildingLights(
     world: World,
     view: { left: number; top: number; width: number; height: number },
+    lift: (x: number, y: number) => number,
 ): Light[] {
     const lights: Light[] = [];
 
     for (const building of world.settlement.buildings.values()) {
+        // A lamp with no path to it has gone out.
+        if (building.decay) {
+            continue;
+        }
+
         const x = (building.tx + building.width / 2) * TILE;
         const footY = (building.ty + building.height) * TILE - 2;
 
@@ -56,24 +64,27 @@ export function buildingLights(
     };
 
     for (const outbreak of world.chaos.outbreaks.active) {
+        const x = (outbreak.tx + 0.5) * TILE;
+        const y = (outbreak.ty + 0.5) * TILE;
+
+        const { intensity, beat } = pulseOf(world, outbreak);
+
         lights.push({
-            x: (outbreak.tx + 0.5) * TILE,
-            y: (outbreak.ty + 0.5) * TILE,
-            radius: 30 + outbreak.strength * 60,
+            x,
+            y: y - lift(x, y),
+            radius: (30 + outbreak.strength * 60) * (0.8 + intensity * 0.25 + beat * 0.3 * intensity),
             color: glow[outbreak.kind]!,
-            flicker: 1,
+            flicker: 0.5,
         });
     }
 
     // After dark the eyes of marked beasts are the first thing seen.
-    for (const { walker } of world.wildlife.beasts) {
-        lights.push({
-            x: walker.x + (walker.flipX ? -9 : 9),
-            y: walker.y - 11,
-            radius: 9,
-            color: 0xff4ab0,
-            flicker: 0,
-        });
+    for (const beast of world.wildlife.beasts) {
+        const eye = eyeOf(beast, lift);
+
+        if (eye) {
+            lights.push({ ...eye, radius: 9, color: 0xff4ab0, flicker: 0 });
+        }
     }
 
     return lights;

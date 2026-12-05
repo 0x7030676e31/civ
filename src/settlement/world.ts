@@ -17,15 +17,27 @@ import {
     rulesFor,
     surfaceOf,
     type Cost,
+    type Resource,
     type Stock,
     type SurfaceKind,
 } from "../game/resources";
 import { WorldGen } from "../world/worldgen";
+import { CROPS, suitability, type CropKind } from "../game/crops";
+import {
+    CAMP_PILE,
+    GRANARY_GOODS,
+    GRANARY_ROOM,
+    spoilRate,
+    STORABLE,
+    STORE_LEVELS,
+    storeLevel,
+    WOODPILE_ROOM,
+} from "../game/storage";
 import { CALM, conditionsOf, type Conditions } from "./conditions";
 import { spawnFish, type Fish } from "./fish";
 import { NAMES, Villager, type Load } from "./people";
 import { searchOutward } from "./search";
-import { Settlement, type Building, type SettlementData, type Site } from "./settlement";
+import { placementOf, Settlement, type Building, type SettlementData, type Site } from "./settlement";
 import { TerrainMap } from "./terrainMap";
 import { tileKey, type Tile, type TileArea } from "./tiles";
 import { findSite, foundVillage, siteClearing } from "./village";
@@ -144,6 +156,7 @@ export class World {
     private wasNight = false;
     private wasHungry = false;
     private toldHunger = -DAY_SECONDS;
+    private toldSpoil = -DAY_SECONDS;
 
     constructor(
         readonly seed: string,
@@ -161,6 +174,10 @@ export class World {
             this.restore(saved);
         } else {
             this.found();
+        }
+
+        for (const store of this.settlement.finished("storehouse")) {
+            this.fitOut(store);
         }
 
         while (this.surveyed < SURVEY_AT_ONCE) {
@@ -526,8 +543,205 @@ export class World {
 
         if (site.progress >= 1) {
             building.site = undefined;
+
+            if (site.upgrade) {
+                building.store!.level++;
+                this.log(
+                    `The storehouse is now a ${storeLevel(building.store!.level).name.toLowerCase()}.`,
+                    "good",
+                );
+            } else {
+                this.log(`${getSpriteDef(building.type).name} finished.`, "good");
+            }
+
+            if (building.type === "storehouse") {
+                this.fitOut(building);
+            }
+
             this.settlement.touch(building);
-            this.log(`${getSpriteDef(building.type).name} finished.`, "good");
+        }
+    }
+
+    // ───────────── storage and fields ─────────────
+
+    /** How much of some goods can be kept under cover. */
+    capacity(resource: Resource): number {
+        if (!STORABLE.includes(resource)) {
+            return Infinity;
+        }
+
+        const { settlement } = this;
+        let room = settlement.finished("campfire").length ? CAMP_PILE : 0;
+
+        for (const { store } of settlement.finished("storehouse")) {
+            if (store?.goods.includes(resource)) {
+                room += storeLevel(store.level).capacity;
+            }
+        }
+
+        if (resource === "wood") {
+            room += settlement.finished("woodpile").length * WOODPILE_ROOM;
+        }
+
+        if (GRANARY_GOODS.includes(resource)) {
+            room += settlement.finished("granary").length * GRANARY_ROOM;
+        }
+
+        return room;
+    }
+
+    /** The goods furthest short of room, most pressing first. */
+    private get crowded(): Resource[] {
+        const over = (resource: Resource) => this.stock[resource] - this.capacity(resource);
+
+        return [...STORABLE].sort((a, b) => over(b) - over(a));
+    }
+
+    /** Gives a storehouse something to keep in each place it has free. */
+    private fitOut(building: Building) {
+        building.store ??= { level: 1, goods: [] };
+
+        const { store } = building;
+
+        while (store.goods.length < storeLevel(store.level).slots) {
+            store.goods.push(this.crowded.find((resource) => !store.goods.includes(resource))!);
+        }
+    }
+
+    /** Takes up or puts down a kind of goods in a storehouse, which always keeps something. */
+    chooseGoods(id: number, resource: Resource): boolean {
+        const store = this.settlement.buildings.get(id)?.store;
+
+        if (!store) {
+            return false;
+        }
+
+        if (store.goods.includes(resource)) {
+            if (store.goods.length === 1) {
+                return false;
+            }
+
+            store.goods = store.goods.filter((good) => good !== resource);
+        } else {
+            // With every place taken, the one chosen longest ago makes way.
+            store.goods = [...store.goods, resource].slice(-storeLevel(store.level).slots);
+        }
+
+        return true;
+    }
+
+    /** Why a storehouse cannot be enlarged just now, or null if it can. */
+    upgradeBlock(building: Building): string | null {
+        const next = building.store && STORE_LEVELS[building.store.level];
+
+        if (!next) {
+            return "It is as large as it gets";
+        }
+
+        if (next.era > this.era) {
+            return `Needs the ${eraOf(next.era).name} era`;
+        }
+
+        if (building.site || building.razing) {
+            return "Work is already under way";
+        }
+
+        const free = this.available;
+
+        return free.wood < next.cost.wood || free.stone < next.cost.stone ? "Not enough materials" : null;
+    }
+
+    /** Orders a storehouse enlarged. It stays in use while builders work on it. */
+    upgrade(id: number): boolean {
+        const building = this.settlement.buildings.get(id);
+
+        if (!building || this.upgradeBlock(building)) {
+            return false;
+        }
+
+        building.site = {
+            need: { ...STORE_LEVELS[building.store!.level]!.cost },
+            delivered: { wood: 0, stone: 0 },
+            coming: { wood: 0, stone: 0 },
+            progress: 0,
+            upgrade: true,
+        };
+        this.checkHands();
+
+        return true;
+    }
+
+    /** How well the ground under a field suits a crop, as a share of its usual yield. */
+    fieldFit(building: Building, kind: CropKind = building.crop?.kind ?? "wheat"): number {
+        const { temperature, moisture } = this.gen.fields(building.tx + 1, building.ty + 1);
+
+        return suitability(kind, temperature, moisture);
+    }
+
+    /** Sows something else. Whatever stood there is lost. */
+    sow(id: number, kind: CropKind): boolean {
+        const building = this.settlement.buildings.get(id);
+
+        if (!building?.crop || CROPS[kind].era > this.era || (building.crop.kind ?? "wheat") === kind) {
+            return false;
+        }
+
+        building.crop = { kind, growth: 0, loads: 0 };
+        this.settlement.touch(building);
+
+        return true;
+    }
+
+    /** Whatever has no room lies outside and is slowly lost. */
+    private spoil(delta: number) {
+        if (inGrace(this.elapsed)) {
+            return;
+        }
+
+        for (const resource of STORABLE) {
+            const over = this.stock[resource] - this.capacity(resource);
+
+            if (over <= 0) {
+                continue;
+            }
+
+            this.stock[resource] -= over * Math.min(1, (spoilRate(resource) * delta) / DAY_SECONDS);
+
+            if (over > 25 && this.elapsed - this.toldSpoil > DAY_SECONDS) {
+                this.toldSpoil = this.elapsed;
+                this.log(`There is no room for the ${resource}: it is spoiling outside.`, "bad");
+            }
+        }
+    }
+
+    /** Street items with no path beside them fall into disrepair and in the end fall down. */
+    private wear(delta: number) {
+        for (const building of [...this.settlement.buildings.values()]) {
+            if (placementOf(building.type) !== "street" || building.site) {
+                continue;
+            }
+
+            if (this.settlement.hasPathBy(building.tx, building.ty)) {
+                building.decay = undefined;
+                continue;
+            }
+
+            const name = getSpriteDef(building.type).name;
+
+            if (building.decay === undefined) {
+                this.log(`The ${name} has lost its path and is falling into disrepair.`, "bad");
+            }
+
+            building.decay = (building.decay ?? 0) + delta / (DAY_SECONDS * 2);
+
+            if (building.decay >= 1) {
+                const { cost } = rulesFor(building.type);
+
+                this.stock.wood += Math.floor(cost.wood / 2);
+                this.stock.stone += Math.floor(cost.stone / 2);
+                this.settlement.demolish(building.tx, building.ty);
+                this.log(`The ${name} has collapsed for want of a path.`, "bad");
+            }
         }
     }
 
@@ -542,6 +756,16 @@ export class World {
 
         if (building) {
             const { site } = building;
+
+            // Calling off an enlargement leaves the building as it was.
+            if (site?.upgrade) {
+                this.stock.wood += site.delivered.wood;
+                this.stock.stone += site.delivered.stone;
+                building.site = undefined;
+                settlement.touch(building);
+
+                return true;
+            }
 
             if (site && !site.progress && !site.delivered.wood && !site.delivered.stone) {
                 return settlement.demolish(tx, ty);
@@ -881,6 +1105,8 @@ export class World {
         this.eat(delta);
         this.growCrops(delta);
         this.hazards(delta);
+        this.spoil(delta);
+        this.wear(delta);
 
         this.tick += delta;
 
@@ -902,11 +1128,11 @@ export class World {
             camp: this.site,
         };
 
+        this.wildlife.pass(this.elapsed, delta, DAY_SECONDS * 3);
+
         for (const creature of this.creatures) {
-            if (!creature.deadUntil) {
+            if (creature.alive) {
                 creature.update(around, delta);
-            } else if (creature.deadUntil <= this.elapsed) {
-                creature.revive();
             }
         }
 
@@ -991,11 +1217,12 @@ export class World {
                 continue;
             }
 
+            const kind = CROPS[crop.kind ?? "wheat"];
+            const seasonal = this.season === "winter" ? kind.hardiness * 0.5 : rate;
             const rotting = blighted.some((entry) => within(entry, plot.tx + 1, plot.ty));
-            const growth = rotting ? -0.4 : battered ? -battered : rate * rained * choked;
-            const change = (growth * delta) / DAY_SECONDS;
+            const growth = rotting ? -0.4 : battered ? -battered : seasonal * kind.pace * rained * choked;
 
-            crop.growth = Math.max(0, crop.growth + change);
+            crop.growth = Math.max(0, crop.growth + (growth * delta) / DAY_SECONDS);
 
             if (crop.growth >= 1) {
                 crop.growth = 0;

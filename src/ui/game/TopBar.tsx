@@ -4,23 +4,25 @@ import { Logo } from "../Logo";
 import { SpriteCanvas } from "../SpriteCanvas";
 import { playSfx } from "../lab/audioBridge";
 import { ChaosBar } from "./ChaosPanel";
-import { togglePanel, useGame, type PanelId } from "./gameStore";
+import { keyFor, keyName } from "./keys";
+import { useLab } from "../lab/labStore";
+import { togglePanel, useGame } from "./gameStore";
 import { Tip, TipText } from "./Tooltip";
 
-const TABS: { id: PanelId; label: string; icon: string; key: string }[] = [
-    { id: "build", label: "Build", icon: "icon-build", key: "B" },
-    { id: "people", label: "People", icon: "icon-people", key: "V" },
+const TABS: { id: "build" | "people" | "chaos" | "menu"; label: string; icon: string }[] = [
+    { id: "build", label: "Build", icon: "icon-build" },
+    { id: "people", label: "People", icon: "icon-people" },
     {
         id: "chaos",
         label: "Chaos",
         icon: "icon-chaos",
-        key: "K",
     },
-    { id: "menu", label: "Menu", icon: "icon-menu", key: "M" },
+    { id: "menu", label: "Menu", icon: "icon-menu" },
 ];
 
 function Tabs() {
     const panel = useGame((state) => state.panel);
+    const bindings = useLab((state) => state.bindings);
 
     return (
         <nav className="tabs">
@@ -35,7 +37,7 @@ function Tabs() {
                 >
                     <SpriteCanvas id={tab.icon} scale={2} />
                     {tab.label}
-                    <kbd>{tab.key}</kbd>
+                    <kbd>{keyName(keyFor(bindings, tab.id))}</kbd>
                 </button>
             ))}
         </nav>
@@ -49,7 +51,9 @@ function Resources() {
         return null;
     }
 
-    const { stock, food, appetite, villagers, beds, free, insight } = snapshot;
+    const { stock, food, appetite, villagers, beds, free, insight, room } = snapshot;
+    const spilling = (name: Resource) => stock[name] > room[name] + 1;
+    const kept = (name: Resource) => `${name}: ${Math.floor(stock[name])} of ${room[name]} kept`;
     const days = appetite ? food / appetite : 0;
 
     const item = (icon: string, value: string, title: string, lines: string[], warn = false) => (
@@ -88,19 +92,33 @@ function Resources() {
                 `${Math.floor(food)} · ${days.toFixed(1)}d`,
                 "Food",
                 [
-                    ...FOODS.map((name) => `${name}: ${Math.floor(stock[name])}`),
+                    ...FOODS.map(kept),
                     `Eaten: ${Math.round(appetite)} a day, so it lasts ${days.toFixed(1)} days`,
                 ],
-                days < 1,
+                days < 1 || FOODS.some(spilling),
             )}
-            {item("icon-wood", amount("wood"), "Wood", [
-                "From woodcutters",
-                `${Math.floor(free.wood)} not promised to building sites`,
-            ])}
-            {item("icon-stone", amount("stone"), "Stone", [
-                "From stonecutters",
-                `${Math.floor(free.stone)} not promised to building sites`,
-            ])}
+            {item(
+                "icon-wood",
+                `${amount("wood")}/${room.wood}`,
+                "Wood",
+                [
+                    "From woodcutters",
+                    `${Math.floor(free.wood)} not promised to building sites`,
+                    spilling("wood") ? "Some lies outside, spoiling" : "All of it has room",
+                ],
+                spilling("wood"),
+            )}
+            {item(
+                "icon-stone",
+                `${amount("stone")}/${room.stone}`,
+                "Stone",
+                [
+                    "From stonecutters",
+                    `${Math.floor(free.stone)} not promised to building sites`,
+                    spilling("stone") ? "Some lies outside, spoiling" : "All of it has room",
+                ],
+                spilling("stone"),
+            )}
             {item("icon-knowledge", amount("knowledge"), "Knowledge", [
                 `People come upon ${insight.toFixed(1)} a day as things stand`,
                 "Priests gather more. It is spent to enter new eras",

@@ -22,11 +22,7 @@ function candidate(world: World, near: Tile, from: number, to: number): Creature
         const away = distance(creature.walker.tile, near);
 
         return (
-            !creature.marked &&
-            !creature.deadUntil &&
-            creature.species !== "chicken" &&
-            away >= from &&
-            away <= to
+            !creature.marked && creature.alive && creature.species !== "chicken" && away >= from && away <= to
         );
     });
 

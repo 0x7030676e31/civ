@@ -8,31 +8,29 @@ import { Tip, TipText } from "./Tooltip";
 
 export const SPEEDS = [0, 1, 2, 4];
 
-/** The age the settlement is in, and the way into the ages. */
-function EraBadge({ compact }: { compact: boolean }) {
+/** The age the settlement is in, across the head of the panel, and the way into the ages. */
+function EraBanner({ line }: { line?: string }) {
     const era = useGame((state) => ERAS[(state.snapshot?.era ?? 1) - 1]!);
     const ready = useGame((state) => state.snapshot?.canAdvance ?? false);
 
     return (
         <button
-            className={`era-badge ${ready ? "ready" : ""}`}
+            className={`era-banner ${ready ? "ready" : ""}`}
             onClick={() => {
                 gameStore.getState().set({ panel: "era" });
                 playSfx("ui-click");
             }}
         >
-            <span className="era-seal">
-                <SpriteCanvas id={era.icon} scale={compact ? 2 : 3} />
+            <span className="era-icon">
+                <SpriteCanvas id={era.icon} scale={3} />
             </span>
             <span className="era-words">
                 <span className="title">{era.name}</span>
-                {compact ? null : (
-                    <span className={ready ? "grace" : "dim"}>
-                        {ready ? "Ready to advance!" : `Era ${era.numeral} · view the ages`}
-                    </span>
-                )}
+                <span className="era-line">
+                    {ready ? "Ready to advance!" : (line ?? `Era ${era.numeral} · view the ages`)}
+                </span>
             </span>
-            <span className="era-arrow">›</span>
+            <span className="chevron right" />
         </button>
     );
 }
@@ -49,28 +47,11 @@ function DayPanel() {
     const { day, season, clock, weather, graceDays, sky, daylight } = snapshot;
 
     return (
-        <div className={`panel hud-day ${collapsed ? "collapsed" : ""}`}>
-            <div className="day-head">
-                <EraBadge compact={collapsed} />
-                <button
-                    className="fold"
-                    aria-label={collapsed ? "Show the day's details" : "Fold the panel away"}
-                    aria-expanded={!collapsed}
-                    onClick={() => {
-                        setLab({ dayCollapsed: !collapsed });
-                        playSfx("ui-click");
-                    }}
-                >
-                    {collapsed ? "▾" : "▴"}
-                </button>
-            </div>
+        <div className="panel hud-day">
+            <EraBanner line={collapsed ? `Day ${day} · ${clock} · ${sky.title}` : undefined} />
 
-            {collapsed ? (
-                <span className="day-line">
-                    Day {day} · {clock} · {sky.title}
-                </span>
-            ) : (
-                <>
+            {collapsed ? null : (
+                <div className="day-body">
                     <div>
                         <b>
                             Day {day} · <span style={{ textTransform: "capitalize" }}>{season}</span>
@@ -104,8 +85,20 @@ function DayPanel() {
                             </span>
                         ))}
                     </div>
-                </>
+                </div>
             )}
+
+            <button
+                className="fold"
+                aria-label={collapsed ? "Show the day's details" : "Fold the panel away"}
+                aria-expanded={!collapsed}
+                onClick={() => {
+                    setLab({ dayCollapsed: !collapsed });
+                    playSfx("ui-click");
+                }}
+            >
+                <span className={`chevron ${collapsed ? "down" : "up"}`} />
+            </button>
         </div>
     );
 }

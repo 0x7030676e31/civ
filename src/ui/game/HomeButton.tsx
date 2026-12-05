@@ -13,7 +13,7 @@ export function HomeButton({ onHome }: { onHome: () => void }) {
                 playSfx("ui-click");
             }}
         >
-            Return to the village · {away} tiles (Home)
+            Return to the village · {away} tiles
         </button>
     );
 }

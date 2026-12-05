@@ -1,4 +1,5 @@
 import * as art from "../../render/art/buildings";
+import { fieldFrames } from "../../render/art/crops";
 import type { SpriteDef } from "./types";
 
 type Extras = Pick<SpriteDef, "door" | "lights" | "placement" | "fps">;
@@ -100,13 +101,22 @@ export const PROP_SPRITES: SpriteDef[] = [
     structure("woodpile", "Woodpile", 1, [2, 1], idle(art.woodpile), { fps: 1, placement: "ground" }, "prop"),
     structure(
         "crop-plot",
-        "Wheat Plot",
+        "Field",
         1,
         [4, 2],
         () => ({
+            // The plain names are wheat; other crops carry theirs in front.
             idle: art.cropStage("ripe"),
             growing: art.cropStage("growing"),
             sown: art.cropStage("sown"),
+            ...Object.fromEntries(
+                (["turnip", "barley", "maize"] as const).flatMap((kind) =>
+                    (["ripe", "growing", "sown"] as const).map((stage) => [
+                        `${kind}-${stage}`,
+                        fieldFrames(kind, stage),
+                    ]),
+                ),
+            ),
         }),
         { fps: 3, placement: "ground" },
         "prop",

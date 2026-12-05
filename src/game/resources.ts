@@ -1,9 +1,19 @@
-export const RESOURCES = ["wood", "stone", "berries", "grain", "fish", "meat", "knowledge", "flux"] as const;
+export const RESOURCES = [
+    "wood",
+    "stone",
+    "berries",
+    "grain",
+    "roots",
+    "fish",
+    "meat",
+    "knowledge",
+    "flux",
+] as const;
 
 export type Resource = (typeof RESOURCES)[number];
 
 /** What people can eat, in the order it is eaten: what keeps worst goes first. */
-export const FOODS: Resource[] = ["berries", "fish", "meat", "grain"];
+export const FOODS: Resource[] = ["berries", "fish", "meat", "roots", "grain"];
 
 export type Stock = Record<Resource, number>;
 
@@ -58,12 +68,24 @@ export const BUILDING_RULES: Record<string, BuildingRules> = {
     "round-hut": rules(2, "homes", 20, 3, "A home for 4", 4),
     cottage: rules(3, "homes", 30, 13, "A home for 6", 6),
 
-    "crop-plot": rules(1, "food", 8, 0, "Farmers grow grain here from spring to autumn"),
-    granary: rules(2, "food", 28, 6, "Food keeps better: people need 6% less. Up to 3 count"),
+    "crop-plot": rules(1, "food", 8, 0, "A field. Click it to choose what grows there"),
+    granary: rules(
+        2,
+        "food",
+        28,
+        6,
+        "Room for 50 more grain and roots, and people need 6% less food. Up to 3 count",
+    ),
     windmill: rules(3, "food", 50, 24, "Every load of grain harvested is 2 larger"),
 
-    storehouse: rules(1, "craft", 30, 3, "Gatherers carry their goods to the nearest one"),
-    woodpile: rules(1, "craft", 3, 0, "Woodcutters can drop wood here, saving the walk"),
+    storehouse: rules(
+        1,
+        "craft",
+        30,
+        3,
+        "Keeps one kind of goods, chosen by clicking it. Can be enlarged later",
+    ),
+    woodpile: rules(1, "craft", 3, 0, "Room for 60 more wood, and a place for woodcutters to drop it"),
     smithy: rules(3, "craft", 40, 34, "Better tools: wood and stone loads are 1 larger"),
     workshop: rules(3, "craft", 60, 40, "Builders work 25% faster. Up to 2 count"),
 

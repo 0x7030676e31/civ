@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { SHADOW_KEY } from "../src/content/palette";
 import { ANIMAL_SPRITES, UNIT_SPRITES } from "../src/content/sprites/creatures";
+import { eyeIn } from "../src/render/beastEyes";
 import { ROLES } from "../src/render/art/citizens";
+import { SPECIES } from "../src/settlement/wildlife";
 import type { KeyGrid } from "../src/render/pixels";
 import { getAnimations } from "../src/render/sprites";
 
@@ -16,6 +18,23 @@ function isCropped(grid: KeyGrid): boolean {
 }
 
 describe("sprite frames", () => {
+    test("every frame of a marked animal has an eye for its light to sit on", () => {
+        const blind: string[] = [];
+
+        for (const { id } of ANIMAL_SPRITES.filter(
+            (sprite) => sprite.id in SPECIES && sprite.id !== "chicken",
+        )) {
+            for (const [name, frames] of Object.entries(getAnimations(id, "marked"))) {
+                // Bodies have no light left in them.
+                if (name !== "bones" && name !== "dead" && frames.some((grid) => !eyeIn(grid))) {
+                    blind.push(`${id} ${name}`);
+                }
+            }
+        }
+
+        expect(blind).toEqual([]);
+    });
+
     test("no animation of a person or animal is cut off by its canvas", () => {
         const cropped: string[] = [];
         const subjects = [

@@ -16,12 +16,19 @@ bun scripts/preview-terrain.ts out.png <seed> <cx> <cy> <w> <h> [season] [chaos]
 
 ## Controls
 
-Drag or `WASD` to pan, wheel to zoom, click a person or a building to look at it. `B` build, `V` people,
-`K` chaos, `M` menu, `H` heat overlay. `1` to `9` pick from the open page of the build panel, `R` road,
-`F` floor, `C` mark ground for clearing, `X` mark for removal, `Space` pause, `Home` or `G` return to the village, `Esc` back. The era badge at the top
-left opens the ages, and the arrow beside it folds that panel away. Click an outbreak, in the world or
-in the list on the left, to deal with it. The menu holds save slots, file export and import, settings, the controls, test
-controls and the art and sound gallery.
+| Mouse              | Does                                                          |
+| ------------------ | ------------------------------------------------------------- |
+| Left click         | Use the tool, or look at a person, building or outbreak       |
+| Left or right drag | Move around                                                   |
+| Right click        | Put the tool away                                             |
+| Middle click       | Take up what is pointed at as the thing to build              |
+| Hold a side button | Glide towards the pointer, faster the farther from the middle |
+| Wheel              | Zoom                                                          |
+
+Keys, all changeable under **Menu → Controls**: `WASD` or arrows move (`Shift` faster), `Q` `E` zoom,
+`Space` pause, `Tab` change speed, `G` or `Home` return to the village, `B` build, `V` people, `C` chaos,
+`M` menu, `R` road, `F` floor, `T` mark for clearing, `X` mark for removal, `H` chaos heat. `1` to `9` pick from
+the open page of the build panel and `Esc` backs out, opening the menu when there is nothing left to close.
 
 ## Playing a release (offline)
 

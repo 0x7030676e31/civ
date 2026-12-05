@@ -83,6 +83,8 @@ interface Pose {
     graze: number;
     /** Lying down asleep; the number is the breath, 0 or 1. */
     asleep?: number;
+    /** Lying where it fell: legs stretched out stiff, the eye crossed. */
+    dead?: boolean;
     /** Where to put a glowing eye, for those chaos has touched. */
     marked?: boolean;
 }
@@ -93,7 +95,7 @@ function drawQuadruped(anatomy: Anatomy, pose: Pose): KeyGrid {
     const { body, coat, head, legLength } = anatomy;
     const ground = height - 4;
     const moving = pose.step !== null;
-    const lying = pose.asleep !== undefined;
+    const lying = pose.asleep !== undefined || !!pose.dead;
     const bob = moving ? Math.round(Math.abs(Math.sin(pose.step! * Math.PI * 2))) : (pose.asleep ?? 0);
     const centerX = width / 2 - head.forward / 2 - 1;
     // A sleeper's belly rests on the ground.
@@ -198,7 +200,17 @@ function drawQuadruped(anatomy: Anatomy, pose: Pose): KeyGrid {
         painter.set(headX + head.radius + head.snout - 2, headY, "k");
     }
 
-    if (lying) {
+    if (pose.dead) {
+        for (const [dx, dy] of [
+            [0, -2],
+            [2, -2],
+            [1, -1],
+            [0, 0],
+            [2, 0],
+        ] as const) {
+            painter.set(headX + dx, headY + dy, "k");
+        }
+    } else if (lying) {
         painter.rect(headX, headY - 1, 2, 1, "b");
     } else {
         painter.set(headX + 1, headY - 1, "k");
@@ -231,6 +243,18 @@ function drawQuadruped(anatomy: Anatomy, pose: Pose): KeyGrid {
         painter.ball(headX - 4, headY + 1, 3.5, 5, ["b", "b", "B"]);
     } else if (anatomy.features.includes("tusks")) {
         painter.line(headX + head.radius, headY + 3, headX + head.radius + 2, headY, "W");
+    }
+
+    if (pose.dead) {
+        // The legs lie out along the ground in front of the belly.
+        for (const leg of legs) {
+            const hipY = centerY + body.height * (leg.far ? 0.1 : 0.3);
+            const footX = leg.hip + legLength * 0.85;
+            const footY = ground - (leg.far ? 2 : 0);
+
+            painter.line(leg.hip, hipY, footX, footY, leg.far ? coat.dark : coat.mid, anatomy.legWidth);
+            painter.rect(footX, footY, anatomy.legWidth, 1, "k");
+        }
     }
 
     painter.outline("k");
@@ -272,7 +296,7 @@ const BOUND: Hop[] = [
 ];
 
 /** A hare, long and low, drawn facing right. */
-function drawHare({ lift, stretch, tilt }: Hop, nibble = 0, asleep = false): KeyGrid {
+function drawHare({ lift, stretch, tilt }: Hop, nibble = 0, asleep = false, marked = false): KeyGrid {
     const painter = new Painter(24, 20, 5);
     const ground = 17;
     const x = 10;
@@ -318,25 +342,59 @@ function drawHare({ lift, stretch, tilt }: Hop, nibble = 0, asleep = false): Key
     painter.outline("k");
     painter.shadow(x + 1, ground + 1, 7.5 - lift * 0.6, 1.8);
 
+    if (marked) {
+        const eye = new Painter(24, 20, 5);
+
+        eye.grid.pixels.set(taint(painter.grid, 24).pixels);
+        eye.rect(headX + 1, headY - 1, 2, 1, "M");
+
+        return eye.grid;
+    }
+
     return painter.grid;
 }
 
 function hareAnimations(marked: boolean): Record<string, KeyGrid[]> {
     const sit: Hop = { lift: 0, stretch: 0, tilt: -1 };
     const curled: Hop = { lift: 0, stretch: 0, tilt: 2 };
-    const frames = {
-        walk: BOUND.map((hop) => drawHare(hop)),
-        idle: [0, 0, 0, 0.5, 1, 0.7, 1, 0].map((nibble) => drawHare(sit, nibble)),
-        sleep: [0.8, 0.8, 0.8, 1, 1, 1].map((nibble) => drawHare(curled, nibble, true)),
-    };
 
-    if (!marked) {
-        return frames;
+    return {
+        walk: BOUND.map((hop) => drawHare(hop, 0, false, marked)),
+        idle: [0, 0, 0, 0.5, 1, 0.7, 1, 0].map((nibble) => drawHare(sit, nibble, false, marked)),
+        sleep: [0.8, 0.8, 0.8, 1, 1, 1].map((nibble) => drawHare(curled, nibble, true, marked)),
+    };
+}
+
+/** What is left once the meat is gone: a spine, curved ribs, a skull and a few strays. */
+function bones(standing: KeyGrid): KeyGrid {
+    const { width, height } = standing;
+    const painter = new Painter(width, height);
+    const ground = height - 4;
+    const span = Math.max(8, Math.round(width * 0.42));
+    const left = Math.round((width - span) / 2) - 1;
+    const tall = Math.max(3, Math.round(span * 0.32));
+
+    painter.line(left, ground - tall, left + span - 2, ground - tall + 1, "w");
+
+    for (let x = left + 2; x < left + span - 3; x += 3) {
+        painter.line(x, ground - tall, x - 1, ground - tall / 2, "c");
+        painter.line(x - 1, ground - tall / 2, x + 1, ground, "w");
     }
 
-    return Object.fromEntries(
-        Object.entries(frames).map(([name, grids]) => [name, grids.map((grid) => taint(grid, 24))]),
-    );
+    // The hips, and a leg bone that has rolled away.
+    painter.ball(left, ground - tall + 1, 1.8, 1.8, ["w", "c", "c"]);
+    painter.line(left - 3, ground + 1, left + 1, ground - 1, "c");
+    painter.ball(left + span + 1, ground - 2, 2.8, 2.3, ["w", "c", "W"]);
+    painter.rect(left + span + 3, ground - 1, 2, 2, "c");
+    painter.set(left + span + 1, ground - 2, "k");
+    painter.outline("g");
+
+    return painter.grid;
+}
+
+/** Adds the frames of a body to an animal's animations. */
+function withRemains(animations: Record<string, KeyGrid[]>, dead: KeyGrid): Record<string, KeyGrid[]> {
+    return { ...animations, dead: [dead], bones: [bones(animations.idle![0]!)] };
 }
 
 const WALK_FRAMES = 8;
@@ -344,9 +402,38 @@ const WALK_FRAMES = 8;
 /** Walk and graze cycles for a species. Frames face right; mirror them to face left. */
 export function animalAnimations(species: string, marked = false): Record<string, KeyGrid[]> {
     if (species === "hare") {
-        return hareAnimations(marked);
+        return withRemains(hareAnimations(marked), fallenHare());
     }
 
+    return withRemains(
+        quadrupedAnimations(species, marked),
+        drawQuadruped(SPECIES[species]!, { step: null, graze: 1, dead: true }),
+    );
+}
+
+/** A hare stretched on its side. */
+function fallenHare(): KeyGrid {
+    const painter = new Painter(24, 20, 5);
+
+    painter.line(4, 14, 1, 17, "n", 2);
+    painter.line(13, 15, 19, 17, "N", 2);
+    painter.line(7, 15, 12, 17, "N", 2);
+    painter.ball(9, 14, 6.5, 3, ["n", "N", "N", "s"]);
+    painter.ellipse(10, 15, 3.5, 1, "c");
+    painter.ball(3, 13, 1.6, 1.6, ["c", "W", "W"]);
+    painter.line(17, 13, 22, 11, "n", 2);
+    painter.line(17, 14, 22, 13, "N", 2);
+    painter.ball(16, 14, 3, 2.6, ["n", "N", "N", "s"]);
+    painter.set(16, 13, "k");
+    painter.set(18, 13, "k");
+    painter.set(17, 14, "k");
+    painter.outline("k");
+    painter.shadow(11, 17.5, 9, 1.8);
+
+    return painter.grid;
+}
+
+function quadrupedAnimations(species: string, marked: boolean): Record<string, KeyGrid[]> {
     const anatomy = SPECIES[species]!;
     const grazeCycle = [0, 0, 0.5, 1, 0.9, 1, 0.5, 0];
 
@@ -411,11 +498,37 @@ export function chickenAnimations(): Record<string, KeyGrid[]> {
         return painter.grid;
     };
 
-    return {
+    const fallen = (() => {
+        const painter = new Painter(16, 16, 3);
+
+        painter.line(5, 12, 2, 14, "E");
+        painter.line(7, 12, 5, 14, "e");
+        painter.ball(8, 11, 4.8, 3, ["w", "W", "W"]);
+        painter.polygon(
+            [
+                [4, 11],
+                [0, 9],
+                [5, 9],
+            ],
+            "w",
+        );
+        painter.ball(13, 12, 2.3, 2.2, ["w", "W", "W"]);
+        painter.rect(14, 9, 2, 2, "R");
+        painter.set(12, 11, "k");
+        painter.set(13, 12, "k");
+        painter.outline("k");
+        painter.shadow(9, 14, 7, 1.5);
+
+        return painter.grid;
+    })();
+
+    const alive = {
         sleep: [roost(0), roost(0), roost(0), roost(1), roost(1), roost(1)],
         walk: [draw(1, 0), draw(0, 0), draw(-1, 0), draw(0, 0)],
         idle: [draw(0, 0), draw(0, 0), draw(0, 1), draw(0, 0.4), draw(0, 1), draw(0, 0)],
     };
+
+    return withRemains(alive, fallen);
 }
 
 export function birdAnimations(): Record<string, KeyGrid[]> {

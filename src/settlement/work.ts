@@ -11,6 +11,8 @@ import type { Facing } from "./walker";
 import type { Villager } from "./people";
 import { DISTRICT } from "../chaos/heat";
 import type { World } from "./world";
+import type { Creature } from "./wildlife";
+import { CROPS } from "../game/crops";
 import { Beasts } from "./beasts";
 import { inGrace } from "../game/calendar";
 
@@ -48,8 +50,6 @@ const ARMFUL = 8;
 const REGROWTH = { tree: 4 * DAY_SECONDS, rock: 9 * DAY_SECONDS, bush: DAY_SECONDS };
 const GAME_RETURNS = 3 * DAY_SECONDS;
 
-const MEAT: Record<string, number> = { hare: 3, deer: 8, boar: 10, mammoth: 22 };
-
 function canStand(world: World, tile: Tile): boolean {
     return walkCost(world.settlement, "small")(tile.tx, tile.ty) !== Infinity;
 }
@@ -79,21 +79,27 @@ function nearest(buildings: Building[], from: Tile): Building | undefined {
     return [...buildings].sort((a, b) => distance(a) - distance(b))[0];
 }
 
-/** Where goods are dropped off: the closest storehouse, else the campfire. Wood may go on a woodpile. */
+/** Whether goods of a sort are kept in a building. */
+function keeps(building: Building, resource: Resource): boolean {
+    return resource === "wood" && building.type === "woodpile"
+        ? true
+        : !!building.store?.goods.includes(resource);
+}
+
+/**
+ * Where goods are dropped off and fetched from: the closest place that keeps that
+ * sort, else the campfire, where they are heaped outside.
+ */
 export function depot(world: World, from: Tile, resource?: Resource): Building | undefined {
-    const stores = world.settlement.finished("storehouse");
-
-    if (resource === "wood") {
-        stores.push(...world.settlement.finished("woodpile"));
-    }
-
+    const stores = [...world.settlement.finished("storehouse"), ...world.settlement.finished("woodpile")];
     // One that somebody could not get to is passed over for a while.
     const open = (building: Building) => !world.isClaimed(`depot:${building.id}`);
-
-    return (
-        nearest(stores.filter(open), from) ??
-        nearest(world.settlement.finished("campfire").filter(open), from)
+    const fitting = stores.filter(
+        (building) =>
+            open(building) && (resource ? keeps(building, resource) : building.type === "storehouse"),
     );
+
+    return nearest(fitting, from) ?? nearest(world.settlement.finished("campfire").filter(open), from);
 }
 
 function depotTile(world: World, from: Tile, resource?: Resource): Tile {
@@ -366,15 +372,27 @@ function confront(
     });
 }
 
-function hunt(world: World, villager: Villager, home: Tile): Decision {
-    const beast = nearestBeast(world, 45);
+/** How much meat one trip from a body brings in. */
+const CARRY = 6;
 
-    if (beast) {
-        return confront(world, villager, beast, `Hunting a ${beast.beast.species} that is not right`, 0.18);
+/** Takes as much meat off a body as can be carried. */
+function cut(world: World, villager: Villager, creature: Creature) {
+    const amount = Math.min(CARRY, creature.carcass?.meat ?? 0);
+
+    if (amount > 0) {
+        creature.carcass!.meat -= amount;
+        villager.load = { resource: "meat", amount };
+
+        if (creature.carcass!.meat <= 0) {
+            world.wildlife.bury(creature, world.elapsed + GAME_RETURNS);
+        }
     }
+}
 
-    const prey = world.creatures
-        .filter((creature) => creature.isGame && !creature.marked && !world.isClaimed(`prey:${creature.id}`))
+/** The nearest animal around the camp that passes a test and that nobody else is after. */
+function nearestAnimal(world: World, home: Tile, wanted: (creature: Creature) => boolean) {
+    return world.creatures
+        .filter((creature) => wanted(creature) && !world.isClaimed(`prey:${creature.id}`))
         .map((creature) => {
             const tile = creature.walker.tile;
 
@@ -382,29 +400,50 @@ function hunt(world: World, villager: Villager, home: Tile): Decision {
         })
         .filter(({ distance }) => distance < REACH)
         .sort((a, b) => a.distance - b.distance)[0];
+}
+
+function hunt(world: World, villager: Villager, home: Tile): Decision {
+    const beast = nearestBeast(world, 45);
+
+    if (beast) {
+        return confront(world, villager, beast, `Hunting a ${beast.beast.species} that is not right`, 0.18);
+    }
+
+    // Meat already lying about is fetched before anything else is killed.
+    const body = nearestAnimal(world, home, (creature) => !!creature.carcass?.meat);
+    const prey = body ?? nearestAnimal(world, home, (creature) => creature.isGame && !creature.marked);
 
     if (!prey) {
         return "No game within reach";
     }
 
     const { creature, tile } = prey;
-
-    // The quarry freezes while it is being stalked.
-    creature.stalked = 40;
-
     const stand = standNear(world, tile, true) ?? tile;
 
+    if (!body) {
+        // The quarry freezes while it is being stalked.
+        creature.stalked = 40;
+    }
+
     return claiming(world, `prey:${creature.id}`, {
-        ...simple(`Stalking a ${creature.species}`, stand, 4, () => {
-            const now = creature.walker.tile;
+        ...simple(
+            body ? `Cutting meat from a ${creature.species}` : `Stalking a ${creature.species}`,
+            stand,
+            body ? 5 : 4,
+            () => {
+                const now = creature.walker.tile;
 
-            if (Math.hypot(now.tx - villager.walker.tile.tx, now.ty - villager.walker.tile.ty) > 3) {
-                return;
-            }
+                if (Math.hypot(now.tx - villager.walker.tile.tx, now.ty - villager.walker.tile.ty) > 3) {
+                    return;
+                }
 
-            world.wildlife.remove(creature, world.elapsed + GAME_RETURNS);
-            villager.load = { resource: "meat", amount: MEAT[creature.species] ?? 3 };
-        }),
+                if (!body) {
+                    world.wildlife.kill(creature, world.elapsed);
+                }
+
+                cut(world, villager, creature);
+            },
+        ),
         look: { x: creature.walker.x, y: creature.walker.y },
     });
 }
@@ -413,36 +452,43 @@ function farm(world: World, villager: Villager): Decision {
     const plots = world.settlement.finished("crop-plot");
 
     if (!plots.length) {
-        return "There are no wheat plots";
+        return "There are no fields";
     }
 
     const ripe = nearest(
         plots.filter((plot) => plot.crop!.loads > 0),
         villager.walker.tile,
     );
+    const cropOf = (plot: Building) => CROPS[plot.crop!.kind ?? "wheat"];
 
     if (ripe) {
+        const crop = cropOf(ripe);
+
         return {
-            ...simple("Harvesting wheat", standBy(world, ripe), 5, () => {
+            ...simple(`Harvesting ${crop.name.toLowerCase()}`, standBy(world, ripe), 5, () => {
                 if (ripe.crop!.loads > 0) {
-                    const milled = world.settlement.finished("windmill").length ? 2 : 0;
+                    const milled =
+                        crop.resource === "grain" && world.settlement.finished("windmill").length ? 2 : 0;
+                    const amount = Math.max(1, Math.round(crop.load * world.fieldFit(ripe))) + milled;
 
                     ripe.crop!.loads--;
-                    villager.load = { resource: "grain", amount: YIELD.grain + milled };
+                    villager.load = { resource: crop.resource, amount };
                 }
             }),
             look: toward(ripe),
         };
     }
 
-    if (world.season === "winter") {
+    const tended = plots.filter((plot) => world.season !== "winter" || cropOf(plot).hardiness > 0);
+
+    if (!tended.length) {
         return "The fields lie fallow";
     }
 
-    const plot = world.rng.pick(plots);
+    const plot = world.rng.pick(tended);
 
     return {
-        ...simple("Tending the wheat", standBy(world, plot), 7, () => {
+        ...simple(`Tending the ${cropOf(plot).name.toLowerCase()}`, standBy(world, plot), 7, () => {
             if (!plot.crop!.loads) {
                 plot.crop!.growth = Math.min(1, plot.crop!.growth + 0.04);
             }
@@ -548,7 +594,7 @@ function pave(world: World, villager: Villager): Decision {
 
             return {
                 label: `Fetching ${material}`,
-                tile: depotTile(world, villager.walker.tile),
+                tile: depotTile(world, villager.walker.tile, material),
                 seconds: 0.8,
                 facing: "up",
                 busy: false,
@@ -595,7 +641,7 @@ function build(world: World, villager: Villager): Decision {
 
             return {
                 label: `Fetching ${material}`,
-                tile: depotTile(world, villager.walker.tile),
+                tile: depotTile(world, villager.walker.tile, material),
                 seconds: 0.8,
                 facing: "up",
                 busy: false,

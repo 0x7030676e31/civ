@@ -79,7 +79,11 @@ describe("grid rules", () => {
     });
 
     test("street items need paving and do not block the way", () => {
-        const bare = search((tile) => world.settlement.canBuildOn(tile.tx, tile.ty, "campfire"));
+        const bare = search(
+            (tile) =>
+                world.settlement.canBuildOn(tile.tx, tile.ty, "campfire") &&
+                !world.settlement.hasPathBy(tile.tx, tile.ty),
+        );
 
         expect(world.settlement.build("lantern", footprintAt("lantern", bare))).toBeNull();
         expect(world.settlement.lay([bare])).toBe(1);

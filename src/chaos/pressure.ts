@@ -1,4 +1,5 @@
 import { FLOOR_CALM } from "../game/resources";
+import { inUse } from "../settlement/settlement";
 import type { World } from "../settlement/world";
 
 /** One thing pushing chaos up or holding it down. */
@@ -29,7 +30,7 @@ const force = (label: string, value: number, hint: string): Force => ({ label, v
 
 export function pressureOn(world: World): Pressure {
     const { settlement } = world;
-    const built = [...settlement.buildings.values()].filter((building) => !building.site);
+    const built = [...settlement.buildings.values()].filter(inUse);
     const beds = built.reduce((sum, entry) => sum + settlement.bedsIn(entry), 0);
     const crowded = Math.max(0, world.villagers.length - beds);
     // A good foundation keeps what stands on it in order.

@@ -372,7 +372,16 @@ export class Outbreaks {
 
             // A single capable pair of hands is enough to hold it where it is.
             if (skill < 1) {
-                outbreak.strength = Math.min(1, outbreak.strength + ((1 - skill) * delta * 0.75) / RIPEN);
+                // Where chaos already runs high, it ripens faster.
+                const fed =
+                    1 +
+                    Math.max(0, (world.chaos.level - 45) / 90) +
+                    Math.max(0, world.chaos.heat.at(outbreak.tx, outbreak.ty)) * 0.4;
+
+                outbreak.strength = Math.min(
+                    1,
+                    outbreak.strength + ((1 - skill) * delta * 0.75 * fed) / RIPEN,
+                );
             }
 
             if (outbreak.contained >= 1) {

@@ -1,6 +1,6 @@
 import { findPath, roadCost } from "../settlement/navigation";
 import { footprintAt } from "../settlement/settlement";
-import { tileCenter, tileLine, type Tile, type TileArea } from "../settlement/tiles";
+import { tileCenter, tileKey, tileLine, type Tile, type TileArea } from "../settlement/tiles";
 import type { World } from "../settlement/world";
 import { smooth } from "../world/math";
 import { mountainLift } from "../world/relief";
@@ -34,6 +34,14 @@ function brush({ tx, ty }: Tile): Tile[] {
     return [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => ({ tx: tx + dx, ty: ty + dy })));
 }
 
+/** What calling off a clearing covers: the brush, and the ground below where tall trees are rooted. */
+function reachOfClearing(tile: Tile): Tile[] {
+    return [
+        ...brush(tile),
+        ...[-1, 0, 1].flatMap((dx) => [2, 3].map((dy) => ({ tx: tile.tx + dx, ty: tile.ty + dy }))),
+    ];
+}
+
 /** Turns pointer input into changes on the grid, and draws the preview for them. */
 export class BuildTool {
     tool: Tool = { kind: "select" };
@@ -44,7 +52,7 @@ export class BuildTool {
     private last: Tile | null = null;
     private anchor: Tile | null = null;
     private route: Tile[] = [];
-    /** Whether this stroke of the remove tool is calling removals off instead. */
+    /** Whether this stroke of the remove or clearing tool is calling orders off instead. */
     private keeping = false;
     private ghost: { x: number; y: number } | null = null;
     private fields = {} as Fields;
@@ -110,8 +118,11 @@ export class BuildTool {
             case "foundation":
             case "clear":
             case "demolish":
-                // Starting on something already marked for removal takes the mark off.
-                this.keeping = this.world().isBeingRemoved(tile.tx, tile.ty);
+                // Starting on something already marked takes the mark off.
+                this.keeping =
+                    this.tool.kind === "clear"
+                        ? this.isMarked(tile)
+                        : this.world().isBeingRemoved(tile.tx, tile.ty);
                 this.drag(tile);
                 break;
         }
@@ -129,6 +140,11 @@ export class BuildTool {
         }
 
         this.cancel();
+    }
+
+    /** Whether a tile, or the root of a tree standing up into it, is marked for clearing. */
+    private isMarked({ tx, ty }: Tile): boolean {
+        return [0, 1, 2].some((below) => this.world().settlement.marked.has(tileKey(tx, ty + below)));
     }
 
     private drag(tile: Tile) {
@@ -152,8 +168,12 @@ export class BuildTool {
                 this.onEffect("place-building");
             }
         } else if (this.tool.kind === "clear") {
-            if (this.world().mark(stroke.flatMap(brush))) {
-                this.onEffect("chop-wood");
+            const changed = this.keeping
+                ? settlement.unmark(stroke.flatMap(reachOfClearing))
+                : this.world().mark(stroke.flatMap(brush));
+
+            if (changed) {
+                this.onEffect(this.keeping ? "ui-click" : "chop-wood");
             }
         } else if (this.tool.kind === "demolish") {
             const world = this.world();
@@ -278,14 +298,17 @@ export class BuildTool {
                 break;
             }
 
-            case "clear":
+            case "clear": {
+                const lifting = this.anchor ? this.keeping : this.isMarked(hover);
+
                 this.fill(
                     preview,
-                    { tx: hover.tx - 1, ty: hover.ty - 1, width: 3, height: 3 },
-                    CLEARING,
+                    { tx: hover.tx - 1, ty: hover.ty - 1, width: 3, height: lifting ? 5 : 3 },
+                    lifting ? VALID : CLEARING,
                     0.35,
                 );
                 break;
+            }
 
             case "demolish": {
                 const building = settlement.buildingAt(hover.tx, hover.ty);

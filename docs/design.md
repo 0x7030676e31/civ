@@ -152,7 +152,16 @@ Spring / summer / autumn / winter, with biome-specific weather (blizzards, monso
 - **Wildlife** is grown per 22-tile cell from the seed around camp and view; species differ in sleep, herd
   size, habitat and shyness (`src/settlement/wildlife.ts`).
 
-### 3.10 Planned next (decided)
+### 3.10 Stores, fields and death (decided and built)
+- **Storage:** the stock is one pool; room for each good comes from the camp pile (40), storehouses (one kind
+  at 120, two at 170, three at 230), woodpiles (+60 wood) and granaries (+50 grain and roots). **Overflow
+  spoils** (food 40% of the excess a day, materials 15%), not during grace.
+- **Crops:** wheat (I), turnips and barley (II), maize (III). Climate fit changes load size (`src/game/crops.ts`).
+- **Street items** stand on or beside a path; without one they go dark and **fall into disrepair**, collapsing
+  after two days.
+- **Animals** age and die; hunters strip bodies in trips; bodies rot after a day and a half.
+
+### 3.11 Planned next (decided)
 **Slower, richer ages:** a research tree per era, era needs, ruins in the wild with small rewards and an
 artifact required to advance, an era monument, an advancing animation, and buildings that rotate to face any
 of four ways.

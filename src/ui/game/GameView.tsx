@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { FLOORS, ROADS } from "../../game/resources";
+import { DEFAULT_GRAPHICS } from "../../render/detail";
 import { takeSnapshot } from "../../game/snapshot";
 import { WorldRenderer, type RenderSettings } from "../../render/worldRenderer";
 import { currentWorld, loadWorld, newGame, type World, type WorldData } from "../../settlement/world";
@@ -23,7 +24,7 @@ const SNAPSHOT_MS = 250;
 const TYPES = [...BUILDABLE.map((building) => building.id), ...[...ROADS, ...FLOORS].map(({ id }) => id)];
 
 function settings(): RenderSettings {
-    const { season, chaos, time, weather, quality } = labStore.getState();
+    const { season, chaos, time, weather, quality, graphics } = labStore.getState();
     const { speed, selected, building, outbreak, follow, heat, panel } = gameStore.getState();
 
     return {
@@ -32,6 +33,7 @@ function settings(): RenderSettings {
         time,
         weather,
         quality,
+        graphics: { ...DEFAULT_GRAPHICS, ...graphics },
         speed: panel && MODAL.includes(panel) ? 0 : speed,
         selected,
         building,
@@ -53,6 +55,7 @@ export function GameView() {
     const [fps, setFps] = useState(60);
     const panel = useGame((state) => state.panel);
     const uiScale = useLab((state) => state.uiScale);
+    const showFps = useLab((state) => state.showFps);
 
     useEffect(() => {
         const host = hostRef.current!;
@@ -158,7 +161,7 @@ export function GameView() {
                     <OutbreakCard world={world} />
                     <ToolHint />
                     <HomeButton onHome={goHome} />
-                    <div className="hud-debug">{fps} fps</div>
+                    {showFps ? <div className="hud-debug">{fps} fps</div> : null}
                 </div>
                 {panel === "era" ? <EraDialog world={world} /> : null}
                 {panel === "menu" ? (

@@ -1,3 +1,4 @@
+import { DAY_SECONDS } from "../atmosphere/sky";
 import { createRng, hashSeed, type Rng } from "../core/rng";
 import type { BiomeId } from "../content/biomes";
 import type { Conditions } from "./conditions";
@@ -20,6 +21,9 @@ export interface Species {
     shy: number;
     /** When it sleeps: through the night, through the day, or between two hours. */
     sleeps: "night" | "day" | [number, number];
+    /** Meat on a body, and how long it lives at most, in days. */
+    meat: number;
+    years: number;
 }
 
 export const SPECIES: Record<string, Species> = {
@@ -32,6 +36,8 @@ export const SPECIES: Record<string, Species> = {
         keeps: 3,
         shy: 4,
         sleeps: "night",
+        meat: 10,
+        years: 22,
     },
     sheep: {
         speed: 9,
@@ -42,6 +48,8 @@ export const SPECIES: Record<string, Species> = {
         keeps: 2,
         shy: 0,
         sleeps: "night",
+        meat: 8,
+        years: 24,
     },
     // Boar root about at dusk and through the night, and doze at midday.
     boar: {
@@ -53,6 +61,8 @@ export const SPECIES: Record<string, Species> = {
         keeps: 3,
         shy: 0,
         sleeps: [10, 16],
+        meat: 12,
+        years: 20,
     },
     wolf: {
         speed: 28,
@@ -63,6 +73,8 @@ export const SPECIES: Record<string, Species> = {
         keeps: 2,
         shy: 0,
         sleeps: "day",
+        meat: 4,
+        years: 20,
     },
     hare: {
         speed: 32,
@@ -73,6 +85,8 @@ export const SPECIES: Record<string, Species> = {
         keeps: 5,
         shy: 5,
         sleeps: [11, 15.5],
+        meat: 3,
+        years: 12,
     },
     mammoth: {
         speed: 11,
@@ -83,6 +97,8 @@ export const SPECIES: Record<string, Species> = {
         keeps: 4,
         shy: 0,
         sleeps: [0, 4.5],
+        meat: 30,
+        years: 40,
     },
     chicken: {
         speed: 12,
@@ -93,6 +109,8 @@ export const SPECIES: Record<string, Species> = {
         keeps: 2,
         shy: 0,
         sleeps: "night",
+        meat: 2,
+        years: 16,
     },
 };
 
@@ -150,6 +168,17 @@ const nearest = (from: Presence, others: Presence[]) => {
     return best;
 };
 
+/** How long a body lies before it is gone, and how much of its meat an old animal still has. */
+const ROTS = DAY_SECONDS * 1.5;
+const OLD_MEAT = 0.6;
+
+export interface Carcass {
+    meat: number;
+    /** What it had to begin with. */
+    full: number;
+    until: number;
+}
+
 let created = 0;
 
 export class Creature {
@@ -159,8 +188,13 @@ export class Creature {
     resting = false;
     /** Seconds it stays frozen because a hunter is closing in. */
     stalked = 0;
-    /** Set when hunted: the time at which another takes its place. */
+    /** Set once it is gone: the time at which another takes its place. */
     deadUntil = 0;
+    /** Present while its body lies where it fell. */
+    carcass: Carcass | null = null;
+    /** Seconds lived, and how many it has in it. */
+    age: number;
+    private lifespan: number;
     /** Touched by chaos: it neither sleeps nor flees, and it watches. */
     marked = false;
     /** Seconds before a marked beast can do harm again. */
@@ -186,6 +220,12 @@ export class Creature {
         }
 
         this.rest = rng.range(0, 4);
+        this.lifespan = SPECIES[species]!.years * DAY_SECONDS * rng.range(0.6, 1);
+        this.age = this.lifespan * rng.range(0, 0.85);
+    }
+
+    get alive(): boolean {
+        return !this.carcass && !this.deadUntil;
     }
 
     get kind(): Species {
@@ -194,12 +234,24 @@ export class Creature {
 
     /** Whether hunters may go after it. */
     get isGame(): boolean {
-        return !this.deadUntil && (this.marked || GAME.includes(this.species));
+        return this.alive && (this.marked || GAME.includes(this.species));
     }
 
-    kill(until: number) {
-        this.deadUntil = until;
+    /** Falls where it stands, leaving a body. */
+    die(now: number, share = 1) {
+        const meat = Math.max(1, Math.round(this.kind.meat * share));
+
+        this.carcass = { meat, full: this.kind.meat, until: now + ROTS };
         this.walker.stop();
+        this.resting = false;
+        this.stalked = 0;
+    }
+
+    /** Grows older. Returns whether its time has come. */
+    grow(delta: number): boolean {
+        this.age += delta;
+
+        return !this.marked && this.age > this.lifespan;
     }
 
     /** Brings back an animal to where it lived. */
@@ -207,6 +259,7 @@ export class Creature {
         const { x, y } = tileCenter(this.home.tx, this.home.ty);
 
         this.deadUntil = 0;
+        this.age = 0;
         this.walker.x = x;
         this.walker.y = y;
     }
@@ -587,9 +640,38 @@ export class Wildlife {
         this.collect();
     }
 
+    /** Brings an animal down. */
+    kill(creature: Creature, now: number) {
+        creature.die(now);
+    }
+
+    /** Clears a body away, until the wild makes up for the loss. */
+    bury(creature: Creature, until: number) {
+        creature.carcass = null;
+        creature.deadUntil = until;
+    }
+
+    /** Ages every animal, lets the old die and the long dead disappear. */
+    pass(now: number, delta: number, returns: number) {
+        for (const creature of this.creatures) {
+            if (creature.deadUntil) {
+                if (creature.deadUntil <= now) {
+                    creature.revive();
+                }
+            } else if (creature.carcass) {
+                if (creature.carcass.until <= now) {
+                    this.bury(creature, now + returns);
+                }
+            } else if (creature.grow(delta)) {
+                creature.die(now, OLD_MEAT);
+            }
+        }
+    }
+
     /** Takes an animal out of the world, until the wild makes up for it. */
     remove(creature: Creature, until: number) {
-        creature.kill(until);
+        this.bury(creature, until);
+        creature.walker.stop();
 
         if (creature.marked) {
             this.beasts = this.beasts.filter((other) => other !== creature);

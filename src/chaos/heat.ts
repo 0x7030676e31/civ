@@ -1,4 +1,5 @@
 import { FLOOR_CALM } from "../game/resources";
+import { inUse } from "../settlement/settlement";
 import type { World } from "../settlement/world";
 import { TILE } from "../world/worldgen";
 
@@ -99,7 +100,7 @@ export class HeatMap {
         }
 
         for (const building of world.settlement.buildings.values()) {
-            const calm = building.site ? undefined : SOOTHING[building.type];
+            const calm = inUse(building) ? SOOTHING[building.type] : undefined;
 
             if (!calm) {
                 continue;

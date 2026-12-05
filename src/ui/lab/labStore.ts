@@ -2,7 +2,8 @@ import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand";
 import type { Season } from "../../content/palette";
 import type { TimeMode, WeatherMode } from "../../atmosphere/sky";
-import type { Quality } from "../../render/detail";
+import { DEFAULT_GRAPHICS, type Graphics, type Quality } from "../../render/detail";
+import type { Bindings } from "../game/keys";
 
 export interface LabState {
     /** The season shown, or "auto" to follow the calendar. */
@@ -25,6 +26,10 @@ export interface LabState {
     uiScale: number;
     /** Whether the day panel is folded down to a line. */
     dayCollapsed: boolean;
+    graphics: Graphics;
+    showFps: boolean;
+    /** Keys the player has changed. */
+    bindings: Bindings;
     set: (patch: Partial<Omit<LabState, "set">>) => void;
 }
 
@@ -40,6 +45,9 @@ const KEPT = [
     "ambienceVolume",
     "uiScale",
     "dayCollapsed",
+    "graphics",
+    "showFps",
+    "bindings",
 ] as const;
 
 const SETTINGS_KEY = "civ.settings.v1";
@@ -71,6 +79,9 @@ export const labStore = createStore<LabState>((set) => ({
     ambienceVolume: 0.6,
     uiScale: 1,
     dayCollapsed: false,
+    graphics: DEFAULT_GRAPHICS,
+    showFps: true,
+    bindings: {},
     ...storedSettings(),
     set: (patch) => set(patch),
 }));

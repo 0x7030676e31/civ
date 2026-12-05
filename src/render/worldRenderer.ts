@@ -16,7 +16,14 @@ import { Camera } from "./camera";
 import { animationFrames, frameAt } from "./canvasSprites";
 import { ChunkView } from "./chunkView";
 import { RIFT_ONSET } from "./colorize";
-import { detailFor, QualityGovernor, type Detail, type Quality } from "./detail";
+import {
+    detailFor,
+    QualityGovernor,
+    type Detail,
+    type Graphics as GraphicsChoices,
+    type Quality,
+} from "./detail";
+import { pulseOf } from "./pulse";
 import { Lighting, SpritePool } from "./effects/lighting";
 import { FILTER_ONSET, ScreenFilter } from "./effects/screenFilter";
 import { effectTextures } from "./effects/textures";
@@ -46,12 +53,15 @@ export interface RenderSettings {
     time: TimeMode;
     weather: WeatherMode;
     quality: Quality;
+    graphics: GraphicsChoices;
 }
 
 const MAX_CACHED_CHUNKS = 48;
 const MAX_REPAINTS_PER_FRAME = 2;
 const FADE_RATE = 5;
 const CHAOS_RATE = 4;
+/** Tiles beyond sight of any building before the way back is offered. */
+const STRAY_TILES = 30;
 /** How far outside the view a chunk's plants may still reach into it. */
 const OVERHANG = 90;
 const AUTOSAVE_SECONDS = 5;
@@ -148,7 +158,7 @@ export class WorldRenderer {
     private paintBuffer = new Uint8ClampedArray(CHUNK_PX * CHUNK_PX * 4);
     private fields = {} as Fields;
     private governor = new QualityGovernor();
-    private detail: Detail = detailFor(2, false);
+    private detail: Detail = detailFor(2, "high");
     private lifts = new Map<number, number>();
     private abandoned = false;
     private destroyed = false;
@@ -185,7 +195,9 @@ export class WorldRenderer {
 
     /** How chaotic the picture should look. The game's early chaos is shown gently. */
     private chaosTarget(settings: RenderSettings, world: World): number {
-        return settings.chaos ?? (world.chaos.level / 100) * 0.8;
+        const strength = { full: 1, gentle: 0.5, off: 0 }[settings.graphics.chaosEffects];
+
+        return (settings.chaos ?? (world.chaos.level / 100) * 0.8) * strength;
     }
 
     private applySettings() {
@@ -252,22 +264,25 @@ export class WorldRenderer {
         return best;
     }
 
-    /** How many tiles away the nearest building is, if the view has lost sight of them all. */
+    /** How many tiles away the nearest building is, once the view has strayed well out of its sight. */
     stray(): number | null {
         const near = this.nearestBuilding();
-        const reach =
-            Math.hypot(this.host.clientWidth, this.host.clientHeight) / 2 / this.camera.zoom + 6 * TILE;
+        const seen = Math.hypot(this.host.clientWidth, this.host.clientHeight) / 2 / this.camera.zoom;
 
-        return near && near.distance > reach ? Math.round(near.distance / TILE) : null;
+        return near && near.distance > seen + STRAY_TILES * TILE ? Math.round(near.distance / TILE) : null;
     }
 
+    /** Goes back to the heart of the village. */
     goHome() {
-        const near = this.nearestBuilding();
+        const [fire] = this.world.settlement.finished("campfire");
+        const x = (fire ? fire.tx + fire.width / 2 : this.world.site.tx) * TILE;
+        const y = (fire ? fire.ty + fire.height / 2 : this.world.site.ty) * TILE;
 
-        if (near) {
-            this.camera.follow(near.x, near.y);
+        // A long way is leapt: gliding across it would show nothing but ground still being made.
+        if (Math.hypot(x - this.camera.x, y - this.camera.y) > 1500) {
+            this.camera.jumpTo(x, y);
         } else {
-            this.camera.follow(this.world.site.tx * TILE, this.world.site.ty * TILE);
+            this.camera.follow(x, y);
         }
     }
 
@@ -396,6 +411,13 @@ export class WorldRenderer {
 
         const loop = (now: number) => {
             this.animationFrame = requestAnimationFrame(loop);
+
+            const limit = this.settings.graphics.frameLimit;
+
+            // A frame that comes too soon after the last is let pass.
+            if (limit !== "none" && now - this.lastTime < 1000 / Number(limit) - 2) {
+                return;
+            }
 
             const delta = Math.max(0, Math.min(0.1, (now - this.lastTime) / 1000));
 
@@ -672,8 +694,15 @@ export class WorldRenderer {
         const top = Math.round(item.footY - lift - (item.altitude ?? 0) - image.height + 3);
 
         sprite.texture = canvasTexture(image);
-        sprite.scale.x = item.flip ? -1 : 1;
-        sprite.position.set(item.flip ? left + image.width : left, top);
+        const scale = item.scale ?? 1;
+        // Anything enlarged grows about the middle of its foot.
+        const grownLeft = left - (image.width * (scale - 1)) / 2;
+
+        sprite.scale.set(item.flip ? -scale : scale, scale);
+        sprite.position.set(
+            item.flip ? grownLeft + image.width * scale : grownLeft,
+            top - image.height * (scale - 1),
+        );
         sprite.alpha = item.opacity ?? 1;
     }
 
@@ -764,6 +793,34 @@ export class WorldRenderer {
         }
     }
 
+    /** Rings spreading from each outbreak with its beat. */
+    private drawRipples(marks: Graphics, view: View) {
+        const colours = { leak: 0xe86ad8, blight: 0x9a90a0, whispers: 0x9fd0ff, embers: 0xff9a4a };
+
+        for (const outbreak of this.world.chaos.outbreaks.active) {
+            const x = (outbreak.tx + 0.5) * TILE;
+            const y = (outbreak.ty + 0.5) * TILE;
+
+            if (
+                Math.abs(x - view.left - view.width / 2) > view.width ||
+                Math.abs(y - view.top) > view.height * 2
+            ) {
+                continue;
+            }
+
+            const { intensity, phase } = pulseOf(this.world, outbreak);
+            const radius = reachOf(outbreak) * TILE * (0.15 + phase * (0.75 + intensity * 0.35));
+            const alpha = (1 - phase) ** 1.5 * Math.min(0.95, intensity * 0.8);
+
+            marks.ellipse(x, y - this.groundLift(x, y), radius, radius * 0.8);
+            marks.stroke({
+                color: colours[outbreak.kind as keyof typeof colours],
+                alpha,
+                width: 1 + intensity,
+            });
+        }
+    }
+
     /** Shows ordered roads, floors and clearings, and outlines the building looked at. */
     private drawOrders(marks: Graphics, view: View) {
         const { settlement } = this.world;
@@ -797,6 +854,8 @@ export class WorldRenderer {
         for (const key of settlement.marked) {
             tile(key, 0xe27c40, 0.14);
         }
+
+        this.drawRipples(marks, view);
 
         const trouble =
             this.settings.outbreak === null
@@ -871,7 +930,13 @@ export class WorldRenderer {
 
         const { zoom } = camera;
 
-        this.detail = detailFor(zoom, this.governor.isLow(this.settings.quality, this.stats.fps, this.delta));
+        const { graphics, quality } = this.settings;
+
+        this.detail = detailFor(
+            zoom,
+            this.governor.level(quality, this.stats.fps, this.delta, graphics.frameLimit),
+            graphics,
+        );
 
         const { resolution } = this.detail;
 
@@ -884,7 +949,8 @@ export class WorldRenderer {
         }
 
         // The camera shakes in collapse.
-        const shake = chaos > 0.85 ? (chaos - 0.85) * 40 : 0;
+        const shake =
+            chaos > 0.85 && this.settings.graphics.chaosEffects === "full" ? (chaos - 0.85) * 40 : 0;
         const width = screenWidth / zoom;
         const height = screenHeight / zoom;
         const view: View = {
@@ -922,7 +988,7 @@ export class WorldRenderer {
         layers.lighting.update(
             app.renderer,
             sky,
-            buildingLights(this.world, view),
+            buildingLights(this.world, view, (x, y) => this.groundLift(x, y)),
             layers.world,
             screenWidth,
             screenHeight,

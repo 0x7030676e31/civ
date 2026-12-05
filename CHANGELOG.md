@@ -1,5 +1,41 @@
 # Changelog
 
+## v0.11.0: Stores and seasons
+
+### Storage and farming
+
+- **Storehouses keep chosen goods.** Click one to pick what it holds. Enlarge it in later ages to hold two,
+  then three kinds, and more of each. The campfire keeps a little of everything, woodpiles and granaries add
+  room
+- **Goods without room spoil outside**, food fastest. Heaps by the campfire and the top bar show it
+- **Fields grow what you sow:** wheat, then turnips and barley, then maize. Each likes its own climate, shown
+  as a yield on that ground
+
+### Animals
+
+- Animals die, of age or by the hunt, and **leave a body**. Hunters carry its meat off in trips until only
+  bones are left; untouched bodies vanish in time
+
+### Controls
+
+- Middle click takes up what you point at as the thing to build
+- Holding a mouse side button glides the view towards the pointer
+- The right button drags the view, and a click of it puts the tool away
+- New key layout, and **every key can be changed** in the menu
+
+### Fixes and changes
+
+- Trees marked for clearing can be unmarked: start a stroke of the Clear tool on one
+- Lanterns and other street items may stand **beside** a path. Losing it, they go dark and collapse after two
+  days unless a path returns
+- **Return to the village** appears only once you are well away, and goes to the campfire
+- More quality settings: sharpness, particles, swaying, shadows, chaos distortion, frame limit, frame counter
+- Outbreaks **pulse**, harder and faster, and ripen sooner, where chaos runs high
+- The top-left panel was rebuilt, and the glow of marked animals now sits on their eyes
+- The chaos heat switch left the settings; it is still on `H` and in the Chaos panel
+
+Saves from v0.10.0 still load. Storehouses in them are assigned goods automatically.
+
 ## v0.10.0: Living chaos
 
 ### Chaos breaks out somewhere

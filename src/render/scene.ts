@@ -1,4 +1,6 @@
 import { reachOf } from "../chaos/outbreaks";
+import { STORABLE } from "../game/storage";
+import { pulseOf } from "./pulse";
 import type { Season } from "../content/palette";
 import { hash01 } from "../core/rng";
 import type { Resource } from "../game/resources";
@@ -6,6 +8,7 @@ import type { Building } from "../settlement/settlement";
 import { isFrozen, LEAP_HEIGHT, RIPPLE_SECONDS, SPLASH_SECONDS, type Fish } from "../settlement/fish";
 import type { World } from "../settlement/world";
 import { TILE } from "../world/worldgen";
+import { beastFrame } from "./beastEyes";
 import { animationFrames, frameAt, gridToCanvas } from "./canvasSprites";
 import { heartFrames, sproutGrid } from "./art/chaosArt";
 import { scaffold } from "./art/buildings";
@@ -24,6 +27,8 @@ export interface Drawable {
     opacity?: number;
     /** Lies on the ground and so casts no shadow. */
     flat?: boolean;
+    /** Size against the picture's own, grown about its foot. */
+    scale?: number;
 }
 
 export interface Scene {
@@ -91,9 +96,14 @@ function pointerImage() {
 }
 
 function cropAnimation(building: Building): string {
-    const { growth, loads } = building.crop!;
+    const { kind = "wheat", growth, loads } = building.crop!;
+    const stage = loads > 0 ? "ripe" : growth < 0.35 ? "sown" : "growing";
 
-    return loads > 0 ? "idle" : growth < 0.35 ? "sown" : "growing";
+    if (kind !== "wheat") {
+        return `${kind}-${stage}`;
+    }
+
+    return stage === "ripe" ? "idle" : stage;
 }
 
 function addBuildings(scene: Scene, world: World, time: number) {
@@ -105,7 +115,11 @@ function addBuildings(scene: Scene, world: World, time: number) {
         const flat = building.type === "crop-plot";
         const { site } = building;
 
-        if (site) {
+        if (site?.upgrade) {
+            // An enlargement goes on around a building that is still in use.
+            scene.ground.push({ image, x, footY, flat });
+            scene.ground.push({ image: scaffoldImage(building.width), x, footY: footY + 0.5, flat: true });
+        } else if (site) {
             // The building shows faintly through its scaffolding, clearer as it nears completion.
             scene.ground.push({ image, x, footY, flat: true, opacity: 0.18 + site.progress * 0.6 });
             scene.ground.push({ image: scaffoldImage(building.width), x, footY: footY + 0.5, flat: true });
@@ -137,10 +151,17 @@ function addBuildings(scene: Scene, world: World, time: number) {
                 altitude: image.height - 4 + Math.sin(time * 3 + building.id) * 2,
             });
         } else {
-            scene.ground.push({ image, x, footY, flat });
+            // Without a path a street item dims and leans towards collapse.
+            scene.ground.push({
+                image,
+                x,
+                footY,
+                flat,
+                opacity: building.decay ? 0.8 - building.decay * 0.45 : 1,
+            });
         }
 
-        if (!world.settlement.isConnected(building)) {
+        if (!world.settlement.isConnected(building) || building.decay) {
             scene.air.push({
                 image: noRoadMarker(),
                 x,
@@ -245,14 +266,30 @@ function addCreatures(scene: Scene, world: World, time: number) {
         }
 
         const variant = marked ? "marked" : undefined;
+
+        if (creature.carcass) {
+            const { meat, full } = creature.carcass;
+
+            scene.ground.push({
+                image: animationFrames(species, meat > full * 0.35 ? "dead" : "bones")[0]!,
+                x: walker.x,
+                footY: walker.y + 3,
+                flip: walker.flipX,
+                flat: true,
+            });
+            continue;
+        }
+
         const asleep = resting && !walker.moving;
         let image: HTMLCanvasElement;
 
-        if (walker.moving) {
-            image = frameAt(species, walker.gait, { animation: "walk", variant });
-        } else if (marked) {
-            // Utterly still: no breathing, no grazing.
-            image = animationFrames(species, "idle", variant)[0]!;
+        if (marked) {
+            // Utterly still when not striding: no breathing, no grazing.
+            const { animation, index } = beastFrame(creature);
+
+            image = animationFrames(species, animation, variant)[index]!;
+        } else if (walker.moving) {
+            image = frameAt(species, walker.gait, { animation: "walk" });
         } else {
             image = frameAt(species, time, {
                 animation: asleep ? "sleep" : "idle",
@@ -377,8 +414,16 @@ function addOutbreaks(scene: Scene, world: World, time: number) {
         }
 
         const radius = reachOf(outbreak);
+        const { intensity, beat } = pulseOf(world, outbreak);
 
-        addStain(scene, kind, tx, ty, radius, 0.55 + strength * 0.4);
+        addStain(
+            scene,
+            kind,
+            tx,
+            ty,
+            radius,
+            Math.min(1, (0.4 + strength * 0.4) * (0.75 + beat * 0.35 * intensity)),
+        );
 
         let frames = hearts.get(kind);
 
@@ -388,10 +433,11 @@ function addOutbreaks(scene: Scene, world: World, time: number) {
         }
 
         scene.ground.push({
-            image: frames[Math.floor(time * 7 + id) % frames.length]!,
+            image: frames[Math.floor(time * (5 + intensity * 3) + id) % frames.length]!,
             x,
             footY: y + 8,
             flat: true,
+            scale: 0.9 + intensity * 0.25 + beat * 0.14 * intensity,
         });
 
         const count = Math.floor(strength * 18);
@@ -541,6 +587,30 @@ function addOrders(scene: Scene, world: World, time: number) {
     }
 }
 
+/** Whatever has no room lies in heaps about the campfire. */
+function addHeaps(scene: Scene, world: World) {
+    const [fire] = world.settlement.finished("campfire");
+
+    if (!fire) {
+        return;
+    }
+
+    let placed = 0;
+
+    for (const resource of STORABLE) {
+        const heaps = Math.min(4, Math.ceil((world.stock[resource] - world.capacity(resource)) / 15));
+
+        for (let i = 0; i < heaps; i++, placed++) {
+            scene.ground.push({
+                image: bundleImage(resource),
+                x: (fire.tx + fire.width) * TILE + 6 + (placed % 5) * 9 + (Math.floor(placed / 5) % 2) * 4,
+                footY: (fire.ty + fire.height) * TILE - 6 + Math.floor(placed / 5) * 6,
+                flat: true,
+            });
+        }
+    }
+}
+
 export function buildScene(world: World, time: number, selected: number | null): Scene {
     const scene: Scene = { water: [], ground: [], air: [] };
 
@@ -549,6 +619,7 @@ export function buildScene(world: World, time: number, selected: number | null):
     addPeople(scene, world, time, selected);
     addCreatures(scene, world, time);
     addOutbreaks(scene, world, time);
+    addHeaps(scene, world);
 
     for (const fish of world.fish) {
         if (!isFrozen(world.terrain, fish.x, fish.y, world.season)) {

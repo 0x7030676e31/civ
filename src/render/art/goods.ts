@@ -7,6 +7,7 @@ const BUNDLES: Record<Resource, string[]> = {
     wood: [".kkkkkk.", "kNsnnnNk", "kkkkkkkk", "kNsnnnNk", ".kkkkkk."],
     stone: ["..kkkk..", ".kwwGGk.", "kwGGGggk", "kGGgggKk", ".kkkkkk."],
     berries: ["..k..k..", ".kRk.kmk", "kRtRkRRk", "kNNNNNNk", ".knnnnk."],
+    roots: ["..v..v..", ".kVkkVk.", "k7W77W7k", "kWWkkWWk", ".kk..kk."],
     grain: [".4.Y.4..", "4Y4Y4Y4.", ".kEEEk..", "..kRk...", ".kEEEk.."],
     fish: ["........", "k..kkk..", "kUkuUUk.", "kUUuikik", "k..kkk.."],
     meat: ["..kkkk..", ".kRRttk.", "kRRtttkW", ".kRRRk.W", "..kkk..."],

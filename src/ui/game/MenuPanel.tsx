@@ -1,11 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { TimeMode, WeatherMode } from "../../atmosphere/sky";
 import { SEASONS, type Season } from "../../content/palette";
 import { eraOf } from "../../game/eras";
-import type { Quality } from "../../render/detail";
+import { DEFAULT_GRAPHICS, type Graphics, type Quality } from "../../render/detail";
 import type { World, WorldData } from "../../settlement/world";
 import { playSfx } from "../lab/audioBridge";
-import { UI_SCALES, useLab } from "../lab/labStore";
+import { labStore, UI_SCALES, useLab } from "../lab/labStore";
+import { ACTIONS, FIXED, keyFor, keyName, rebind, type ActionId } from "./keys";
 import { useGame } from "./gameStore";
 import { Modal } from "./Modal";
 import { clearSlot, describeSave, downloadSave, parseSave, readSlot, SLOTS, writeSlot } from "./saves";
@@ -24,20 +25,16 @@ const WEATHERS: WeatherMode[] = [
     "ashfall",
     "flux-mist",
 ];
-const QUALITIES: Quality[] = ["auto", "high", "low"];
+const QUALITIES: Quality[] = ["auto", "high", "medium", "low"];
 
-const CONTROLS: [string, string][] = [
-    ["Drag, W A S D, arrows", "Move around"],
-    ["Mouse wheel", "Zoom"],
-    ["Click", "Look at a person or a building"],
-    ["Home or G", "Return to the village"],
-    ["B · V · K · M", "Build, people, chaos, menu"],
-    ["1 to 9", "Pick from the open page of the build panel"],
-    ["R · F", "Road, floor"],
-    ["C · X", "Mark for clearing, mark for removal"],
-    ["H", "Show where chaos gathers"],
-    ["Space", "Pause and resume"],
-    ["Right click or Esc", "Put the tool away, close what is open"],
+/** What the mouse does, which is not for changing. */
+const MOUSE: [string, string][] = [
+    ["Left click", "Use the tool, or look at a person, building or outbreak"],
+    ["Left or right drag", "Move around"],
+    ["Right click", "Put the tool away"],
+    ["Middle click", "Take up what is pointed at as the thing to build"],
+    ["Hold a side button", "Glide towards the pointer, faster the farther from the middle"],
+    ["Wheel", "Zoom"],
 ];
 
 const PAGES = ["Game", "Settings", "Controls", "Testing"] as const;
@@ -260,11 +257,24 @@ function GamePage({ world, onSave, onNew, onLoad }: Props) {
     );
 }
 
+function Toggle(props: { label: string; value: boolean; onChange: (value: boolean) => void }) {
+    return (
+        <label className="row spread">
+            <span>{props.label}</span>
+            <input
+                type="checkbox"
+                checked={props.value}
+                onChange={(event) => props.onChange(event.target.checked)}
+            />
+        </label>
+    );
+}
+
 function SettingsPage() {
     const settings = useLab((state) => state);
-    const heat = useGame((state) => state.heat);
-    const setGame = useGame((state) => state.set);
     const { set } = settings;
+    const graphics = { ...DEFAULT_GRAPHICS, ...settings.graphics };
+    const change = (patch: Partial<Graphics>) => set({ graphics: { ...graphics, ...patch } });
 
     return (
         <>
@@ -283,20 +293,52 @@ function SettingsPage() {
                     ))}
                 </div>
             </div>
+            <Toggle
+                label="Show frame rate"
+                value={settings.showFps}
+                onChange={(showFps) => set({ showFps })}
+            />
+
+            <h3>Quality</h3>
             <Choice
                 label="World detail"
                 value={settings.quality}
                 options={QUALITIES}
                 onChange={(quality) => set({ quality })}
             />
-            <label className="row spread">
-                <span>Show where chaos gathers (H)</span>
-                <input
-                    type="checkbox"
-                    checked={heat}
-                    onChange={(event) => setGame({ heat: event.target.checked })}
-                />
-            </label>
+            <span className="dim">
+                "auto" drops to low if the machine struggles. What follows can only take away from the level.
+            </span>
+            <Choice
+                label="Sharpness"
+                value={graphics.sharpness}
+                options={["auto", "full", "half"]}
+                onChange={(sharpness) => change({ sharpness })}
+            />
+            <Choice
+                label="Weather particles"
+                value={graphics.particles}
+                options={["full", "few", "none"]}
+                onChange={(particles) => change({ particles })}
+            />
+            <Toggle label="Swaying plants" value={graphics.sway} onChange={(sway) => change({ sway })} />
+            <Toggle
+                label="Tree and cloud shadows"
+                value={graphics.shadows}
+                onChange={(shadows) => change({ shadows })}
+            />
+            <Choice
+                label="Chaos distortion and shaking"
+                value={graphics.chaosEffects}
+                options={["full", "gentle", "off"]}
+                onChange={(chaosEffects) => change({ chaosEffects })}
+            />
+            <Choice
+                label="Frame limit"
+                value={graphics.frameLimit}
+                options={["none", "60", "30"]}
+                onChange={(frameLimit) => change({ frameLimit })}
+            />
 
             <h3>Sound</h3>
             <Volume label="Effects" value={settings.sfxVolume} onChange={(sfxVolume) => set({ sfxVolume })} />
@@ -310,6 +352,73 @@ function SettingsPage() {
                 value={settings.ambienceOn ? settings.ambienceVolume : 0}
                 onChange={(ambienceVolume) => set({ ambienceVolume, ambienceOn: ambienceVolume > 0 })}
             />
+        </>
+    );
+}
+
+/** Every key, each of which can be changed, and what the mouse does. */
+function ControlsPage() {
+    const bindings = useLab((state) => state.bindings);
+    const set = useLab((state) => state.set);
+    const [waiting, setWaiting] = useState<ActionId | null>(null);
+
+    useEffect(() => {
+        if (!waiting) {
+            return;
+        }
+
+        const listen = (event: KeyboardEvent) => {
+            event.preventDefault();
+            // The key being chosen must not also do whatever it does in the game.
+            event.stopPropagation();
+
+            const taken = event.code === "Escape" || /^(Digit|Shift|Control|Alt|Meta)/.test(event.code);
+
+            if (!taken && !FIXED[event.code]) {
+                set({ bindings: rebind(labStore.getState().bindings, waiting, event.code) });
+            }
+
+            setWaiting(null);
+        };
+
+        window.addEventListener("keydown", listen, true);
+
+        return () => window.removeEventListener("keydown", listen, true);
+    }, [waiting, set]);
+
+    return (
+        <>
+            <h3>Mouse</h3>
+            <dl className="kv">
+                {MOUSE.map(([what, does]) => (
+                    <div key={what} style={{ display: "contents" }}>
+                        <dt>{what}</dt>
+                        <dd>{does}</dd>
+                    </div>
+                ))}
+            </dl>
+
+            <h3>Keys</h3>
+            <span className="dim">
+                Click a key to change it. Arrows also move, Shift moves faster, 1 to 9 pick from the build
+                panel and Esc backs out.
+            </span>
+            <div className="keys">
+                {ACTIONS.map((action) => (
+                    <div className="row spread" key={action.id}>
+                        <span>{action.label}</span>
+                        <button
+                            className={`btn sm ${waiting === action.id ? "primary" : ""}`}
+                            onClick={() => setWaiting(action.id)}
+                        >
+                            {waiting === action.id ? "press a key" : keyName(keyFor(bindings, action.id))}
+                        </button>
+                    </div>
+                ))}
+            </div>
+            <button className="btn sm ghost" onClick={() => set({ bindings: {} })}>
+                Restore the usual keys
+            </button>
         </>
     );
 }
@@ -421,16 +530,7 @@ export function MenuPanel(props: Props) {
             <div className="page">
                 {page === "Game" ? <GamePage {...props} /> : null}
                 {page === "Settings" ? <SettingsPage /> : null}
-                {page === "Controls" ? (
-                    <dl className="kv">
-                        {CONTROLS.map(([keys, what]) => (
-                            <div key={keys} style={{ display: "contents" }}>
-                                <dt>{keys}</dt>
-                                <dd>{what}</dd>
-                            </div>
-                        ))}
-                    </dl>
-                ) : null}
+                {page === "Controls" ? <ControlsPage /> : null}
                 {page === "Testing" ? <TestingPage world={props.world} /> : null}
             </div>
         </Modal>

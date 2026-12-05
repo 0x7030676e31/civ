@@ -2,6 +2,7 @@ import type { Growth } from "../game/greatBeasts";
 import { DAY_SECONDS, Sky } from "../atmosphere/sky";
 import { Chaos, type ChaosData } from "../chaos/chaos";
 import { SKILL, within } from "../chaos/outbreaks";
+import { Finale, type FinaleData } from "../chaos/finale";
 import { createRng, type Rng } from "../core/rng";
 import { isTree } from "../world/vegetation";
 import { getSpriteDef } from "../render/sprites";
@@ -145,6 +146,7 @@ export interface WorldData {
     looted?: string[];
     patches?: Partial<Record<CropKind, Tile>>;
     beastSeen?: boolean;
+    finale?: FinaleData;
 }
 
 /**
@@ -166,6 +168,8 @@ export class World {
     focus: Tile;
     readonly fish: Fish[];
     readonly chaos = new Chaos();
+    /** The end the run is coming to. */
+    readonly finale = new Finale();
     /** What the sky is doing to life in the world right now. */
     conditions: Conditions = CALM;
     /** Seconds since the founding. */
@@ -286,6 +290,7 @@ export class World {
         this.era = data.era ?? 1;
         data.discovered?.forEach((id) => this.discovered.add(id));
         this.artifacts = data.artifacts ?? 0;
+        this.finale.restore(data.finale);
         this.fog.restore(data.fog ?? []);
         data.looted?.forEach((id) => this.looted.add(id));
 
@@ -323,6 +328,7 @@ export class World {
     save(): WorldData {
         return structuredClone({
             seed: this.seed,
+            finale: this.finale.toData(),
             elapsed: this.elapsed,
             stock: this.stock,
             hunger: this.hunger,
@@ -355,7 +361,7 @@ export class World {
     }
 
     get season(): Season {
-        return this.forcedSeason ?? seasonAt(this.elapsed);
+        return this.forcedSeason ?? this.finale.season(this) ?? seasonAt(this.elapsed);
     }
 
     get day(): number {
@@ -1223,6 +1229,11 @@ export class World {
         if (building) {
             const { site } = building;
 
+            // The hearth is what the settlement is.
+            if (building === this.finale.hearthOf(this)) {
+                return false;
+            }
+
             // Calling off an enlargement leaves the building as it was.
             if (site?.upgrade) {
                 this.stock.wood += site.delivered.wood;
@@ -1408,7 +1419,9 @@ export class World {
     get appetite(): number {
         const granaries = this.settlement.strength("granary", 3);
 
-        return this.villagers.length * APPETITE * (1 - granaries * 0.06);
+        const hardship = this.finale.trial === "turning" ? 1.25 : 1;
+
+        return this.villagers.length * APPETITE * (1 - granaries * 0.06) * hardship;
     }
 
     /** Word of a good place spreads: with beds and food to spare, newcomers turn up of a morning. */
@@ -1419,6 +1432,7 @@ export class World {
         );
 
         if (
+            !this.finale.begun &&
             this.villagers.length &&
             this.villagers.length < beds &&
             this.food > this.appetite * 2 &&
@@ -1606,10 +1620,20 @@ export class World {
             return;
         }
 
+        // Once the story has ended only the sky goes on.
+        if (this.finale.over) {
+            this.sky.omen = null;
+            this.sky.update(delta, this.season, this.chaos.level);
+            this.conditions = conditionsOf(this.sky);
+
+            return;
+        }
+
         this.elapsed += delta;
         this.survey(SURVEY_PER_STEP);
+        this.sky.omen = this.finale.weather(this);
         this.sky.update(delta, this.season, this.chaos.level);
-        this.conditions = conditionsOf(this.sky);
+        this.conditions = conditionsOf(this.sky, !!this.finale.trial);
 
         for (const villager of this.villagers) {
             villager.update(this, delta);
@@ -1618,6 +1642,7 @@ export class World {
         this.updateWildlife(delta);
         this.updateFish(delta);
         this.chaos.update(this, delta);
+        this.finale.update(this, delta);
         updateFlux(this, delta);
         this.eat(delta);
         this.growCrops(delta);
@@ -1721,6 +1746,11 @@ export class World {
     }
 
     private growCrops(delta: number) {
+        // Nothing grows while the land is turned.
+        if (this.finale.trial === "turning") {
+            return;
+        }
+
         const rate = { spring: 0.5, summer: 0.65, autumn: 0.4, winter: 0 }[this.season];
         const rained = this.sky.now.rain > 0.3 ? 1.5 : 1;
         const battered = this.conditions.storm && !inGrace(this.elapsed) ? 0.4 : 0;
@@ -1777,7 +1807,12 @@ export class World {
             return;
         }
 
-        if (this.conditions.storm && this.settlement.roads.size && this.rng.chance(delta / 100)) {
+        if (
+            !this.finale.begun &&
+            this.conditions.storm &&
+            this.settlement.roads.size &&
+            this.rng.chance(delta / 100)
+        ) {
             const roads = [...this.settlement.roads];
             const [key, tier] = roads[this.rng.int(0, roads.length - 1)]!;
             // Gravel holds out half the time, stone always.

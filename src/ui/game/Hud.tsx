@@ -3,6 +3,7 @@ import { ERAS } from "../../game/eras";
 import { SpriteCanvas } from "../SpriteCanvas";
 import { playSfx } from "../lab/audioBridge";
 import { useLab } from "../lab/labStore";
+import { FinalePanel } from "./FinalePanel";
 import { gameStore, inspect, useGame } from "./gameStore";
 import { Tip, TipText } from "./Tooltip";
 
@@ -37,7 +38,10 @@ function EraBanner({ line }: { line?: string }) {
 
 function DayPanel() {
     const snapshot = useGame((state) => state.snapshot);
-    const collapsed = useLab((state) => state.dayCollapsed);
+    const folded = useLab((state) => state.dayCollapsed);
+    // While the end is on, its panel and the rifts need the room.
+    const ending = useGame((state) => !!state.snapshot?.finale.stage);
+    const collapsed = folded || ending;
     const setLab = useLab((state) => state.set);
 
     if (!snapshot) {
@@ -95,17 +99,19 @@ function DayPanel() {
                 </div>
             )}
 
-            <button
-                className="fold"
-                aria-label={collapsed ? "Show the day's details" : "Fold the panel away"}
-                aria-expanded={!collapsed}
-                onClick={() => {
-                    setLab({ dayCollapsed: !collapsed });
-                    playSfx("ui-click");
-                }}
-            >
-                <span className={`chevron ${collapsed ? "down" : "up"}`} />
-            </button>
+            {ending ? null : (
+                <button
+                    className="fold"
+                    aria-label={collapsed ? "Show the day's details" : "Fold the panel away"}
+                    aria-expanded={!collapsed}
+                    onClick={() => {
+                        setLab({ dayCollapsed: !collapsed });
+                        playSfx("ui-click");
+                    }}
+                >
+                    <span className={`chevron ${collapsed ? "down" : "up"}`} />
+                </button>
+            )}
         </div>
     );
 }
@@ -195,11 +201,15 @@ function SpeedControls() {
 }
 
 export function Hud({ onLookAtOutbreak }: { onLookAtOutbreak: (id: number) => void }) {
+    const ending = useGame((state) => !!state.snapshot?.finale.stage);
+
     return (
         <>
             <div className="hud-left scrolls">
+                <FinalePanel />
+                {ending ? <Alerts onLook={onLookAtOutbreak} /> : null}
                 <DayPanel />
-                <Alerts onLook={onLookAtOutbreak} />
+                {ending ? null : <Alerts onLook={onLookAtOutbreak} />}
                 <News />
             </div>
             <SpeedControls />

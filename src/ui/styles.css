@@ -1801,3 +1801,179 @@ button.discovery {
     font-size: 16px;
     font-weight: 700;
 }
+
+/* ── the grand chaos ── */
+.finale {
+    display: grid;
+    gap: 7px;
+    padding: 10px 12px 12px;
+    font-size: 15px;
+    box-shadow:
+        inset 2px 2px 0 var(--rift),
+        0 0 0 2px var(--ink);
+}
+.finale > .title,
+.finale .row .title {
+    font-size: 26px;
+    line-height: 1;
+    font-weight: 400;
+    color: var(--amber);
+}
+.gauge {
+    display: block;
+    height: 8px;
+    background: var(--ink);
+    box-shadow: 0 0 0 2px var(--ink);
+}
+.gauge > i {
+    display: block;
+    height: 100%;
+    background: var(--amber);
+    transition: width 0.25s linear;
+}
+.gauge.time {
+    height: 4px;
+}
+.gauge.time > i {
+    background: var(--rift);
+}
+.gauge.worn > i {
+    background: #f0913f;
+}
+.gauge.dire > i {
+    background: #d6455a;
+}
+.gauge.unrest > i {
+    background: #d6455a;
+}
+.finale .trials {
+    display: flex;
+    gap: 6px;
+}
+.finale .trial {
+    display: block;
+    padding: 1px 7px 2px;
+    font-size: 13px;
+    background: var(--ink);
+    color: var(--stone);
+}
+.finale .trial.now {
+    background: var(--rift);
+    color: var(--bone);
+}
+.finale .trial.passed {
+    color: var(--amber);
+    text-decoration: line-through;
+}
+.finale .deed {
+    width: 100%;
+    justify-content: space-between;
+}
+.herald {
+    position: fixed;
+    left: 50%;
+    top: 24%;
+    z-index: 4;
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    width: min(620px, 80vw);
+    padding: 16px 28px 20px;
+    text-align: center;
+    text-wrap: balance;
+    pointer-events: none;
+    background: rgba(20, 16, 26, 0.94);
+    box-shadow:
+        0 0 0 2px var(--rift),
+        0 0 60px 10px rgba(20, 16, 26, 0.75);
+    color: var(--bone);
+    transform: translateX(-50%);
+    animation: herald 4.5s ease both;
+}
+.herald .title {
+    font-size: 56px;
+    line-height: 1;
+    color: var(--amber);
+}
+@keyframes herald {
+    0% {
+        opacity: 0;
+        translate: 0 10px;
+    }
+    12%,
+    78% {
+        opacity: 1;
+        translate: 0 0;
+    }
+    100% {
+        opacity: 0;
+    }
+}
+.veil.ending {
+    position: fixed;
+    background: rgba(20, 16, 26, 0.78);
+    animation: ending 1.6s ease both;
+}
+@keyframes ending {
+    from {
+        opacity: 0;
+    }
+}
+.ending-modal {
+    width: 600px;
+    max-height: calc(100vh - 40px);
+    padding: 22px 26px;
+}
+.ending-modal h2 {
+    font-size: 64px;
+}
+.ending.ashes h2 {
+    color: var(--stone);
+}
+.ending h3 {
+    margin: 4px 0 0;
+}
+.score {
+    display: grid;
+    gap: 2px;
+}
+.score-line {
+    display: grid;
+    grid-template-columns: 170px 1fr auto;
+    gap: 12px;
+}
+.score-line.nothing {
+    opacity: 0.45;
+}
+.score-line.total {
+    margin-top: 4px;
+    padding-top: 6px;
+    border-top: 2px solid var(--ink);
+    font-size: 20px;
+    color: var(--amber);
+}
+.runs {
+    display: grid;
+    gap: 3px;
+    max-height: 132px;
+    overflow: hidden auto;
+    padding-right: 12px;
+}
+.run {
+    display: grid;
+    grid-template-columns: 90px 1fr auto;
+    gap: 10px;
+    align-items: baseline;
+    font-size: 14px;
+}
+/* The menu's page scrolls as a whole, so its list needs no scroll of its own. */
+.menu-modal .runs {
+    max-height: none;
+    overflow: visible;
+}
+.ending-modal .runs {
+    min-height: 60px;
+}
+.run.current {
+    color: var(--amber);
+}

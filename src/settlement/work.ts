@@ -11,6 +11,7 @@ import { tileCenter, tileOf, type Tile, type TileArea } from "./tiles";
 import type { Facing } from "./walker";
 import type { Villager } from "./people";
 import { DISTRICT } from "../chaos/heat";
+import { MEND } from "../chaos/finale";
 import type { World } from "./world";
 import type { Creature } from "./wildlife";
 import { CROPS, GRAINS } from "../game/crops";
@@ -926,8 +927,35 @@ function attend(
     return { ...simple(label, standBy(world, place), seconds, finish), look: toward(place) };
 }
 
+/** Builders and idle hands see to a failing hearth before anything else. */
+function mend(world: World, villager: Villager): Plan | null {
+    const hearth = world.finale.hearthOf(world);
+
+    if (!world.finale.begun || !hearth || world.finale.data.hearth > 99 || world.stock.wood < MEND.wood) {
+        return null;
+    }
+
+    const [x, y] = middleOf(hearth);
+    const spot = standBy(world, hearth, villager.walker.tile);
+
+    return {
+        ...simple("Mending the hearth", spot, 11, () => {
+            if (world.stock.wood >= MEND.wood) {
+                world.stock.wood -= MEND.wood;
+                world.finale.mend(MEND.health);
+            }
+        }),
+        look: { x, y },
+    };
+}
+
 export function decide(world: World, villager: Villager, job: Job): Decision {
     const home = depotTile(world, world.site);
+    const urgent = job === "builder" || job === "idle" ? mend(world, villager) : null;
+
+    if (urgent) {
+        return urgent;
+    }
 
     switch (job) {
         case "woodcutter":

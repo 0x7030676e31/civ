@@ -135,6 +135,8 @@ export interface Outbreak {
     erupted: boolean;
     /** Held open with Flux: it neither ripens nor ends, and gives its boon. */
     anchored?: boolean;
+    /** Whether, ripe, it has had its draught of the hearth. */
+    drank?: boolean;
     /** Seconds towards the next thing it takes or gives. */
     tally?: number;
 }
@@ -452,6 +454,11 @@ export class Outbreaks {
         return true;
     }
 
+    /** Takes an outbreak away, leaving its mark. */
+    remove(id: number) {
+        this.list = this.list.filter((entry) => entry.id !== id);
+    }
+
     private contain(world: World, outbreak: Outbreak) {
         const { name, reward } = OUTBREAKS[outbreak.kind];
 
@@ -673,9 +680,12 @@ export class Outbreaks {
                     Math.max(0, (world.chaos.level - 45) / 90) +
                     Math.max(0, world.chaos.heat.at(outbreak.tx, outbreak.ty)) * 0.4;
 
+                // In the Unmaking everything ripens in half the time.
+                const fever = world.finale.trial === "unmaking" ? 2 : 1;
+
                 outbreak.strength = Math.min(
                     1,
-                    outbreak.strength + ((1 - skill) * delta * 0.75 * fed) / RIPEN,
+                    outbreak.strength + ((1 - skill) * delta * 0.75 * fed * fever) / RIPEN,
                 );
             }
 

@@ -150,6 +150,8 @@ export class Sky {
     timeMode: TimeMode = "cycle";
     weatherMode: WeatherMode = "auto";
     kind: WeatherKind = "clear";
+    /** Weather forced on the world from beyond it, which no forecast can answer. */
+    omen: WeatherKind | null = null;
     readonly now: Conditions = { ...WEATHER.clear };
     /** A lightning flash, decaying from 1. */
     flash = 0;
@@ -219,6 +221,9 @@ export class Sky {
 
         if (this.weatherMode !== "auto") {
             this.kind = this.weatherMode;
+        } else if (this.omen) {
+            this.kind = this.omen;
+            this.untilChange = 5;
         } else if (this.untilChange <= 0 || !allowed) {
             this.kind = this.forecast(season, chaos);
             this.untilChange = this.rng.range(35, 90);

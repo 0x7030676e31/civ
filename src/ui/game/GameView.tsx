@@ -5,7 +5,10 @@ import { takeSnapshot } from "../../game/snapshot";
 import { WorldRenderer, type RenderSettings } from "../../render/worldRenderer";
 import { createShowcase, type Showcase } from "../../settlement/showcase";
 import { currentWorld, loadWorld, newGame, type World, type WorldData } from "../../settlement/world";
+import { playSfx } from "../lab/audioBridge";
 import { labStore, useLab } from "../lab/labStore";
+import { EndingScreen } from "./EndingScreen";
+import { Herald } from "./Herald";
 import { HomeButton } from "./HomeButton";
 import { BuildPanel, ToolHint } from "./BuildPanel";
 import { BuildingCard } from "./BuildingCard";
@@ -88,9 +91,25 @@ export function GameView() {
             // A new age is announced the moment it is seen.
             const advanced = before && snapshot.era > before.era;
 
+            const { finale } = snapshot;
+            const turned = before && finale.index !== before.finale.index && finale.stage;
+            const ended = finale.outcome && !before?.finale.outcome;
+
+            if (turned || ended) {
+                playSfx("flux-harvest");
+            }
+
             gameStore.getState().set({
                 snapshot,
                 away: renderer.stray(),
+                // The end is not to be missed at speed.
+                ...(turned
+                    ? {
+                          speed: Math.min(1, gameStore.getState().speed),
+                          herald: { title: finale.title, text: finale.text, key: finale.index },
+                      }
+                    : {}),
+                ...(ended ? { panel: null, herald: null, endingHidden: false } : {}),
                 ...(advanced ? { arrival: snapshot.era, panel: null } : {}),
             });
             setFps(Math.round(renderer.stats.fps));
@@ -159,6 +178,8 @@ export function GameView() {
             beast: null,
             site: null,
             arrival: null,
+            herald: null,
+            endingHidden: false,
             snapshot: null,
             follow: false,
             speed: 1,
@@ -234,6 +255,8 @@ export function GameView() {
                 ) : null}
             </div>
             <AgeBanner />
+            <Herald />
+            {showcase ? null : <EndingScreen world={world} onNew={(seed) => switchTo(newGame(seed))} />}
             <TooltipLayer />
         </div>
     );

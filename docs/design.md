@@ -357,13 +357,34 @@ The visuals escalate too. Calm palette in I–II, small shifts in III–V, disto
 - **Events mix:** small ones simply happen; bigger ones break out at a place (see 3.9).
 - **Real losses** after the grace period: fire destroys, people are injured, and a second injury before healing kills.
 - The level drifts towards a target set by `src/chaos/pressure.ts`; events push it for a while. Numbers live in `src/chaos/`.
-- The Grand Chaos clock advances 3.5–8.5% a day. **The trials are not built yet.** Era-specific phases (5.4) come with eras.
+- The Grand Chaos clock advances 3.5–8.5% a day (see 6.0). Era-specific phases (5.4) come with eras.
 
 ---
 
 ## 6. The Grand Chaos
 
-Triggered when the Chaos Clock reaches 100%. Four trials, ~10–15 minutes, each testing one pillar of the run:
+### 6.0 First version (decided and built)
+Triggered when the Chaos Clock reaches 100%, or **called down** from the chaos panel once it is half full, for a
+higher score. A day of **omens** warns of it, then three trials of 0.7 days each, with a quarter day between
+(`src/chaos/finale.ts`). Ordinary troubles, strangers, great beasts and newcomers stop for the duration.
+
+1. **The Turning:** suits the land. Endless winter (cold), long drought (dry) or deluge (mild and wet). Nothing
+   grows, appetites rise, and the hearth eats wood; it also bites people, sets fires or rots food.
+2. **The Fracture:** an unrest meter, held down by wardens, priests, shrines and monuments. The angry stop
+   working, strike at the hearth and finally walk out. Food can be shared, or an oath sworn on Flux.
+3. **The Unmaking:** rifts open about the hearth and drink from it. People are sent, rifts paid shut, wards
+   keep them off, Flux feeds the hearth.
+
+**The hearth** (the campfire) has health in the finale, shown over it; builders and idle hands mend it with
+wood. It cannot be taken down. A run is lost if it goes out, or if fewer than 3 people remain at any time after
+the grace period.
+
+**Endings:** *Ashes* (lost), *Remnant* (came through), *The Edge* (came through with 75% of those mustered and
+40% of life since the grace spent in flow). **Score** is itemised on the ending screen (`src/game/score.ts`);
+past runs are kept (`src/game/records.ts`).
+
+### 6.1 The long design
+Four trials, ~10–15 minutes, each testing one pillar of the run:
 
 1. **The Turning** (Nature): a climate shock tailored to your biomes. Cold regions get endless winter, warm ones drought, wet ones floods.
 2. **The Fracture** (Society): factions split, mass unrest, loyalty tested.
@@ -372,10 +393,10 @@ Triggered when the Chaos Clock reaches 100%. Four trials, ~10–15 minutes, each
 
 **Survive** = keep the Heart (capital) standing and population above a threshold through all four trials. Your era decides which tools you have: an era-IV civilization barely makes it, an era-X civilization can *use* the Unmaking.
 
-### 6.1 Score
+### 6.2 Score, in full
 `(survivors × era multiplier) + wonders + discoveries + time in Flow + Flux harvested + biome variety`, × entropy-level multiplier, + ending bonus.
 
-### 6.2 Endings
+### 6.3 Endings, in full
 | Ending | Condition | Flavor |
 |---|---|---|
 | **Ashes** | collapse before or during the Grand Chaos | the world forgets you, but the Chronicle remembers |
@@ -483,6 +504,22 @@ src/
 | **M8** Polish | art pass, audio, balance, tutorial | |
 
 **Vertical slice first:** M5 gives a complete loop with only eras I–III. That proves the game is fun before content goes wide.
+
+---
+
+## 10.1 Direction (reviewed 2026-12-05)
+
+**Done (v0.16.0):** the run loop with eras I–III (6.0). New content waited for it.
+
+**Kept for later:**
+- **Chaos you want:** Flux needed to advance and to defend in the finale, quiet villages visibly stall, riskier
+  play pays more.
+- **The Chronicle:** a small first version where score buys starting upgrades.
+- **Consistency:** fold sudden events into rifts and weather, bring threats in age by age, cut noisy messages.
+- **A world that matters:** a choice of starting sites, stronger biome differences, metal for Bronze.
+- **Automation:** job targets and priorities, possibly before Iron.
+- **Pacing:** Bronze currently arrives close to the end of the clock.
+- **Content:** animals and new buildings, random events, later ages, powers for artifacts.
 
 ---
 

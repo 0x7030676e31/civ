@@ -100,7 +100,6 @@ export class Chaos {
     /** Heat left behind by troubles, by district. */
     private residue = new Map<string, number>();
     private sinceHeat = HEAT_SECONDS;
-    private clockSpoken = false;
 
     get band(): Band {
         return bandAt(this.level);
@@ -169,16 +168,10 @@ export class Chaos {
         // A greater age hurries the end along.
         const haste = 1 + CLOCK_PER_ERA * (world.era - 1);
 
-        this.clock = Math.min(
-            100,
-            this.clock + (CLOCK_PER_DAY.base + (this.level / 100) * CLOCK_PER_DAY.wild) * haste * days,
-        );
-
-        if (this.clock >= 100 && !this.clockSpoken) {
-            this.clockSpoken = true;
-            world.log(
-                "The sky holds its breath: the Grand Chaos is due. Its trials are yet to be written.",
-                "bad",
+        if (!world.finale.begun) {
+            this.clock = Math.min(
+                100,
+                this.clock + (CLOCK_PER_DAY.base + (this.level / 100) * CLOCK_PER_DAY.wild) * haste * days,
             );
         }
 
@@ -230,7 +223,8 @@ export class Chaos {
 
     /** Lets trouble ripen. Nothing happens during the grace period. */
     private brew(world: World, days: number) {
-        if (inGrace(world.elapsed) || !world.villagers.length) {
+        // The end brings its own troubles, and crowds out all others.
+        if (inGrace(world.elapsed) || !world.villagers.length || world.finale.begun) {
             return;
         }
 
@@ -333,7 +327,6 @@ export class Chaos {
         this.level = data.level;
         this.push = data.push;
         this.clock = data.clock;
-        this.clockSpoken = data.clock >= 100;
         this.nextTrouble = data.nextTrouble;
         this.cooldowns = { ...data.cooldowns };
         this.residue = new Map(data.residue);

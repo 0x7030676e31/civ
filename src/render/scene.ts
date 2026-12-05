@@ -332,6 +332,44 @@ function addFires(scene: Scene, world: World, time: number) {
     }
 }
 
+const gauges = new Map<number, HTMLCanvasElement>();
+const GAUGE = 30;
+
+/** A bar of health, `filled` pixels of it still good. */
+function gauge(filled: number): HTMLCanvasElement {
+    let canvas = gauges.get(filled);
+
+    if (!canvas) {
+        canvas = document.createElement("canvas");
+        canvas.width = GAUGE + 2;
+        canvas.height = 5;
+
+        const paint = canvas.getContext("2d")!;
+
+        paint.fillStyle = "#2a2036";
+        paint.fillRect(0, 0, GAUGE + 2, 5);
+        paint.fillStyle = filled > GAUGE * 0.5 ? "#fbd975" : filled > GAUGE * 0.25 ? "#f0913f" : "#d6455a";
+        paint.fillRect(1, 1, filled, 3);
+        gauges.set(filled, canvas);
+    }
+
+    return canvas;
+}
+
+/** While the end is on, the hearth shows how it is holding. */
+function addHearth(scene: Scene, world: World) {
+    const hearth = world.finale.stage && world.finale.hearthOf(world);
+
+    if (hearth) {
+        scene.air.push({
+            image: gauge(Math.ceil((world.finale.data.hearth / 100) * GAUGE)),
+            x: (hearth.tx + hearth.width / 2) * TILE,
+            footY: (hearth.ty + hearth.height) * TILE,
+            altitude: 40,
+        });
+    }
+}
+
 function addPeople(scene: Scene, world: World, time: number, selected: number | null) {
     for (const villager of world.villagers) {
         const { walker, working, phase, load, indoors } = villager;
@@ -1136,6 +1174,7 @@ export function buildScene(world: World, time: number, selected: number | null):
     addFlyers(scene, world, time, world.season);
     addSleepers(scene, world, time);
     addFires(scene, world, time);
+    addHearth(scene, world);
 
     return scene;
 }

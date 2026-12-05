@@ -39,7 +39,8 @@ export const CALM: Conditions = {
     notes: ["Everyone is at work"],
 };
 
-export function conditionsOf(sky: Sky): Conditions {
+/** `sleepless` is so while a trial keeps everyone up. */
+export function conditionsOf(sky: Sky, sleepless = false): Conditions {
     const { rain, snow, fog, storm: thunder, ash: ashes, violet: haze } = sky.now;
     const ash = ashes > 0.4;
     const violet = haze > 0.5;
@@ -63,7 +64,10 @@ export function conditionsOf(sky: Sky): Conditions {
         notes.push("Everyone takes shelter", "Animals hunker down");
     } else if (night) {
         title = "Night";
-        notes.push("People sleep, except the flux-weaver", "Herds rest while wolves roam");
+        notes.push(
+            sleepless ? "Nobody sleeps through a trial" : "People sleep, except the flux-weaver",
+            "Herds rest while wolves roam",
+        );
     } else {
         if (twilight) {
             title = sky.hour < 12 ? "Dawn" : "Dusk";

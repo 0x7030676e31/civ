@@ -1,6 +1,9 @@
 import { BREEDS } from "./greatBeasts";
 import { Beasts } from "../settlement/beasts";
 import { ACTIONS, type ChaosAction } from "../chaos/chaos";
+import { CLIMES, DEEDS, STAGES, TRIALS, type Deed, type StageId, type TrialId } from "../chaos/finale";
+import { CALL_WORTH, type Outcome } from "./score";
+import { DAY_SECONDS } from "../atmosphere/sky";
 import { OUTBREAKS, whereabouts } from "../chaos/outbreaks";
 import { fluxRoom, warded } from "../settlement/flux";
 import { SITES } from "../settlement/sites";
@@ -42,6 +45,94 @@ export interface ChaosInfo {
     sinks: Force[];
     actions: (ChaosAction & { ready: boolean; wait: string })[];
     outbreaks: OutbreakInfo[];
+}
+
+export interface FinaleInfo {
+    /** The running stage, or null while the end has not begun or once it is over. */
+    stage: StageId | null;
+    /** Counts the stages, so that each new one can be told. */
+    index: number;
+    title: string;
+    text: string;
+    counsel: string;
+    /** Seconds left of the stage, and the share of it. */
+    left: number;
+    share: number;
+    hearth: number;
+    /** The three trials in order. */
+    trials: { id: TrialId; name: string; counsel: string; state: "passed" | "now" | "ahead" }[];
+    /** Wood the hearth will still eat before the Turning is over. */
+    fuel: number | null;
+    unrest: { level: number; rate: number } | null;
+    deeds: (Deed & { food: number; flux: number; ready: boolean; wait: number })[];
+    /** Whether the end can be called down, and what that would add to the score. */
+    canCall: boolean;
+    callBonus: number;
+    outcome: Outcome | null;
+}
+
+function finaleInfo(world: World): FinaleInfo {
+    const { finale } = world;
+    const { stage, trial, data } = finale;
+    const clime = CLIMES[finale.clime(world)];
+    const nameOf = (id: TrialId) => (id === "turning" ? clime.name : TRIALS[id].name);
+    const told =
+        stage?.id === "omens"
+            ? {
+                  title: "Omens",
+                  text: "The sky holds its breath. Three trials are coming: make ready.",
+                  counsel: "Stock wood and food, set wardens and priests, and keep builders for the hearth.",
+              }
+            : stage?.id === "lull"
+              ? {
+                    title: "A breath",
+                    text: `Next: ${nameOf(finale.ahead!)}.`,
+                    counsel: TRIALS[finale.ahead!].counsel,
+                }
+              : trial
+                ? {
+                      title: nameOf(trial),
+                      text: trial === "turning" ? clime.text : TRIALS[trial].text,
+                      counsel: TRIALS[trial].counsel,
+                  }
+                : { title: "", text: "", counsel: "" };
+
+    return {
+        stage: stage?.id ?? null,
+        index: data.stage,
+        ...told,
+        left: finale.left,
+        share: stage ? finale.left / (stage.days * DAY_SECONDS) : 0,
+        hearth: data.hearth,
+        trials: STAGES.flatMap(({ id }, index) =>
+            id === "omens" || id === "lull"
+                ? []
+                : [
+                      {
+                          id,
+                          name: nameOf(id),
+                          counsel: TRIALS[id].counsel,
+                          state:
+                              index < data.stage
+                                  ? ("passed" as const)
+                                  : index === data.stage
+                                    ? ("now" as const)
+                                    : ("ahead" as const),
+                      },
+                  ],
+        ),
+        fuel: trial === "turning" ? (finale.fuel(world) * finale.left) / DAY_SECONDS : null,
+        unrest: trial === "fracture" ? { level: data.unrest, rate: finale.unrestRate(world) } : null,
+        deeds: DEEDS.filter((deed) => deed.trial === trial).map((deed) => {
+            const { food, flux, affordable } = finale.priceOf(world, deed);
+            const wait = finale.waitFor(world, deed);
+
+            return { ...deed, food, flux, wait: Math.ceil(wait), ready: affordable && !wait };
+        }),
+        canCall: finale.canCall(world),
+        callBonus: Math.round((100 - world.chaos.clock) * CALL_WORTH),
+        outcome: data.outcome,
+    };
 }
 
 export interface BeastInfo {
@@ -180,6 +271,7 @@ export interface Snapshot {
     /** How much Flux the vessels have room for. */
     fluxRoom: number;
     chaos: ChaosInfo;
+    finale: FinaleInfo;
 }
 
 function chaosInfo(world: World): ChaosInfo {
@@ -265,6 +357,7 @@ export function takeSnapshot(
         insight: world.insight,
         fluxRoom: fluxRoom(world),
         chaos: chaosInfo(world),
+        finale: finaleInfo(world),
         // Old news is not worth showing.
         messages: world.messages.filter((message) => world.elapsed - message.at < 90).slice(-4),
         affordable: Object.fromEntries(buildings.map((type) => [type, world.canAfford(type)])),

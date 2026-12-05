@@ -111,7 +111,11 @@ export class Beasts {
             }
         }
 
-        if (world.elapsed >= this.due && !world.wildlife.beasts.some((beast) => beast.breed)) {
+        if (
+            !world.finale.begun &&
+            world.elapsed >= this.due &&
+            !world.wildlife.beasts.some((beast) => beast.breed)
+        ) {
             this.arrive(world, world.rng.pick(BREED_IDS));
         }
 

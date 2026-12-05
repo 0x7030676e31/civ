@@ -27,6 +27,10 @@ export interface GameState {
     site: string | null;
     /** The age just entered, while it is being announced. */
     arrival: number | null;
+    /** A new stage of the Grand Chaos, while its name is shown. */
+    herald: { title: string; text: string; key: number } | null;
+    /** Whether the ending has been put aside to look at what is left. */
+    endingHidden: boolean;
     follow: boolean;
     /** Whether the districts are tinted by how much chaos gathers in them. */
     heat: boolean;
@@ -50,6 +54,8 @@ export const gameStore = createStore<GameState>((set) => ({
     beast: null,
     site: null,
     arrival: null,
+    herald: null,
+    endingHidden: false,
     follow: false,
     heat: false,
     away: null,

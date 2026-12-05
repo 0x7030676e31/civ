@@ -541,7 +541,8 @@ export class Villager {
     /** Between dark and bed, whoever is about drifts to the fire and sits down by it. */
     private gather(world: World, delta: number): boolean {
         const { conditions, sky } = world;
-        const evening = conditions.night && !conditions.storm && sky.hour > 12 && sky.hour < 22.5;
+        const evening =
+            conditions.night && !conditions.storm && sky.hour > 12 && sky.hour < 22.5 && !world.finale.trial;
         // Whatever is still in hand at nightfall is set down beside them till morning.
         const free = !this.hurt && this.mission === null && !this.errand && !NIGHT_JOBS.includes(this.job);
         const place = evening && free ? seatsAbout(world)[world.villagers.indexOf(this)] : undefined;
@@ -591,12 +592,13 @@ export class Villager {
         return true;
     }
 
-    private wantsCover(conditions: Conditions): boolean {
+    private wantsCover(conditions: Conditions, sleepless: boolean): boolean {
         if (this.hurt > 0) {
             return true;
         }
 
-        return conditions.storm || (conditions.night && !NIGHT_JOBS.includes(this.job));
+        // Nobody sleeps through a trial.
+        return conditions.storm || (!sleepless && conditions.night && !NIGHT_JOBS.includes(this.job));
     }
 
     update(world: World, delta: number) {
@@ -643,7 +645,7 @@ export class Villager {
             return;
         }
 
-        if (this.wantsCover(conditions)) {
+        if (this.wantsCover(conditions, !!world.finale.trial)) {
             this.takeCover(world, delta);
 
             return;

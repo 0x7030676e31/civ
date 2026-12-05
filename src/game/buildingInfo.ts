@@ -286,6 +286,7 @@ export function buildingInfo(world: World, id: number): BuildingInfo | null {
     }
 
     if (type === "campfire") {
+        facts.push(["The hearth", "It cannot be taken down: lose it and all is lost"]);
         facts.push(["Food", `${Math.floor(world.food)}`]);
         facts.push(["Room outside", `${CAMP_PILE} of each goods`]);
     }

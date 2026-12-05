@@ -1,3 +1,6 @@
+import { ENDINGS } from "../../game/score";
+import { readRecords } from "../../game/records";
+import { PastRuns } from "./PastRuns";
 import { spotNear } from "../../chaos/outbreaks";
 import { BREED_IDS, BREEDS } from "../../game/greatBeasts";
 import { useEffect, useState } from "react";
@@ -108,7 +111,13 @@ function Summary({ world }: { world: World }) {
             <dt>Time played</dt>
             <dd className="num">{Math.floor(world.elapsed / 60)} min</dd>
             <dt>Grand Chaos</dt>
-            <dd className="num">{Math.round(snapshot.chaos.clock)}% near</dd>
+            <dd className="num">
+                {snapshot.finale.outcome
+                    ? ENDINGS[snapshot.finale.outcome.ending].name
+                    : snapshot.finale.stage
+                      ? "upon you"
+                      : `${Math.round(snapshot.chaos.clock)}% near`}
+            </dd>
         </dl>
     );
 }
@@ -259,6 +268,9 @@ function GamePage({ world, onSave, onNew, onLoad }: Props) {
             </form>
 
             <span className="note">{note}</span>
+
+            <h3>Past runs</h3>
+            <PastRuns records={readRecords()} />
         </>
     );
 }

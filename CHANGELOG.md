@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.16.0: The Grand Chaos
+
+A run now ends.
+
+- **The finale.** When the chaos clock fills, a day of omens begins, then three trials. You can also call it
+  down from the chaos panel once the clock is half full, for a higher score.
+- **The Turning** suits your land: endless winter, long drought or deluge. Nothing grows and the hearth eats
+  wood.
+- **The Fracture** splits your people. Watch the unrest; wardens, priests and shrines hold it down, and you can
+  share out food or swear an oath on Flux.
+- **The Unmaking** tears rifts open about the hearth. Send people, pay them shut, ward them off, or feed the
+  hearth with Flux.
+- **The hearth.** The campfire has health during the finale, and builders and idle hands mend it. It can no
+  longer be taken down. Lose it, or drop below three people after the grace period, and the run is over.
+- **Endings and score.** Ashes, Remnant or The Edge, with an itemised score, a list of past runs and a way
+  straight into a new world.
+
+Saves from v0.15.1 still load.
+
 ## v0.15.1: Easier handling
 
 - **Sprung pines** can be marked with the clearing tool, and woodcutters take those first

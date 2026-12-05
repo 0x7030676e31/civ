@@ -128,34 +128,36 @@ export function BuildingCard({ world }: { world: World }) {
                         </button>
                     </>
                 ) : null}
-                <Tip
-                    content={
-                        <TipText title={info.razing ? "Keep it" : "Remove"}>
-                            {info.razing
-                                ? "Calls the removal off"
-                                : "Builders take it down. Half of its materials come back"}
-                        </TipText>
-                    }
-                >
-                    <button
-                        className={`btn sm ${info.razing ? "active" : "ghost"}`}
-                        onClick={() => {
-                            const building = world.settlement.buildings.get(info.id);
-
-                            if (!building) {
-                                return;
-                            }
-
-                            const done = info.razing
-                                ? world.keep(building.tx, building.ty)
-                                : world.demolish(building.tx, building.ty);
-
-                            playSfx(done ? "ui-click" : "ui-error");
-                        }}
+                {info.type === "campfire" ? null : (
+                    <Tip
+                        content={
+                            <TipText title={info.razing ? "Keep it" : "Remove"}>
+                                {info.razing
+                                    ? "Calls the removal off"
+                                    : "Builders take it down. Half of its materials come back"}
+                            </TipText>
+                        }
                     >
-                        {info.razing ? "Keep it" : "Remove"}
-                    </button>
-                </Tip>
+                        <button
+                            className={`btn sm ${info.razing ? "active" : "ghost"}`}
+                            onClick={() => {
+                                const building = world.settlement.buildings.get(info.id);
+
+                                if (!building) {
+                                    return;
+                                }
+
+                                const done = info.razing
+                                    ? world.keep(building.tx, building.ty)
+                                    : world.demolish(building.tx, building.ty);
+
+                                playSfx(done ? "ui-click" : "ui-error");
+                            }}
+                        >
+                            {info.razing ? "Keep it" : "Remove"}
+                        </button>
+                    </Tip>
+                )}
             </div>
         </div>
     );

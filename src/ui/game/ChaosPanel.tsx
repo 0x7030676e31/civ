@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { CALL_FROM } from "../../chaos/finale";
 import type { Force } from "../../chaos/pressure";
 import type { World } from "../../settlement/world";
 import { playSfx } from "../lab/audioBridge";
@@ -38,6 +40,44 @@ function Forces({ title, forces, sign }: { title: string; forces: Force[]; sign:
     );
 }
 
+/** Brings the end on before the clock is full. It takes two presses. */
+function CallDown({ world }: { world: World }) {
+    const finale = useGame((state) => state.snapshot?.finale);
+    const [sure, setSure] = useState(false);
+
+    if (!finale || finale.index >= 0) {
+        return null;
+    }
+
+    return (
+        <div className="stack">
+            <button
+                className={`btn sm ${sure ? "primary" : "flux"}`}
+                disabled={!finale.canCall}
+                onPointerLeave={() => setSure(false)}
+                onClick={() => {
+                    if (!sure) {
+                        setSure(true);
+                        playSfx("ui-click");
+
+                        return;
+                    }
+
+                    setSure(false);
+                    playSfx(world.finale.call(world) ? "ui-click" : "ui-error");
+                }}
+            >
+                {sure ? "Press again: there is no taking it back" : "Call down the Grand Chaos"}
+            </button>
+            <span className="dim">
+                {finale.canCall
+                    ? `Facing it now adds ${finale.callBonus} to the score of a run that comes through.`
+                    : `Possible once the clock is ${CALL_FROM}% full and the grace period is over.`}
+            </span>
+        </div>
+    );
+}
+
 export function ChaosPanel({ world, onLook }: { world: World; onLook: (id: number) => void }) {
     const chaos = useGame((state) => state.snapshot?.chaos);
     const heat = useGame((state) => state.heat);
@@ -59,7 +99,7 @@ export function ChaosPanel({ world, onLook }: { world: World; onLook: (id: numbe
                 content={
                     <TipText title="The Grand Chaos">
                         <span>The clock runs faster the wilder things are.</span>
-                        <span>When it fills, the final trials will come. They arrive in a later update.</span>
+                        <span>When it fills, a day of omens begins, then three trials that end the run.</span>
                     </TipText>
                 }
             >
@@ -71,6 +111,8 @@ export function ChaosPanel({ world, onLook }: { world: World; onLook: (id: numbe
                     <i style={{ width: `${chaos.clock}%` }} />
                 </span>
             </Tip>
+
+            <CallDown world={world} />
 
             {chaos.outbreaks.map((outbreak) => (
                 <button

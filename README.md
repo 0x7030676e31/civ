@@ -7,7 +7,7 @@ bun install
 bun run dev            # style lab at http://localhost:5173
 bun run format         # apply code style (Prettier + ESLint)
 bun run lint           # check code style
-bun test               # world generation and settlement rules
+bun run test           # world generation and settlement rules
 bun run build          # typecheck + production build
 bun run export:assets  # sprites/nature PNGs, favicon, SFX WAVs → public/
 bun scripts/preview-world.ts out.png <seed> [size]          # biome overview, 1 px per tile

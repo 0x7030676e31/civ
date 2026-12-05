@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.12.0: Places and seeds
+## v0.12.1: Places and seeds
 
 ### Stores and food
 

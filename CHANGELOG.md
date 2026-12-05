@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.13.5: Which way round
+
+### Art
+
+- Buildings that looked the same turned west or east now carry a **landmark at the end the path comes to**:
+  an antler pole by the hide tent, a hoist at the storehouse, a raised sheaf at the granary, a banner before
+  the temple, a pennant by the thatched hut, a rune stone at the flux altar, a prayer cloth on the shrine and
+  a carved beast-head post before the Great Hall
+- The gilded beams of the Great Hall no longer run off the edge of its picture
+
+Saves from v0.13.4 still load.
+
 ## v0.13.4: Squarer when turned
 
 ### Building

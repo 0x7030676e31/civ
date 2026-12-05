@@ -282,8 +282,8 @@ export function greatHall(done: number, view: View = "s"): KeyGrid[] {
             }
 
             sideRidgeRoof(painter, 1, eave, 62, 32, THATCH);
-            horns(painter, 5, eave - 22);
-            horns(painter, 59, eave - 22);
+            horns(painter, 6, eave - 22);
+            horns(painter, 58, eave - 22);
 
             // The smoke hole, with a little roof of its own.
             if (view === "n") {
@@ -339,6 +339,73 @@ export function greatHall(done: number, view: View = "s"): KeyGrid[] {
 /** Lays rising smoke over frames that already move. */
 function smoking(frames: KeyGrid[], x: number, y: number): KeyGrid[] {
     return frames.map((frame, index) => withSmoke(frame, x, y, frames.length)[index]!);
+}
+
+/**
+ * A carved post before the end of the hall its doors are on, bearing the head
+ * of a beast that looks out along the path.
+ */
+function beastPost(painter: Painter, foot: number) {
+    painter.rect(2, foot - 32, 4, 35, "B");
+    painter.rect(2, foot - 32, 2, 35, "n");
+
+    // Rings of carving, painted as the banners are.
+    for (const [up, key] of [
+        [27, "R"],
+        [18, "u"],
+        [9, "R"],
+    ] as const) {
+        painter.rect(2, foot - up, 4, 3, key);
+        painter.set(3, foot - up + 1, "Y");
+        painter.rect(2, foot - up + 3, 4, 1, "b");
+    }
+
+    // The neck sweeps up and back, its mane cut in notches.
+    painter.polygon(
+        [
+            [2, foot - 31],
+            [6, foot - 31],
+            [9, foot - 37],
+            [7, foot - 42],
+            [3, foot - 39],
+        ],
+        "n",
+    );
+
+    for (const [x, up] of [
+        [7, 34],
+        [8, 37],
+        [7, 40],
+    ] as const) {
+        painter.rect(x, foot - up, 2, 1, "B");
+    }
+
+    // The head: brow and long snout above, the jaw dropped open beneath.
+    painter.polygon(
+        [
+            [-2, foot - 41],
+            [2, foot - 44],
+            [7, foot - 44],
+            [8, foot - 40],
+            [3, foot - 39],
+            [-2, foot - 39],
+        ],
+        "N",
+    );
+    painter.rect(-1, foot - 38, 5, 1, "r");
+    painter.rect(0, foot - 37, 5, 2, "n");
+    painter.set(0, foot - 39, "c");
+    painter.set(-2, foot - 41, "B");
+    painter.rect(2, foot - 42, 2, 1, "k");
+    painter.set(3, foot - 42, "E");
+    painter.rect(1, foot - 43, 4, 1, "s");
+    // Its crest and ear, tipped with gilt like the horns of the roof.
+    painter.line(5, foot - 44, 8, foot - 48, "B", 2);
+    painter.rect(8, foot - 49, 2, 2, "Y");
+    painter.line(3, foot - 44, 3, foot - 47, "n");
+    painter.set(3, foot - 48, "Y");
+    // A footing stone.
+    painter.ball(4, foot + 3, 4, 2.4, ["g", "G", "w"]);
 }
 
 /** The hall end on: its gable towards us and the long roof running back. */
@@ -402,6 +469,19 @@ function hallEnd(done: number): KeyGrid[] {
         }
 
         painter.outline("k");
+
+        if (done === 3) {
+            const post = new Painter(48, 92, 3);
+
+            beastPost(post, foot);
+            post.outline("k");
+            post.grid.pixels.forEach((key, index) => {
+                if (key) {
+                    painter.grid.pixels[index] = key;
+                }
+            });
+        }
+
         painter.shadow(27, foot + 6, 24, 4);
 
         return painter.grid;

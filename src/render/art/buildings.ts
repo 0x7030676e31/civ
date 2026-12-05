@@ -1,6 +1,7 @@
 import { createRng } from "../../core/rng";
 import type { PaletteKey } from "../../content/palette";
 import type { KeyGrid } from "../pixels";
+import { antlerPole, hoist, pennant, sheaf, standard } from "./landmarks";
 import { Painter } from "./painter";
 
 // ───────────────────────── shared parts ─────────────────────────
@@ -435,6 +436,11 @@ export function roundHut(): KeyGrid[] {
     cone(painter, 23, 18, radius + 4, 17, ["n", "N", "s"]);
     painter.rect(22, -1, 2, 5, "B");
     painter.rect(26, 1, 1, 4, "b");
+
+    if (aside) {
+        pennant(painter, 5, 39);
+    }
+
     painter.outline("k");
     painter.shadow(28, 39, radius + 4, 3.5);
 
@@ -583,6 +589,14 @@ export function fluxAltar(): KeyGrid[] {
             "M",
         );
         painter.set(21, 8 + hover, "W");
+
+        if (aside) {
+            // A tall rune stone stands before it on the side the path comes from.
+            post(painter, -1, 43, 7, 27, STONE, "w", 2);
+            painter.rect(2, 22, 1, 7, frame < 4 ? "M" : "m");
+            painter.rect(1, 24, 3, 1, "m");
+        }
+
         painter.outline("k");
 
         for (let shard = 0; shard < 3; shard++) {
@@ -974,6 +988,8 @@ interface Side {
     height: number;
     /** What marks the building out, drawn over its near wall. */
     extra?: (painter: Painter, width: number, bottom: number, eave: number) => void;
+    /** What stands or hangs at its western end, where the path comes to it. */
+    mark?: (painter: Painter, bottom: number, eave: number) => void;
 }
 
 export const THATCH: RoofColours = { dark: "n", mid: "N", light: "s" };
@@ -981,6 +997,7 @@ const DARK_THATCH: RoofColours = { dark: "b", mid: "B", light: "n" };
 
 const SIDES: Record<string, Side> = {
     storehouse: {
+        mark: (painter, _, eave) => hoist(painter, 2, eave + 1),
         shows: "slope",
         wall: TIMBER,
         roof: DARK_THATCH,
@@ -995,6 +1012,7 @@ const SIDES: Record<string, Side> = {
         },
     },
     temple: {
+        mark: (painter, bottom) => standard(painter, 0, bottom),
         shows: "slope",
         wall: { face: "K", line: "g", shade: "g" },
         roof: TILES,
@@ -1014,6 +1032,7 @@ const SIDES: Record<string, Side> = {
         },
     },
     granary: {
+        mark: (painter, bottom) => sheaf(painter, -2, bottom),
         shows: "slope",
         wall: { face: "N", line: "n", shade: "n" },
         roof: THATCH,
@@ -1098,6 +1117,7 @@ export function sideOn(id: string): KeyGrid[] {
     }
 
     side.extra?.(painter, width, bottom, eave);
+    side.mark?.(painter, bottom, eave);
     painter.outline("k");
     painter.shadow(width / 2 + 4, bottom + 1, width / 2 + 3, 3);
 
@@ -1174,6 +1194,7 @@ function tentSide(): KeyGrid[] {
         painter.line(x, ridge - 1, x + 3 * lean, ridge - 8, "b");
     }
 
+    antlerPole(painter, -1, bottom);
     painter.outline("k");
     painter.shadow(width / 2 + 4, bottom + 1, width / 2 + 3, 3);
 
@@ -1240,6 +1261,11 @@ export function shrineSide(): KeyGrid[] {
         painter.rect(9, 25, 2, 2, "E");
         painter.set(9, frame % 2 === 0 ? 24 : 23, "Y");
         sideRidgeRoof(painter, 2, 13, 20, 11, TILES);
+        // A prayer cloth hangs from the western eave.
+        painter.rect(0, 14, 4, 12, "u");
+        painter.rect(1, 17, 2, 3, "Y");
+        painter.rect(0, 26, 1, 2, "u");
+        painter.rect(3, 26, 1, 2, "u");
         painter.outline("k");
         painter.shadow(14, 32, 10, 3);
 

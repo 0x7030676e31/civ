@@ -1,5 +1,6 @@
 import { DAY_SECONDS, Sky } from "../atmosphere/sky";
 import { Chaos, type ChaosData } from "../chaos/chaos";
+import { SKILL, within } from "../chaos/outbreaks";
 import { createRng, type Rng } from "../core/rng";
 import { isTree } from "../world/vegetation";
 import { getSpriteDef } from "../render/sprites";
@@ -28,7 +29,8 @@ import { Settlement, type Building, type SettlementData, type Site } from "./set
 import { TerrainMap } from "./terrainMap";
 import { tileKey, type Tile, type TileArea } from "./tiles";
 import { findSite, foundVillage, siteClearing } from "./village";
-import { spawnCreatures, type Creature } from "./wildlife";
+import { Beasts } from "./beasts";
+import { Wildlife, type BeastData, type Creature, type Surroundings } from "./wildlife";
 import { razeWork } from "./work";
 
 /** Food each person eats in a day. */
@@ -69,6 +71,8 @@ export interface Message {
     tone: "good" | "bad" | "plain";
     /** Seconds since the founding. */
     at: number;
+    /** The outbreak it tells of, which clicking it shows. */
+    outbreak?: number;
 }
 
 export interface VillagerData {
@@ -91,6 +95,8 @@ export interface WorldData {
     view: { x: number; y: number; zoom: number } | null;
     chaos?: ChaosData;
     era?: number;
+    beasts?: BeastData[];
+    beastSeen?: boolean;
 }
 
 /**
@@ -106,7 +112,10 @@ export class World {
     readonly rng: Rng;
     readonly stock: Stock = emptyStock();
     villagers: Villager[] = [];
-    readonly creatures: Creature[];
+    readonly wildlife: Wildlife;
+    readonly beasts = new Beasts();
+    /** What the camera is looking at: the wild is brought to life around it. */
+    focus: Tile;
     readonly fish: Fish[];
     readonly chaos = new Chaos();
     /** What the sky is doing to life in the world right now. */
@@ -158,7 +167,9 @@ export class World {
             this.survey(64);
         }
 
-        this.creatures = spawnCreatures(this.settlement, this.site, this.rng);
+        this.focus = this.site;
+        this.wildlife = new Wildlife(this.gen.seed, this.settlement, this.site, saved?.beasts);
+        this.beasts.seen = saved?.beastSeen ?? false;
         this.fish = spawnFish(this.terrain, this.site, this.rng);
 
         if (saved?.chaos) {
@@ -232,6 +243,8 @@ export class World {
             view: this.view,
             chaos: this.chaos.toData(),
             era: this.era,
+            beasts: this.wildlife.toData(),
+            beastSeen: this.beasts.seen,
         });
     }
 
@@ -247,8 +260,12 @@ export class World {
         return Math.max(0, GRACE_DAYS - this.day + 1);
     }
 
-    log(text: string, tone: Message["tone"] = "plain") {
-        this.messages.push({ id: this.nextMessage++, text, tone, at: this.elapsed });
+    get creatures(): Creature[] {
+        return this.wildlife.creatures;
+    }
+
+    log(text: string, tone: Message["tone"] = "plain", outbreak?: number) {
+        this.messages.push({ id: this.nextMessage++, text, tone, at: this.elapsed, outbreak });
         this.messages = this.messages.slice(-12);
     }
 
@@ -713,6 +730,45 @@ export class World {
         }
     }
 
+    // ───────────── seeing to outbreaks ─────────────
+
+    /** Those who could still be sent to an outbreak, best suited and nearest first. */
+    helpersFor(id: number): Villager[] {
+        const outbreak = this.chaos.outbreaks.find(id);
+
+        if (!outbreak) {
+            return [];
+        }
+
+        const worth = (villager: Villager) => {
+            const { tx, ty } = villager.walker.tile;
+
+            return (SKILL[villager.job] ?? 0) * 100 - Math.hypot(tx - outbreak.tx, ty - outbreak.ty);
+        };
+
+        return this.villagers
+            .filter((villager) => SKILL[villager.job] && villager.mission === null && !villager.hurt)
+            .sort((a, b) => worth(b) - worth(a));
+    }
+
+    /** Sends one more person to contain an outbreak. */
+    dispatch(id: number): boolean {
+        const [chosen] = this.helpersFor(id);
+
+        chosen?.send(id);
+
+        return chosen !== undefined;
+    }
+
+    /** Calls one person back from an outbreak. */
+    recall(id: number): boolean {
+        const helper = this.villagers.filter((villager) => villager.mission === id).at(-1);
+
+        helper?.send(null);
+
+        return helper !== undefined;
+    }
+
     // ───────────── misfortune and fortune ─────────────
 
     get food(): number {
@@ -812,21 +868,14 @@ export class World {
     update(delta: number) {
         this.elapsed += delta;
         this.survey(SURVEY_PER_STEP);
-        this.sky.update(delta, this.season);
+        this.sky.update(delta, this.season, this.chaos.level);
         this.conditions = conditionsOf(this.sky);
 
         for (const villager of this.villagers) {
             villager.update(this, delta);
         }
 
-        for (const creature of this.creatures) {
-            if (!creature.deadUntil) {
-                creature.update(this.settlement, this.conditions, delta);
-            } else if (creature.deadUntil <= this.elapsed) {
-                creature.revive();
-            }
-        }
-
+        this.updateWildlife(delta);
         this.updateFish(delta);
         this.chaos.update(this, delta);
         this.eat(delta);
@@ -839,6 +888,29 @@ export class World {
             this.tick = 0;
             this.settlement.regrow(this.elapsed);
         }
+    }
+
+    private updateWildlife(delta: number) {
+        this.wildlife.update(this.focus, this.elapsed);
+
+        const around: Surroundings = {
+            settlement: this.settlement,
+            conditions: this.conditions,
+            hour: this.sky.hour,
+            people: this.villagers.filter((villager) => !villager.indoors).map(({ walker }) => walker.tile),
+            beasts: this.wildlife.beasts.map(({ walker }) => walker.tile),
+            camp: this.site,
+        };
+
+        for (const creature of this.creatures) {
+            if (!creature.deadUntil) {
+                creature.update(around, delta);
+            } else if (creature.deadUntil <= this.elapsed) {
+                creature.revive();
+            }
+        }
+
+        this.beasts.update(this, delta);
     }
 
     private updateFish(delta: number) {
@@ -909,13 +981,19 @@ export class World {
         const rate = { spring: 0.5, summer: 0.65, autumn: 0.4, winter: 0 }[this.season];
         const rained = this.sky.now.rain > 0.3 ? 1.5 : 1;
         const battered = this.conditions.storm && !inGrace(this.elapsed) ? 0.4 : 0;
+        const choked = this.conditions.ash ? 0.5 : 1;
+        const blighted = this.chaos.outbreaks.active.filter((entry) => entry.kind === "blight");
 
-        for (const { crop } of this.settlement.finished("crop-plot")) {
+        for (const plot of this.settlement.finished("crop-plot")) {
+            const { crop } = plot;
+
             if (!crop || crop.loads > 0) {
                 continue;
             }
 
-            const change = ((battered ? -battered : rate * rained) * delta) / DAY_SECONDS;
+            const rotting = blighted.some((entry) => within(entry, plot.tx + 1, plot.ty));
+            const growth = rotting ? -0.4 : battered ? -battered : rate * rained * choked;
+            const change = (growth * delta) / DAY_SECONDS;
 
             crop.growth = Math.max(0, crop.growth + change);
 

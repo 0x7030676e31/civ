@@ -141,14 +141,21 @@ Spring / summer / autumn / winter, with biome-specific weather (blizzards, monso
 - **Removal is ordered work too:** builders take buildings down (half the building work) and take up paving.
   Orders not yet begun are just cancelled.
 
-### 3.9 Planned next (decided)
-1. **Living chaos:** local outbreaks (such as leaking Flux) with a notification instead of a pausing choice,
-   answered by paying or by sending people; ignored ones spread. Chaos shows in weather and land; marked
-   animals behave eerily, the first encounter above all. Animals live across the whole map and differ in
-   behaviour (night sleep, herds, preferred land).
-2. **Slower, richer ages:** a research tree per era, era needs, ruins in the wild with small rewards and an
-   artifact required to advance, an era monument, an advancing animation, and buildings that rotate to face
-   any of four ways.
+### 3.9 Living chaos (decided and built)
+- **Outbreaks** replace pausing choices: Flux leak, blight, whispers, ember rift (plus visiting strangers).
+  They ripen in about a day and a quarter. Paying ends one at once; sending people is slower and rewarding.
+- **Marked beasts** are never announced; the first appears by the fourth day. They stand still and watch,
+  creep towards camp, and after the grace period savage kinds attack the unwary while others trample crops.
+  Hunters and wardens bring them down for Flux.
+- **Unnatural weather** from about 38% chaos: violet storm (outbreaks twice as often), ashfall (crops half
+  speed, slower walking), Flux mist (more Flux, animals turn faster).
+- **Wildlife** is grown per 22-tile cell from the seed around camp and view; species differ in sleep, herd
+  size, habitat and shyness (`src/settlement/wildlife.ts`).
+
+### 3.10 Planned next (decided)
+**Slower, richer ages:** a research tree per era, era needs, ruins in the wild with small rewards and an
+artifact required to advance, an era monument, an advancing animation, and buildings that rotate to face any
+of four ways.
 
 ## 4. Eras
 
@@ -291,7 +298,7 @@ The visuals escalate too. Calm palette in I–II, small shifts in III–V, disto
 ### 5.5 First version (decided and built)
 - **A balance to steer:** Stagnation below 20% (no knowledge), Flow to 60% (most knowledge), Turmoil to 85%, then Collapse.
 - **One meter plus local heat** in 8×8 tile districts; troubles favour hot ones.
-- **Events mix:** small ones simply happen; big ones pause the game with a choice.
+- **Events mix:** small ones simply happen; bigger ones break out at a place (see 3.9).
 - **Real losses** after the grace period: fire destroys, people are injured, and a second injury before healing kills.
 - The level drifts towards a target set by `src/chaos/pressure.ts`; events push it for a while. Numbers live in `src/chaos/`.
 - The Grand Chaos clock advances 3.5–8.5% a day. **The trials are not built yet.** Era-specific phases (5.4) come with eras.

@@ -288,7 +288,10 @@ describe("weather and night", () => {
         expect(indoors(village)).toBeGreaterThanOrEqual(6);
         expect(village.villagers[0]!.indoors).toBeNull();
         expect(
-            village.creatures.every((creature) => creature.resting === (creature.species !== "wolf")),
+            village.creatures
+                .filter((creature) => ["sheep", "chicken", "deer"].includes(creature.species))
+                .filter((creature) => !creature.marked)
+                .every((creature) => creature.resting),
         ).toBe(true);
     });
 

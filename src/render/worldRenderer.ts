@@ -1,6 +1,7 @@
 import { Container, Graphics, Sprite, type Application } from "pixi.js";
 import type { TimeMode, WeatherMode } from "../atmosphere/sky";
 import { DISTRICT } from "../chaos/heat";
+import { reachOf } from "../chaos/outbreaks";
 import type { Season } from "../content/palette";
 import { saveGame, type World } from "../settlement/world";
 import { tileOf, type Tile, type TileArea } from "../settlement/tiles";
@@ -35,6 +36,8 @@ export interface RenderSettings {
     selected: number | null;
     /** The building being looked at, which is outlined. */
     building: number | null;
+    /** The outbreak being looked at, whose reach is drawn. */
+    outbreak: number | null;
     follow: boolean;
     /** Whether districts are tinted by their chaos. */
     heat: boolean;
@@ -291,6 +294,29 @@ export class WorldRenderer {
         return best?.id ?? null;
     }
 
+    /** The outbreak whose heart lies under a point of the view. */
+    outbreakAt(viewX: number, viewY: number): number | null {
+        const { x, y, zoom } = this.camera;
+        const worldX = x + (viewX - this.host.clientWidth / 2) / zoom;
+        const worldY = y + (viewY - this.host.clientHeight / 2) / zoom;
+        const found = this.world.chaos.outbreaks.list.find((outbreak) => {
+            const centreX = (outbreak.tx + 0.5) * TILE;
+            const centreY = (outbreak.ty + 0.5) * TILE - this.groundLift(centreX, outbreak.ty * TILE) - 8;
+
+            return Math.hypot(worldX - centreX, worldY - centreY) < 26;
+        });
+
+        return found?.id ?? null;
+    }
+
+    lookAtOutbreak(id: number) {
+        const outbreak = this.world.chaos.outbreaks.find(id);
+
+        if (outbreak) {
+            this.camera.follow((outbreak.tx + 0.5) * TILE, (outbreak.ty + 0.5) * TILE);
+        }
+    }
+
     /** The building whose picture, or ground, lies under a point of the view. */
     buildingAt(viewX: number, viewY: number): number | null {
         const { x, y, zoom } = this.camera;
@@ -325,8 +351,10 @@ export class WorldRenderer {
     }
 
     private advance(delta: number) {
-        // A waiting choice stops time.
-        const speed = this.world.chaos.pending ? 0 : this.settings.speed;
+        const { speed } = this.settings;
+
+        // The wild comes alive around whatever is being looked at.
+        this.world.focus = tileOf(this.camera.x, this.camera.y);
 
         for (let left = delta * speed; left > 0; left -= STEP) {
             this.world.update(Math.min(STEP, left));
@@ -768,6 +796,19 @@ export class WorldRenderer {
 
         for (const key of settlement.marked) {
             tile(key, 0xe27c40, 0.14);
+        }
+
+        const trouble =
+            this.settings.outbreak === null
+                ? undefined
+                : this.world.chaos.outbreaks.find(this.settings.outbreak);
+
+        if (trouble) {
+            const x = (trouble.tx + 0.5) * TILE;
+            const y = (trouble.ty + 0.5) * TILE - this.groundLift(x, trouble.ty * TILE);
+
+            marks.ellipse(x, y, reachOf(trouble) * TILE, reachOf(trouble) * TILE * 0.8);
+            marks.stroke({ color: 0xff7ac8, alpha: 0.75, width: 1.5 });
         }
 
         const looked =

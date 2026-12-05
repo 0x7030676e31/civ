@@ -12,7 +12,18 @@ import { clearSlot, describeSave, downloadSave, parseSave, readSlot, SLOTS, writ
 
 const SEASON_CHOICES: (Season | "auto")[] = ["auto", ...SEASONS];
 const TIMES: TimeMode[] = ["cycle", "dawn", "noon", "dusk", "night"];
-const WEATHERS: WeatherMode[] = ["auto", "clear", "cloudy", "rain", "storm", "snow", "fog"];
+const WEATHERS: WeatherMode[] = [
+    "auto",
+    "clear",
+    "cloudy",
+    "rain",
+    "storm",
+    "snow",
+    "fog",
+    "violet-storm",
+    "ashfall",
+    "flux-mist",
+];
 const QUALITIES: Quality[] = ["auto", "high", "low"];
 
 const CONTROLS: [string, string][] = [
@@ -304,7 +315,8 @@ function SettingsPage() {
 }
 
 /** Overrides for trying out the looks without waiting for them. */
-function TestingPage() {
+function TestingPage({ world }: { world: World }) {
+    const [note, setNote] = useState("");
     const chaos = useLab((state) => state.chaos);
     const season = useLab((state) => state.season);
     const time = useLab((state) => state.time);
@@ -332,6 +344,48 @@ function TestingPage() {
                 value={chaos ?? 0}
                 onChange={(next) => set({ chaos: next })}
             />
+            <span className="dim">These change the running game.</span>
+            <div className="row">
+                <button
+                    className="btn sm"
+                    onClick={() => {
+                        const kinds = ["leak", "blight", "whispers", "embers"] as const;
+                        const started = world.chaos.outbreaks.start(
+                            world,
+                            kinds[Math.floor(Math.random() * 4)]!,
+                        );
+
+                        setNote(started ? "Something has broken out." : "No room for an outbreak.");
+                    }}
+                >
+                    Break something out
+                </button>
+                <button
+                    className="btn sm"
+                    onClick={() => {
+                        const wild = world.creatures.find(
+                            (creature) =>
+                                !creature.marked &&
+                                creature.species !== "chicken" &&
+                                Math.hypot(
+                                    creature.walker.tile.tx - world.site.tx,
+                                    creature.walker.tile.ty - world.site.ty,
+                                ) < 30,
+                        );
+
+                        if (wild) {
+                            world.wildlife.mark(wild);
+                            setNote(`A ${wild.species} within 30 tiles of camp has changed.`);
+                        } else {
+                            setNote("No wild animal is near the camp.");
+                        }
+                    }}
+                >
+                    Turn an animal
+                </button>
+            </div>
+            {note ? <span className="note">{note}</span> : null}
+
             <div className="row">
                 <button className="btn sm ghost" onClick={() => set({ chaos: null })}>
                     Follow the game
@@ -377,7 +431,7 @@ export function MenuPanel(props: Props) {
                         ))}
                     </dl>
                 ) : null}
-                {page === "Testing" ? <TestingPage /> : null}
+                {page === "Testing" ? <TestingPage world={props.world} /> : null}
             </div>
         </Modal>
     );

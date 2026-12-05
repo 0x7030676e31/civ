@@ -3,7 +3,7 @@ import { JOB_ERA, JOB_HINTS, JOB_NAMES, JOBS, type Job } from "../../game/jobs";
 import type { World } from "../../settlement/world";
 import { SpriteCanvas } from "../SpriteCanvas";
 import { playSfx } from "../lab/audioBridge";
-import { useGame } from "./gameStore";
+import { inspect, useGame } from "./gameStore";
 import { Tip, TipText } from "./Tooltip";
 
 /** How many people work each job. Workers move to and from the unassigned. */
@@ -67,7 +67,6 @@ function Jobs({ world }: { world: World }) {
 export function PeoplePanel({ world, onLook }: { world: World; onLook: (id: number) => void }) {
     const villagers = useGame((state) => state.snapshot?.villagers);
     const selected = useGame((state) => state.selected);
-    const set = useGame((state) => state.set);
 
     return (
         <div className="panel drop people-panel">
@@ -79,7 +78,7 @@ export function PeoplePanel({ world, onLook }: { world: World; onLook: (id: numb
                         key={villager.id}
                         className={`villager ${villager.id === selected ? "active" : ""}`}
                         onClick={() => {
-                            set({ selected: villager.id, building: null, follow: false });
+                            inspect({ selected: villager.id });
                             onLook(villager.id);
                         }}
                     >

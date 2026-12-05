@@ -19,7 +19,12 @@ describe("sprite frames", () => {
     test("no animation of a person or animal is cut off by its canvas", () => {
         const cropped: string[] = [];
         const subjects = [
-            ...ANIMAL_SPRITES.map((sprite) => ({ id: sprite.id, variant: undefined as string | undefined })),
+            ...ANIMAL_SPRITES.flatMap((sprite) =>
+                [undefined, "marked"].map((variant) => ({
+                    id: sprite.id,
+                    variant: variant as string | undefined,
+                })),
+            ),
             ...UNIT_SPRITES.flatMap((sprite) =>
                 Object.keys(ROLES).map((variant) => ({ id: sprite.id, variant })),
             ),

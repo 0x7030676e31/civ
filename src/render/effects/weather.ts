@@ -20,6 +20,16 @@ export interface Frame {
 
 const wrap = (value: number, size: number) => ((value % size) + size) % size;
 
+/** A colour part of the way from one to another. */
+function mix(from: number, to: number, amount: number): number {
+    return [16, 8, 0].reduce((result, shift) => {
+        const a = (from >> shift) & 255;
+        const b = (to >> shift) & 255;
+
+        return result | (Math.round(a + (b - a) * Math.min(1, Math.max(0, amount))) << shift);
+    }, 0);
+}
+
 /**
  * Calls back for particles fixed to a grid over the world, covering the view. A
  * particle keeps its place in the world however the camera moves or zooms.
@@ -118,6 +128,7 @@ export class WeatherEffects {
         this.fog.tilePosition.set((time * 8 - left) * zoom, -top * zoom);
         this.fog.alpha = fog * (0.25 + sky.sunlight * 0.45);
         this.fog.visible = fog > 0.02;
+        this.fog.tint = mix(0xd8e2ea, 0xb878d8, sky.now.violet);
         this.shade.visible = detail.cloudShadows && this.shade.alpha > 0.02;
     }
 
@@ -135,7 +146,7 @@ export class WeatherEffects {
             drop.position.set((x - left) * zoom, (originY + wrap(fall, cell) - top) * zoom);
             drop.rotation = -slant;
             drop.scale.set(zoom * 0.65);
-            drop.tint = 0xbfd8f0;
+            drop.tint = mix(0xbfd8f0, 0xe090ff, sky.now.violet);
             drop.alpha = 0.3 + roll(4) * 0.35;
         });
 
@@ -150,7 +161,7 @@ export class WeatherEffects {
                 (originY + hash01(round, 2, roll(7) * 1e6) * cell - top) * zoom,
             );
             splash.scale.set(zoom * (0.4 + (life - round) * 0.8), zoom * 0.45);
-            splash.tint = 0xcfe6f6;
+            splash.tint = mix(0xcfe6f6, 0xe8a8ff, sky.now.violet);
             splash.alpha = 0.5 * (1 - (life - round));
         });
 
@@ -162,9 +173,13 @@ export class WeatherEffects {
         const { zoom, left, top, time } = frame;
         const cell = 96;
 
-        overWorld(frame, cell, sky.now.snow * 8, (roll, originX, originY) => {
+        const { snow, ash } = sky.now;
+
+        // Ash falls like snow, only slower, dirtier and with the odd ember in it.
+        overWorld(frame, cell, (snow + ash) * 8, (roll, originX, originY) => {
+            const ashen = roll(7) * (snow + ash) < ash;
             const depth = 0.5 + roll(1) * 0.8;
-            const fall = roll(2) * cell + time * 24 * depth;
+            const fall = roll(2) * cell + time * (ashen ? 15 : 24) * depth;
             const sway = Math.sin(time * (0.5 + depth * 0.6) + roll(5) * 7) * 7;
             const x = originX + wrap(roll(3) * cell + sway + sky.blown * 38 * depth, cell);
             const flake = this.flakes.next();
@@ -172,6 +187,7 @@ export class WeatherEffects {
             flake.position.set((x - left) * zoom, (originY + wrap(fall, cell) - top) * zoom);
             flake.scale.set(depth * zoom * 0.55);
             flake.alpha = 0.55 + depth * 0.3;
+            flake.tint = !ashen ? 0xffffff : roll(8) > 0.94 ? 0xff9a50 : 0x5d5463;
         });
 
         this.flakes.finish();
@@ -210,8 +226,11 @@ export class WeatherEffects {
         const { zoom, left, top, time, season } = frame;
         const warm = season === "summer" || season === "spring";
         const dark = Math.max(0, 1 - sky.sunlight * 2) * (1 - sky.now.rain);
+        const motes = sky.now.violet;
+        const flies = warm && dark > 0.05 ? 1.1 : 0;
 
-        overWorld(frame, 150, warm && dark > 0.05 ? 1.1 : 0, (roll, originX, originY) => {
+        // Flux in the air shows as drifting violet motes, by day as well as night.
+        overWorld(frame, 150, Math.max(flies, motes * 2.2), (roll, originX, originY) => {
             const phase = roll(3) * 40;
             const x = originX + roll(1) * 150 + Math.sin(time * 0.35 + phase) * 18;
             const y = originY + roll(2) * 150 + Math.cos(time * 0.27 + phase * 3) * 13;
@@ -219,9 +238,11 @@ export class WeatherEffects {
 
             fly.position.set((x - left) * zoom, (y - top) * zoom);
             fly.scale.set((zoom * 7) / 64);
-            fly.tint = 0xe8ff8a;
+            const flux = roll(4) < motes;
+
+            fly.tint = flux ? 0xe86ad8 : 0xe8ff8a;
             fly.blendMode = "add";
-            fly.alpha = dark * Math.max(0, Math.sin(time * 1.1 + phase * 5)) ** 2;
+            fly.alpha = (flux ? 0.85 : flies ? dark : 0) * Math.max(0, Math.sin(time * 1.1 + phase * 5)) ** 2;
         });
 
         this.fireflies.finish();

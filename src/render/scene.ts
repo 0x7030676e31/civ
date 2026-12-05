@@ -1,10 +1,13 @@
+import { reachOf } from "../chaos/outbreaks";
 import type { Season } from "../content/palette";
+import { hash01 } from "../core/rng";
 import type { Resource } from "../game/resources";
 import type { Building } from "../settlement/settlement";
 import { isFrozen, LEAP_HEIGHT, RIPPLE_SECONDS, SPLASH_SECONDS, type Fish } from "../settlement/fish";
 import type { World } from "../settlement/world";
 import { TILE } from "../world/worldgen";
 import { animationFrames, frameAt, gridToCanvas } from "./canvasSprites";
+import { heartFrames, sproutGrid } from "./art/chaosArt";
 import { scaffold } from "./art/buildings";
 import { blazeFrames, bundleGrid } from "./art/goods";
 import { parseGrid } from "./pixels";
@@ -231,24 +234,187 @@ function addPeople(scene: Scene, world: World, time: number, selected: number | 
             });
         }
     }
+}
 
+function addCreatures(scene: Scene, world: World, time: number) {
     for (const creature of world.creatures) {
-        const { walker, species, phase } = creature;
+        const { walker, species, phase, marked, resting } = creature;
 
         if (creature.deadUntil) {
             continue;
         }
 
-        const moving = walker.moving;
+        const variant = marked ? "marked" : undefined;
+        const asleep = resting && !walker.moving;
+        let image: HTMLCanvasElement;
+
+        if (walker.moving) {
+            image = frameAt(species, walker.gait, { animation: "walk", variant });
+        } else if (marked) {
+            // Utterly still: no breathing, no grazing.
+            image = animationFrames(species, "idle", variant)[0]!;
+        } else {
+            image = frameAt(species, time, {
+                animation: asleep ? "sleep" : "idle",
+                phase,
+                speed: asleep ? 0.15 : 0.3,
+            });
+        }
+
+        scene.ground.push({ image, x: walker.x, footY: walker.y + 3, flip: walker.flipX });
+
+        // Only now and then does a sleeper give itself away.
+        if (asleep && !world.conditions.storm) {
+            const drift = (time * 0.3 + phase) % 3;
+
+            if (drift < 1) {
+                scene.air.push({
+                    image: snoreMarker(),
+                    x: walker.x + 5 + drift * 7,
+                    footY: walker.y + 3,
+                    altitude: 14 + drift * 14,
+                    opacity: Math.sin(drift * Math.PI) * 0.8,
+                });
+            }
+        }
+    }
+}
+
+const STAIN_COLOURS: Record<string, [number, number, number]> = {
+    leak: [123, 52, 148],
+    blight: [74, 66, 70],
+    embers: [150, 62, 36],
+    whispers: [70, 96, 130],
+};
+
+const stains = new Map<string, HTMLCanvasElement>();
+
+/** A ragged, dithered patch of discoloured ground, roughly `radius` tiles out. */
+function stainImage(kind: string, radius: number) {
+    const size = Math.max(1, Math.round(radius * 2));
+    const key = `${kind}:${size}`;
+    let image = stains.get(key);
+
+    if (!image) {
+        const width = size * (TILE / 2) * 2;
+        const height = Math.round(width * 0.8);
+        const [r, g, b] = STAIN_COLOURS[kind]!;
+
+        image = document.createElement("canvas");
+        image.width = width;
+        image.height = height;
+
+        const context = image.getContext("2d")!;
+
+        for (let y = 0; y < height; y += 2) {
+            for (let x = 0; x < width; x += 2) {
+                const away = Math.hypot((x - width / 2) / (width / 2), (y - height / 2) / (height / 2));
+                const ragged = away + (hash01(x >> 3, y >> 3, size) - 0.5) * 0.45;
+
+                if (ragged < 1 && hash01(x, y, 5) > ragged * 0.75) {
+                    context.fillStyle = `rgba(${r},${g},${b},${(1 - ragged) * 0.75})`;
+                    context.fillRect(x, y, 2, 2);
+                }
+            }
+        }
+
+        stains.set(key, image);
+    }
+
+    return image;
+}
+
+const hearts = new Map<string, HTMLCanvasElement[]>();
+const sprouts = new Map<string, HTMLCanvasElement>();
+
+function addStain(scene: Scene, kind: string, tx: number, ty: number, radius: number, opacity: number) {
+    const image = stainImage(kind, radius);
+
+    scene.water.push({
+        image,
+        x: (tx + 0.5) * TILE,
+        footY: (ty + 0.5) * TILE + image.height / 2 - 3,
+        opacity,
+    });
+}
+
+/** What chaos has broken out where: stained ground, things sprouting from it and its heart. */
+function addOutbreaks(scene: Scene, world: World, time: number) {
+    for (const stain of world.chaos.outbreaks.stains) {
+        const left = (stain.until - world.elapsed) / (stain.until - stain.from);
+
+        addStain(scene, stain.kind, stain.tx, stain.ty, stain.radius, Math.max(0, left) * 0.8);
+    }
+
+    for (const outbreak of world.chaos.outbreaks.list) {
+        const { kind, tx, ty, strength, id } = outbreak;
+        const x = (tx + 0.5) * TILE;
+        const y = (ty + 0.5) * TILE;
+        const alert = {
+            image: frameAt("icon-alert", 0),
+            x,
+            footY: y + 6,
+            altitude: 36 + Math.sin(time * 3 + id) * 2,
+        };
+
+        scene.air.push(alert);
+
+        if (kind === "strangers") {
+            for (const side of [-1, 1]) {
+                scene.ground.push({
+                    image: frameAt("citizen", time, {
+                        variant: side < 0 ? "idle" : "hunter",
+                        animation: "idle-down",
+                        phase: side + 2,
+                        speed: 0.3,
+                    }),
+                    x: x + side * 7,
+                    footY: y + 5 + side,
+                });
+            }
+
+            continue;
+        }
+
+        const radius = reachOf(outbreak);
+
+        addStain(scene, kind, tx, ty, radius, 0.55 + strength * 0.4);
+
+        let frames = hearts.get(kind);
+
+        if (!frames) {
+            frames = heartFrames(kind).map((grid) => gridToCanvas(grid));
+            hearts.set(kind, frames);
+        }
 
         scene.ground.push({
-            image: moving
-                ? frameAt(species, walker.gait, { animation: "walk" })
-                : frameAt(species, time, { animation: "idle", phase, speed: 0.3 }),
-            x: walker.x,
-            footY: walker.y + 3,
-            flip: walker.flipX,
+            image: frames[Math.floor(time * 7 + id) % frames.length]!,
+            x,
+            footY: y + 8,
+            flat: true,
         });
+
+        const count = Math.floor(strength * 18);
+
+        for (let i = 0; i < count; i++) {
+            const angle = hash01(id, i, 3) * Math.PI * 2;
+            const away = (0.25 + hash01(id, i, 4) * 0.75) * radius * TILE;
+            const variant = Math.floor(hash01(id, i, 5) * 6);
+            const key = `${kind}:${variant}`;
+            let image = sprouts.get(key);
+
+            if (!image) {
+                image = gridToCanvas(sproutGrid(kind, variant));
+                sprouts.set(key, image);
+            }
+
+            scene.ground.push({
+                image,
+                x: x + Math.cos(angle) * away,
+                footY: y + Math.sin(angle) * away * 0.8,
+                flat: true,
+            });
+        }
     }
 }
 
@@ -381,6 +547,8 @@ export function buildScene(world: World, time: number, selected: number | null):
     addOrders(scene, world, time);
     addBuildings(scene, world, time);
     addPeople(scene, world, time, selected);
+    addCreatures(scene, world, time);
+    addOutbreaks(scene, world, time);
 
     for (const fish of world.fish) {
         if (!isFrozen(world.terrain, fish.x, fish.y, world.season)) {

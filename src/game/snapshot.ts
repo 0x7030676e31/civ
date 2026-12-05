@@ -1,4 +1,5 @@
 import { ACTIONS, type ChaosAction } from "../chaos/chaos";
+import { OUTBREAKS, whereabouts } from "../chaos/outbreaks";
 import type { Force } from "../chaos/pressure";
 import { homes } from "../settlement/work";
 import type { Message, Requirement, World } from "../settlement/world";
@@ -25,11 +26,58 @@ export interface ChaosInfo {
     sources: Force[];
     sinks: Force[];
     actions: (ChaosAction & { ready: boolean; wait: string })[];
-    dilemma: {
-        title: string;
-        text: string;
-        options: { label: string; detail: string; cost: string; available: boolean }[];
-    } | null;
+    outbreaks: OutbreakInfo[];
+}
+
+export interface OutbreakInfo {
+    id: number;
+    name: string;
+    text: string;
+    threat: string;
+    where: string;
+    visit: boolean;
+    strength: number;
+    contained: number;
+    /** Who has been sent, and whether anyone more could go. */
+    helpers: string[];
+    canSend: boolean;
+    pay: { label: string; cost: string; affordable: boolean };
+    reward: string;
+}
+
+const listed = (amounts: object) =>
+    Object.entries(amounts)
+        .filter(([name]) => name !== "label")
+        .map(([name, amount]) => `${amount} ${name}`)
+        .join(", ");
+
+function outbreakInfo(world: World): OutbreakInfo[] {
+    const { outbreaks } = world.chaos;
+
+    return outbreaks.list.map((outbreak) => {
+        const rules = OUTBREAKS[outbreak.kind];
+
+        return {
+            id: outbreak.id,
+            name: rules.name,
+            text: rules.text,
+            threat: rules.threat,
+            where: whereabouts(world, outbreak),
+            visit: !!rules.visit,
+            strength: outbreak.strength,
+            contained: outbreak.contained,
+            helpers: world.villagers
+                .filter((villager) => villager.mission === outbreak.id)
+                .map(({ name }) => name),
+            canSend: world.helpersFor(outbreak.id).length > 0,
+            pay: {
+                label: rules.pay.label,
+                cost: listed(rules.pay),
+                affordable: outbreaks.canPay(world, outbreak),
+            },
+            reward: listed(rules.reward),
+        };
+    });
 }
 
 /** A plain copy of what the interface shows, taken a few times a second. */
@@ -64,7 +112,6 @@ export interface Snapshot {
 
 function chaosInfo(world: World): ChaosInfo {
     const { chaos } = world;
-    const { pending } = chaos;
 
     return {
         level: chaos.level,
@@ -83,20 +130,7 @@ function chaosInfo(world: World): ChaosInfo {
                 wait: wait ? `${Math.ceil(wait)}s` : "",
             };
         }),
-        dilemma: pending
-            ? {
-                  title: pending.title,
-                  text: pending.text,
-                  options: pending.options.map((option) => ({
-                      label: option.label,
-                      detail: option.detail,
-                      cost: Object.entries(option.cost ?? {})
-                          .map(([name, amount]) => `${amount} ${name}`)
-                          .join(", "),
-                      available: chaos.canPay(world, option),
-                  })),
-              }
-            : null,
+        outbreaks: outbreakInfo(world),
     };
 }
 

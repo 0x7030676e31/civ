@@ -1,3 +1,4 @@
+import { OUTBREAKS, within } from "../chaos/outbreaks";
 import type { Rng } from "../core/rng";
 import type { Job } from "../game/jobs";
 import type { Resource } from "../game/resources";
@@ -73,10 +74,13 @@ export class Villager {
     hurt = 0;
     /** The building whose fire they are fighting, if any. */
     fighting: number | null = null;
+    /** The outbreak they have been sent to contain, if any. */
+    mission: number | null = null;
 
     private sulking = 0;
     /** Errands in a row that could not be reached. */
     private lost = 0;
+    private failures = 0;
     private plan: Plan | null = null;
     /** Seconds left of the work at the destination; null while still walking there. */
     private remaining: number | null = null;
@@ -118,6 +122,67 @@ export class Villager {
         this.remaining = null;
         this.working = false;
         this.walker.stop();
+    }
+
+    /** Sends them to an outbreak, or calls them back. */
+    send(mission: number | null) {
+        this.mission = mission;
+        this.drop();
+        this.sulking = 0;
+        this.indoors = null;
+        this.refuge = null;
+        this.pause = 0;
+    }
+
+    /** Goes to the outbreak they were sent to and works at its edge. */
+    private tend(world: World, delta: number): boolean {
+        if (this.mission === null) {
+            return false;
+        }
+
+        const outbreak = world.chaos.outbreaks.find(this.mission);
+
+        if (!outbreak || this.hurt) {
+            this.send(null);
+
+            return false;
+        }
+
+        const here = this.walker.tile;
+        const name = OUTBREAKS[outbreak.kind].name.toLowerCase();
+
+        if (Math.hypot(here.tx - outbreak.tx, here.ty - outbreak.ty) <= 2.5 && !this.walker.moving) {
+            this.walker.lookAt(...middleOf({ ...outbreak, width: 1, height: 1 }));
+            this.working = true;
+            this.activity = `Containing the ${name}`;
+
+            return true;
+        }
+
+        this.working = false;
+        this.activity = `Heading to the ${name}`;
+
+        if (!this.walker.moving) {
+            this.pause -= delta;
+
+            if (this.pause <= 0) {
+                // Each takes their own side of it.
+                const side = this.id * 2.4;
+                const spot = {
+                    tx: outbreak.tx + Math.round(Math.cos(side) * 1.6),
+                    ty: outbreak.ty + Math.round(Math.sin(side) * 1.6),
+                };
+
+                if (!this.walker.goTo(world.settlement, spot, 9000)) {
+                    this.walker.goTo(world.settlement, outbreak, 9000);
+                    this.pause = 2;
+                }
+            }
+        }
+
+        this.walker.update(world.settlement, delta);
+
+        return true;
     }
 
     /** Stops work for a while. */
@@ -191,13 +256,18 @@ export class Villager {
 
         const limp = this.hurt > 0 ? 0.6 : 1;
 
+        const { tx, ty } = this.walker.tile;
+        const troubled = world.chaos.outbreaks.active.find((entry) => within(entry, tx, ty));
+        // Chaos underfoot drags at those who were not sent to face it.
+        const drag = troubled && this.mission === null ? 0.7 : 1;
+
         this.walker.footing = {
-            pace: conditions.pace * vigour * limp,
-            pavedPace: conditions.pavedPace * vigour * limp,
+            pace: conditions.pace * vigour * limp * drag,
+            pavedPace: conditions.pavedPace * vigour * limp * drag,
         };
         this.hurt = Math.max(0, this.hurt - delta);
 
-        if (this.respond(world, delta)) {
+        if (this.respond(world, delta) || this.tend(world, delta)) {
             this.indoors = null;
             this.refuge = null;
 
@@ -226,7 +296,8 @@ export class Villager {
         this.walker.update(world.settlement, delta);
 
         if (this.plan) {
-            this.carryOut(this.plan, delta);
+            // The whispering makes it hard to keep one's mind on a task.
+            this.carryOut(this.plan, troubled?.kind === "whispers" ? delta * 0.5 : delta);
 
             return;
         }
@@ -259,7 +330,9 @@ export class Villager {
         if (!alreadyThere && !this.walker.goTo(world.settlement, decision.tile, 7000)) {
             decision.cancel?.();
             this.activity = "Cannot find a way there";
-            this.pause = this.rng.range(2, 5);
+            // Each failure in a row is waited out for longer: looking for a way that is not there is costly.
+            this.failures = Math.min(8, this.failures + 1);
+            this.pause = this.rng.range(2, 5) * this.failures;
             this.stroll(world);
             this.rescue(world);
 
@@ -267,6 +340,7 @@ export class Villager {
         }
 
         this.lost = 0;
+        this.failures = 0;
         this.plan = decision;
         this.remaining = null;
         this.activity = decision.label;

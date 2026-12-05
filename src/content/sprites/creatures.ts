@@ -13,7 +13,13 @@ export const UNIT_SPRITES: SpriteDef[] = [
 ];
 
 function quadruped(id: string, name: string, fps = 10): SpriteDef {
-    return { id, name, kind: "animal", fps, build: () => animals.animalAnimations(id) };
+    return {
+        id,
+        name,
+        kind: "animal",
+        fps,
+        build: (variant) => animals.animalAnimations(id, variant === "marked"),
+    };
 }
 
 export const ANIMAL_SPRITES: SpriteDef[] = [

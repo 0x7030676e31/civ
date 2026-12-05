@@ -1,0 +1,114 @@
+import type { World } from "../../settlement/world";
+import { SpriteCanvas } from "../SpriteCanvas";
+import { playSfx } from "../lab/audioBridge";
+import { useGame } from "./gameStore";
+import { Tip, TipText } from "./Tooltip";
+
+/** An outbreak, and the ways of dealing with it. */
+export function OutbreakCard({ world }: { world: World }) {
+    const outbreak = useGame((state) =>
+        state.snapshot?.chaos.outbreaks.find((entry) => entry.id === state.outbreak),
+    );
+    const set = useGame((state) => state.set);
+
+    if (!outbreak) {
+        return null;
+    }
+
+    const sound = (done: boolean) => playSfx(done ? "ui-click" : "ui-error");
+
+    return (
+        <div className="panel hud-card">
+            <div className="row spread">
+                <div className="row" style={{ gap: 8 }}>
+                    <SpriteCanvas id="icon-alert" scale={3} />
+                    <div>
+                        <b>{outbreak.name}</b>
+                        <span className="dim block">{outbreak.where}</span>
+                    </div>
+                </div>
+                <button className="btn sm ghost" onClick={() => set({ outbreak: null })}>
+                    Close
+                </button>
+            </div>
+
+            <span>{outbreak.text}</span>
+            <span className="warn">{outbreak.threat}</span>
+
+            {outbreak.visit ? null : (
+                <>
+                    <div className="stack" style={{ gap: 4 }}>
+                        <span className="row spread">
+                            <span>Strength</span>
+                            <span className="num">{Math.round(outbreak.strength * 100)}%</span>
+                        </span>
+                        <div className="meter">
+                            <i style={{ width: `${outbreak.strength * 100}%`, background: "var(--rift)" }} />
+                        </div>
+                        <span className="row spread">
+                            <span>Contained</span>
+                            <span className="num">{Math.round(outbreak.contained * 100)}%</span>
+                        </span>
+                        <div className="meter">
+                            <i style={{ width: `${outbreak.contained * 100}%` }} />
+                        </div>
+                    </div>
+
+                    <b>Send people</b>
+                    <span className="dim">
+                        Slower, but contained by hand it gives {outbreak.reward}. Wardens, priests and
+                        flux-weavers do it best.
+                    </span>
+                    <span>{outbreak.helpers.join(", ") || "Nobody has been sent"}</span>
+                    <div className="row">
+                        <button
+                            className="btn sm primary"
+                            disabled={!outbreak.canSend}
+                            onClick={() => sound(world.dispatch(outbreak.id))}
+                        >
+                            Send one
+                        </button>
+                        <button
+                            className="btn sm ghost"
+                            disabled={!outbreak.helpers.length}
+                            onClick={() => sound(world.recall(outbreak.id))}
+                        >
+                            Call one back
+                        </button>
+                    </div>
+                    {outbreak.canSend || outbreak.helpers.length ? null : (
+                        <span className="warn">No warden, priest, flux-weaver or idle hand is free.</span>
+                    )}
+                </>
+            )}
+
+            <div className="row">
+                <Tip
+                    content={
+                        <TipText title={outbreak.pay.label}>
+                            {outbreak.visit
+                                ? "Two newcomers, with their troubles"
+                                : "Ends it at once, but nothing is gained from it"}
+                        </TipText>
+                    }
+                >
+                    <button
+                        className="btn sm"
+                        disabled={!outbreak.pay.affordable}
+                        onClick={() => sound(world.chaos.outbreaks.pay(world, outbreak.id))}
+                    >
+                        {outbreak.pay.label} · {outbreak.pay.cost}
+                    </button>
+                </Tip>
+                {outbreak.visit ? (
+                    <button
+                        className="btn sm ghost"
+                        onClick={() => sound(world.chaos.outbreaks.dismiss(world, outbreak.id))}
+                    >
+                        Send them on
+                    </button>
+                ) : null}
+            </div>
+        </div>
+    );
+}

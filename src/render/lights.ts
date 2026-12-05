@@ -48,5 +48,33 @@ export function buildingLights(
         }
     }
 
+    const glow: Record<string, number> = {
+        leak: 0xe86ad8,
+        embers: 0xff8a3c,
+        whispers: 0x9fd0ff,
+        blight: 0x8a8090,
+    };
+
+    for (const outbreak of world.chaos.outbreaks.active) {
+        lights.push({
+            x: (outbreak.tx + 0.5) * TILE,
+            y: (outbreak.ty + 0.5) * TILE,
+            radius: 30 + outbreak.strength * 60,
+            color: glow[outbreak.kind]!,
+            flicker: 1,
+        });
+    }
+
+    // After dark the eyes of marked beasts are the first thing seen.
+    for (const { walker } of world.wildlife.beasts) {
+        lights.push({
+            x: walker.x + (walker.flipX ? -9 : 9),
+            y: walker.y - 11,
+            radius: 9,
+            color: 0xff4ab0,
+            flicker: 0,
+        });
+    }
+
     return lights;
 }

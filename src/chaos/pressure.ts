@@ -52,6 +52,16 @@ export function pressureOn(world: World): Pressure {
         force("Crowding", crowded * 3, "People without a bed"),
         force("Hoarded Flux", world.stock.flux * 0.45, "Flux hums with chaos while it sits in store"),
         force("Storm", world.conditions.storm ? 8 : 0, "Wild weather"),
+        force(
+            "Outbreaks",
+            world.chaos.outbreaks.active.reduce((sum, entry) => sum + entry.strength * 4, 0),
+            "Chaos broken loose and not yet contained",
+        ),
+        force(
+            "Marked beasts",
+            world.wildlife.beastsNear(world.site, 40) * 0.7,
+            "Something is wrong with some of the animals",
+        ),
         force("Fires", world.chaos.burning.length * 7, "Buildings ablaze"),
     ];
 

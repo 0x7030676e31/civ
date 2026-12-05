@@ -11,6 +11,9 @@ export interface Band {
     study: number;
     /** Days between troubles, or null when nothing stirs. */
     troubleEvery: number | null;
+    /** Days between outbreaks, and how many can burn at once. */
+    outbreakEvery: number | null;
+    outbreaks: number;
     summary: string;
 }
 
@@ -22,6 +25,8 @@ export const BANDS: Band[] = [
         insight: 0,
         study: 0,
         troubleEvery: null,
+        outbreakEvery: null,
+        outbreaks: 0,
         summary: "Too quiet. Nobody learns anything new",
     },
     {
@@ -30,7 +35,9 @@ export const BANDS: Band[] = [
         from: 20,
         insight: 0.6,
         study: 2,
-        troubleEvery: 1.3,
+        troubleEvery: 1.6,
+        outbreakEvery: 2.2,
+        outbreaks: 1,
         summary: "The sweet spot. Knowledge comes fast, trouble is rare",
     },
     {
@@ -39,7 +46,9 @@ export const BANDS: Band[] = [
         from: 60,
         insight: 0.25,
         study: 1,
-        troubleEvery: 0.65,
+        troubleEvery: 0.9,
+        outbreakEvery: 1.4,
+        outbreaks: 2,
         summary: "Restless. Trouble comes often and bites harder",
     },
     {
@@ -48,7 +57,9 @@ export const BANDS: Band[] = [
         from: 85,
         insight: 0,
         study: 1,
-        troubleEvery: 0.35,
+        troubleEvery: 0.45,
+        outbreakEvery: 0.9,
+        outbreaks: 3,
         summary: "Everything is coming apart",
     },
 ];

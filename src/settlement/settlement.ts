@@ -185,7 +185,10 @@ export class Settlement {
     }
 
     private notify(area: TileArea, plantsOnly = false) {
-        this.hidden.clear();
+        // Felling and regrowth change no buildings, so what those hide stays the same.
+        if (!plantsOnly) {
+            this.hidden.clear();
+        }
 
         for (const listener of this.listeners) {
             listener(area, plantsOnly);

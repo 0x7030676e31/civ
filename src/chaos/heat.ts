@@ -88,6 +88,10 @@ export class HeatMap {
             addTile(Math.floor(x / TILE), Math.floor(y / TILE), STRIPPED);
         }
 
+        for (const outbreak of world.chaos.outbreaks.active) {
+            addTile(outbreak.tx, outbreak.ty, 0.3 + outbreak.strength * 0.6);
+        }
+
         for (const [id, amount] of residue) {
             const [column, row] = id.split(",").map(Number) as [number, number];
 

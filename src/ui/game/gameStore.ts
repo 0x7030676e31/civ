@@ -22,6 +22,7 @@ export interface GameState {
     /** The villager, or else the building, being looked at. */
     selected: number | null;
     building: number | null;
+    outbreak: number | null;
     follow: boolean;
     /** Whether the districts are tinted by how much chaos gathers in them. */
     heat: boolean;
@@ -41,6 +42,7 @@ export const gameStore = createStore<GameState>((set) => ({
     speed: 1,
     selected: null,
     building: null,
+    outbreak: null,
     follow: false,
     heat: false,
     away: null,
@@ -49,6 +51,15 @@ export const gameStore = createStore<GameState>((set) => ({
 }));
 
 export const useGame = <T>(selector: (state: GameState) => T) => useStore(gameStore, selector);
+
+/** Looks at one thing, putting away whatever else was being looked at. */
+export function inspect({
+    selected = null,
+    building = null,
+    outbreak = null,
+}: Partial<Pick<GameState, "selected" | "building" | "outbreak">>) {
+    gameStore.getState().set({ selected, building, outbreak, follow: false });
+}
 
 /** Opens a panel, or closes it if it is already open. */
 export function togglePanel(panel: PanelId) {

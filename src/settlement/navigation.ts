@@ -159,13 +159,49 @@ function octile(a: Tile, b: Tile): number {
     return Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy);
 }
 
+/** The most tiles a closed-in spot may have and still be spotted cheaply. */
+const POCKET = 160;
+
+/**
+ * Whether a target sits in a small enclosed space that does not include the start.
+ * Looking from the target's side finds that out far sooner than a search that
+ * wanders the whole countryside first.
+ */
+function isShutIn(from: Tile, to: Tile, costOf: CostOf): boolean {
+    const seen = new Set([tileKey(to.tx, to.ty)]);
+    const queue = [to];
+
+    for (let next = 0; next < queue.length; next++) {
+        const { tx, ty } = queue[next]!;
+
+        if (tx === from.tx && ty === from.ty) {
+            return false;
+        }
+
+        for (const [dx, dy] of NEIGHBOURS.slice(0, 4)) {
+            const key = tileKey(tx + dx, ty + dy);
+
+            if (!seen.has(key) && costOf(tx + dx, ty + dy) !== Infinity) {
+                if (seen.size >= POCKET) {
+                    return false;
+                }
+
+                seen.add(key);
+                queue.push({ tx: tx + dx, ty: ty + dy });
+            }
+        }
+    }
+
+    return true;
+}
+
 /**
  * A* over tiles in eight directions, never cutting past a blocked corner. Returns
  * the tiles after `from` up to and including `to`, or null if none was found
  * within the search budget.
  */
 export function findPath(from: Tile, to: Tile, costOf: CostOf, budget = 2500): Tile[] | null {
-    if (costOf(to.tx, to.ty) === Infinity) {
+    if (costOf(to.tx, to.ty) === Infinity || (budget > 1000 && isShutIn(from, to, costOf))) {
         return null;
     }
 

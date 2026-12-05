@@ -1,7 +1,7 @@
 import type { WorldRenderer } from "../../render/worldRenderer";
 import { playSfx } from "../lab/audioBridge";
 import { entriesOf } from "./buildings";
-import { gameStore, MODAL, pickTool, togglePanel } from "./gameStore";
+import { gameStore, inspect, MODAL, pickTool, togglePanel } from "./gameStore";
 
 const PAN_KEYS: Record<string, [number, number]> = {
     KeyW: [0, -1],
@@ -106,11 +106,13 @@ function attachPointer(view: HTMLElement, renderer: WorldRenderer, signal: Abort
         if (panning && panning.moved <= CLICK_SLOP && event.button === 0 && !renderer.tool.active) {
             // People come first: they are small and often stand in front of things.
             const id = renderer.villagerAt(event.offsetX, event.offsetY);
-            const building = id === null ? renderer.buildingAt(event.offsetX, event.offsetY) : null;
+            const outbreak = id === null ? renderer.outbreakAt(event.offsetX, event.offsetY) : null;
+            const building =
+                id === null && outbreak === null ? renderer.buildingAt(event.offsetX, event.offsetY) : null;
 
-            gameStore.getState().set({ selected: id, building, follow: false });
+            inspect({ selected: id, building, outbreak });
 
-            if (id !== null || building !== null) {
+            if (id !== null || building !== null || outbreak !== null) {
                 playSfx("ui-click");
             }
         }
@@ -181,7 +183,7 @@ function commandFor(code: string): (() => void) | null {
                 } else if (state.panel) {
                     set({ panel: null });
                 } else {
-                    set({ selected: null, building: null, follow: false });
+                    set({ selected: null, building: null, outbreak: null, follow: false });
                 }
             };
 

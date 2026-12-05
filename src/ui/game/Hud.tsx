@@ -2,86 +2,172 @@ import { DAYS_PER_SEASON } from "../../game/calendar";
 import { ERAS } from "../../game/eras";
 import { SpriteCanvas } from "../SpriteCanvas";
 import { playSfx } from "../lab/audioBridge";
-import { gameStore, useGame } from "./gameStore";
+import { useLab } from "../lab/labStore";
+import { gameStore, inspect, useGame } from "./gameStore";
 import { Tip, TipText } from "./Tooltip";
 
 export const SPEEDS = [0, 1, 2, 4];
 
+/** The age the settlement is in, and the way into the ages. */
+function EraBadge({ compact }: { compact: boolean }) {
+    const era = useGame((state) => ERAS[(state.snapshot?.era ?? 1) - 1]!);
+    const ready = useGame((state) => state.snapshot?.canAdvance ?? false);
+
+    return (
+        <button
+            className={`era-badge ${ready ? "ready" : ""}`}
+            onClick={() => {
+                gameStore.getState().set({ panel: "era" });
+                playSfx("ui-click");
+            }}
+        >
+            <span className="era-seal">
+                <SpriteCanvas id={era.icon} scale={compact ? 2 : 3} />
+            </span>
+            <span className="era-words">
+                <span className="title">{era.name}</span>
+                {compact ? null : (
+                    <span className={ready ? "grace" : "dim"}>
+                        {ready ? "Ready to advance!" : `Era ${era.numeral} · view the ages`}
+                    </span>
+                )}
+            </span>
+            <span className="era-arrow">›</span>
+        </button>
+    );
+}
+
 function DayPanel() {
     const snapshot = useGame((state) => state.snapshot);
+    const collapsed = useLab((state) => state.dayCollapsed);
+    const setLab = useLab((state) => state.set);
 
     if (!snapshot) {
         return null;
     }
 
-    const { day, season, clock, weather, graceDays, sky, daylight, canAdvance } = snapshot;
-    const era = ERAS[snapshot.era - 1]!;
+    const { day, season, clock, weather, graceDays, sky, daylight } = snapshot;
 
     return (
-        <div className="panel hud-day">
-            <button
-                className="era-badge"
-                onClick={() => {
-                    gameStore.getState().set({ panel: "era" });
-                    playSfx("ui-click");
-                }}
-            >
-                <SpriteCanvas id={era.icon} scale={3} />
-                <span>
-                    <span className="title">{era.name}</span>
-                    <span className={canAdvance ? "grace" : "dim"}>
-                        {canAdvance ? "Ready to advance!" : `Era ${era.numeral} · see the ages`}
-                    </span>
-                </span>
-            </button>
-            <div>
-                <b>
-                    Day {day} · <span style={{ textTransform: "capitalize" }}>{season}</span>
-                </b>
-                <span className="dim block">
-                    {clock}, {weather} · season day {((day - 1) % DAYS_PER_SEASON) + 1} of {DAYS_PER_SEASON}
-                </span>
-                <span className="dim block">{daylight}</span>
-            </div>
-            {graceDays ? (
-                <Tip
-                    block
-                    content={
-                        <TipText title="Grace period">
-                            Until it ends nobody starves or leaves, and nothing burns, breaks or raids.
-                        </TipText>
-                    }
+        <div className={`panel hud-day ${collapsed ? "collapsed" : ""}`}>
+            <div className="day-head">
+                <EraBadge compact={collapsed} />
+                <button
+                    className="fold"
+                    aria-label={collapsed ? "Show the day's details" : "Fold the panel away"}
+                    aria-expanded={!collapsed}
+                    onClick={() => {
+                        setLab({ dayCollapsed: !collapsed });
+                        playSfx("ui-click");
+                    }}
                 >
-                    <span className="grace">
-                        Grace: {graceDays} {graceDays === 1 ? "day" : "days"} left
-                    </span>
-                </Tip>
-            ) : null}
-            <div className="sky-line">
-                <b>{sky.title}</b>
-                {sky.notes.map((note) => (
-                    <span key={note} className="dim">
-                        {note}
-                    </span>
-                ))}
+                    {collapsed ? "▾" : "▴"}
+                </button>
             </div>
+
+            {collapsed ? (
+                <span className="day-line">
+                    Day {day} · {clock} · {sky.title}
+                </span>
+            ) : (
+                <>
+                    <div>
+                        <b>
+                            Day {day} · <span style={{ textTransform: "capitalize" }}>{season}</span>
+                        </b>
+                        <span className="dim block">
+                            {clock}, {weather.replace("-", " ")} · season day{" "}
+                            {((day - 1) % DAYS_PER_SEASON) + 1} of {DAYS_PER_SEASON}
+                        </span>
+                        <span className="dim block">{daylight}</span>
+                    </div>
+                    {graceDays ? (
+                        <Tip
+                            block
+                            content={
+                                <TipText title="Grace period">
+                                    Until it ends nobody starves or leaves, and nothing burns, breaks or
+                                    raids.
+                                </TipText>
+                            }
+                        >
+                            <span className="grace">
+                                Grace: {graceDays} {graceDays === 1 ? "day" : "days"} left
+                            </span>
+                        </Tip>
+                    ) : null}
+                    <div className="sky-line">
+                        <b>{sky.title}</b>
+                        {sky.notes.map((note) => (
+                            <span key={note} className="dim">
+                                {note}
+                            </span>
+                        ))}
+                    </div>
+                </>
+            )}
         </div>
+    );
+}
+
+/** Every outbreak still going, so that none is forgotten. Clicking one goes to it. */
+function Alerts({ onLook }: { onLook: (id: number) => void }) {
+    const outbreaks = useGame((state) => state.snapshot?.chaos.outbreaks);
+    const chosen = useGame((state) => state.outbreak);
+
+    return (
+        <>
+            {outbreaks?.map((outbreak) => (
+                <button
+                    key={outbreak.id}
+                    className={`panel alert ${outbreak.visit ? "visit" : ""} ${chosen === outbreak.id ? "chosen" : ""}`}
+                    onClick={() => {
+                        inspect({ outbreak: outbreak.id });
+                        onLook(outbreak.id);
+                        playSfx("ui-click");
+                    }}
+                >
+                    <SpriteCanvas id="icon-alert" scale={2} />
+                    <span>
+                        <b>{outbreak.name}</b>
+                        <span className="dim block">
+                            {outbreak.where}
+                            {outbreak.helpers.length ? ` · ${outbreak.helpers.length} sent` : ""}
+                        </span>
+                        {outbreak.visit ? null : (
+                            <span className="meter">
+                                <i
+                                    style={{
+                                        width: `${outbreak.strength * 100}%`,
+                                        background: "var(--rift)",
+                                    }}
+                                />
+                            </span>
+                        )}
+                    </span>
+                </button>
+            ))}
+        </>
     );
 }
 
 function News() {
     const messages = useGame((state) => state.snapshot?.messages);
+    const standing = useGame((state) => state.snapshot?.chaos.outbreaks);
 
     return (
         <>
-            {messages?.map((message) => (
-                <div
-                    key={message.id}
-                    className={`panel event ${message.tone === "bad" ? "society" : message.tone === "good" ? "nature" : ""}`}
-                >
-                    <div>{message.text}</div>
-                </div>
-            ))}
+            {messages
+                // An outbreak still going has its own card, so its announcement is not repeated.
+                ?.filter((message) => !standing?.some((entry) => entry.id === message.outbreak))
+                .map((message) => (
+                    <div
+                        key={message.id}
+                        className={`panel event ${message.tone === "bad" ? "society" : message.tone === "good" ? "nature" : ""}`}
+                    >
+                        <div>{message.text}</div>
+                    </div>
+                ))}
         </>
     );
 }
@@ -108,11 +194,12 @@ function SpeedControls() {
     );
 }
 
-export function Hud() {
+export function Hud({ onLookAtOutbreak }: { onLookAtOutbreak: (id: number) => void }) {
     return (
         <>
             <div className="hud-left">
                 <DayPanel />
+                <Alerts onLook={onLookAtOutbreak} />
                 <News />
             </div>
             <SpeedControls />

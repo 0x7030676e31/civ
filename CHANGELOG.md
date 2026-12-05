@@ -1,5 +1,36 @@
 # Changelog
 
+## v0.10.0: Living chaos
+
+### Chaos breaks out somewhere
+
+- The window that paused the game with three choices is gone. Chaos now **breaks out at a place**: a Flux
+  leak, creeping blight, whispering ground or an ember rift, with a notice on the left you can click
+- Pay for a quick fix, or **send people** (wardens, priests, flux-weavers or idle hands) to contain it,
+  which takes longer and gives something back
+- Left alone they spread and do their worst: a second leak, lost crops, a villager gone, or fire
+- Strangers now wait at the edge of the settlement until you answer, while life goes on
+
+### The world turns strange
+
+- With high chaos come **violet storms**, **ashfall** and **Flux mist**, which change how people, crops and
+  outbreaks behave
+- Outbreaks stain the ground and sprout things around them, and the marks linger
+- Something can get into the animals. The game will not tell you
+
+### Animals
+
+- Animals live across the whole map, not only around the village
+- Species behave differently: when they sleep, how they keep together, what country they like and what makes
+  them run
+
+### Interface
+
+- The day panel can be **folded** down to a line
+- The era badge now looks like something to click, and glows when you can advance
+
+Saves from v0.9.0 still load.
+
 ## v0.9.0: Comfort
 
 ### Fixed

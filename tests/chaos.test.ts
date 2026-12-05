@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { Sky } from "../src/atmosphere/sky";
 import { bandAt } from "../src/chaos/bands";
-import { DILEMMAS } from "../src/chaos/events";
 import { pressureOn } from "../src/chaos/pressure";
 import { footprintAt } from "../src/settlement/settlement";
 import { World } from "../src/settlement/world";
@@ -74,22 +74,9 @@ describe("events", () => {
             pass(world, 20, 0.5);
         }
 
-        expect(world.chaos.pending).toBeNull();
+        expect(world.chaos.outbreaks.list.length).toBe(0);
         expect(world.chaos.burning.length).toBe(0);
         expect(world.villagers.length).toBe(8);
-    });
-
-    test("a choice waits for an answer, and cannot be bought without the means", () => {
-        const world = new World("civ");
-        const meeting = DILEMMAS.find((entry) => entry.id === "meeting")!;
-
-        world.chaos.pending = meeting;
-        Object.assign(world.stock, { berries: 0, grain: 0, fish: 0, meat: 0 });
-
-        expect(world.chaos.answer(world, 0)).toBe(false);
-        expect(world.chaos.answer(world, 2)).toBe(true);
-        expect(world.chaos.pending).toBeNull();
-        expect(world.stock.knowledge).toBe(10);
     });
 
     test("an untended fire takes the building; wardens put it out", () => {
@@ -142,7 +129,7 @@ describe("events", () => {
         const world = new World("civ");
 
         world.chaos.stir(20);
-        world.chaos.pending = DILEMMAS[0]!;
+        world.chaos.outbreaks.start(world, "leak");
         pass(world, 5);
 
         const data = JSON.parse(JSON.stringify(world.save()));
@@ -150,6 +137,129 @@ describe("events", () => {
 
         expect(loaded.chaos.level).toBeCloseTo(world.chaos.level, 6);
         expect(loaded.chaos.clock).toBeCloseTo(world.chaos.clock, 6);
-        expect(loaded.chaos.pending?.id).toBe(DILEMMAS[0]!.id);
+        expect(loaded.chaos.outbreaks.list).toEqual(world.chaos.outbreaks.list);
+    });
+});
+
+describe("outbreaks", () => {
+    test("grow while ignored, and the game never stops for them", () => {
+        const world = new World("civ");
+        const leak = world.chaos.outbreaks.start(world, "leak")!;
+        const before = world.elapsed;
+
+        pass(world, 60);
+        expect(world.elapsed).toBeGreaterThan(before);
+        expect(leak.strength).toBeGreaterThan(0.3);
+    });
+
+    test("people sent to one contain it and bring something back", () => {
+        const world = new World("civ");
+        const leak = world.chaos.outbreaks.start(world, "leak", {
+            tx: world.site.tx,
+            ty: world.site.ty + 6,
+        })!;
+
+        world.villagers[0]!.assign("warden");
+        world.villagers[1]!.assign("warden");
+        expect(world.dispatch(leak.id)).toBe(true);
+        expect(world.dispatch(leak.id)).toBe(true);
+        pass(world, 150);
+        expect(world.chaos.outbreaks.find(leak.id)).toBeUndefined();
+        expect(world.stock.flux).toBeGreaterThanOrEqual(6);
+        expect(world.villagers.every((villager) => villager.mission === null)).toBe(true);
+    });
+
+    test("those without the knack cannot be sent", () => {
+        const world = new World("civ");
+        const leak = world.chaos.outbreaks.start(world, "leak")!;
+
+        expect(world.dispatch(leak.id)).toBe(false);
+    });
+
+    test("paying ends one at once, but only with the means", () => {
+        const world = new World("civ");
+        const leak = world.chaos.outbreaks.start(world, "leak")!;
+
+        world.stock.stone = 0;
+        expect(world.chaos.outbreaks.pay(world, leak.id)).toBe(false);
+        world.stock.stone = 20;
+        expect(world.chaos.outbreaks.pay(world, leak.id)).toBe(true);
+        expect(world.stock.stone).toBe(5);
+        expect(world.chaos.outbreaks.stains.length).toBe(1);
+    });
+});
+
+describe("the wild", () => {
+    test("animals live far from the village too", () => {
+        const world = new World("civ");
+
+        world.focus = { tx: world.site.tx + 200, ty: world.site.ty + 40 };
+        pass(world, 20);
+
+        const far = world.creatures.filter(
+            (creature) => Math.abs(creature.walker.tile.tx - world.focus.tx) < 45,
+        );
+
+        expect(far.length).toBeGreaterThan(0);
+    });
+
+    test("an animal turns without a word being said, and the first by the fourth day", () => {
+        const world = new World("civ");
+
+        Object.assign(world.stock, { grain: 4000 });
+        pass(world, DAY * 3.3, 0.5);
+        expect(world.wildlife.beasts.length).toBeGreaterThan(0);
+
+        const species = world.wildlife.beasts[0]!.species;
+
+        expect(world.messages.some((message) => message.text.includes(species))).toBe(false);
+        expect(world.wildlife.beasts[0]!.resting).toBe(false);
+
+        const data = JSON.parse(JSON.stringify(world.save()));
+
+        expect(new World(data.seed, data).wildlife.beasts.length).toBe(world.wildlife.beasts.length);
+    });
+
+    test("deer sleep through the night while wolves sleep through the day", () => {
+        const world = new World("civ");
+        const around = (night: boolean) => ({
+            settlement: world.settlement,
+            conditions: { ...world.conditions, night, twilight: false, storm: false },
+            hour: night ? 1 : 13,
+            people: [],
+            beasts: [],
+            camp: world.site,
+        });
+
+        const sleeper = (species: string, night: boolean) => {
+            const creature = world.wildlife.summon(species, { tx: world.site.tx + 20, ty: world.site.ty });
+
+            creature.marked = false;
+            creature.update(around(night), 0.1);
+
+            return creature.resting;
+        };
+
+        expect(sleeper("deer", true)).toBe(true);
+        expect(sleeper("deer", false)).toBe(false);
+        expect(sleeper("wolf", false)).toBe(true);
+        expect(sleeper("wolf", true)).toBe(false);
+    });
+
+    test("wild weather only comes with high chaos", () => {
+        const strange = (chaos: number) => {
+            const sky = new Sky(7);
+            const seen = new Set<string>();
+
+            for (let i = 0; i < 400; i++) {
+                sky.update(40, "spring", chaos);
+                seen.add(sky.kind);
+            }
+
+            return ["violet-storm", "ashfall", "flux-mist"].some((kind) => seen.has(kind));
+        };
+
+        expect(strange(20)).toBe(false);
+        expect(strange(90)).toBe(true);
     });
 });

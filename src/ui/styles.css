@@ -464,7 +464,10 @@ input[type="text"] {
 .hud-left {
     top: 12px;
     left: 12px;
-    width: 300px;
+    max-height: calc(100% - 70px);
+    overflow: hidden auto;
+    padding: 2px;
+    width: 304px;
     display: grid;
     gap: 8px;
 }
@@ -803,8 +806,7 @@ kbd {
 /* The player's choice of interface size. */
 .game .top-bar,
 .game .hud > *,
-.game .modal,
-.game .dilemma {
+.game .modal {
     zoom: var(--ui-scale, 1);
 }
 .era-modal {
@@ -856,26 +858,135 @@ kbd {
     justify-content: center;
 }
 
+.day-head {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: stretch;
+    gap: 6px;
+}
 .era-badge {
-    display: flex;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
     align-items: center;
     gap: 10px;
-    padding: 0 0 7px;
+    padding: 5px 6px 6px 4px;
     border: 0;
-    border-bottom: 2px solid var(--ink);
     background: transparent;
     color: var(--text);
     font: inherit;
     text-align: left;
     cursor: pointer;
+    transition: background 0.12s;
 }
-.era-badge > span {
+.era-badge:hover,
+.era-badge:focus-visible {
+    background: var(--ink);
+}
+/* The icon sits in a socket, which is what says it can be pressed. */
+.era-seal {
+    display: grid;
+    place-items: center;
+    min-width: 40px;
+    min-height: 40px;
+    padding: 3px;
+    background: var(--ink);
+    box-shadow: 0 0 0 2px var(--stone-dark);
+}
+.era-badge:hover .era-seal {
+    box-shadow: 0 0 0 2px var(--amber);
+}
+.era-words {
     display: grid;
 }
 .era-badge .title {
     font-size: 26px;
     line-height: 1;
     color: var(--amber);
+}
+.era-badge:hover .title {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+.era-arrow {
+    font-size: 24px;
+    line-height: 1;
+    color: var(--amber);
+    transition: transform 0.12s;
+}
+.era-badge:hover .era-arrow {
+    transform: translateX(4px);
+}
+.era-badge.ready .era-seal {
+    animation: beckon 1.4s ease-in-out infinite;
+}
+@keyframes beckon {
+    0%,
+    100% {
+        box-shadow: 0 0 0 2px var(--amber);
+    }
+    50% {
+        box-shadow:
+            0 0 0 3px var(--flame),
+            0 0 14px 4px var(--amber);
+    }
+}
+.fold {
+    width: 30px;
+    border: 0;
+    background: transparent;
+    color: var(--text-dim);
+    font: inherit;
+    font-size: 18px;
+    cursor: pointer;
+}
+.fold:hover {
+    background: var(--ink);
+    color: var(--text);
+}
+.hud-day.collapsed {
+    gap: 4px;
+}
+.hud-day.collapsed .era-badge {
+    padding-block: 2px;
+}
+.hud-day.collapsed .era-seal {
+    min-width: 30px;
+    min-height: 30px;
+}
+.hud-day.collapsed .title {
+    font-size: 22px;
+}
+.day-line {
+    color: var(--text-dim);
+}
+
+/* An outbreak still going, listed under the day. */
+.alert {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 10px;
+    align-items: start;
+    padding: 8px 10px;
+    border: 0;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.alert:hover,
+.alert.chosen {
+    background: var(--panel-hi);
+}
+.alert .meter {
+    display: block;
+    height: 6px;
+    margin-top: 5px;
+}
+.alert .meter i {
+    display: block;
+}
+.alert.visit canvas {
+    filter: hue-rotate(120deg);
 }
 .era-title {
     display: flex;
@@ -891,7 +1002,7 @@ kbd {
     display: block;
 }
 
-/* the dialog for big events */
+/* boxes in the middle of the screen */
 .veil {
     position: absolute;
     inset: 0;
@@ -900,28 +1011,6 @@ kbd {
     place-items: center;
     background: rgba(20, 16, 26, 0.55);
 }
-.dilemma {
-    width: 460px;
-    display: grid;
-    gap: 10px;
-    padding: 18px 20px;
-}
-.dilemma h2 {
-    font-size: 38px;
-    color: var(--rift-glow);
-}
-.btn.choice .dim {
-    color: var(--sand);
-    font-size: 15px;
-}
-.btn.choice {
-    display: grid;
-    justify-items: start;
-    gap: 2px;
-    text-align: left;
-    padding: 8px 12px 10px;
-}
-
 .hud-card {
     top: 12px;
     right: 12px;

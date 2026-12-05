@@ -11,6 +11,8 @@ import type { Facing } from "./walker";
 import type { Villager } from "./people";
 import { DISTRICT } from "../chaos/heat";
 import type { World } from "./world";
+import { Beasts } from "./beasts";
+import { inGrace } from "../game/calendar";
 
 /** One piece of work: go somewhere, spend some time there, and have something come of it. */
 export interface Plan {
@@ -85,7 +87,13 @@ export function depot(world: World, from: Tile, resource?: Resource): Building |
         stores.push(...world.settlement.finished("woodpile"));
     }
 
-    return nearest(stores, from) ?? nearest(world.settlement.finished("campfire"), from);
+    // One that somebody could not get to is passed over for a while.
+    const open = (building: Building) => !world.isClaimed(`depot:${building.id}`);
+
+    return (
+        nearest(stores.filter(open), from) ??
+        nearest(world.settlement.finished("campfire").filter(open), from)
+    );
 }
 
 function depotTile(world: World, from: Tile, resource?: Resource): Tile {
@@ -316,9 +324,57 @@ function fish(world: World, villager: Villager, home: Tile): Decision {
     };
 }
 
+/** The marked beast nearest the camp that nobody is after yet, within a distance in tiles. */
+function nearestBeast(world: World, reach: number) {
+    return world.wildlife.beasts
+        .filter((beast) => !world.isClaimed(`prey:${beast.id}`))
+        .map((beast) => {
+            const tile = beast.walker.tile;
+
+            return { beast, tile, distance: Math.hypot(tile.tx - world.site.tx, tile.ty - world.site.ty) };
+        })
+        .filter(({ distance }) => distance < reach)
+        .sort((a, b) => a.distance - b.distance)[0];
+}
+
+/** Goes after a marked beast and takes the Flux out of it. */
+function confront(
+    world: World,
+    villager: Villager,
+    { beast, tile }: NonNullable<ReturnType<typeof nearestBeast>>,
+    label: string,
+    risk: number,
+): Plan {
+    beast.stalked = 45;
+
+    return claiming(world, `prey:${beast.id}`, {
+        ...simple(label, standNear(world, tile, true) ?? tile, 7, () => {
+            const now = beast.walker.tile;
+
+            if (Math.hypot(now.tx - villager.walker.tile.tx, now.ty - villager.walker.tile.ty) > 3) {
+                return;
+            }
+
+            world.wildlife.remove(beast, Infinity);
+            villager.load = { resource: "flux", amount: Beasts.yieldOf(beast) };
+
+            if (!inGrace(world.elapsed) && world.rng.chance(risk)) {
+                world.injure(villager, `was hurt bringing down the marked ${beast.species}`);
+            }
+        }),
+        look: { x: beast.walker.x, y: beast.walker.y },
+    });
+}
+
 function hunt(world: World, villager: Villager, home: Tile): Decision {
+    const beast = nearestBeast(world, 45);
+
+    if (beast) {
+        return confront(world, villager, beast, `Hunting a ${beast.beast.species} that is not right`, 0.18);
+    }
+
     const prey = world.creatures
-        .filter((creature) => creature.isGame && !world.isClaimed(`prey:${creature.id}`))
+        .filter((creature) => creature.isGame && !creature.marked && !world.isClaimed(`prey:${creature.id}`))
         .map((creature) => {
             const tile = creature.walker.tile;
 
@@ -346,7 +402,7 @@ function hunt(world: World, villager: Villager, home: Tile): Decision {
                 return;
             }
 
-            creature.kill(world.elapsed + GAME_RETURNS);
+            world.wildlife.remove(creature, world.elapsed + GAME_RETURNS);
             villager.load = { resource: "meat", amount: MEAT[creature.species] ?? 3 };
         }),
         look: { x: creature.walker.x, y: creature.walker.y },
@@ -635,8 +691,15 @@ export function deliver(world: World, villager: Villager): Plan {
     load.site = undefined;
     load.plan = false;
 
+    const store = depot(world, villager.walker.tile, load.resource);
+
     return {
         label: `Carrying ${load.resource} to store`,
+        cancel: () => {
+            if (store) {
+                world.claim(`depot:${store.id}`, 45);
+            }
+        },
         tile: depotTile(world, villager.walker.tile, load.resource),
         seconds: 0.8,
         facing: "up",
@@ -679,7 +742,7 @@ export function decide(world: World, villager: Villager, job: Job): Decision {
         case "builder":
             return build(world, villager);
         case "warden":
-            return patrol(world);
+            return patrol(world, villager);
 
         case "priest": {
             const temple = world.settlement.finished("temple").length > 0;
@@ -702,7 +765,8 @@ export function decide(world: World, villager: Villager, job: Job): Decision {
                 "Drawing Flux",
                 () => {
                     // Wilder times give up more Flux, and drawing it off takes some of the edge away.
-                    const amount = YIELD.flux + Math.floor(world.chaos.level / 35);
+                    const mist = world.conditions.violet ? 1 : 0;
+                    const amount = YIELD.flux + Math.floor(world.chaos.level / 35) + mist;
 
                     villager.load = { resource: "flux" as Resource, amount };
                     world.chaos.stir(-1);
@@ -723,8 +787,14 @@ export function nearestFire(world: World, from: Tile): Building | null {
     );
 }
 
-/** Wardens walk the most heated district, cooling it as they go. */
-function patrol(world: World): Decision {
+/** Wardens drive off marked beasts that come near, and otherwise walk the most heated district. */
+function patrol(world: World, villager: Villager): Decision {
+    const beast = nearestBeast(world, 24);
+
+    if (beast) {
+        return confront(world, villager, beast, `Warding off a ${beast.beast.species}`, 0.08);
+    }
+
     const hot = world.chaos.heat.hottest;
     const middle = hot
         ? { tx: hot.column * DISTRICT + DISTRICT / 2, ty: hot.row * DISTRICT + DISTRICT / 2 }

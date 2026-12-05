@@ -6,6 +6,9 @@ export interface Conditions {
     /** Dawn or dusk, when fish and game stir. */
     twilight: boolean;
     storm: boolean;
+    /** Weather born of chaos. */
+    ash: boolean;
+    violet: boolean;
     /** Share of normal walking speed over open ground, and on roads and foundations. */
     pace: number;
     pavedPace: number;
@@ -25,6 +28,8 @@ export const CALM: Conditions = {
     night: false,
     twilight: false,
     storm: false,
+    ash: false,
+    violet: false,
     pace: 1,
     pavedPace: 1,
     leaping: 1,
@@ -35,17 +40,25 @@ export const CALM: Conditions = {
 };
 
 export function conditionsOf(sky: Sky): Conditions {
-    const { rain, snow, fog, storm: thunder } = sky.now;
+    const { rain, snow, fog, storm: thunder, ash: ashes, violet: haze } = sky.now;
+    const ash = ashes > 0.4;
+    const violet = haze > 0.5;
     const night = sky.sunlight < 0.2;
     const twilight = !night && sky.sunlight < 0.95;
     const storm = thunder > 0.5;
     const wet = !storm && rain > 0.3;
-    const pace = Math.max(0.5, 1 - rain * 0.22 - snow * 0.42 - fog * 0.15 - (night ? 0.08 : 0));
+    const pace = Math.max(
+        0.5,
+        1 - rain * 0.22 - snow * 0.42 - fog * 0.15 - ashes * 0.18 - (night ? 0.08 : 0),
+    );
     const pavedPace = 1 - (1 - pace) * PAVED_SHARE;
     const notes: string[] = [];
     let title = "Fair weather";
 
-    if (storm) {
+    if (storm && violet) {
+        title = "Violet storm";
+        notes.push("Everyone takes shelter", "Outbreaks come twice as often");
+    } else if (storm) {
         title = "Storm";
         notes.push("Everyone takes shelter", "Animals hunker down");
     } else if (night) {
@@ -67,6 +80,14 @@ export function conditionsOf(sky: Sky): Conditions {
         }
     }
 
+    if (ash) {
+        title = "Ashfall";
+        notes.push("Crops grow half as fast", "The ash comes from nowhere");
+    } else if (violet && !storm) {
+        title = "Flux mist";
+        notes.push("Flux-weavers draw more", "Animals turn strange sooner");
+    }
+
     if (!storm && pace < 0.95) {
         notes.push(
             `Walking ${Math.round((1 - pace) * 100)}% slower, ${Math.round((1 - pavedPace) * 100)}% on roads`,
@@ -77,6 +98,8 @@ export function conditionsOf(sky: Sky): Conditions {
         night,
         twilight,
         storm,
+        ash,
+        violet,
         pace,
         pavedPace,
         leaping: storm ? 0 : (twilight ? 1.8 : night ? 0.4 : 1) * (wet ? 1.5 : 1),

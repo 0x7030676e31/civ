@@ -272,4 +272,15 @@ export const ICON_SPRITES: SpriteDef[] = [
     ]),
     icon("icon-fell", "To be felled", ["kkkkk", "kEYEk", "kYEEk", ".kEk.", "..k.."]),
     icon("icon-break", "To be broken", ["kkkkk", "kzWzk", "kWzzk", ".kzk.", "..k.."]),
+    icon("icon-alert", "Outbreak", [
+        "....k....",
+        "...kmk...",
+        "..kmqmk..",
+        ".kmmqmmk.",
+        "kmmmqmmmk",
+        ".kmmmmmk.",
+        "..kmqmk..",
+        "...kmk...",
+        "....k....",
+    ]),
 ];

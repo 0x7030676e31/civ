@@ -23,6 +23,8 @@ export interface LabState {
     ambienceVolume: number;
     /** How large the interface is drawn. */
     uiScale: number;
+    /** Whether the day panel is folded down to a line. */
+    dayCollapsed: boolean;
     set: (patch: Partial<Omit<LabState, "set">>) => void;
 }
 
@@ -37,6 +39,7 @@ const KEPT = [
     "musicVolume",
     "ambienceVolume",
     "uiScale",
+    "dayCollapsed",
 ] as const;
 
 const SETTINGS_KEY = "civ.settings.v1";
@@ -67,6 +70,7 @@ export const labStore = createStore<LabState>((set) => ({
     musicVolume: 0.7,
     ambienceVolume: 0.6,
     uiScale: 1,
+    dayCollapsed: false,
     ...storedSettings(),
     set: (patch) => set(patch),
 }));

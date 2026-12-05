@@ -5,7 +5,8 @@ import { clamp01, smooth, smoothstep } from "../world/math";
 /** Time of day and weather. Purely a description of the sky: it draws nothing and changes no rules. */
 
 export type TimeMode = "cycle" | "dawn" | "noon" | "dusk" | "night";
-export type WeatherKind = "clear" | "cloudy" | "rain" | "storm" | "snow" | "fog";
+export type WeatherKind =
+    "clear" | "cloudy" | "rain" | "storm" | "snow" | "fog" | "violet-storm" | "ashfall" | "flux-mist";
 export type WeatherMode = "auto" | WeatherKind;
 
 /** Real seconds for one whole day and night. */
@@ -26,16 +27,37 @@ export interface Conditions {
     fog: number;
     storm: number;
     wind: number;
+    /** Weather no honest sky makes: ash from nowhere, and Flux in the air. */
+    ash: number;
+    violet: number;
 }
 
+const sky = (
+    cloud: number,
+    rain: number,
+    snow: number,
+    fog: number,
+    storm: number,
+    wind: number,
+    ash = 0,
+    violet = 0,
+): Conditions => ({ cloud, rain, snow, fog, storm, wind, ash, violet });
+
 const WEATHER: Record<WeatherKind, Conditions> = {
-    clear: { cloud: 0.15, rain: 0, snow: 0, fog: 0, storm: 0, wind: 0.2 },
-    cloudy: { cloud: 0.75, rain: 0, snow: 0, fog: 0, storm: 0, wind: 0.45 },
-    rain: { cloud: 0.85, rain: 0.6, snow: 0, fog: 0.15, storm: 0, wind: 0.5 },
-    storm: { cloud: 1, rain: 1, snow: 0, fog: 0.2, storm: 1, wind: 1 },
-    snow: { cloud: 0.8, rain: 0, snow: 0.8, fog: 0.2, storm: 0, wind: 0.35 },
-    fog: { cloud: 0.4, rain: 0, snow: 0, fog: 1, storm: 0, wind: 0.08 },
+    clear: sky(0.15, 0, 0, 0, 0, 0.2),
+    cloudy: sky(0.75, 0, 0, 0, 0, 0.45),
+    rain: sky(0.85, 0.6, 0, 0.15, 0, 0.5),
+    storm: sky(1, 1, 0, 0.2, 1, 1),
+    snow: sky(0.8, 0, 0.8, 0.2, 0, 0.35),
+    fog: sky(0.4, 0, 0, 1, 0, 0.08),
+    "violet-storm": sky(1, 0.7, 0, 0.2, 1, 1, 0, 1),
+    ashfall: sky(0.85, 0, 0, 0.2, 0, 0.25, 1, 0.15),
+    "flux-mist": sky(0.5, 0, 0, 0.8, 0, 0.05, 0, 0.75),
 };
+
+/** The weathers chaos brings, and the level from which it can. */
+const UNNATURAL: WeatherKind[] = ["flux-mist", "ashfall", "violet-storm"];
+const UNNATURAL_FROM = 38;
 
 /** How likely each weather is, by season. */
 const FORECAST: Record<Season, [WeatherKind, number][]> = {
@@ -140,6 +162,8 @@ export class Sky {
 
     private rng: Rng;
     private untilChange = 25;
+    /** How far high chaos has tinged the light, 0 to 1. */
+    private unrest = 0;
     /** Today's sunrise and sunset, easing from one season's into the next. */
     private sun: [number, number] | null = null;
 
@@ -147,7 +171,12 @@ export class Sky {
         this.rng = createRng(seed ^ 0x5c1);
     }
 
-    private forecast(season: Season): WeatherKind {
+    private forecast(season: Season, chaos: number): WeatherKind {
+        // The wilder things are, the likelier the sky is to turn strange.
+        if (this.rng.chance(((chaos - UNNATURAL_FROM) / 100) * 0.75)) {
+            return this.rng.pick(UNNATURAL);
+        }
+
         const options = FORECAST[season];
         let roll = this.rng.range(
             0,
@@ -165,7 +194,8 @@ export class Sky {
         return "clear";
     }
 
-    update(delta: number, season: Season) {
+    /** `chaos` is the level of the chaos meter, 0 to 100, which can bend the weather. */
+    update(delta: number, season: Season, chaos = 0) {
         const [rise, set] = SUN[season];
 
         this.sun = this.sun
@@ -184,12 +214,13 @@ export class Sky {
 
         this.untilChange -= delta;
 
-        const allowed = FORECAST[season].some(([kind]) => kind === this.kind);
+        const allowed =
+            UNNATURAL.includes(this.kind) || FORECAST[season].some(([kind]) => kind === this.kind);
 
         if (this.weatherMode !== "auto") {
             this.kind = this.weatherMode;
         } else if (this.untilChange <= 0 || !allowed) {
-            this.kind = this.forecast(season);
+            this.kind = this.forecast(season, chaos);
             this.untilChange = this.rng.range(35, 90);
         }
 
@@ -199,6 +230,7 @@ export class Sky {
             this.now[key] = smooth(this.now[key], target[key], 0.7, delta);
         }
 
+        this.unrest = smooth(this.unrest, clamp01((chaos - 60) / 40), 0.3, delta);
         this.flash = smooth(this.flash, 0, 7, delta);
         this.blown += this.now.wind * delta;
         this.swayPhase += (1.1 + this.now.wind * 0.9) * delta;
@@ -231,8 +263,14 @@ export class Sky {
         const overcast = this.now.cloud * 0.45;
         const lit = (channel: number, tint: number) =>
             Math.min(255, (channel + (grey - channel) * overcast) * (1 - gloom) * tint + this.flash * 190);
+        const violet = Math.min(1, this.now.violet + this.unrest * 0.35);
+        const ash = this.now.ash;
 
-        return [lit(r, 0.97), lit(g, 1), lit(b, 1.04)];
+        return [
+            lit(r, 0.97 * (1 - ash * 0.08)),
+            lit(g, (1 - violet * 0.22) * (1 - ash * 0.14)),
+            lit(b, 1.04 * (1 + violet * 0.06) * (1 - ash * 0.2)),
+        ];
     }
 
     /** Which way shadows lean (-1 west to 1 east) and how long they are (0 to 1). */

@@ -6,8 +6,9 @@ import { smooth } from "../world/math";
 import type { Building } from "../settlement/settlement";
 import type { World } from "../settlement/world";
 import { bandAt, BANDS, type Band } from "./bands";
-import { buildingName, DILEMMAS, flammable, TROUBLES, type Dilemma, type Option } from "./events";
+import { buildingName, flammable, TROUBLES } from "./events";
 import { districtOf, HeatMap } from "./heat";
+import { Outbreaks, type OutbreakKind } from "./outbreaks";
 import { pressureOn, type Pressure } from "./pressure";
 
 /** Level moves towards its target at this rate per second: about half the way in half a day. */
@@ -17,7 +18,9 @@ const FADE = 0.69 / DAY_SECONDS;
 const HEAT_SECONDS = 2;
 /** How much of the Grand Chaos clock passes in a day, calm and wild. */
 const CLOCK_PER_DAY = { base: 3.5, wild: 5 };
-const DILEMMA_SHARE = 0.35;
+/** Days between strangers turning up. */
+const VISIT_EVERY = 3.5;
+const BREAKS: OutbreakKind[] = ["leak", "blight", "whispers", "embers"];
 
 /** Fire: how fast it grows, damages, and is beaten back, per second. */
 const FIRE = { start: 0.35, grow: 0.012, damage: 1 / 55, fought: 0.075, rained: 0.025, spread: 0.02 };
@@ -57,7 +60,9 @@ export interface ChaosData {
     nextTrouble: number;
     cooldowns: Record<string, number>;
     residue: [string, number][];
-    pending: string | null;
+    nextOutbreak?: number;
+    nextVisit?: number;
+    outbreaks?: ReturnType<Outbreaks["toData"]>;
 }
 
 /**
@@ -74,11 +79,13 @@ export class Chaos {
     clock = 0;
     readonly heat = new HeatMap();
     pressure: Pressure = { sources: [], sinks: [], target: 0 };
-    /** A choice waiting for the player. The game stands still until it is made. */
-    pending: Dilemma | null = null;
+    /** Chaos broken out in particular places, and the marks it leaves. */
+    readonly outbreaks = new Outbreaks();
     burning: Building[] = [];
 
     private nextTrouble = 1;
+    private nextOutbreak = 0.4;
+    private nextVisit = 1;
     private cooldowns: Record<string, number> = {};
     /** Heat left behind by troubles, by district. */
     private residue = new Map<string, number>();
@@ -166,6 +173,7 @@ export class Chaos {
         }
 
         this.burn(world, delta);
+        this.outbreaks.update(world, delta);
         this.brew(world, days);
     }
 
@@ -212,14 +220,20 @@ export class Chaos {
 
     /** Lets trouble ripen. Nothing happens during the grace period. */
     private brew(world: World, days: number) {
-        if (inGrace(world.elapsed) || this.pending || !world.villagers.length) {
+        if (inGrace(world.elapsed) || !world.villagers.length) {
             return;
         }
 
+        this.breakOut(world, days);
+        this.visit(world, days);
+
         const { troubleEvery } = this.band;
 
-        // Even stagnation brings a question now and then.
-        this.nextTrouble -= days / (troubleEvery ?? 1.6);
+        if (!troubleEvery) {
+            return;
+        }
+
+        this.nextTrouble -= days / troubleEvery;
 
         if (this.nextTrouble > 0) {
             return;
@@ -229,17 +243,6 @@ export class Chaos {
 
         const rank = (id: string) => BANDS.findIndex((band) => band.id === id);
         const reached = rank(this.band.id);
-
-        if (!troubleEvery || world.rng.chance(DILEMMA_SHARE)) {
-            const options = DILEMMAS.filter(
-                (entry) => rank(entry.from) <= reached && (entry.applies?.(world) ?? true),
-            );
-
-            this.pending = pickWeighted(world, options);
-
-            return;
-        }
-
         const troubles = TROUBLES.filter((entry) => rank(entry.from) <= reached);
 
         // A trouble with nothing to strike passes the turn to another.
@@ -250,33 +253,36 @@ export class Chaos {
         }
     }
 
-    // ───────────── answers and deeds ─────────────
+    private breakOut(world: World, days: number) {
+        const { outbreakEvery, outbreaks } = this.band;
 
-    canPay(world: World, option: Option): boolean {
-        const { wood = 0, stone = 0, food = 0 } = option.cost ?? {};
-        const free = world.available;
-
-        return (
-            (!wood || free.wood >= wood) && (!stone || free.stone >= stone) && (!food || world.food >= food)
-        );
-    }
-
-    answer(world: World, index: number): boolean {
-        const option = this.pending?.options[index];
-
-        if (!option || !this.canPay(world, option)) {
-            return false;
+        if (!outbreakEvery) {
+            return;
         }
 
-        world.stock.wood -= option.cost?.wood ?? 0;
-        world.stock.stone -= option.cost?.stone ?? 0;
-        world.loseFood(option.cost?.food ?? 0);
-        world.log(`${this.pending!.title}: ${option.label.toLowerCase()}.`);
-        this.pending = null;
-        option.take(world);
+        // A violet storm shakes things loose.
+        const stormy = world.sky.now.violet > 0.5 ? 2 : 1;
 
-        return true;
+        this.nextOutbreak -= (days * stormy) / outbreakEvery;
+
+        if (this.nextOutbreak > 0 || this.outbreaks.active.length >= outbreaks) {
+            return;
+        }
+
+        this.nextOutbreak = world.rng.range(0.7, 1.35);
+        this.outbreaks.start(world, world.rng.pick(BREAKS));
     }
+
+    private visit(world: World, days: number) {
+        this.nextVisit -= days / VISIT_EVERY;
+
+        if (this.nextVisit <= 0 && !this.outbreaks.list.some((entry) => entry.kind === "strangers")) {
+            this.nextVisit = world.rng.range(0.7, 1.35);
+            this.outbreaks.start(world, "strangers");
+        }
+    }
+
+    // ───────────── deeds ─────────────
 
     /** Seconds until a deed can be done again; 0 when ready. */
     waitFor(world: World, action: ChaosAction): number {
@@ -307,7 +313,9 @@ export class Chaos {
             nextTrouble: this.nextTrouble,
             cooldowns: this.cooldowns,
             residue: [...this.residue],
-            pending: this.pending?.id ?? null,
+            nextOutbreak: this.nextOutbreak,
+            nextVisit: this.nextVisit,
+            outbreaks: structuredClone(this.outbreaks.toData()),
         };
     }
 
@@ -319,7 +327,9 @@ export class Chaos {
         this.nextTrouble = data.nextTrouble;
         this.cooldowns = { ...data.cooldowns };
         this.residue = new Map(data.residue);
-        this.pending = DILEMMAS.find((entry) => entry.id === data.pending) ?? null;
+        this.nextOutbreak = data.nextOutbreak ?? this.nextOutbreak;
+        this.nextVisit = data.nextVisit ?? this.nextVisit;
+        this.outbreaks.restore(data.outbreaks);
         this.burning = [...world.settlement.buildings.values()].filter((building) => building.fire);
         this.heat.rebuild(world, this.residue);
         this.pressure = pressureOn(world);

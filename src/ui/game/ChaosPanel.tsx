@@ -1,7 +1,7 @@
 import type { Force } from "../../chaos/pressure";
 import type { World } from "../../settlement/world";
 import { playSfx } from "../lab/audioBridge";
-import { useGame } from "./gameStore";
+import { inspect, useGame } from "./gameStore";
 import { Tip, TipText } from "./Tooltip";
 
 /** The chaos meter: its four bands, where it stands and where it is heading. */
@@ -38,7 +38,7 @@ function Forces({ title, forces, sign }: { title: string; forces: Force[]; sign:
     );
 }
 
-export function ChaosPanel({ world }: { world: World }) {
+export function ChaosPanel({ world, onLook }: { world: World; onLook: (id: number) => void }) {
     const chaos = useGame((state) => state.snapshot?.chaos);
     const heat = useGame((state) => state.heat);
     const set = useGame((state) => state.set);
@@ -71,6 +71,20 @@ export function ChaosPanel({ world }: { world: World }) {
                     <i style={{ width: `${chaos.clock}%` }} />
                 </span>
             </Tip>
+
+            {chaos.outbreaks.map((outbreak) => (
+                <button
+                    key={outbreak.id}
+                    className="btn sm row spread"
+                    onClick={() => {
+                        inspect({ outbreak: outbreak.id });
+                        onLook(outbreak.id);
+                    }}
+                >
+                    <span>{outbreak.name}</span>
+                    <span className="dim">{outbreak.where}</span>
+                </button>
+            ))}
 
             <div className="columns">
                 <Forces title="Stirring it" forces={chaos.sources} sign="+" />
@@ -125,39 +139,6 @@ export function ChaosPanel({ world }: { world: World }) {
             {chaos.grace ? (
                 <span className="grace">No harm can come until the grace period ends.</span>
             ) : null}
-        </div>
-    );
-}
-
-/** A big event: the game waits until the player answers. */
-export function DilemmaDialog({ world }: { world: World }) {
-    const dilemma = useGame((state) => state.snapshot?.chaos.dilemma);
-
-    if (!dilemma) {
-        return null;
-    }
-
-    return (
-        <div className="veil">
-            <div className="panel dilemma">
-                <h2 className="title">{dilemma.title}</h2>
-                <p>{dilemma.text}</p>
-
-                {dilemma.options.map((option, index) => (
-                    <button
-                        key={option.label}
-                        className="btn choice"
-                        disabled={!option.available}
-                        onClick={() => playSfx(world.chaos.answer(world, index) ? "ui-click" : "ui-error")}
-                    >
-                        <b>{option.label}</b>
-                        <span className="dim">
-                            {option.detail}
-                            {option.cost ? ` · costs ${option.cost}` : ""}
-                        </span>
-                    </button>
-                ))}
-            </div>
         </div>
     );
 }

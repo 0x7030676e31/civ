@@ -19,7 +19,8 @@ bun scripts/preview-terrain.ts out.png <seed> <cx> <cy> <w> <h> [season] [chaos]
 Drag or `WASD` to pan, wheel to zoom, click a person or a building to look at it. `B` build, `V` people,
 `K` chaos, `M` menu, `H` heat overlay. `1` to `9` pick from the open page of the build panel, `R` road,
 `F` floor, `C` mark ground for clearing, `X` mark for removal, `Space` pause, `Home` or `G` return to the village, `Esc` back. The era badge at the top
-left opens the ages. The menu holds save slots, file export and import, settings, the controls, test
+left opens the ages, and the arrow beside it folds that panel away. Click an outbreak, in the world or
+in the list on the left, to deal with it. The menu holds save slots, file export and import, settings, the controls, test
 controls and the art and sound gallery.
 
 ## Playing a release (offline)

@@ -9,7 +9,8 @@ import { BuildPanel, ToolHint } from "./BuildPanel";
 import { BuildingCard } from "./BuildingCard";
 import { EraDialog } from "./EraDialog";
 import { BUILDABLE } from "./buildings";
-import { ChaosPanel, DilemmaDialog } from "./ChaosPanel";
+import { ChaosPanel } from "./ChaosPanel";
+import { OutbreakCard } from "./OutbreakCard";
 import { attachControls } from "./controls";
 import { gameStore, MODAL, useGame } from "./gameStore";
 import { Hud } from "./Hud";
@@ -23,7 +24,7 @@ const TYPES = [...BUILDABLE.map((building) => building.id), ...[...ROADS, ...FLO
 
 function settings(): RenderSettings {
     const { season, chaos, time, weather, quality } = labStore.getState();
-    const { speed, selected, building, follow, heat, panel } = gameStore.getState();
+    const { speed, selected, building, outbreak, follow, heat, panel } = gameStore.getState();
 
     return {
         season,
@@ -34,6 +35,7 @@ function settings(): RenderSettings {
         speed: panel && MODAL.includes(panel) ? 0 : speed,
         selected,
         building,
+        outbreak,
         follow,
         heat: heat || panel === "chaos",
     };
@@ -114,13 +116,20 @@ export function GameView() {
 
     const look = useCallback((id: number) => rendererRef.current?.lookAt(id), []);
     const goHome = useCallback(() => rendererRef.current?.goHome(), []);
+    const lookAtOutbreak = useCallback((id: number) => rendererRef.current?.lookAtOutbreak(id), []);
 
     /** Replaces the running world. The old renderer must not write its own over the new save. */
     const switchTo = (next: World) => {
         rendererRef.current?.abandon();
-        gameStore
-            .getState()
-            .set({ selected: null, building: null, follow: false, speed: 1, panel: null, away: null });
+        gameStore.getState().set({
+            selected: null,
+            building: null,
+            outbreak: null,
+            follow: false,
+            speed: 1,
+            panel: null,
+            away: null,
+        });
         setWorld(next);
     };
 
@@ -140,12 +149,13 @@ export function GameView() {
             <div className="world">
                 <div ref={hostRef} className="world-view" />
                 <div className="hud">
-                    <Hud />
+                    <Hud onLookAtOutbreak={lookAtOutbreak} />
                     {panel === "build" ? <BuildPanel /> : null}
                     {panel === "people" ? <PeoplePanel world={world} onLook={look} /> : null}
-                    {panel === "chaos" ? <ChaosPanel world={world} /> : null}
+                    {panel === "chaos" ? <ChaosPanel world={world} onLook={lookAtOutbreak} /> : null}
                     <VillagerCard world={world} onLook={look} />
                     <BuildingCard world={world} />
+                    <OutbreakCard world={world} />
                     <ToolHint />
                     <HomeButton onHome={goHome} />
                     <div className="hud-debug">{fps} fps</div>
@@ -159,7 +169,6 @@ export function GameView() {
                         onLoad={load}
                     />
                 ) : null}
-                <DilemmaDialog world={world} />
             </div>
             <TooltipLayer />
         </div>

@@ -71,6 +71,16 @@ import {
 import { TerrainMap } from "./terrainMap";
 import { tileKey, type Tile, type TileArea } from "./tiles";
 import { findSite, foundVillage, siteClearing } from "./village";
+import {
+    LANDS,
+    PLAIN_START,
+    REMEMBERED,
+    shelterOf,
+    siteOf,
+    type BoonId,
+    type SiteKind,
+    type Start,
+} from "../game/chronicle";
 import { Beasts } from "./beasts";
 import { Wildlife, type BeastData, type Creature, type Remains, type Surroundings } from "./wildlife";
 import { razeWork } from "./work";
@@ -164,6 +174,7 @@ export interface WorldData {
     patches?: Partial<Record<CropKind, Tile>>;
     beastSeen?: boolean;
     finale?: FinaleData;
+    start?: Start;
 }
 
 /**
@@ -237,14 +248,20 @@ export class World {
     private toldHunger = -DAY_SECONDS;
     private toldSpoil = -DAY_SECONDS;
 
+    /** What this run began with, from the Chronicle. */
+    readonly start: Start;
+
     constructor(
         readonly seed: string,
         saved?: WorldData,
+        start?: Start,
     ) {
+        this.start = saved?.start ?? start ?? PLAIN_START;
+        this.finale.shelter = shelterOf(this.start.boons);
         this.gen = new WorldGen(seed);
         this.sky = new Sky(this.gen.seed);
         this.sky.hour = FIRST_HOUR;
-        this.site = this.gen.flat ? { tx: 0, ty: 0 } : findSite(this.gen);
+        this.site = this.gen.flat ? { tx: 0, ty: 0 } : this.landFor(this.start.site);
         this.terrain = new TerrainMap(this.gen, [siteClearing(this.site)]);
         this.settlement = new Settlement(this.terrain);
         this.rng = createRng(this.gen.seed ^ 0x5e77);
@@ -259,7 +276,7 @@ export class World {
             this.fitOut(store);
         }
 
-        this.fog.reveal(this.site.tx, this.site.ty, START_SIGHT);
+        this.fog.reveal(this.site.tx, this.site.ty, START_SIGHT + (this.boon("sight") ? 14 : 0));
         this.look();
         this.sites = this.gen.flat ? [] : scatterSites(this);
         this.settlement.openGlades(this.sites);
@@ -295,9 +312,20 @@ export class World {
 
         Object.assign(this.stock, { wood: 50, stone: 20, berries: 30, grain: 40 });
 
+        for (const [resource, amount] of Object.entries(siteOf(this.start.site).stock)) {
+            this.stock[resource as Resource] += amount;
+        }
+
+        for (const id of this.start.boons) {
+            REMEMBERED[id]?.forEach((discovery) => this.discovered.add(discovery));
+        }
+
         const spare = [...NAMES];
 
-        this.villagers = FOUNDERS.map((job, index) => {
+        const kin = (this.boon("kin") ? 2 : 0) + (this.boon("kin2") ? 2 : 0);
+        const founders: Job[] = [...FOUNDERS, ...Array<Job>(kin).fill("idle")];
+
+        this.villagers = founders.map((job, index) => {
             const name = spare.splice(this.rng.int(0, spare.length - 1), 1)[0]!;
             const start = {
                 tx: this.site.tx - 3 + (index % 6),
@@ -307,6 +335,25 @@ export class World {
             return new Villager(index + 1, name, job, start, this.rng.range(0, 6), this.rng);
         });
         this.log(`Your people make camp. For ${GRACE_DAYS} days nobody will starve or leave.`, "good");
+    }
+
+    /** Each kind of land keeps clear of the ones before it, so that they differ. */
+    private landFor(kind: SiteKind): Tile {
+        const chosen: Tile[] = [];
+
+        for (const site of LANDS) {
+            chosen.push(findSite(this.gen, site.lean, chosen));
+
+            if (site.id === kind) {
+                break;
+            }
+        }
+
+        return chosen[chosen.length - 1]!;
+    }
+
+    boon(id: BoonId): boolean {
+        return this.start.boons.includes(id);
     }
 
     private restore(data: WorldData) {
@@ -356,6 +403,7 @@ export class World {
         return structuredClone({
             seed: this.seed,
             finale: this.finale.toData(),
+            start: this.start,
             elapsed: this.elapsed,
             stock: this.stock,
             hunger: this.hunger,
@@ -1284,7 +1332,8 @@ export class World {
         const granaries = this.settlement.strength("granary", 3);
 
         for (const resource of FOODS) {
-            const keeping = (this.has("smoking") ? 0.5 : 1) * (1 - granaries * 0.15);
+            const keeping =
+                (this.has("smoking") ? 0.5 : 1) * (1 - granaries * 0.15) * (this.boon("granary") ? 0.67 : 1);
 
             this.stock[resource] *= 1 - (ROT * keeping * delta) / DAY_SECONDS;
         }
@@ -1826,7 +1875,9 @@ export class World {
 
     /** Winter burns wood, and without it the cold gets at people. */
     private warm(delta: number) {
-        const burned = (this.villagers.length * WINTER.firewood * delta) / DAY_SECONDS;
+        const burned =
+            (this.villagers.length * WINTER.firewood * (this.boon("wintering") ? 0.67 : 1) * delta) /
+            DAY_SECONDS;
 
         if (this.stock.wood >= burned) {
             this.stock.wood -= burned;
@@ -2090,8 +2141,8 @@ export function loadWorld(data: WorldData): World {
     return current;
 }
 
-export function newGame(seed: string): World {
-    current = new World(seed);
+export function newGame(seed: string, start?: Start): World {
+    current = new World(seed, undefined, start);
     saveGame(current);
 
     return current;

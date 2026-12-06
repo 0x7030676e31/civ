@@ -201,6 +201,21 @@ Spring / summer / autumn / winter, with biome-specific weather (blizzards, monso
   (collapse, waking, rifts) always show.
 - **Emptied old places** can be ordered cleared; builders save some stone or wood.
 
+### 3.13d The Chronicle (decided and built)
+
+The first slice of section 7: one currency (**embers**, in place of Echoes), lands (Origins) and memories
+(Heritage and Lore). Relics, Codex, the opposing trees and Entropy modifiers are still to come.
+
+Meta-progression, kept in browser storage (`civ.chronicle.v1`) beside the past runs. Score becomes **embers**
+(once per run id; runs already recorded when the ledger is first made are counted). Embers buy **lands** and
+**memories**; a run stores what it began with (`WorldData.start`) so loading restores the same boons.
+
+- Lands differ by what the site search weighs (water, woods, mountains) and each kind keeps 45 tiles away
+  from the kinds before it, so one seed offers different places. The meadow weights are the original ones.
+- Memories are meant to matter in the late game as ages are added (the target is ten): earlier hard numbers
+  are reduced for the whole run (rot, firewood, hearth harm), not only at the start.
+- Planned: more memories and lands with each new age and biome; the pricing assumes scores of 1000 to 3000.
+
 ### 3.13c Hardship (decided and built)
 Decided: a first run should usually be lost. Pressure comes from a brutal finale, a dangerous middle,
 scarcity and less safety; threats can be planned against while paused but only acted on while time runs.

@@ -31,6 +31,8 @@ export interface GameState {
     herald: { title: string; text: string; key: number } | null;
     /** Whether the ending has been put aside to look at what is left. */
     endingHidden: boolean;
+    /** The Chronicle, open: with the seed of the run it is about to begin, or without one to browse. */
+    chronicle: { seed: string | null } | null;
     follow: boolean;
     /** Whether the districts are tinted by how much chaos gathers in them. */
     heat: boolean;
@@ -56,6 +58,7 @@ export const gameStore = createStore<GameState>((set) => ({
     arrival: null,
     herald: null,
     endingHidden: false,
+    chronicle: null,
     follow: false,
     heat: false,
     away: null,

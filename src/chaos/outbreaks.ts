@@ -479,7 +479,7 @@ export class Outbreaks {
     private contain(world: World, outbreak: Outbreak) {
         const { name, reward } = OUTBREAKS[outbreak.kind];
 
-        world.stock.flux += reward.flux ?? 0;
+        world.stock.flux += Math.ceil((reward.flux ?? 0) * (world.boon("riftlore") ? 1.25 : 1));
         world.stock.knowledge += reward.knowledge ?? 0;
         world.chaos.stir(-5);
         this.end(world, outbreak);

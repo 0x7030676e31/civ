@@ -1986,3 +1986,37 @@ button.discovery {
 .hud-card .kv:empty {
     display: none;
 }
+
+/* The Chronicle: lands and memories bought with embers. */
+.chronicle {
+    width: 760px;
+    max-height: calc(100vh - 40px);
+    padding: 20px 26px;
+}
+.chronicle .embers {
+    color: var(--amber);
+    font-size: 20px;
+}
+.chronicle-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding-right: 4px;
+}
+.lore {
+    display: grid;
+    gap: 4px;
+    align-content: start;
+    padding: 8px 10px;
+    border: 2px solid var(--ink);
+    opacity: 0.8;
+}
+.lore.owned {
+    opacity: 1;
+}
+.lore.chosen {
+    border-color: var(--amber);
+}
+.lore .btn {
+    justify-self: start;
+}

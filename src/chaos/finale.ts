@@ -377,9 +377,12 @@ export class Finale {
         }
     }
 
+    /** The part of harm to the hearth that still lands, from what the people remember. */
+    shelter = 1;
+
     /** Harm to the hearth. */
     strike(amount: number) {
-        this.data.hearth = Math.max(0, this.data.hearth - amount * this.data.menace);
+        this.data.hearth = Math.max(0, this.data.hearth - amount * this.data.menace * this.shelter);
     }
 
     mend(amount: number) {

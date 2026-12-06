@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { eraOf } from "../../game/eras";
+import { earn } from "../../game/chronicle";
 import { keepRecord, type RunRecord } from "../../game/records";
 import { EDGE, ENDINGS } from "../../game/score";
 import type { World } from "../../settlement/world";
@@ -18,6 +19,7 @@ export function EndingScreen({ world, onNew }: { world: World; onNew: (seed: str
     useEffect(() => {
         if (outcome) {
             setRecords(keepRecord(outcome));
+            earn(outcome);
         }
     }, [outcome?.id]);
 
@@ -65,6 +67,10 @@ export function EndingScreen({ world, onNew }: { world: World; onNew: (seed: str
                         (yours: {percent(outcome.flow)}).
                     </span>
                 ) : null}
+
+                <span className="dim">
+                    {outcome.total} embers go into the Chronicle, to spend before the next run.
+                </span>
 
                 <h3>Past runs</h3>
                 <PastRuns records={records} current={outcome.id} />

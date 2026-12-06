@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.18.0: The Chronicle
+
+Every run now leaves something behind, however it ends.
+
+- **Embers.** A finished run pays out its score in embers, kept across worlds. Runs already on record count.
+- **The Chronicle.** Opens before every new run, and from the menu. Embers buy two kinds of thing.
+- **Lands** to begin on: the lakeshore (fish, nets, little stone), the woodland (timber and a stocked yard),
+  the highlands (stone and mountains close by). Each kind is found in a different place in the same world,
+  so the same seed can be played four ways. The meadow is always yours.
+- **Memories** that reach into every age: Kin from afar and A second wave (two and four more founders),
+  Remembered crafts, Far sight, Elder customs (research already done), Granary lore and Wintering (food spoils
+  and firewood burns a third less), Rift lore (a quarter more Flux from closed rifts), Hearth-song and The
+  unquenched (the hearth takes up to a third less harm in the Grand Chaos).
+- A run keeps the memories it began with, also through saving and loading. Saves from v0.17.0 still load (they
+  begin as plain meadow runs).
+
 ## v0.17.0: Hardship
 
 The game was far too easy. A first run should now usually be lost.

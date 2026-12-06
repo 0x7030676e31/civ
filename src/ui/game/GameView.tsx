@@ -7,6 +7,7 @@ import { createShowcase, type Showcase } from "../../settlement/showcase";
 import { currentWorld, loadWorld, newGame, type World, type WorldData } from "../../settlement/world";
 import { playSfx } from "../lab/audioBridge";
 import { labStore, useLab } from "../lab/labStore";
+import { Chronicle } from "./Chronicle";
 import { EndingScreen } from "./EndingScreen";
 import { Herald } from "./Herald";
 import { HomeButton } from "./HomeButton";
@@ -248,7 +249,7 @@ export function GameView() {
                     <MenuPanel
                         world={world}
                         onSave={() => rendererRef.current?.save() ?? false}
-                        onNew={(seed) => switchTo(newGame(seed))}
+                        onNew={(seed) => gameStore.getState().set({ chronicle: { seed } })}
                         onLoad={load}
                         showcase={!!showcase}
                         onShowcase={showcase ? leaveShowcase : openShowcase}
@@ -257,7 +258,13 @@ export function GameView() {
             </div>
             <AgeBanner />
             <Herald />
-            {showcase ? null : <EndingScreen world={world} onNew={(seed) => switchTo(newGame(seed))} />}
+            {showcase ? null : (
+                <EndingScreen
+                    world={world}
+                    onNew={(seed) => gameStore.getState().set({ chronicle: { seed } })}
+                />
+            )}
+            <Chronicle onBegin={(seed, start) => switchTo(newGame(seed, start))} />
             <TooltipLayer />
         </div>
     );

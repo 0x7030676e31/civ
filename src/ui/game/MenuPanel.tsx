@@ -12,7 +12,7 @@ import type { World, WorldData } from "../../settlement/world";
 import { playSfx } from "../lab/audioBridge";
 import { labStore, UI_SCALES, useLab } from "../lab/labStore";
 import { ACTIONS, FIXED, keyFor, keyName, rebind, type ActionId } from "./keys";
-import { useGame } from "./gameStore";
+import { gameStore, useGame } from "./gameStore";
 import { Modal } from "./Modal";
 import { Dropdown, plainOptions, Switch } from "./Widgets";
 import { clearSlot, describeSave, downloadSave, parseSave, readSlot, SLOTS, writeSlot } from "./saves";
@@ -248,9 +248,7 @@ function GamePage({ world, onSave, onNew, onLoad }: Props) {
                 className="row"
                 onSubmit={(event) => {
                     event.preventDefault();
-                    twice("new", "This replaces the running game. Press again.", () =>
-                        onNew(seed.trim() || Math.random().toString(36).slice(2, 8)),
-                    )();
+                    onNew(seed.trim() || Math.random().toString(36).slice(2, 8));
                 }}
             >
                 <input
@@ -262,10 +260,18 @@ function GamePage({ world, onSave, onNew, onLoad }: Props) {
                         setConfirming("");
                     }}
                 />
-                <button className={`btn sm ${confirming === "new" ? "primary" : ""}`} type="submit">
+                <button className="btn sm" type="submit">
                     Start a new world
                 </button>
             </form>
+            <div className="row">
+                <button
+                    className="btn sm"
+                    onClick={() => gameStore.getState().set({ panel: null, chronicle: { seed: null } })}
+                >
+                    Open the Chronicle
+                </button>
+            </div>
 
             <span className="note">{note}</span>
 

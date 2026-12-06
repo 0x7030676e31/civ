@@ -91,6 +91,15 @@ export function surveySite(gen: WorldGen, site: Tile) {
     return { water, woods, front, open };
 }
 
+/** How much a site is wanted for the water, the woods and the mountains near it. */
+export interface Lean {
+    water: number;
+    woods: number;
+    mountains: number;
+}
+
+const MEADOW: Lean = { water: 2, woods: 1, mountains: 3.5 };
+
 /** Whether the whole village fits here on level, buildable ground. */
 function isOpenSite(gen: WorldGen, x: number, y: number): boolean {
     // Coarse first, then every other tile, so that no stream slips between the samples.
@@ -109,9 +118,19 @@ function isOpenSite(gen: WorldGen, x: number, y: number): boolean {
     return true;
 }
 
-function rateSite(gen: WorldGen, x: number, y: number): number {
+interface Candidate {
+    tx: number;
+    ty: number;
+    radius: number;
+    water: number;
+    woods: number;
+    mountains: number;
+}
+
+/** What lies around an open site, or null where the village does not fit. */
+function lookAround(gen: WorldGen, x: number, y: number, radius: number): Candidate | null {
     if (!isOpenSite(gen, x, y)) {
-        return -Infinity;
+        return null;
     }
 
     let water = 0;
@@ -128,30 +147,72 @@ function rateSite(gen: WorldGen, x: number, y: number): number {
         mountains += far === "mountain" || near === "mountain" ? 1 : 0;
     }
 
-    return Math.min(water, 3) * 2 + Math.min(woods, 8) + Math.min(mountains, 6) * 3.5;
+    return { tx: x, ty: y, radius, water, woods, mountains };
 }
 
-/** Looks outward from the origin for open level land with water, woods and mountains nearby. */
-export function findSite(gen: WorldGen): Tile {
-    let best = { tx: 0, ty: 0, score: -Infinity };
+const surveyed = new WeakMap<WorldGen, Candidate[]>();
 
-    // The nearby area is compared for the best site. Rarely nothing there will do, and the search goes on.
-    for (let radius = 0; radius < 260 || (best.score === -Infinity && radius < 1600); radius += 6) {
+/** Every open site near the origin. Rarely none will do, and the search goes on. */
+function openSites(gen: WorldGen): Candidate[] {
+    const known = surveyed.get(gen);
+
+    if (known) {
+        return known;
+    }
+
+    const found: Candidate[] = [];
+
+    for (let radius = 0; radius < 260 || (!found.length && radius < 1600); radius += 6) {
         const steps = Math.max(1, Math.floor((2 * Math.PI * radius) / 10));
 
         for (let step = 0; step < steps; step++) {
             const angle = (step / steps) * Math.PI * 2;
-            const tx = Math.round(Math.cos(angle) * radius);
-            const ty = Math.round(Math.sin(angle) * radius);
-            const score = rateSite(gen, tx, ty) - radius * 0.02;
+            const site = lookAround(
+                gen,
+                Math.round(Math.cos(angle) * radius),
+                Math.round(Math.sin(angle) * radius),
+                radius,
+            );
 
-            if (score > best.score) {
-                best = { tx, ty, score };
+            if (site) {
+                found.push(site);
             }
         }
     }
 
-    return { tx: best.tx, ty: best.ty };
+    surveyed.set(gen, found);
+
+    return found;
+}
+
+/** How far apart two different lands are kept, in tiles. */
+const APART = 45;
+
+/**
+ * Looks outward from the origin for open level land with the water, woods and mountains the
+ * lean asks for. Land near any in `avoid` is passed over, so that each kind has a place of its own.
+ */
+export function findSite(gen: WorldGen, lean: Lean = MEADOW, avoid: Tile[] = []): Tile {
+    let best: { tx: number; ty: number; score: number } = { tx: 0, ty: 0, score: -Infinity };
+
+    for (const site of openSites(gen)) {
+        if (avoid.some((other) => Math.hypot(other.tx - site.tx, other.ty - site.ty) < APART)) {
+            continue;
+        }
+
+        const score =
+            Math.min(site.water, lean.water > 2 ? 10 : 3) * lean.water +
+            Math.min(site.woods, 8) * lean.woods +
+            Math.min(site.mountains, 6) * lean.mountains -
+            site.radius * 0.02;
+
+        if (score > best.score) {
+            best = { tx: site.tx, ty: site.ty, score };
+        }
+    }
+
+    // Where every place was passed over, the best of them all will do.
+    return best.score === -Infinity && avoid.length ? findSite(gen, lean) : { tx: best.tx, ty: best.ty };
 }
 
 /** The meadow around a founding site, which starts free of trees. */

@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.21.0: Fuel
+
+Chaos is Vital: Flux is now what ages and the end are built from, so a village that holds chaos down to nothing
+cannot grow.
+
+- **Ages ask for Flux.** Entering Hearth costs 8 Flux, Bronze 24, offered along with the knowledge. It shows in the
+  age's list of needs. (A village in the Stagnation band already learned nothing, so quiet villages stall as before.)
+- **Risk pays.** A rift left to ripen before it is closed gives more Flux and knowledge, up to about 1.8 times as much
+  when fully ripe, and tending a ripe rift is still dangerous.
+- **A Flux shield in the finale.** Raise it in any trial: for 100 seconds the hearth takes 60% less harm. Twice a
+  trial at most, 8 Flux and then 14. Flux still cannot skip or delay the end: the clock never moves for it, and every
+  trial has to be lived through.
+- **Kin from afar come with a tent** (and one more for A second wave), with a path to its door.
+- Saves from v0.20.0 still load. A village in Embers or Hearth will be asked for the Flux when it next advances.
+
 ## v0.20.0: Home
 
 - **A home screen.** The game now opens on a title over living villages: camps, villages and towns grown on

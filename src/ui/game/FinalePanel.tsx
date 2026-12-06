@@ -94,6 +94,10 @@ export function FinalePanel() {
                 Chaos feeds the end: it strikes at {Math.round(finale.menace * 100)}% strength.
             </span>
 
+            {finale.shield > 0 ? (
+                <span className="note">A Flux shield holds for {finale.shield}s.</span>
+            ) : null}
+
             {paused && finale.deeds.length ? <span className="warn">{FROZEN}.</span> : null}
 
             {finale.deeds.map((deed) => (

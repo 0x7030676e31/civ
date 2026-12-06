@@ -98,6 +98,15 @@ describe("a run with memories", () => {
         expect(world.stock.flux).toBe(15);
     });
 
+    test("kin come with a tent of their own", () => {
+        const plain = new World("civ", undefined, { site: "meadow", boons: [] });
+        const kin = new World("civ", undefined, { site: "meadow", boons: ["kin"] });
+
+        expect(kin.settlement.finished("hide-tent").length).toBe(
+            plain.settlement.finished("hide-tent").length + 1,
+        );
+    });
+
     test("each land is found and carries its own supplies", () => {
         const sites = new Set<string>();
 

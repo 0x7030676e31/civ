@@ -171,6 +171,25 @@ describe("outbreaks", () => {
         expect(world.villagers.every((villager) => villager.mission === null)).toBe(true);
     });
 
+    test("one left to ripen pays more than one closed at once", () => {
+        const make = (strength: number) => {
+            const world = new World("civ");
+            const leak = world.chaos.outbreaks.start(world, "leak", {
+                tx: world.site.tx,
+                ty: world.site.ty + 6,
+            })!;
+
+            leak.strength = strength;
+            world.stock.flux = 0;
+            leak.contained = 1000;
+            world.chaos.outbreaks.update(world, 0.5);
+
+            return world.stock.flux;
+        };
+
+        expect(make(0.9)).toBeGreaterThan(make(0.3));
+    });
+
     test("those without the knack cannot be sent", () => {
         const world = new World("civ");
         const leak = world.chaos.outbreaks.start(world, "leak")!;

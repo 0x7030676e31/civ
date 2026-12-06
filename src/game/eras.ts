@@ -2,6 +2,8 @@
 
 export interface EraNeeds {
     knowledge: number;
+    /** Flux offered to the new age: chaos is what ages are built from. */
+    flux: number;
     people: number;
     /** Finished buildings: any of the listed types counts towards the number. */
     buildings: { label: string; types: string[]; count: number }[];
@@ -43,6 +45,7 @@ export const ERAS: Era[] = [
         summary: "Settled life: huts, wells, shrines, gravel roads and timber floors",
         needs: {
             knowledge: 16,
+            flux: 8,
             people: 10,
             buildings: [
                 { label: "homes", types: ["hide-tent"], count: 4 },
@@ -63,6 +66,7 @@ export const ERAS: Era[] = [
         summary: "The first town: smithy, temple, stone roads, and Flux to be drawn",
         needs: {
             knowledge: 30,
+            flux: 24,
             people: 14,
             buildings: [
                 { label: "huts", types: ["round-hut"], count: 2 },

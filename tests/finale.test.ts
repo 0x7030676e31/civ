@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { DAY_SECONDS } from "../src/atmosphere/sky";
-import { CALL_FROM, climeOf, DEEDS, menaceOf, STAGES } from "../src/chaos/finale";
+import { CALL_FROM, climeOf, DEEDS, menaceOf, SHIELD, STAGES } from "../src/chaos/finale";
 import { GRACE_DAYS } from "../src/game/calendar";
 import { loadWorld, World } from "../src/settlement/world";
 
@@ -198,5 +198,38 @@ describe("hardship", () => {
         run(world, DAY_SECONDS * 1.3);
 
         expect(world.chaos.surgeIn).not.toBeNull();
+    });
+});
+
+describe("the Flux shield", () => {
+    test("blunts harm for a while, twice a trial, dearer the second time", () => {
+        const world = at("fracture");
+        const deed = DEEDS.find((entry) => entry.id === "shield")!;
+
+        world.stock.flux = 100;
+
+        expect(world.finale.priceOf(world, deed).flux).toBe(SHIELD.costs[0]);
+        expect(world.finale.perform(world, "shield")).toBe(true);
+        expect(world.finale.priceOf(world, deed).flux).toBe(SHIELD.costs[1]);
+
+        const before = world.finale.data.hearth;
+
+        world.finale.strike(10);
+
+        expect(before - world.finale.data.hearth).toBeLessThan(
+            10 * world.finale.data.menace * SHIELD.harm + 0.001,
+        );
+        expect(world.finale.perform(world, "shield")).toBe(true);
+        expect(world.finale.perform(world, "shield")).toBe(false);
+    });
+
+    test("never skips a trial: the clock does not move for Flux", () => {
+        const world = at("turning");
+
+        world.stock.flux = 500;
+        world.finale.perform(world, "shield");
+
+        expect(world.finale.trial).toBe("turning");
+        expect(world.chaos.clock).toBeGreaterThanOrEqual(100);
     });
 });

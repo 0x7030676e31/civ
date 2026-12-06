@@ -356,3 +356,18 @@ export function foundVillage(settlement: Settlement, site: Tile, rng: Rng) {
         }
     }
 }
+
+/** An extra home near the camp for kin who arrive with the founders, with a path to its door. */
+export function addHome(settlement: Settlement, site: Tile, dx: number, dy: number) {
+    const home = placeNear(settlement, "hide-tent", site.tx + dx, site.ty + dy);
+
+    if (!home) {
+        return;
+    }
+
+    const route = findPath({ tx: site.tx, ty: site.ty + 4 }, doorOf(home), roadCost(settlement));
+
+    if (route) {
+        settlement.pave([{ tx: site.tx, ty: site.ty + 4 }, ...route]);
+    }
+}

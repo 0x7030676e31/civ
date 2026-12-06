@@ -76,6 +76,8 @@ export interface FinaleInfo {
     /** Wood the hearth will still eat before the Turning is over. */
     fuel: number | null;
     unrest: { level: number; rate: number } | null;
+    /** Seconds left of a Flux shield. */
+    shield: number;
     deeds: (Deed & { food: number; flux: number; ready: boolean; done: boolean })[];
     /** How hard the end hits, as a share of its ordinary strength. */
     menace: number;
@@ -137,12 +139,13 @@ function finaleInfo(world: World): FinaleInfo {
         ),
         fuel: trial === "turning" ? (finale.fuel(world) * finale.left) / DAY_SECONDS : null,
         unrest: trial === "fracture" ? { level: data.unrest, rate: finale.unrestRate(world) } : null,
-        deeds: DEEDS.filter((deed) => deed.trial === trial).map((deed) => {
+        deeds: DEEDS.filter((deed) => trial && (deed.trial === trial || deed.trial === "any")).map((deed) => {
             const { food, flux, affordable } = finale.priceOf(world, deed);
             const done = finale.isDone(deed);
 
             return { ...deed, food, flux, done, ready: affordable && !done };
         }),
+        shield: Math.ceil(data.shield),
         canCall: finale.canCall(world),
         callBonus: Math.round((100 - world.chaos.clock) * CALL_WORTH),
         outcome: data.outcome,

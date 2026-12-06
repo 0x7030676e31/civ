@@ -121,11 +121,15 @@ export const MEND = { wood: 2, health: 1 };
 const MENACE = { least: 0.8, calm: 40, most: 0.6 };
 
 export interface Deed {
-    id: "share" | "oath" | "kindle";
+    id: "share" | "oath" | "kindle" | "shield";
     name: string;
     detail: string;
-    trial: TrialId;
+    /** The trial it can be done in; "any" for all of them. */
+    trial: TrialId | "any";
 }
+
+/** The shield: how long it lasts, how much harm still lands, the Flux each raising costs. */
+export const SHIELD = { seconds: 100, harm: 0.4, costs: [8, 14] };
 
 /** Each can be done only once: there is no buying a way through. */
 export const DEEDS: Deed[] = [
@@ -141,6 +145,12 @@ export const DEEDS: Deed[] = [
         name: "Feed the hearth Flux",
         detail: "Flux mends the hearth at once",
         trial: "unmaking",
+    },
+    {
+        id: "shield",
+        name: "Raise a Flux shield",
+        detail: "Blunts harm to the hearth for a while. Twice a trial at most, dearer the second time",
+        trial: "any",
     },
 ];
 
@@ -162,6 +172,8 @@ export interface FinaleData {
     /** Seconds towards the next thing a trial does. */
     tally: number;
     used: Deed["id"][];
+    /** Seconds left of a Flux shield over the hearth. */
+    shield: number;
     /** How hard the end hits, set by how wild things were when it was heralded. */
     menace: number;
     outcome: Outcome | null;
@@ -178,6 +190,7 @@ const fresh = (): FinaleData => ({
     flowed: 0,
     tally: 0,
     used: [],
+    shield: 0,
     menace: 1,
     outcome: null,
 });
@@ -342,6 +355,7 @@ export class Finale {
         this.data.spent = 0;
         this.data.tally = 0;
         this.data.used = [];
+        this.data.shield = 0;
 
         if (leaving === "unmaking" || index >= STAGES.length) {
             this.finish(world, true);
@@ -382,7 +396,11 @@ export class Finale {
 
     /** Harm to the hearth. */
     strike(amount: number) {
-        this.data.hearth = Math.max(0, this.data.hearth - amount * this.data.menace * this.shelter);
+        this.data.hearth = Math.max(
+            0,
+            this.data.hearth -
+                amount * this.data.menace * this.shelter * (this.data.shield > 0 ? SHIELD.harm : 1),
+        );
     }
 
     mend(amount: number) {
@@ -390,13 +408,26 @@ export class Finale {
     }
 
     isDone(deed: Deed): boolean {
-        return this.data.used.includes(deed.id);
+        // A shield can be raised twice in a trial; every other deed once.
+        return deed.id === "shield"
+            ? this.data.used.filter((id) => id === "shield").length >= SHIELD.costs.length
+            : this.data.used.includes(deed.id);
     }
 
     /** What a deed asks, and whether it can be paid just now. */
     priceOf(world: World, deed: Deed): { food: number; flux: number; affordable: boolean } {
         const food = deed.id === "share" ? Math.ceil(world.villagers.length * 4) : 0;
-        const flux = deed.id === "oath" ? 25 : deed.id === "kindle" ? (world.boon("kindled") ? 10 : 15) : 0;
+        const raised = this.data.used.filter((id) => id === "shield").length;
+        const flux =
+            deed.id === "oath"
+                ? 25
+                : deed.id === "kindle"
+                  ? world.boon("kindled")
+                      ? 10
+                      : 15
+                  : deed.id === "shield"
+                    ? (SHIELD.costs[raised] ?? 0)
+                    : 0;
 
         return { food, flux, affordable: world.food >= food && world.stock.flux >= flux };
     }
@@ -405,7 +436,12 @@ export class Finale {
         const deed = DEEDS.find((entry) => entry.id === id)!;
         const price = this.priceOf(world, deed);
 
-        if (this.trial !== deed.trial || this.isDone(deed) || !price.affordable) {
+        if (
+            !this.trial ||
+            (deed.trial !== "any" && this.trial !== deed.trial) ||
+            this.isDone(deed) ||
+            !price.affordable
+        ) {
             return false;
         }
 
@@ -417,6 +453,8 @@ export class Finale {
             this.data.unrest = Math.max(0, this.data.unrest - 20);
         } else if (id === "oath") {
             this.data.unrest = Math.max(0, this.data.unrest - 30);
+        } else if (id === "shield") {
+            this.data.shield = SHIELD.seconds;
         } else {
             this.mend(world.boon("kindled") ? 30 : 18);
         }
@@ -430,6 +468,8 @@ export class Finale {
         if (this.over) {
             return;
         }
+
+        this.data.shield = Math.max(0, this.data.shield - delta);
 
         if (!inGrace(world.elapsed)) {
             this.data.lived += delta;

@@ -70,7 +70,7 @@ import {
 } from "./settlement";
 import { TerrainMap } from "./terrainMap";
 import { tileKey, type Tile, type TileArea } from "./tiles";
-import { findSite, foundVillage, siteClearing } from "./village";
+import { addHome, findSite, foundVillage, siteClearing } from "./village";
 import {
     LANDS,
     PLAIN_START,
@@ -323,6 +323,15 @@ export class World {
         }
 
         const spare = [...NAMES];
+
+        // Kin from afar come with a tent of their own.
+        if (this.boon("kin")) {
+            addHome(this.settlement, this.site, -8, -8);
+        }
+
+        if (this.boon("kin2")) {
+            addHome(this.settlement, this.site, 8, -9);
+        }
 
         const kin = (this.boon("kin") ? 2 : 0) + (this.boon("kin2") ? 2 : 0);
         const founders: Job[] = [...FOUNDERS, ...Array<Job>(kin).fill("idle")];
@@ -1520,6 +1529,7 @@ export class World {
 
         return [
             { label: "knowledge", have: Math.floor(this.stock.knowledge), need: needs.knowledge },
+            { label: "Flux offered", have: Math.floor(this.stock.flux), need: needs.flux },
             { label: "people", have: this.villagers.length, need: needs.people },
             ...needs.buildings.map(({ label, types, count }) => ({
                 label,
@@ -1572,6 +1582,7 @@ export class World {
         }
 
         this.stock.knowledge -= next.needs!.knowledge;
+        this.stock.flux -= next.needs!.flux;
         this.era = next.id;
         this.hearOfCrops();
         this.chaos.stir(6);

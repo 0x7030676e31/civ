@@ -148,10 +148,15 @@ describe("eras and grades", () => {
         expect(world.research("axes")).toBe(true);
         expect(world.research("baskets")).toBe(true);
         world.stock.knowledge = needs.knowledge + 5;
+        // Without Flux to offer, the age will not open.
+        world.stock.flux = needs.flux - 1;
+        expect(world.canAdvance).toBe(false);
+        world.stock.flux = needs.flux + 2;
         expect(world.canAdvance).toBe(true);
         expect(world.advance()).toBe(true);
         expect(world.era).toBe(2);
         expect(Math.round(world.stock.knowledge)).toBe(5);
+        expect(world.stock.flux).toBe(2);
         expect(world.artifacts).toBe(needs.artifacts);
     });
 

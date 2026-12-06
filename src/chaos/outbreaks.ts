@@ -479,13 +479,18 @@ export class Outbreaks {
     private contain(world: World, outbreak: Outbreak) {
         const { name, reward } = OUTBREAKS[outbreak.kind];
 
-        world.stock.flux += Math.ceil((reward.flux ?? 0) * (world.boon("riftlore") ? 1.25 : 1));
-        world.stock.knowledge += reward.knowledge ?? 0;
+        // One left to ripen before it is closed is worth more, and hurts more while it is tended.
+        const worth = 1 + Math.max(0, outbreak.strength - 0.3) * 1.2;
+        const flux = Math.ceil((reward.flux ?? 0) * worth * (world.boon("riftlore") ? 1.25 : 1));
+        const knowledge = Math.round((reward.knowledge ?? 0) * worth);
+
+        world.stock.flux += flux;
+        world.stock.knowledge += knowledge;
         world.chaos.stir(-5);
         this.end(world, outbreak);
 
-        const gained = Object.entries(reward)
-            .map(([what, amount]) => `${what} +${amount}`)
+        const gained = [flux ? `flux +${flux}` : "", knowledge ? `knowledge +${knowledge}` : ""]
+            .filter(Boolean)
             .join(", ");
 
         world.log(`${name} contained: ${gained}.`, "good");

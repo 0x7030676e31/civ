@@ -201,6 +201,14 @@ Spring / summer / autumn / winter, with biome-specific weather (blizzards, monso
   (collapse, waking, rifts) always show.
 - **Emptied old places** can be ordered cleared; builders save some stone or wood.
 
+### 3.13f Fuel (decided and built)
+
+Chaos as something wanted. Each age asks for Flux on top of knowledge (`EraNeeds.flux`: 8 for Hearth, 24 for
+Bronze, to be extended for every later age). A rift is worth `1 + 1.2 * (strength - 0.3)` times its reward when
+closed, so ripe ones pay more. The finale's Flux shield (`SHIELD` in finale.ts) blunts harm but never touches the
+clock, so Flux cannot skip the Grand Chaos. The Edge's thresholds were not retuned: only a bot that closes rifts
+was run, and it earned about 2 Flux a day.
+
 ### 3.13e The home screen (decided and built)
 
 The game opens on a title over **postcards**: villages grown at once (`settlement/postcard.ts`: the camp, a

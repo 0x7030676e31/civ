@@ -63,8 +63,8 @@ export function EndingScreen({ world, onNew }: { world: World; onNew: (seed: str
                 {outcome.ending === "remnant" ? (
                     <span className="dim">
                         The Edge asks for {percent(EDGE.kept)} of your people to come through (you kept{" "}
-                        {percent(kept)}) and {percent(EDGE.flow)} of life since the grace spent in flow
-                        (yours: {percent(outcome.flow)}).
+                        {percent(kept)}) and {percent(outcome.flowNeeded ?? EDGE.flow)} of life since the
+                        grace spent in flow (yours: {percent(outcome.flow)}).
                     </span>
                 ) : null}
 

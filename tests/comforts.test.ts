@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { SALVAGE } from "../src/settlement/sites";
 import { loadWorld, World } from "../src/settlement/world";
+import { tileKey } from "../src/settlement/tiles";
 
 describe("clearing old places", () => {
     test("only emptied ones can be ordered away, and the order is saved", () => {
@@ -49,5 +50,31 @@ describe("newcomers", () => {
         }
 
         expect(world.villagers.length).toBe(6);
+    });
+});
+
+describe("seats on paths", () => {
+    test("a log seat may stand on a path, a crop plot may not", () => {
+        const world = new World("civ");
+        const { settlement, site } = world;
+        const one = { width: 1, height: 1 };
+        let spot = site;
+
+        // Somewhere open, near the camp.
+        search: for (let dy = -8; dy <= 8; dy++) {
+            for (let dx = -12; dx <= 12; dx++) {
+                const at = { tx: site.tx + dx, ty: site.ty + dy };
+
+                if (settlement.canBuild({ ...at, ...one }, "log-seat")) {
+                    spot = at;
+                    break search;
+                }
+            }
+        }
+
+        settlement.roads.set(tileKey(spot.tx, spot.ty), 1);
+
+        expect(settlement.canBuild({ ...spot, ...one }, "log-seat")).toBe(true);
+        expect(settlement.canBuild({ ...spot, ...one }, "crop-plot")).toBe(false);
     });
 });

@@ -312,6 +312,8 @@ export class World {
 
         Object.assign(this.stock, { wood: 50, stone: 20, berries: 30, grain: 40 });
 
+        this.stock.flux += this.boon("spark") ? 15 : 0;
+
         for (const [resource, amount] of Object.entries(siteOf(this.start.site).stock)) {
             this.stock[resource as Resource] += amount;
         }

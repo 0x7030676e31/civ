@@ -204,7 +204,8 @@ Spring / summer / autumn / winter, with biome-specific weather (blizzards, monso
 ### 3.13d The Chronicle (decided and built)
 
 The first slice of section 7: one currency (**embers**, in place of Echoes), lands (Origins) and memories
-(Heritage and Lore). Relics, Codex, the opposing trees and Entropy modifiers are still to come.
+(Heritage and Lore). Relics, Codex and Entropy modifiers are still to come. v0.19.0 made it a constellation with the opposing
+arms (Wardens and Kindlers), rival stars and giving stars up for their embers.
 
 Meta-progression, kept in browser storage (`civ.chronicle.v1`) beside the past runs. Score becomes **embers**
 (once per run id; runs already recorded when the ledger is first made are counted). Embers buy **lands** and

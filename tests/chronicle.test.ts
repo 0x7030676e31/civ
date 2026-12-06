@@ -3,6 +3,8 @@ import {
     BOONS,
     LANDS,
     chooseSite,
+    forget,
+    lockedFor,
     earn,
     embersOf,
     readLedger,
@@ -51,6 +53,26 @@ describe("the Chronicle", () => {
         expect(startOf(chooseSite("highlands")).site).toBe("highlands");
     });
 
+    test("rival stars cannot be held together, and a star can be given up for its embers", () => {
+        earn(run("a", 6000));
+        unlock("granary");
+        unlock("wintering");
+        unlock("customs");
+
+        expect(lockedFor(readLedger(), "wildfire")).toBe("Closed by Elder customs");
+
+        unlock("riftlore");
+
+        expect(unlock("wildfire").owned).not.toContain("wildfire");
+        expect(forget("wintering").owned).toContain("wintering");
+
+        const before = embersOf(readLedger());
+
+        expect(forget("customs").owned).not.toContain("customs");
+        expect(embersOf(readLedger())).toBe(before + 800);
+        expect(unlock("wildfire").owned).toContain("wildfire");
+    });
+
     test("hearth-song shelters the hearth", () => {
         expect(shelterOf([])).toBe(1);
         expect(shelterOf(["hearth", "hearth2"])).toBeCloseTo(0.667, 2);
@@ -68,6 +90,12 @@ describe("a run with memories", () => {
         expect(world.has("axes")).toBe(true);
         expect(world.finale.shelter).toBeCloseTo(0.667, 2);
         expect(new World("civ", world.save()).boon("kin2")).toBe(true);
+    });
+
+    test("a Kindler's start carries Flux", () => {
+        const world = new World("civ", undefined, { site: "meadow", boons: ["spark"] });
+
+        expect(world.stock.flux).toBe(15);
     });
 
     test("each land is found and carries its own supplies", () => {

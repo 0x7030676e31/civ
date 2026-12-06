@@ -7,6 +7,9 @@ export type SiteKind = "meadow" | "lakeshore" | "woodland" | "highlands";
 
 export interface SiteInfo {
     id: SiteKind;
+    /** Where it sits on the map. */
+    x: number;
+    y: number;
     name: string;
     about: string;
     cost: number;
@@ -19,6 +22,8 @@ export interface SiteInfo {
 export const LANDS: SiteInfo[] = [
     {
         id: "meadow",
+        x: 380,
+        y: 335,
         name: "The meadow",
         about: "A little of everything within reach. The steady beginning.",
         cost: 0,
@@ -27,6 +32,8 @@ export const LANDS: SiteInfo[] = [
     },
     {
         id: "lakeshore",
+        x: 305,
+        y: 385,
         name: "The lakeshore",
         about: "Water on most sides: fish are plentiful and the founders bring nets. Stone is a long way off.",
         cost: 350,
@@ -35,6 +42,8 @@ export const LANDS: SiteInfo[] = [
     },
     {
         id: "woodland",
+        x: 380,
+        y: 420,
         name: "The woodland",
         about: "Timber to the horizon and a cleared yard of felled logs. Fields are harder to find.",
         cost: 350,
@@ -43,6 +52,8 @@ export const LANDS: SiteInfo[] = [
     },
     {
         id: "highlands",
+        x: 455,
+        y: 385,
         name: "The highlands",
         about: "Under the mountains: stone and ore close by, a cold wind, and little soft food.",
         cost: 450,
@@ -56,81 +67,179 @@ export type BoonId =
     | "kin2"
     | "crafts"
     | "sight"
-    | "customs"
     | "granary"
     | "wintering"
-    | "riftlore"
+    | "customs"
     | "hearth"
-    | "hearth2";
+    | "hearth2"
+    | "riftlore"
+    | "spark"
+    | "wildfire"
+    | "kindled"
+    | "edgewalker";
 
-export interface Boon {
+/** The arms of the constellation. */
+export type Arm = "heritage" | "lands" | "wardens" | "kindlers";
+
+export const ARMS: Record<Arm, { name: string; about: string }> = {
+    heritage: { name: "Heritage", about: "Who and what the first camp is." },
+    lands: { name: "Lands", about: "Where it is founded." },
+    wardens: { name: "The Wardens", about: "Order: calm, keep, endure." },
+    kindlers: { name: "The Kindlers", about: "Chaos is vital: take it, feed on it, ride it." },
+};
+
+/** A star of the constellation. */
+interface Star {
+    arm: Arm;
+    /** Where it sits on the map, in a 760 by 500 field. */
+    x: number;
+    y: number;
+}
+
+export interface Boon extends Star {
     id: BoonId;
     name: string;
     about: string;
     cost: number;
-    /** What must be owned first. */
+    /** What must be owned first: the star it hangs from. */
     after?: BoonId;
+    /** Stars that cannot be held together with this one. */
+    excludes?: BoonId[];
 }
+
+const boon = (
+    id: BoonId,
+    arm: Arm,
+    x: number,
+    y: number,
+    cost: number,
+    name: string,
+    about: string,
+    extra: { after?: BoonId; excludes?: BoonId[] } = {},
+): Boon => ({ id, arm, x, y, cost, name, about, ...extra });
 
 /** What the people remember from the runs before: knowledge that reaches into the later ages. */
 export const BOONS: Boon[] = [
-    { id: "kin", name: "Kin from afar", about: "Two more people join the first camp", cost: 300 },
-    {
-        id: "kin2",
-        name: "A second wave",
-        about: "Two more again, so ten start out together",
-        cost: 900,
+    boon("kin", "heritage", 380, 175, 300, "Kin from afar", "Two more people join the first camp"),
+    boon("kin2", "heritage", 380, 95, 900, "A second wave", "Two more again, so ten start out together", {
         after: "kin",
-    },
-    {
-        id: "crafts",
-        name: "Remembered crafts",
-        about: "Begin knowing baskets, hafted axes and smoke racks",
-        cost: 250,
-    },
-    {
-        id: "sight",
-        name: "Far sight",
-        about: "The first camp sees much farther, and travellers know the way",
-        cost: 200,
-    },
-    {
-        id: "granary",
-        name: "Granary lore",
-        about: "Stored food spoils a third slower, in every age",
-        cost: 500,
-    },
-    {
-        id: "wintering",
-        name: "Wintering",
-        about: "Winters burn a third less firewood, in every age",
-        cost: 500,
-    },
-    {
-        id: "customs",
-        name: "Elder customs",
-        about: "Shared ways hold chaos down from the first day",
-        cost: 800,
-    },
-    {
-        id: "riftlore",
-        name: "Rift lore",
-        about: "Closing a rift yields a quarter more Flux",
-        cost: 600,
-    },
-    {
-        id: "hearth",
-        name: "Hearth-song",
-        about: "In the Grand Chaos the hearth takes a fifth less harm",
-        cost: 700,
-    },
-    {
-        id: "hearth2",
-        name: "The unquenched",
-        about: "And a further sixth less: a third less in all",
-        cost: 1800,
-        after: "hearth",
-    },
+    }),
+    boon(
+        "crafts",
+        "heritage",
+        300,
+        120,
+        250,
+        "Remembered crafts",
+        "Begin knowing baskets, axes and smoke racks",
+    ),
+    boon(
+        "sight",
+        "heritage",
+        460,
+        120,
+        200,
+        "Far sight",
+        "The first camp sees much farther, and travellers know the way",
+    ),
+
+    boon(
+        "granary",
+        "wardens",
+        285,
+        255,
+        500,
+        "Granary lore",
+        "Stored food spoils a third slower, in every age",
+    ),
+    boon(
+        "wintering",
+        "wardens",
+        195,
+        240,
+        500,
+        "Wintering",
+        "Winters burn a third less firewood, in every age",
+        {
+            after: "granary",
+        },
+    ),
+    boon(
+        "customs",
+        "wardens",
+        105,
+        215,
+        800,
+        "Elder customs",
+        "Shared ways hold chaos down from the first day",
+        {
+            after: "wintering",
+            excludes: ["wildfire"],
+        },
+    ),
+    boon(
+        "hearth",
+        "wardens",
+        270,
+        185,
+        700,
+        "Hearth-song",
+        "In the Grand Chaos the hearth takes a fifth less harm",
+    ),
+    boon(
+        "hearth2",
+        "wardens",
+        175,
+        140,
+        1800,
+        "The unquenched",
+        "A further sixth less: a third less in all",
+        {
+            after: "hearth",
+            excludes: ["kindled"],
+        },
+    ),
+
+    boon("riftlore", "kindlers", 475, 255, 600, "Rift lore", "Closing a rift yields a quarter more Flux"),
+    boon("spark", "kindlers", 540, 345, 350, "Spark-kin", "Begin with 15 Flux in the store"),
+    boon(
+        "wildfire",
+        "kindlers",
+        575,
+        215,
+        700,
+        "Wildfire hands",
+        "Tending a ripe rift is far less dangerous",
+        {
+            after: "riftlore",
+            excludes: ["customs"],
+        },
+    ),
+    boon(
+        "edgewalker",
+        "kindlers",
+        675,
+        175,
+        1200,
+        "Edge-walkers",
+        "Flow is worth 60% more score, and The Edge asks 8% less of it",
+        {
+            after: "wildfire",
+        },
+    ),
+    boon(
+        "kindled",
+        "kindlers",
+        600,
+        290,
+        900,
+        "The kindled hearth",
+        "Feeding the hearth costs 10 Flux and mends 30",
+        {
+            after: "riftlore",
+            excludes: ["hearth2"],
+        },
+    ),
 ];
 
 export const boonOf = (id: BoonId): Boon => BOONS.find((boon) => boon.id === id)!;
@@ -247,11 +356,43 @@ export function lockedFor(ledger: Ledger, id: string): string | null {
         return "Already yours";
     }
 
+    const clash = boon?.excludes?.find((other) => ledger.owned.includes(other));
+
+    if (clash) {
+        return `Closed by ${boonOf(clash as BoonId).name}`;
+    }
+
     if (boon?.after && !ledger.owned.includes(boon.after)) {
         return `Needs ${boonOf(boon.after).name}`;
     }
 
     return embersOf(ledger) < cost ? "Not enough embers" : null;
+}
+
+/** Whether a star can be given up: nothing held hangs from it, and it is not the land in use. */
+export function forgetBlock(ledger: Ledger, id: string): string | null {
+    if (id === "meadow") {
+        return "Always yours";
+    }
+
+    const holder = BOONS.find((entry) => entry.after === id && ledger.owned.includes(entry.id));
+
+    return holder ? `${holder.name} hangs from it` : null;
+}
+
+/** Gives a star up and takes its embers back, so that a path can be tried and changed. */
+export function forget(id: string): Ledger {
+    const ledger = readLedger();
+
+    if (!ledger.owned.includes(id) || forgetBlock(ledger, id)) {
+        return ledger;
+    }
+
+    return write({
+        ...ledger,
+        owned: ledger.owned.filter((entry) => entry !== id),
+        site: ledger.site === id ? "meadow" : ledger.site,
+    });
 }
 
 export function unlock(id: string): Ledger {

@@ -1997,26 +1997,106 @@ button.discovery {
     color: var(--amber);
     font-size: 20px;
 }
-.chronicle-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    padding-right: 4px;
+
+/* The Chronicle as a constellation. */
+.chronicle {
+    width: 820px;
 }
-.lore {
-    display: grid;
-    gap: 4px;
-    align-content: start;
-    padding: 8px 10px;
+.constellation {
+    width: 100%;
+    height: auto;
+    background: radial-gradient(ellipse at 50% 52%, #3b2a46 0%, #231826 70%);
     border: 2px solid var(--ink);
+}
+.constellation .dust {
+    fill: #f8f2e6;
+    opacity: 0.22;
+}
+.constellation .arm-name {
+    font-size: 15px;
+    letter-spacing: 1px;
+    opacity: 0.85;
+}
+.constellation .thread {
+    stroke: #655b69;
+    stroke-width: 1.5;
+    opacity: 0.6;
+}
+.constellation .thread.lit {
+    stroke-width: 2.5;
+    opacity: 0.95;
+}
+.constellation .rival {
+    stroke: #df499d;
+    stroke-width: 1;
+    stroke-dasharray: 2 5;
+    opacity: 0.3;
+}
+.constellation .first-fire {
+    fill: #fbd975;
+    stroke: #fff2bd;
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+}
+.constellation .core {
+    stroke-linejoin: round;
+}
+.constellation .ring {
+    fill: none;
+    stroke-width: 1.5;
     opacity: 0.8;
 }
-.lore.owned {
-    opacity: 1;
+.constellation .flare {
+    stroke-width: 1;
+    opacity: 0.55;
 }
-.lore.chosen {
-    border-color: var(--amber);
+.constellation .star {
+    cursor: pointer;
+    outline: none;
 }
-.lore .btn {
-    justify-self: start;
+.constellation .hit {
+    fill: transparent;
+}
+.constellation .core {
+    stroke-width: 2;
+}
+.constellation .halo {
+    opacity: 0.28;
+}
+.constellation .chosen-ring {
+    fill: none;
+    stroke: #fff2bd;
+    stroke-width: 2;
+}
+.constellation .star.dim {
+    opacity: 0.55;
+}
+.constellation .star.closed {
+    opacity: 0.4;
+}
+.constellation .cross {
+    stroke: #df499d;
+    stroke-width: 2;
+}
+.constellation .star-name {
+    font-size: 12px;
+    fill: #e6dccb;
+    pointer-events: none;
+}
+.constellation .star.dim .star-name,
+.constellation .star.closed .star-name {
+    fill: #a99fa3;
+}
+.constellation .star.picked .core {
+    stroke: #fff2bd;
+    stroke-width: 3;
+}
+.constellation .star:focus-visible .core {
+    stroke: #fff2bd;
+}
+.star-card {
+    display: grid;
+    gap: 6px;
+    padding: 10px 12px;
+    border: 2px solid var(--ink);
 }

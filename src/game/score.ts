@@ -48,6 +48,8 @@ export interface Outcome {
     muster: number;
     /** Share of life since the grace spent in flow, 0 to 1. */
     flow: number;
+    /** The share of life in flow that The Edge asked of this run. */
+    flowNeeded?: number;
     lines: ScoreLine[];
     total: number;
 }
@@ -60,9 +62,11 @@ export function score(world: World, finale: Finale, survived: boolean, reason: s
     const people = world.villagers.length;
     const muster = Math.max(data.muster, people);
     const flow = data.lived > 0 ? data.flowed / data.lived : 0;
+    const walkers = world.boon("edgewalker");
+    const flowNeeded = walkers ? EDGE.flow - 0.08 : EDGE.flow;
     const ending: EndingId = !survived
         ? "ashes"
-        : people >= muster * EDGE.kept && flow >= EDGE.flow
+        : people >= muster * EDGE.kept && flow >= flowNeeded
           ? "edge"
           : "remnant";
     const worth = ERA_WORTH[world.era - 1] ?? 2;
@@ -90,7 +94,7 @@ export function score(world: World, finale: Finale, survived: boolean, reason: s
         line("Discoveries", `${world.discovered.size} × 15`, world.discovered.size * 15),
         line("Buildings standing", `${built} × 3`, built * 3),
         line("Artifacts", `${world.artifacts} × 30`, world.artifacts * 30),
-        line("Days in flow", `${flowDays.toFixed(1)} × 25`, flowDays * 25),
+        line("Days in flow", `${flowDays.toFixed(1)} × ${walkers ? 40 : 25}`, flowDays * (walkers ? 40 : 25)),
         line(
             "The hearth",
             survived ? `${Math.ceil(data.hearth)} health × 2` : "gone cold",
@@ -114,6 +118,7 @@ export function score(world: World, finale: Finale, survived: boolean, reason: s
         people,
         muster,
         flow,
+        flowNeeded,
         lines,
         total: lines.reduce((sum, entry) => sum + entry.points, 0),
     };

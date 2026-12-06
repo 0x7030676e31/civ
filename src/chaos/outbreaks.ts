@@ -696,7 +696,11 @@ export class Outbreaks {
                 outbreak.contained += (delta * skill * bound) / (CONTAIN * (0.5 + outbreak.strength));
 
                 // Tending a ripe outbreak is dangerous work.
-                if (outbreak.strength > 0.65 && !inGrace(world.elapsed) && world.rng.chance(delta / 180)) {
+                if (
+                    outbreak.strength > 0.65 &&
+                    !inGrace(world.elapsed) &&
+                    world.rng.chance((delta / 180) * (world.boon("wildfire") ? 0.35 : 1))
+                ) {
                     world.injure(world.rng.pick(helpers), "got too close to the chaos");
                 }
             }

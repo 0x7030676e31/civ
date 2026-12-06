@@ -139,7 +139,7 @@ export const DEEDS: Deed[] = [
     {
         id: "kindle",
         name: "Feed the hearth Flux",
-        detail: "Fifteen Flux mends the hearth at once",
+        detail: "Flux mends the hearth at once",
         trial: "unmaking",
     },
 ];
@@ -396,7 +396,7 @@ export class Finale {
     /** What a deed asks, and whether it can be paid just now. */
     priceOf(world: World, deed: Deed): { food: number; flux: number; affordable: boolean } {
         const food = deed.id === "share" ? Math.ceil(world.villagers.length * 4) : 0;
-        const flux = deed.id === "oath" ? 25 : deed.id === "kindle" ? 15 : 0;
+        const flux = deed.id === "oath" ? 25 : deed.id === "kindle" ? (world.boon("kindled") ? 10 : 15) : 0;
 
         return { food, flux, affordable: world.food >= food && world.stock.flux >= flux };
     }
@@ -418,7 +418,7 @@ export class Finale {
         } else if (id === "oath") {
             this.data.unrest = Math.max(0, this.data.unrest - 30);
         } else {
-            this.mend(18);
+            this.mend(world.boon("kindled") ? 30 : 18);
         }
 
         world.log(`${deed.name}: done.`, "good");

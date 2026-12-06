@@ -381,6 +381,11 @@ export class Settlement {
             return this.hasPathBy(tx, ty);
         }
 
+        // A seat is stepped over, so it may stand on a path.
+        if (type === "log-seat") {
+            return true;
+        }
+
         return !this.hasRoad(tx, ty) && this.plans.get(tileKey(tx, ty))?.kind !== "road";
     }
 

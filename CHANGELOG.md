@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.19.0: Constellation
+
+- **The Chronicle is now a constellation.** Four arms: Heritage, Lands, the Wardens (order) and the Kindlers
+  (chaos as fuel). Lit stars glow, unlit ones are outlines, lands are ringed planets, dearer stars burn larger.
+- **Four new Kindler stars:** Spark-kin (15 Flux at the start), Wildfire hands (tending a ripe rift is far less
+  dangerous), The kindled hearth (feeding the hearth costs 10 Flux and mends 30) and Edge-walkers (flow is worth
+  60% more score, and The Edge asks 8% less of it).
+- **Rivals.** Elder customs and Wildfire hands cannot be held together, nor the unquenched and the kindled hearth.
+- **Giving a star up** returns its embers, so a path can be tried and changed. Wintering now hangs from Granary
+  lore, and Elder customs from Wintering; stars already owned stay lit.
+- **New paths and floors.** Gravel road: smooth packed gravel with a few pebbles. Stone road: irregular cobbles
+  with a kerb. Timber floor and stone flags redrawn. The build icons are cut from the same textures as the ground.
+- **Log seats can stand on paths.**
+- Saves from v0.18.0 still load.
+
 ## v0.18.0: The Chronicle
 
 Every run now leaves something behind, however it ends.

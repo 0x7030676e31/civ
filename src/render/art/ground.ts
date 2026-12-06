@@ -19,23 +19,32 @@ const DIRT_LIGHT = hexToRgb("#d9b47e");
 const DIRT_EDGE = hexToRgb("#a98255");
 const PEBBLE = hexToRgb("#e5d3ad");
 
-const GRAVEL = hexToRgb("#b7a992");
-const GRAVEL_LIGHT = hexToRgb("#d5cab3");
-const GRAVEL_DARK = hexToRgb("#93856f");
-const GRAVEL_EDGE = hexToRgb("#8a7a63");
+const GRAVEL = hexToRgb("#bcae98");
+const GRAVEL_WARM = hexToRgb("#c4b6a0");
+const GRAVEL_LIGHT = hexToRgb("#e0d6c4");
+const GRAVEL_DARK = hexToRgb("#8f816c");
+const GRAVEL_EDGE = hexToRgb("#7d6f5b");
+const GRAVEL_SHOULDER = hexToRgb("#a99c88");
+const GRAVEL_LIGHT_BASE = hexToRgb("#c9bca6");
 
-const COBBLE = hexToRgb("#a79d9f");
-const COBBLE_LIGHT = hexToRgb("#c6bdbb");
-const COBBLE_SHADE = hexToRgb("#8d838c");
-const MORTAR = hexToRgb("#6f6270");
+const COBBLES = ["#a99fa3", "#b6acae", "#9d939c", "#aaa296"].map(hexToRgb);
+const COBBLE_LIGHT = hexToRgb("#d3cbc8");
+const COBBLE_SHADE = hexToRgb("#7c727c");
+const MORTAR = hexToRgb("#675c6b");
+const MOSS = hexToRgb("#5b8a4a");
+const KERB = hexToRgb("#8a808a");
+const KERB_LIGHT = hexToRgb("#c0b8b8");
 
-const BOARD = hexToRgb("#ac7a50");
-const BOARD_LIGHT = hexToRgb("#bd8c5e");
-const BOARD_SEAM = hexToRgb("#764f38");
+const PLANKS = ["#ad7b4f", "#b98857", "#a06f48", "#b4825a"].map(hexToRgb);
+const PLANK_LIGHT = hexToRgb("#d1a574");
+const PLANK_GRAIN = hexToRgb("#8d5f3f");
+const PLANK_SEAM = hexToRgb("#5e3a2c");
+const NAIL = hexToRgb("#3f2a26");
 
-const FLAG = hexToRgb("#b9b1ac");
-const FLAG_LIGHT = hexToRgb("#cbc4bd");
-const FLAG_SEAM = hexToRgb("#857b80");
+const FLAGS = ["#b5aeaa", "#c0b9b3", "#a9a2a2", "#b9b3a8"].map(hexToRgb);
+const FLAG_LIGHT = hexToRgb("#dcd6cd");
+const FLAG_SHADE = hexToRgb("#8b8286");
+const FLAG_SEAM = hexToRgb("#625864");
 
 type Rgb = readonly number[];
 
@@ -56,61 +65,208 @@ function gradeAt(tierOf: (tx: number, ty: number) => number, tx: number, ty: num
     return best;
 }
 
+/**
+ * Irregular paving stones: each pixel belongs to the nearest of a scatter of stone centres, and the
+ * pixels almost as near to a second one are the gaps between. `lean` is how far, towards the
+ * lower right, the pixel lies from the middle of its stone.
+ */
+function setts(x: number, y: number, cell: number, seed: number) {
+    const cx = Math.floor(x / cell);
+    const cy = Math.floor(y / cell);
+    let near = Infinity;
+    let next = Infinity;
+    let at = { x: 0, y: 0, key: 0 };
+
+    for (let gy = cy - 1; gy <= cy + 1; gy++) {
+        for (let gx = cx - 1; gx <= cx + 1; gx++) {
+            const px = (gx + 0.15 + hash01(gx, gy, seed) * 0.7) * cell;
+            const py = (gy + 0.15 + hash01(gx, gy, seed + 1) * 0.7) * cell;
+            // Squashed a little, so that stones sit wider than high.
+            const distance = Math.hypot((x + 0.5 - px) * 0.8, (y + 0.5 - py) * 1.15);
+
+            if (distance < near) {
+                next = near;
+                near = distance;
+                at = { x: px, y: py, key: gy * 977 + gx };
+            } else if (distance < next) {
+                next = distance;
+            }
+        }
+    }
+
+    return {
+        gap: next - near < 0.75,
+        tone: hash01(at.key, 7, seed + 2),
+        lean: x + 0.5 - at.x + (y + 0.5 - at.y),
+    };
+}
+
+/** Which part of a pebble a pixel is, for the gravel of a road: sparse, and each one a little stone. */
+function pebble(x: number, y: number): "hi" | "body" | "shade" | null {
+    const cx = Math.floor(x / 7);
+    const cy = Math.floor(y / 5);
+
+    if (hash01(cx, cy, 71) < 0.3) {
+        return null;
+    }
+
+    const px = cx * 7 + Math.floor(hash01(cx, cy, 72) * 3);
+    const py = cy * 5 + Math.floor(hash01(cx, cy, 73) * 2);
+    const dx = x - px;
+    const dy = y - py;
+
+    // A rounded stone four across and three high.
+    if (dy === 0 && dx >= 1 && dx <= 2) {
+        return "hi";
+    }
+
+    if (dy === 1 && dx >= 0 && dx <= 3) {
+        return dx === 3 ? "shade" : "body";
+    }
+
+    if (dy === 2 && dx >= 1 && dx <= 2) {
+        return "shade";
+    }
+
+    return null;
+}
+
 /** The colour of a road of some grade at a world pixel, `edge` being how far outside it lies. */
 export function roadColor(tier: number, x: number, y: number, edge: number): Rgb {
     const speck = hash01(x >> 1, y >> 1, 9);
 
     if (tier >= 3) {
-        if (edge > -1) {
-            return edge > 0 ? DIRT_EDGE : MORTAR;
+        if (edge > 0) {
+            return hash01(x >> 1, y >> 1, 13) > 0.8 ? KERB : DIRT_EDGE;
         }
 
-        // Courses of cobbles, every other one set half a stone across.
-        const row = Math.floor(y / 4);
-        const across = x + (row % 2) * 3;
-        const stone = hash01(Math.floor(across / 6), row, 17);
+        // A kerb of larger, darker stones holds the cobbles in.
+        const kerb = edge > -3;
+        const stone = setts(x, y, kerb ? 9 : 6, kerb ? 31 : 17);
 
-        if (y % 4 === 0 || across % 6 === 0) {
-            return MORTAR;
+        if (stone.gap) {
+            return stone.tone > 0.94 && !kerb ? MOSS : MORTAR;
         }
 
-        return y % 4 === 1 && stone > 0.4 ? COBBLE_LIGHT : stone > 0.7 ? COBBLE_SHADE : COBBLE;
+        const base = kerb ? KERB : COBBLES[Math.floor(stone.tone * COBBLES.length)]!;
+
+        // Each stone is lit from the upper left and shaded at the lower right.
+        return stone.lean < -2.2
+            ? kerb
+                ? KERB_LIGHT
+                : COBBLE_LIGHT
+            : stone.lean > 2.4
+              ? COBBLE_SHADE
+              : base;
     }
 
     if (tier === 2) {
-        if (edge > -1.5) {
+        // A thin dark line where the road meets the grass.
+        if (edge > 0) {
             return GRAVEL_EDGE;
         }
 
-        const grit = hash01(x, y, 23);
+        const stone = pebble(x, y);
+        // The shoulders lie darker than the crown, in broad bands rather than noise.
+        const shoulder = edge > -3;
 
-        return grit > 0.82 ? GRAVEL_LIGHT : grit < 0.2 ? GRAVEL_DARK : GRAVEL;
+        if (stone) {
+            return stone === "hi"
+                ? GRAVEL_LIGHT
+                : stone === "shade"
+                  ? GRAVEL_DARK
+                  : shoulder
+                    ? GRAVEL
+                    : GRAVEL_WARM;
+        }
+
+        // A little fine grit between the stones, never enough to be noise.
+        if (hash01(x, y, 24) > 0.955) {
+            return GRAVEL_DARK;
+        }
+
+        // Smooth packed gravel, shaded in large soft patches.
+        const patch = hash01(x >> 3, y >> 3, 23);
+
+        return shoulder
+            ? patch > 0.5
+                ? GRAVEL
+                : GRAVEL_SHOULDER
+            : patch > 0.55
+              ? GRAVEL_LIGHT_BASE
+              : GRAVEL_WARM;
     }
 
     return edge > 0 ? DIRT_EDGE : speck > 0.975 ? PEBBLE : edge < -3 ? DIRT_LIGHT : DIRT;
 }
 
+/** Packed earth under a building: plain, with a few stones. */
+export function earthColor(x: number, y: number, edge: number): Rgb {
+    return edge > -1 ? EARTH_EDGE : hash01(x >> 2, y >> 2, 47) > 0.62 ? EARTH_SHADE : EARTH;
+}
+
 /** The colour of a timber floor or stone flags at a world pixel. */
 export function floorColor(tier: number, x: number, y: number, edge: number): Rgb {
     if (tier >= 3) {
-        const row = Math.floor(y / 7);
-        const across = x + (row % 2) * 4;
+        const row = Math.floor(y / 8);
+        const across = x + (row % 2) * 5 + Math.floor(hash01(row, 5, 59) * 4);
+        const column = Math.floor(across / 11);
+        const lx = across % 11;
+        const ly = y % 8;
 
-        if (edge > -1.2 || y % 7 === 0 || across % 9 === 0) {
+        if (edge > -1.2) {
             return FLAG_SEAM;
         }
 
-        return hash01(Math.floor(across / 9), row, 53) > 0.6 ? FLAG_LIGHT : FLAG;
+        if (ly === 7 || lx === 10) {
+            return hash01(column, row, 61) > 0.9 && ly === 7 ? MOSS : FLAG_SEAM;
+        }
+
+        const tone = hash01(column, row, 53);
+        const base = FLAGS[Math.floor(tone * FLAGS.length)]!;
+
+        if (ly === 0 || lx === 0) {
+            return FLAG_LIGHT;
+        }
+
+        if (ly === 6 || lx === 9) {
+            return FLAG_SHADE;
+        }
+
+        // The odd chip or crack in a stone.
+        return hash01(across >> 1, y >> 1, 67) > 0.965 ? FLAG_SHADE : base;
     }
 
-    const row = Math.floor(y / 4);
-    const joint = (x + Math.floor(hash01(row, 3, 61) * 19)) % 19 === 0;
+    const row = Math.floor(y / 5);
+    const shift = Math.floor(hash01(row, 3, 61) * 21);
+    const across = x + shift;
+    const column = Math.floor(across / 21);
+    const lx = across % 21;
+    const ly = y % 5;
 
-    if (edge > -1.2 || y % 4 === 0 || joint) {
-        return BOARD_SEAM;
+    if (edge > -1.2 || ly === 4) {
+        return PLANK_SEAM;
     }
 
-    return hash01(Math.floor(x / 19), row, 67) > 0.5 ? BOARD_LIGHT : BOARD;
+    if (lx === 0) {
+        return PLANK_SEAM;
+    }
+
+    // Nails near both ends of each board.
+    if ((lx === 2 || lx === 18) && ly === 2) {
+        return NAIL;
+    }
+
+    if (ly === 0) {
+        return PLANK_LIGHT;
+    }
+
+    // Grain runs along the board in streaks.
+    if (hash01(across >> 2, y, 83) > 0.8) {
+        return PLANK_GRAIN;
+    }
+
+    return PLANKS[Math.floor(hash01(column, row, 67) * PLANKS.length)]!;
 }
 
 const HALF_WIDTH = 5.5;

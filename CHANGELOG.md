@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.20.0: Home
+
+- **A home screen.** The game now opens on a title over living villages: camps, villages and towns grown on
+  different lands, in different seasons, weather and light, with people at work, under a slowly drifting camera.
+  Every half minute it fades into another one. The buttons: Continue (with a line about your save), New run
+  (opens the Chronicle), The Chronicle, and Saves, settings and gallery. Enter takes the main way in.
+- **Back to it** from the in-game menu: "Save and go to the main menu".
+- It never touches your save, and it stands still on the lowest graphics quality.
+- Saves from v0.19.0 still load.
+
 ## v0.19.0: Constellation
 
 - **The Chronicle is now a constellation.** Four arms: Heritage, Lands, the Wardens (order) and the Kindlers

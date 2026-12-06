@@ -3,6 +3,7 @@ import { FLOORS, ROADS } from "../../game/resources";
 import { DEFAULT_GRAPHICS } from "../../render/detail";
 import { takeSnapshot } from "../../game/snapshot";
 import { WorldRenderer, type RenderSettings } from "../../render/worldRenderer";
+import { randomPostcard, type Look, type Postcard } from "../../settlement/postcard";
 import { createShowcase, type Showcase } from "../../settlement/showcase";
 import { currentWorld, loadWorld, newGame, type World, type WorldData } from "../../settlement/world";
 import { playSfx } from "../lab/audioBridge";
@@ -10,6 +11,7 @@ import { labStore, useLab } from "../lab/labStore";
 import { Chronicle } from "./Chronicle";
 import { EndingScreen } from "./EndingScreen";
 import { Herald } from "./Herald";
+import { HomeScreen } from "./HomeScreen";
 import { HomeButton } from "./HomeButton";
 import { BuildPanel, ToolHint } from "./BuildPanel";
 import { BuildingCard } from "./BuildingCard";
@@ -34,26 +36,42 @@ import { TopBar } from "./TopBar";
 const SNAPSHOT_MS = 250;
 const TYPES = [...BUILDABLE.map((building) => building.id), ...[...ROADS, ...FLOORS].map(({ id }) => id)];
 
+/** The first picture of the home screen is made once, however often the page asks. */
+let firstCard: Postcard | null = null;
+
+function openingCard(): Postcard {
+    firstCard ??= randomPostcard();
+
+    return firstCard;
+}
+
 function settings(): RenderSettings {
     const { season, chaos, time, weather, quality, graphics, showSigns } = labStore.getState();
-    const { speed, selected, building, outbreak, beast, site, follow, heat, panel, arrival } =
+    const { speed, selected, building, outbreak, beast, site, follow, heat, panel, arrival, home } =
         gameStore.getState();
 
     return {
-        season,
-        chaos,
-        time,
-        weather,
+        season: home ? home.season : season,
+        chaos: home ? 0 : chaos,
+        time: home ? home.time : time,
+        weather: home ? home.weather : weather,
         quality,
         graphics: { ...DEFAULT_GRAPHICS, ...graphics },
-        speed: arrival !== null || (panel && MODAL.includes(panel)) ? 0 : speed,
+        // On the home screen the villages live on, unless the machine is asked to take it easy.
+        speed: home
+            ? quality === "low"
+                ? 0
+                : 1
+            : arrival !== null || (panel && MODAL.includes(panel))
+              ? 0
+              : speed,
         selected,
         building,
         outbreak,
         beast,
         site,
         follow,
-        signs: showSigns,
+        signs: home ? false : showSigns,
         heat: heat || panel === "chaos",
     };
 }
@@ -66,7 +84,16 @@ function settings(): RenderSettings {
 export function GameView() {
     const hostRef = useRef<HTMLDivElement>(null);
     const rendererRef = useRef<WorldRenderer | null>(null);
-    const [world, setWorld] = useState<World>(currentWorld);
+    const [world, setWorld] = useState<World>(() => {
+        const card = openingCard();
+
+        gameStore.setState({ home: card.look });
+
+        return card.world;
+    });
+    const home = useGame((state) => !!state.home);
+    /** Dark between one picture and the next. */
+    const [veil, setVeil] = useState(false);
     const [fps, setFps] = useState(60);
     /** The gallery of every building, while it is being looked at in place of the game. */
     const [gallery, setGallery] = useState<Showcase | null>(null);
@@ -81,6 +108,14 @@ export function GameView() {
 
         rendererRef.current = renderer;
         void renderer.start();
+
+        // A picture for the home screen is only looked at: it is never saved and cannot be played.
+        const look = gameStore.getState().home;
+
+        if (look) {
+            renderer.abandon();
+            renderer.shot(look.shot.x, look.shot.y, look.shot.zoom, look.shot.dx, look.shot.dy);
+        }
 
         const publish = () => {
             const before = gameStore.getState().snapshot;
@@ -134,7 +169,7 @@ export function GameView() {
                 renderer.save();
             }
         });
-        const stopControls = attachControls(host, renderer);
+        const stopControls = look ? () => {} : attachControls(host, renderer);
         const saveNow = () => void renderer.save();
 
         // Leaving or hiding the page is the last reliable chance to keep what has happened.
@@ -171,9 +206,10 @@ export function GameView() {
     const jumpTo = useCallback((x: number, y: number) => rendererRef.current?.jumpTo(x, y), []);
 
     /** Replaces the running world. The old renderer must not write its own over the new save. */
-    const switchTo = (next: World) => {
+    const switchTo = (next: World, look: Look | null = null) => {
         rendererRef.current?.abandon();
         gameStore.getState().set({
+            home: look,
             selected: null,
             building: null,
             outbreak: null,
@@ -216,19 +252,62 @@ export function GameView() {
         switchTo(currentWorld());
     };
 
+    /** Goes dark, does something unseen, and comes back. */
+    const fade = (change: () => void) => {
+        setVeil(true);
+        window.setTimeout(() => {
+            change();
+            window.setTimeout(() => setVeil(false), 1300);
+        }, 800);
+    };
+
+    // On the home screen another village replaces this one every so often.
+    useEffect(() => {
+        if (!home) {
+            return;
+        }
+
+        const timer = window.setTimeout(
+            () =>
+                fade(() => {
+                    const next = randomPostcard();
+
+                    switchTo(next.world, next.look);
+                }),
+            28000,
+        );
+
+        return () => window.clearTimeout(timer);
+    }, [home, world]);
+
+    const toHome = () => {
+        rendererRef.current?.save();
+        fade(() => {
+            const next = randomPostcard();
+
+            switchTo(next.world, next.look);
+        });
+    };
+
+    const play = () => fade(() => switchTo(currentWorld()));
+    const begin = () =>
+        gameStore.getState().set({ chronicle: { seed: Math.random().toString(36).slice(2, 8) } });
+
     return (
-        <div className="game" style={{ "--ui-scale": uiScale } as CSSProperties}>
-            <TopBar />
+        <div className={`game ${home ? "at-home" : ""}`} style={{ "--ui-scale": uiScale } as CSSProperties}>
+            {home ? null : <TopBar />}
             <div className="world">
                 <div ref={hostRef} className="world-view" />
                 {showcase ? <ShowcaseLabels showcase={showcase} project={project} /> : null}
                 <div className="hud">
-                    {showcase ? (
+                    {home ? (
+                        <HomeScreen onContinue={play} onNew={begin} />
+                    ) : showcase ? (
                         <ShowcasePanel showcase={showcase} onGo={jumpTo} onLeave={leaveShowcase} />
                     ) : (
                         <Hud onLookAtOutbreak={lookAtOutbreak} />
                     )}
-                    {panel === "build" ? <BuildPanel /> : null}
+                    {panel === "build" && !home ? <BuildPanel /> : null}
                     {panel === "people" ? (
                         <PeoplePanel world={world} onLook={look} onLookAtSite={lookAtSite} />
                     ) : null}
@@ -241,8 +320,8 @@ export function GameView() {
                     <BeastCard world={world} />
                     <SiteCard world={world} />
                     <ToolHint />
-                    {showcase ? null : <HomeButton onHome={goHome} />}
-                    {showFps ? <div className="hud-debug">{fps} fps</div> : null}
+                    {showcase || home ? null : <HomeButton onHome={goHome} />}
+                    {showFps && !home ? <div className="hud-debug">{fps} fps</div> : null}
                 </div>
                 {panel === "era" ? <EraDialog world={world} /> : null}
                 {panel === "menu" ? (
@@ -253,6 +332,7 @@ export function GameView() {
                         onLoad={load}
                         showcase={!!showcase}
                         onShowcase={showcase ? leaveShowcase : openShowcase}
+                        onHome={toHome}
                     />
                 ) : null}
             </div>
@@ -264,7 +344,8 @@ export function GameView() {
                     onNew={(seed) => gameStore.getState().set({ chronicle: { seed } })}
                 />
             )}
-            <Chronicle onBegin={(seed, start) => switchTo(newGame(seed, start))} />
+            <Chronicle onBegin={(seed, start) => fade(() => switchTo(newGame(seed, start)))} />
+            <div className={`home-veil ${veil ? "dark" : ""}`} />
             <TooltipLayer />
         </div>
     );

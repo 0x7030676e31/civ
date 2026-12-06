@@ -1,5 +1,6 @@
 import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand";
+import type { Look } from "../../settlement/postcard";
 import type { Snapshot } from "../../game/snapshot";
 import type { Tool } from "../../render/buildTool";
 import type { BuildCategory } from "./buildings";
@@ -31,6 +32,8 @@ export interface GameState {
     herald: { title: string; text: string; key: number } | null;
     /** Whether the ending has been put aside to look at what is left. */
     endingHidden: boolean;
+    /** How the home screen is lit and framed, while it is what is showing. */
+    home: Look | null;
     /** The Chronicle, open: with the seed of the run it is about to begin, or without one to browse. */
     chronicle: { seed: string | null } | null;
     follow: boolean;
@@ -58,6 +61,7 @@ export const gameStore = createStore<GameState>((set) => ({
     arrival: null,
     herald: null,
     endingHidden: false,
+    home: null,
     chronicle: null,
     follow: false,
     heat: false,

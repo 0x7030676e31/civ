@@ -90,6 +90,8 @@ interface Props {
     showcase: boolean;
     /** Opens that gallery, or goes back from it. */
     onShowcase: () => void;
+    /** Puts the game safely away and goes back to the home screen. */
+    onHome: () => void;
 }
 
 /** The running game in figures. */
@@ -122,7 +124,8 @@ function Summary({ world }: { world: World }) {
     );
 }
 
-function GamePage({ world, onSave, onNew, onLoad }: Props) {
+function GamePage({ world, onSave, onNew, onLoad, onHome }: Props) {
+    const home = useGame((state) => !!state.home);
     const [seed, setSeed] = useState("");
     const [note, setNote] = useState("The game saves by itself every few seconds.");
     /** The button that asks to be pressed once more. */
@@ -154,7 +157,7 @@ function GamePage({ world, onSave, onNew, onLoad }: Props) {
 
     return (
         <>
-            <Summary world={world} />
+            {home ? null : <Summary world={world} />}
 
             <h3>Saved games</h3>
             <div className="slots">
@@ -169,6 +172,7 @@ function GamePage({ world, onSave, onNew, onLoad }: Props) {
                             </span>
                             <button
                                 className={`btn sm ${confirming === `save-${slot}` ? "primary" : ""}`}
+                                disabled={home}
                                 onClick={() => {
                                     const store = () => {
                                         onSave();
@@ -219,6 +223,7 @@ function GamePage({ world, onSave, onNew, onLoad }: Props) {
             <div className="row">
                 <button
                     className="btn sm"
+                    disabled={home}
                     onClick={() => {
                         onSave();
                         downloadSave(world.save());
@@ -242,6 +247,17 @@ function GamePage({ world, onSave, onNew, onLoad }: Props) {
                     />
                 </label>
             </div>
+
+            {home ? null : (
+                <>
+                    <h3>Main menu</h3>
+                    <div className="row">
+                        <button className="btn sm" onClick={onHome}>
+                            Save and go to the main menu
+                        </button>
+                    </div>
+                </>
+            )}
 
             <h3>New world</h3>
             <form

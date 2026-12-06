@@ -201,6 +201,14 @@ Spring / summer / autumn / winter, with biome-specific weather (blizzards, monso
   (collapse, waking, rifts) always show.
 - **Emptied old places** can be ordered cleared; builders save some stone or wood.
 
+### 3.13e The home screen (decided and built)
+
+The game opens on a title over **postcards**: villages grown at once (`settlement/postcard.ts`: the camp, a
+village or a town, on any of the four lands, with a random season, hour and weather) and drawn by the normal
+renderer, which is told to drift its camera and never save. A new postcard fades in about every 28 seconds
+(built while the screen is dark, since a world takes about half a second to make). Continue loads the saved
+world only when pressed. On low graphics quality the postcards stand still.
+
 ### 3.13d The Chronicle (decided and built)
 
 The first slice of section 7: one currency (**embers**, in place of Echoes), lands (Origins) and memories

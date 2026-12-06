@@ -100,7 +100,7 @@ const DUST = Array.from({ length: 70 }, (_, index) => ({
  */
 export function Chronicle({ onBegin }: { onBegin: (seed: string, start: Start) => void }) {
     const open = useGame((state) => state.chronicle);
-    const running = useGame((state) => !state.snapshot?.finale.outcome);
+    const running = useGame((state) => !state.home && !state.snapshot?.finale.outcome);
     const [ledger, setLedger] = useState<Ledger>(readLedger);
     const [picked, setPicked] = useState<string>("meadow");
 

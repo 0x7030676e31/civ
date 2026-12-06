@@ -221,7 +221,13 @@ export function siteClearing(site: Tile): Clearing {
 }
 
 /** Builds as close to the wanted spot as the ground allows, leaving its doorstep free. */
-function placeNear(settlement: Settlement, type: string, tx: number, ty: number, facing: Facing4 = "s") {
+export function placeNear(
+    settlement: Settlement,
+    type: string,
+    tx: number,
+    ty: number,
+    facing: Facing4 = "s",
+) {
     const [width, height] = footprintOf(type, facing);
 
     for (let radius = 0; radius <= 4; radius++) {

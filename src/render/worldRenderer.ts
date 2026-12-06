@@ -284,6 +284,13 @@ export class WorldRenderer {
         this.camera.jumpTo(x, y);
     }
 
+    /** Frames a view and sets the camera drifting slowly, as on the home screen. */
+    shot(x: number, y: number, zoom: number, dx: number, dy: number) {
+        this.camera.jumpTo(x, y, zoom);
+        this.camera.glide.x = dx;
+        this.camera.glide.y = dy;
+    }
+
     /** Moves the camera to a villager. */
     lookAt(id: number) {
         const villager = this.world.villagers.find((entry) => entry.id === id);

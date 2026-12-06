@@ -2100,3 +2100,67 @@ button.discovery {
     padding: 10px 12px;
     border: 2px solid var(--ink);
 }
+
+/* The home screen: the title over villages that change slowly. */
+.game.at-home {
+    grid-template-rows: 1fr;
+}
+.home {
+    inset: 0;
+    display: flex;
+    align-items: center;
+    padding-left: 7vw;
+    background: linear-gradient(
+        90deg,
+        rgba(20, 14, 26, 0.88) 0%,
+        rgba(20, 14, 26, 0.55) 38%,
+        transparent 62%
+    );
+}
+.home-card {
+    display: grid;
+    gap: 6px;
+    justify-items: start;
+}
+.home .logo-mark {
+    font-size: 132px;
+    text-shadow: 0 4px 0 var(--ink);
+}
+.home .logo-spark {
+    top: 6px;
+    width: 10px;
+    height: 10px;
+    margin-left: -5px;
+}
+.home-tag {
+    font-family: var(--font-title);
+    font-size: 30px;
+    color: var(--amber);
+    margin-bottom: 18px;
+    text-shadow: 0 2px 0 var(--ink);
+}
+.home-menu {
+    display: grid;
+    gap: 10px;
+    width: 340px;
+}
+.btn.big {
+    padding: 12px 18px;
+    font-size: 20px;
+    text-align: left;
+}
+.btn.big .dim {
+    font-size: 14px;
+}
+.home-veil {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: #120d16;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.8s ease;
+}
+.home-veil.dark {
+    opacity: 1;
+}

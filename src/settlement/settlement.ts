@@ -73,7 +73,7 @@ export interface Building extends TileArea {
     /** Stained through: it has stopped working until it settles. */
     woken?: boolean;
     /** Put out of use for a while: overgrown, or hushed by a silence. */
-    stilled?: { until: number; by: "moss" | "silence" };
+    stilled?: { until: number; by: "moss" | "silence" | "wear" };
     /** A ward stone with no Flux left to burn. */
     dark?: boolean;
     /** A picture held regardless of what it holds, for putting on show. */

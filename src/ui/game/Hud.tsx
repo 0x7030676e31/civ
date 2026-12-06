@@ -48,7 +48,7 @@ function DayPanel() {
         return null;
     }
 
-    const { day, season, clock, weather, graceDays, sky, daylight, demands } = snapshot;
+    const { day, season, clock, weather, graceDays, sky, daylight, demands, surge, upkeep } = snapshot;
 
     return (
         <div className="panel hud-day">
@@ -66,6 +66,15 @@ function DayPanel() {
                         </span>
                         <span className="dim block">{daylight}</span>
                     </div>
+                    {surge === null ? null : (
+                        <span className="warn">
+                            A surge of chaos in {Math.floor(surge / 60)}:
+                            {String(Math.floor(surge % 60)).padStart(2, "0")}
+                        </span>
+                    )}
+                    {graceDays || !upkeep ? null : (
+                        <span className="dim block">Repairs take {upkeep} wood each morning</span>
+                    )}
                     {graceDays ? (
                         <Tip
                             block

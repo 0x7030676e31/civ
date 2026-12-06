@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.17.0: Hardship
+
+The game was far too easy. A first run should now usually be lost.
+
+- **Surges.** From the fifth day or so chaos breaks in waves of rifts and troubles, told of shortly before and
+  swelling as the clock fills. Ordinary trouble also comes thicker as the end nears.
+- **Scarcity.** People eat more, stored food slowly goes off, every winter burns firewood (the cold bites
+  without it), buildings take wood in repairs each morning or fall out of use, and Flux is much rarer.
+- **Less safety.** Three days of grace instead of five, slower healing, rifts that hurt those caught when they
+  break, and paying rifts shut that grows dearer each time.
+- **A brutal finale.** Each finale action can be used once and costs far more. Trials last longer, rifts come
+  faster, unrest rises harder and more people walk out. A village in high chaos meets a harsher end.
+- **Time must run to act on threats.** While paused you can still plan, build and change jobs, but not send
+  people, pay or anchor rifts, or use chaos and finale actions.
+- Plaques and signs are no longer washed out by the highlight of what you point at.
+- Fixed a rare crash when a building caught fire again just as it was put out.
+
+Saves from v0.16.1 still load, and are harder from that point on.
+
 ## v0.16.1: Less waiting, less clutter
 
 - **Newcomers arrive faster:** up to two of a morning and two more at midday, while there are free beds and

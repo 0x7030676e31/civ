@@ -1,7 +1,16 @@
 import { BREEDS } from "./greatBeasts";
 import { Beasts } from "../settlement/beasts";
 import { ACTIONS, type ChaosAction } from "../chaos/chaos";
-import { CLIMES, DEEDS, STAGES, TRIALS, type Deed, type StageId, type TrialId } from "../chaos/finale";
+import {
+    CLIMES,
+    DEEDS,
+    menaceOf,
+    STAGES,
+    TRIALS,
+    type Deed,
+    type StageId,
+    type TrialId,
+} from "../chaos/finale";
 import { CALL_WORTH, type Outcome } from "./score";
 import { DAY_SECONDS } from "../atmosphere/sky";
 import { OUTBREAKS, whereabouts } from "../chaos/outbreaks";
@@ -67,7 +76,9 @@ export interface FinaleInfo {
     /** Wood the hearth will still eat before the Turning is over. */
     fuel: number | null;
     unrest: { level: number; rate: number } | null;
-    deeds: (Deed & { food: number; flux: number; ready: boolean; wait: number })[];
+    deeds: (Deed & { food: number; flux: number; ready: boolean; done: boolean })[];
+    /** How hard the end hits, as a share of its ordinary strength. */
+    menace: number;
     /** Whether the end can be called down, and what that would add to the score. */
     canCall: boolean;
     callBonus: number;
@@ -128,13 +139,14 @@ function finaleInfo(world: World): FinaleInfo {
         unrest: trial === "fracture" ? { level: data.unrest, rate: finale.unrestRate(world) } : null,
         deeds: DEEDS.filter((deed) => deed.trial === trial).map((deed) => {
             const { food, flux, affordable } = finale.priceOf(world, deed);
-            const wait = finale.waitFor(world, deed);
+            const done = finale.isDone(deed);
 
-            return { ...deed, food, flux, wait: Math.ceil(wait), ready: affordable && !wait };
+            return { ...deed, food, flux, done, ready: affordable && !done };
         }),
         canCall: finale.canCall(world),
         callBonus: Math.round((100 - world.chaos.clock) * CALL_WORTH),
         outcome: data.outcome,
+        menace: stage ? data.menace : menaceOf(world.chaos.level),
     };
 }
 
@@ -218,7 +230,11 @@ function outbreakInfo(world: World): OutbreakInfo[] {
             canSend: world.helpersFor(outbreak.id).length > 0,
             pay: {
                 label: rules.pay.label,
-                cost: listed(rules.pay),
+                cost: listed(
+                    Object.fromEntries(
+                        Object.entries(outbreaks.priceOf(world, outbreak)).filter(([, amount]) => amount > 0),
+                    ),
+                ),
                 affordable: outbreaks.canPay(world, outbreak),
             },
             reward: listed(rules.reward),
@@ -260,6 +276,10 @@ export interface Snapshot {
     weather: string;
     sky: { title: string; notes: string[] };
     graceDays: number;
+    /** Seconds until a surge breaks, once one has been told of. */
+    surge: number | null;
+    /** Wood the buildings ask in repairs of a morning. */
+    upkeep: number;
     stock: Stock;
     food: number;
     appetite: number;
@@ -345,6 +365,11 @@ export function takeSnapshot(
         weather: world.sky.kind,
         sky: { title: world.conditions.title, notes: world.conditions.notes },
         graceDays: world.graceDaysLeft,
+        surge:
+            world.chaos.surgeIn === null || world.finale.begun
+                ? null
+                : Math.max(0, world.chaos.surgeIn - world.elapsed),
+        upkeep: world.upkeep,
         stock: { ...world.stock },
         food: foodIn(world.stock),
         appetite: world.appetite,

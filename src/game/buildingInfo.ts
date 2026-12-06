@@ -252,7 +252,11 @@ export function buildingInfo(world: World, id: number): BuildingInfo | null {
     }
 
     if (building.stilled) {
-        const why = building.stilled.by === "moss" ? "Overgrown" : "Hushed by the silence";
+        const why = {
+            moss: "Overgrown",
+            silence: "Hushed by the silence",
+            wear: "Unrepaired, for want of wood",
+        }[building.stilled.by];
 
         status.push({ text: `${why}: it stands idle for now`, tone: "bad" });
     }

@@ -1,7 +1,7 @@
 import { FEWEST } from "../../chaos/finale";
 import { currentWorld } from "../../settlement/world";
 import { playSfx } from "../lab/audioBridge";
-import { gameStore, useGame } from "./gameStore";
+import { FROZEN, gameStore, useGame } from "./gameStore";
 import { Tip, TipText } from "./Tooltip";
 
 const minutes = (seconds: number) =>
@@ -21,6 +21,7 @@ export function FinalePanel() {
     const wood = useGame((state) => Math.floor(state.snapshot?.stock.wood ?? 0));
     const people = useGame((state) => state.snapshot?.villagers.length ?? 0);
     const hidden = useGame((state) => state.endingHidden);
+    const paused = useGame((state) => state.speed === 0);
 
     if (finale?.outcome) {
         return hidden ? (
@@ -89,11 +90,17 @@ export function FinalePanel() {
                 </>
             ) : null}
 
+            <span className="dim">
+                Chaos feeds the end: it strikes at {Math.round(finale.menace * 100)}% strength.
+            </span>
+
+            {paused && finale.deeds.length ? <span className="warn">{FROZEN}.</span> : null}
+
             {finale.deeds.map((deed) => (
                 <Tip key={deed.id} block content={<TipText title={deed.name}>{deed.detail}</TipText>}>
                     <button
                         className="btn sm row spread deed"
-                        disabled={!deed.ready}
+                        disabled={!deed.ready || paused}
                         onClick={() => {
                             const world = currentWorld();
 
@@ -102,11 +109,7 @@ export function FinalePanel() {
                     >
                         <span>{deed.name}</span>
                         <span className="num">
-                            {deed.wait
-                                ? `${deed.wait}s`
-                                : deed.food
-                                  ? `${deed.food} food`
-                                  : `${deed.flux} Flux`}
+                            {deed.done ? "done" : deed.food ? `${deed.food} food` : `${deed.flux} Flux`}
                         </span>
                     </button>
                 </Tip>

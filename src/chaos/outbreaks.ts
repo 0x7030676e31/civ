@@ -1,5 +1,6 @@
 import { DAY_SECONDS } from "../atmosphere/sky";
 import { ANCHOR_COST } from "../game/flux";
+import { BUYING_OFF } from "../game/hardship";
 import { inGrace } from "../game/calendar";
 import type { Job } from "../game/jobs";
 import { warded } from "../settlement/flux";
@@ -47,7 +48,7 @@ export const OUTBREAKS: Record<OutbreakKind, OutbreakRules> = {
         name: "Flux leak",
         text: "Raw Flux seeps from a crack in the ground. The air around it hums.",
         pay: { label: "Wall it in", stone: 15 },
-        reward: { flux: 6 },
+        reward: { flux: 3 },
         threat: "Left alone it tears open a second crack",
     },
     blight: {
@@ -68,14 +69,14 @@ export const OUTBREAKS: Record<OutbreakKind, OutbreakRules> = {
         name: "Ember rift",
         text: "The earth glows from beneath and spits sparks.",
         pay: { label: "Smother it", wood: 25 },
-        reward: { flux: 4 },
+        reward: { flux: 2 },
         threat: "Left alone it sets buildings alight",
     },
     timepocket: {
         name: "Time pocket",
         text: "It is winter in one patch of ground. People who step inside grow slow and cold.",
         pay: { label: "Burn it warm", wood: 20 },
-        reward: { flux: 4, knowledge: 6 },
+        reward: { flux: 2, knowledge: 6 },
         threat: "Left alone it freezes every crop within reach",
         anchor: "Crops inside grow three times as fast, in any season",
     },
@@ -83,7 +84,7 @@ export const OUTBREAKS: Record<OutbreakKind, OutbreakRules> = {
         name: "Wild bloom",
         text: "Growth gone mad: caps taller than a child push up through the paving.",
         pay: { label: "Cut it back", food: 15 },
-        reward: { flux: 4, knowledge: 4 },
+        reward: { flux: 2, knowledge: 4 },
         threat: "Left alone it swallows the roads about it",
         anchor: "Foragers gather from it without end, winter too",
     },
@@ -91,7 +92,7 @@ export const OUTBREAKS: Record<OutbreakKind, OutbreakRules> = {
         name: "Hollow",
         text: "A pit with no bottom, and stones hanging in the air above it. Things stored nearby go missing.",
         pay: { label: "Fill it in", stone: 20 },
-        reward: { flux: 5, knowledge: 3 },
+        reward: { flux: 2, knowledge: 3 },
         threat: "Left alone it swallows a good share of the stores",
         anchor: "Gives up stone, a load at a time",
     },
@@ -107,7 +108,7 @@ export const OUTBREAKS: Record<OutbreakKind, OutbreakRules> = {
         name: "Silence",
         text: "Colour and sound drain out of a patch of the village. Lamps die and work stops.",
         pay: { label: "Light it up", wood: 20 },
-        reward: { flux: 5 },
+        reward: { flux: 2 },
         threat: "Left alone it spreads its hush over everything near",
         anchor: "Held small and still, it keeps chaos low",
     },
@@ -295,6 +296,8 @@ function roadsWithin(world: World, around: Tile, reach: number): number[] {
 export class Outbreaks {
     list: Outbreak[] = [];
     stains: Stain[] = [];
+    /** How many rifts have lately been bought off, which makes the next one dearer. */
+    private bought = 0;
     private nextId = 1;
 
     find(id: number): Outbreak | undefined {
@@ -401,8 +404,19 @@ export class Outbreaks {
         }
     }
 
+    /** What ending an outbreak at once would cost just now. */
+    priceOf(world: World, outbreak: Outbreak): { wood: number; stone: number; food: number } {
+        const { pay, visit } = OUTBREAKS[outbreak.kind];
+        const markup = visit
+            ? 1
+            : (1 + this.bought * BUYING_OFF.dearer) * (world.finale.begun ? BUYING_OFF.finale : 1);
+        const dear = (amount = 0) => Math.ceil(amount * markup);
+
+        return { wood: dear(pay.wood), stone: dear(pay.stone), food: dear(pay.food) };
+    }
+
     canPay(world: World, outbreak: Outbreak): boolean {
-        const { wood = 0, stone = 0, food = 0 } = OUTBREAKS[outbreak.kind].pay;
+        const { wood, stone, food } = this.priceOf(world, outbreak);
         const free = world.available;
 
         return (
@@ -420,9 +434,12 @@ export class Outbreaks {
 
         const { pay, name, visit } = OUTBREAKS[outbreak.kind];
 
-        world.stock.wood -= pay.wood ?? 0;
-        world.stock.stone -= pay.stone ?? 0;
-        world.loseFood(pay.food ?? 0);
+        const price = this.priceOf(world, outbreak);
+
+        world.stock.wood -= price.wood;
+        world.stock.stone -= price.stone;
+        world.loseFood(price.food);
+        this.bought += visit ? 0 : 1;
         this.end(world, outbreak);
 
         // Seeing to trouble settles people a little.
@@ -545,6 +562,17 @@ export class Outbreaks {
     /** The worst an outbreak can do, once it has ripened. */
     private erupt(world: World, outbreak: Outbreak) {
         outbreak.erupted = true;
+
+        // Somebody standing in it when it breaks is likely hurt.
+        const caught = world.villagers.find(
+            ({ walker, indoors, hurt }) =>
+                !indoors && !hurt && within(outbreak, walker.tile.tx, walker.tile.ty),
+        );
+
+        if (caught && world.rng.chance(0.6)) {
+            world.injure(caught, "was caught as the rift broke");
+        }
+
         world.chaos.stir(3);
         world.chaos.scar(outbreak.tx, outbreak.ty, 0.5);
 
@@ -625,6 +653,7 @@ export class Outbreaks {
     }
 
     update(world: World, delta: number) {
+        this.bought = Math.max(0, this.bought - (BUYING_OFF.forgotten * delta) / DAY_SECONDS);
         this.stains = this.stains.filter((stain) => stain.until > world.elapsed);
 
         for (const outbreak of [...this.list]) {
@@ -667,7 +696,7 @@ export class Outbreaks {
                 outbreak.contained += (delta * skill * bound) / (CONTAIN * (0.5 + outbreak.strength));
 
                 // Tending a ripe outbreak is dangerous work.
-                if (outbreak.strength > 0.75 && !inGrace(world.elapsed) && world.rng.chance(delta / 220)) {
+                if (outbreak.strength > 0.65 && !inGrace(world.elapsed) && world.rng.chance(delta / 180)) {
                     world.injure(world.rng.pick(helpers), "got too close to the chaos");
                 }
             }
@@ -701,7 +730,7 @@ export class Outbreaks {
     }
 
     toData() {
-        return { list: this.list, stains: this.stains, nextId: this.nextId };
+        return { list: this.list, stains: this.stains, nextId: this.nextId, bought: this.bought };
     }
 
     restore(data: ReturnType<Outbreaks["toData"]> | undefined) {
@@ -709,6 +738,7 @@ export class Outbreaks {
             this.list = data.list.map((entry) => ({ ...entry }));
             this.stains = data.stains.map((entry) => ({ ...entry }));
             this.nextId = data.nextId;
+            this.bought = data.bought ?? 0;
         }
     }
 }

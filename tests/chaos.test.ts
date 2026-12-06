@@ -1,3 +1,5 @@
+import { OUTBREAKS } from "../src/chaos/outbreaks";
+import { HEALING_DAYS } from "../src/game/hardship";
 import { describe, expect, test } from "bun:test";
 import { Sky } from "../src/atmosphere/sky";
 import { bandAt } from "../src/chaos/bands";
@@ -121,7 +123,7 @@ describe("events", () => {
         const world = new World("civ");
 
         world.injure(world.villagers[0]!, "fell");
-        pass(world, DAY + 5, 0.5);
+        pass(world, DAY * HEALING_DAYS + 5, 0.5);
         expect(world.villagers[0]!.hurt).toBe(0);
     });
 
@@ -165,7 +167,7 @@ describe("outbreaks", () => {
         expect(world.dispatch(leak.id)).toBe(true);
         pass(world, 150);
         expect(world.chaos.outbreaks.find(leak.id)).toBeUndefined();
-        expect(world.stock.flux).toBeGreaterThanOrEqual(6);
+        expect(world.stock.flux).toBeGreaterThanOrEqual(OUTBREAKS.leak.reward.flux!);
         expect(world.villagers.every((villager) => villager.mission === null)).toBe(true);
     });
 

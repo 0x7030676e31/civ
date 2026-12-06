@@ -1,11 +1,12 @@
 import { DAY_SECONDS } from "../atmosphere/sky";
 import { inGrace } from "../game/calendar";
 import { CLOCK_PER_ERA } from "../game/eras";
+import { SURGE } from "../game/hardship";
 import { FLOOR_FIREPROOF } from "../game/resources";
 import { smooth } from "../world/math";
 import { boostOf, type Building } from "../settlement/settlement";
 import type { World } from "../settlement/world";
-import { bandAt, BANDS, type Band } from "./bands";
+import { bandAt, BANDS, type Band, type BandId } from "./bands";
 import { buildingName, flammable, TROUBLES } from "./events";
 import { districtOf, HeatMap } from "./heat";
 import { Outbreaks, type OutbreakKind } from "./outbreaks";
@@ -33,7 +34,7 @@ const BREAKS: OutbreakKind[] = [
 ];
 
 /** Fire: how fast it grows, damages, and is beaten back, per second. */
-const FIRE = { start: 0.35, grow: 0.012, damage: 1 / 55, fought: 0.075, rained: 0.025, spread: 0.02 };
+const FIRE = { start: 0.35, grow: 0.012, damage: 1 / 45, fought: 0.075, rained: 0.025, spread: 0.02 };
 
 export interface ChaosAction {
     id: "gathering" | "misrule";
@@ -72,6 +73,8 @@ export interface ChaosData {
     residue: [string, number][];
     nextOutbreak?: number;
     nextVisit?: number;
+    surgeAt?: number | null;
+    surgeTold?: boolean;
     outbreaks?: ReturnType<Outbreaks["toData"]>;
 }
 
@@ -96,6 +99,9 @@ export class Chaos {
     private nextTrouble = 1;
     private nextOutbreak = 0.4;
     private nextVisit = 1;
+    /** When the next surge breaks, in seconds since the founding, and whether it has been told of. */
+    surgeAt: number | null = null;
+    private surgeTold = false;
     private cooldowns: Record<string, number> = {};
     /** Heat left behind by troubles, by district. */
     private residue = new Map<string, number>();
@@ -128,7 +134,8 @@ export class Chaos {
 
     ignite(world: World, building: Building) {
         building.fire = { strength: FIRE.start, damage: 0 };
-        this.burning.push(building);
+        // One that went out a moment ago may still be listed, and must not burn twice over.
+        this.burning = [...this.burning.filter((other) => other !== building), building];
         this.scar(building.tx, building.ty, 0.4);
         world.log(
             `Fire! The ${buildingName(building)} is burning. Wardens and idle hands will fight it.`,
@@ -186,7 +193,12 @@ export class Chaos {
         );
 
         for (const building of this.burning) {
-            const fire = building.fire!;
+            const { fire } = building;
+
+            if (!fire) {
+                continue;
+            }
+
             const fighters = world.villagers.filter((villager) => villager.fighting === building.id).length;
             const watered = world.settlement
                 .finished("well")
@@ -230,6 +242,7 @@ export class Chaos {
 
         this.breakOut(world, days);
         this.visit(world, days);
+        this.surge(world);
 
         const { troubleEvery } = this.band;
 
@@ -237,7 +250,8 @@ export class Chaos {
             return;
         }
 
-        this.nextTrouble -= days / troubleEvery;
+        // Trouble comes thicker as the end draws near.
+        this.nextTrouble -= (days * (1 + this.clock / 100)) / troubleEvery;
 
         if (this.nextTrouble > 0) {
             return;
@@ -245,14 +259,50 @@ export class Chaos {
 
         this.nextTrouble = world.rng.range(0.7, 1.35);
 
+        this.trouble(world, this.band.id);
+    }
+
+    /** Lets one trouble strike, of those that come at a band or below it. */
+    private trouble(world: World, worst: BandId) {
         const rank = (id: string) => BANDS.findIndex((band) => band.id === id);
-        const reached = rank(this.band.id);
-        const troubles = TROUBLES.filter((entry) => rank(entry.from) <= reached);
+        const troubles = TROUBLES.filter((entry) => rank(entry.from) <= rank(worst));
 
         // A trouble with nothing to strike passes the turn to another.
         for (let attempt = 0; attempt < 4; attempt++) {
             if (pickWeighted(world, troubles)?.strike(world)) {
                 return;
+            }
+        }
+    }
+
+    /** Seconds until the next surge, once it has been told of. */
+    get surgeIn(): number | null {
+        return this.surgeTold ? this.surgeAt : null;
+    }
+
+    private surge(world: World) {
+        this.surgeAt ??= world.elapsed + SURGE.first * DAY_SECONDS;
+
+        if (!this.surgeTold && world.elapsed >= this.surgeAt - SURGE.warning * DAY_SECONDS) {
+            this.surgeTold = true;
+            world.log("The air thickens. A surge of chaos is coming: make ready.", "bad");
+        }
+
+        if (world.elapsed < this.surgeAt) {
+            return;
+        }
+
+        this.surgeAt = world.elapsed + SURGE.every * DAY_SECONDS;
+        this.surgeTold = false;
+        world.log("The surge breaks!", "bad");
+
+        const blows = SURGE.size + Math.floor(this.clock / SURGE.swell);
+
+        for (let blow = 0; blow < blows; blow++) {
+            if (blow % 2 === 0) {
+                this.outbreaks.start(world, world.rng.pick(BREAKS));
+            } else {
+                this.trouble(world, this.clock >= SURGE.worst ? "collapse" : "turmoil");
             }
         }
     }
@@ -319,6 +369,8 @@ export class Chaos {
             residue: [...this.residue],
             nextOutbreak: this.nextOutbreak,
             nextVisit: this.nextVisit,
+            surgeAt: this.surgeAt,
+            surgeTold: this.surgeTold,
             outbreaks: structuredClone(this.outbreaks.toData()),
         };
     }
@@ -332,6 +384,8 @@ export class Chaos {
         this.residue = new Map(data.residue);
         this.nextOutbreak = data.nextOutbreak ?? this.nextOutbreak;
         this.nextVisit = data.nextVisit ?? this.nextVisit;
+        this.surgeAt = data.surgeAt ?? null;
+        this.surgeTold = data.surgeTold ?? false;
         this.outbreaks.restore(data.outbreaks);
         this.burning = [...world.settlement.buildings.values()].filter((building) => building.fire);
         this.heat.rebuild(world, this.residue);

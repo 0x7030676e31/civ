@@ -40,6 +40,10 @@ function Forces({ title, forces, sign }: { title: string; forces: Force[]; sign:
     );
 }
 
+/** Seconds as minutes and seconds at ordinary speed. */
+const clockOf = (seconds: number) =>
+    `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+
 /** Brings the end on before the clock is full. It takes two presses. */
 function CallDown({ world }: { world: World }) {
     const finale = useGame((state) => state.snapshot?.finale);
@@ -82,6 +86,8 @@ export function ChaosPanel({ world, onLook }: { world: World; onLook: (id: numbe
     const chaos = useGame((state) => state.snapshot?.chaos);
     const heat = useGame((state) => state.heat);
     const set = useGame((state) => state.set);
+    const paused = useGame((state) => state.speed === 0);
+    const surge = useGame((state) => state.snapshot?.surge ?? null);
 
     if (!chaos) {
         return null;
@@ -113,6 +119,8 @@ export function ChaosPanel({ world, onLook }: { world: World; onLook: (id: numbe
             </Tip>
 
             <CallDown world={world} />
+
+            {surge === null ? null : <span className="warn">A surge breaks in {clockOf(surge)}.</span>}
 
             {chaos.outbreaks.map((outbreak) => (
                 <button
@@ -154,7 +162,7 @@ export function ChaosPanel({ world, onLook }: { world: World; onLook: (id: numbe
                     >
                         <button
                             className={`btn sm ${action.effect > 0 ? "flux" : ""}`}
-                            disabled={!action.ready}
+                            disabled={!action.ready || paused}
                             onClick={() =>
                                 playSfx(world.chaos.perform(world, action.id) ? "ui-click" : "ui-error")
                             }

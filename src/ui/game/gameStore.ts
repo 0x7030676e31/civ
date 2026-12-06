@@ -76,6 +76,9 @@ export function inspect({
     gameStore.getState().set({ selected, building, outbreak, beast, site, follow: false });
 }
 
+/** Said where something cannot be done while time stands still. */
+export const FROZEN = "Let time run to act on this";
+
 /** Opens a panel, or closes it if it is already open. */
 export function togglePanel(panel: PanelId) {
     const state = gameStore.getState();

@@ -70,7 +70,7 @@ export function haulOf(seed: string, site: Site): Haul {
         case "ruin":
             return { goods: { stone: rng.int(14, 30), knowledge: rng.int(4, 8) }, artifacts: 1, seed: false };
         case "barrow":
-            return { goods: { flux: rng.int(4, 8) }, artifacts: 1, seed: false };
+            return { goods: { flux: rng.int(2, 5) }, artifacts: 1, seed: false };
         case "camp":
             return {
                 goods: { wood: rng.int(20, 40), meat: rng.int(6, 14), berries: rng.int(8, 18) },

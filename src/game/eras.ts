@@ -84,7 +84,5 @@ export function eraOf(id: number): Era {
 /** How much faster the Grand Chaos comes for each era reached. */
 export const CLOCK_PER_ERA = 0.15;
 
-/** Wood burned per person in a day of winter, from the second age. */
-export const FIREWOOD = 1;
 /** How much of a food must be in store for it to count as being on the table. */
 export const PLENTY = 8;

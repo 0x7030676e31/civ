@@ -201,6 +201,14 @@ Spring / summer / autumn / winter, with biome-specific weather (blizzards, monso
   (collapse, waking, rifts) always show.
 - **Emptied old places** can be ordered cleared; builders save some stone or wood.
 
+### 3.13c Hardship (decided and built)
+Decided: a first run should usually be lost. Pressure comes from a brutal finale, a dangerous middle,
+scarcity and less safety; threats can be planned against while paused but only acted on while time runs.
+The numbers are gathered in `src/game/hardship.ts` and `src/chaos/finale.ts`.
+- **Surges** every 2.4 days after the grace period, warned 0.4 days ahead.
+- **Upkeep**, food rot, winter firewood in every age, scarcer Flux, escalating price of buying rifts off.
+- **The finale:** trials of 0.9 days, each action once, and a menace of 80–140% set by chaos at the omens.
+
 ### 3.14 The founding camp (decided and built)
 - Laid out to suit its land (`src/settlement/village.ts`): homes about the hearth, the camp open towards water,
   stores to the woods, fields to the open side, and only a short way out between two lamps (a long road to the
@@ -371,7 +379,7 @@ The visuals escalate too. Calm palette in I–II, small shifts in III–V, disto
 
 ### 6.0 First version (decided and built)
 Triggered when the Chaos Clock reaches 100%, or **called down** from the chaos panel once it is half full, for a
-higher score. A day of **omens** warns of it, then three trials of 0.7 days each, with a quarter day between
+higher score. A day of **omens** warns of it, then three trials (lengths in 3.13c) with a short breath between
 (`src/chaos/finale.ts`). Ordinary troubles, strangers, great beasts and newcomers stop for the duration.
 
 1. **The Turning:** suits the land. Endless winter (cold), long drought (dry) or deluge (mild and wet). Nothing

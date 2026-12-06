@@ -7,7 +7,7 @@ import { createRng, type Rng } from "../core/rng";
 import { isTree } from "../world/vegetation";
 import { getSpriteDef } from "../render/sprites";
 import type { Season } from "../content/palette";
-import { ERAS, eraOf, FIREWOOD, PLENTY, type Era } from "../game/eras";
+import { ERAS, eraOf, PLENTY, type Era } from "../game/eras";
 import { DISCOVERIES, discoveryOf, type DiscoveryId } from "../game/research";
 import { updateFlux } from "./flux";
 import { Fog, FOG_CELL } from "./fog";
@@ -32,6 +32,7 @@ import {
     FOODS,
     ROADS,
     rulesFor,
+    SCENERY,
     surfaceOf,
     type Cost,
     type Resource,
@@ -41,6 +42,7 @@ import {
 import { WorldGen } from "../world/worldgen";
 import { CROP_KINDS, CROPS, suitability, type CropKind, type CropKnowledge } from "../game/crops";
 import { buildReach, gapBetween } from "../game/reach";
+import { HEALING_DAYS, ROT, UPKEEP, WINTER } from "../game/hardship";
 import { findPatch } from "./seeds";
 import {
     CAMP_PILE,
@@ -86,7 +88,7 @@ const NEWCOMERS = 2;
 const MIDDAY = 13;
 
 /** Food each person eats in a day. */
-export const APPETITE = 3.5;
+export const APPETITE = 4;
 
 /** How far around the camp the land is looked over, and how many tiles in one step. */
 const SURVEY_RADIUS = 40;
@@ -229,6 +231,8 @@ export class World {
     private tick = 0;
     private wasNight = false;
     private wasMorning = true;
+    /** Days spent without firewood since the last frostbite. */
+    private chilled = 0;
     private wasHungry = false;
     private toldHunger = -DAY_SECONDS;
     private toldSpoil = -DAY_SECONDS;
@@ -1277,6 +1281,14 @@ export class World {
             return;
         }
 
+        const granaries = this.settlement.strength("granary", 3);
+
+        for (const resource of FOODS) {
+            const keeping = (this.has("smoking") ? 0.5 : 1) * (1 - granaries * 0.15);
+
+            this.stock[resource] *= 1 - (ROT * keeping * delta) / DAY_SECONDS;
+        }
+
         for (const resource of STORABLE) {
             const over = this.stock[resource] - this.capacity(resource);
 
@@ -1478,7 +1490,7 @@ export class World {
     demands(): { label: string; met: boolean; force: number }[] {
         const demands: { label: string; met: boolean; force: number }[] = [];
 
-        if (this.era >= 2 && this.season === "winter") {
+        if (this.season === "winter") {
             demands.push({ label: "Firewood for the winter", met: this.stock.wood >= 1, force: 10 });
         }
 
@@ -1658,7 +1670,7 @@ export class World {
             return;
         }
 
-        villager.wound(DAY_SECONDS);
+        villager.wound(DAY_SECONDS * HEALING_DAYS);
         this.log(`${villager.name} ${how} and must rest.`, "bad");
     }
 
@@ -1812,11 +1824,74 @@ export class World {
         }
     }
 
-    private eat(delta: number) {
-        if (this.era >= 2 && this.season === "winter") {
-            const burned = (this.villagers.length * FIREWOOD * delta) / DAY_SECONDS;
+    /** Winter burns wood, and without it the cold gets at people. */
+    private warm(delta: number) {
+        const burned = (this.villagers.length * WINTER.firewood * delta) / DAY_SECONDS;
 
-            this.stock.wood = Math.max(0, this.stock.wood - burned);
+        if (this.stock.wood >= burned) {
+            this.stock.wood -= burned;
+            this.chilled = 0;
+
+            return;
+        }
+
+        this.stock.wood = 0;
+        this.chilled += delta / DAY_SECONDS;
+
+        if (this.chilled >= WINTER.bite && this.villagers.length) {
+            this.chilled = 0;
+            this.injure(this.rng.pick(this.villagers), "was bitten by the cold");
+        }
+    }
+
+    /** Wood every standing building asks for in repairs of a morning. */
+    get upkeep(): number {
+        const standing = [...this.settlement.buildings.values()].filter(
+            (building) => !building.site && building.type !== "campfire" && !SCENERY.includes(building.type),
+        );
+
+        return Math.ceil(standing.length * UPKEEP.wood);
+    }
+
+    /** Takes the morning's repairs out of the stores. What cannot be mended stops working. */
+    private repair() {
+        const wanted = this.upkeep;
+
+        if (this.stock.wood >= wanted) {
+            this.stock.wood -= wanted;
+
+            return;
+        }
+
+        let idle = Math.ceil((wanted - this.stock.wood) / UPKEEP.idles);
+
+        this.stock.wood = 0;
+
+        const worn = [...this.settlement.buildings.values()].filter(
+            (building) =>
+                !building.site &&
+                !building.stilled &&
+                building.type !== "campfire" &&
+                !SCENERY.includes(building.type),
+        );
+        const names: string[] = [];
+
+        while (idle-- > 0 && worn.length) {
+            const [building] = worn.splice(this.rng.int(0, worn.length - 1), 1);
+
+            building!.stilled = { until: this.elapsed + DAY_SECONDS, by: "wear" };
+            names.push(getSpriteDef(building!.type).name.toLowerCase());
+        }
+
+        if (names.length) {
+            this.chaos.stir(names.length);
+            this.log(`There was no wood for repairs. Out of use today: ${names.join(", ")}.`, "bad");
+        }
+    }
+
+    private eat(delta: number) {
+        if (this.season === "winter" && !inGrace(this.elapsed)) {
+            this.warm(delta);
         }
 
         const needed = (this.appetite * delta) / DAY_SECONDS;
@@ -1925,6 +2000,10 @@ export class World {
 
         if (inGrace(this.elapsed)) {
             return;
+        }
+
+        if (morning && !this.finale.begun) {
+            this.repair();
         }
 
         if (

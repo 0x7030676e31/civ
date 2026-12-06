@@ -52,6 +52,8 @@ export interface Scene {
     /** Things that stand on the ground. */
     ground: Drawable[];
     air: Drawable[];
+    /** Plaques and signs, drawn over the rims about whatever is pointed at, so none is washed out. */
+    signs: Drawable[];
 }
 
 /** A small bobbing sign over a building that no road reaches. */
@@ -292,7 +294,7 @@ function addBuildings(scene: Scene, world: World, time: number, signs: Signs) {
         const bob = Math.sin(time * 3 + building.id) * 2;
 
         if (building.woken) {
-            scene.air.push({
+            scene.signs.push({
                 image: frameAt("icon-alert", 0),
                 x,
                 footY,
@@ -304,7 +306,7 @@ function addBuildings(scene: Scene, world: World, time: number, signs: Signs) {
 
         // A street item on the way to collapse is a warning, and is always shown.
         if (building.decay || (asked && !world.settlement.isConnected(building))) {
-            scene.air.push({
+            scene.signs.push({
                 image: noRoadMarker(),
                 x,
                 footY,
@@ -1169,7 +1171,7 @@ function addBadges(scene: Scene, world: World, time: number, signs: Signs) {
         const lift = building.crop || !own ? 0 : own.footY + 3 - plaqueFoot(own, all, centre, across);
 
         shown.forEach(([resource, state], index) => {
-            scene.air.push({
+            scene.signs.push({
                 image: badge(resource, state),
                 x: centre + (index - (shown.length - 1) / 2) * 12,
                 footY: ground,
@@ -1247,7 +1249,7 @@ function addSites(scene: Scene, world: World, time: number) {
 }
 
 export function buildScene(world: World, time: number, selected: number | null, signs: Signs): Scene {
-    const scene: Scene = { water: [], ground: [], air: [] };
+    const scene: Scene = { water: [], ground: [], air: [], signs: [] };
 
     addOrders(scene, world, time);
     addBuildings(scene, world, time, signs);

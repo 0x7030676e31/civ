@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { DAY_SECONDS } from "../src/atmosphere/sky";
-import { CALL_FROM, climeOf, DEEDS, STAGES } from "../src/chaos/finale";
+import { CALL_FROM, climeOf, DEEDS, menaceOf, STAGES } from "../src/chaos/finale";
 import { GRACE_DAYS } from "../src/game/calendar";
 import { loadWorld, World } from "../src/settlement/world";
 
@@ -85,7 +85,7 @@ describe("the trials", () => {
             fed.finale.update(fed, 0.5);
         }
 
-        expect(bare.finale.data.hearth).toBeLessThan(90);
+        expect(bare.finale.data.hearth).toBeLessThan(95);
         expect(fed.finale.data.hearth).toBe(100);
         expect(fed.stock.wood).toBeLessThan(2000);
     });
@@ -105,7 +105,7 @@ describe("the trials", () => {
     test("rifts left alone about the hearth drink it dry", () => {
         const world = at("unmaking");
 
-        run(world, DAY_SECONDS * 0.7 + 5);
+        run(world, DAY_SECONDS * world.finale.stage!.days + 5);
 
         expect(world.finale.data.outcome?.ending).toBe("ashes");
     });
@@ -115,7 +115,7 @@ describe("endings", () => {
     test("coming through the last trial scores the run and stops it", () => {
         const world = at("unmaking");
 
-        world.finale.data.spent = DAY_SECONDS * 0.7 - 0.1;
+        world.finale.data.spent = DAY_SECONDS * world.finale.stage!.days - 0.1;
         world.finale.update(world, 0.2);
 
         const outcome = world.finale.data.outcome!;
@@ -148,5 +148,55 @@ describe("endings", () => {
 
         expect(world.demolish(hearth.tx, hearth.ty)).toBe(false);
         expect(world.finale.hearthOf(world)).toBe(hearth);
+    });
+});
+
+describe("hardship", () => {
+    test("each finale deed can be done only once", () => {
+        const world = at("fracture");
+
+        world.stock.grain = 2000;
+
+        expect(world.finale.perform(world, "share")).toBe(true);
+        world.elapsed += DAY_SECONDS;
+        expect(world.finale.perform(world, "share")).toBe(false);
+    });
+
+    test("a wilder village meets a harsher end", () => {
+        expect(menaceOf(95)).toBeGreaterThan(menaceOf(40));
+    });
+
+    test("buying rifts off grows dearer each time", () => {
+        const world = new World("civ");
+        const first = world.chaos.outbreaks.start(world, "leak")!;
+        const second = world.chaos.outbreaks.start(world, "leak", { tx: first.tx + 3, ty: first.ty })!;
+
+        world.stock.stone = 500;
+
+        const before = world.chaos.outbreaks.priceOf(world, second).stone;
+
+        world.chaos.outbreaks.pay(world, first.id);
+
+        expect(world.chaos.outbreaks.priceOf(world, second).stone).toBeGreaterThan(before);
+    });
+
+    test("repairs nobody can pay for put buildings out of use", () => {
+        const world = new World("civ");
+
+        world.elapsed = DAY_SECONDS * 6;
+        world.stock.wood = 0;
+        (world as unknown as { repair: () => void }).repair();
+
+        expect([...world.settlement.buildings.values()].some((entry) => entry.stilled?.by === "wear")).toBe(
+            true,
+        );
+    });
+
+    test("surges are told of before they break", () => {
+        const world = late(0);
+
+        run(world, DAY_SECONDS * 1.3);
+
+        expect(world.chaos.surgeIn).not.toBeNull();
     });
 });

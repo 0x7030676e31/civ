@@ -216,7 +216,7 @@ describe("the unknown", () => {
 });
 
 describe("what an age asks for", () => {
-    test("firewood in winter from the second age, and variety and faith from the third", () => {
+    test("firewood in any winter, and variety and faith from the third age", () => {
         const world = stocked();
 
         expect(world.demands()).toEqual([]);

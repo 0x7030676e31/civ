@@ -105,6 +105,7 @@ function createLayers() {
     const standing = new StandingLayer();
     const air = new Container();
     const overlay = new Container();
+    const signs = new Container();
     const marks = new Graphics();
     const cloud = new CloudLayer();
     const rifts = new RiftLayer();
@@ -120,7 +121,7 @@ function createLayers() {
     const vignette = new Sprite(effectTextures().vignette);
 
     screen.addChild(world, weather.shade, lighting.overlay, lighting.halos, weather.air, vignette);
-    overlay.addChild(marks, chosen, hovered, ghost, pointer);
+    overlay.addChild(marks, chosen, hovered, signs, ghost, pointer);
 
     return {
         screen,
@@ -133,6 +134,7 @@ function createLayers() {
         standing,
         air,
         overlay,
+        signs,
         marks,
         cloud,
         rifts,
@@ -167,7 +169,7 @@ export class WorldRenderer {
 
     private app: Application | null = null;
     private layers: Layers | null = null;
-    private pools: { flat: SpritePool; cast: SpritePool; air: SpritePool } | null = null;
+    private pools: { flat: SpritePool; cast: SpritePool; air: SpritePool; signs: SpritePool } | null = null;
     private movers: Sprite[] = [];
     private chunks = new Map<string, ChunkView>();
     private pending = new Set<string>();
@@ -540,6 +542,7 @@ export class WorldRenderer {
             flat: new SpritePool(this.layers.flat, plainSprite),
             cast: new SpritePool(this.layers.cast, plainSprite),
             air: new SpritePool(this.layers.air, plainSprite),
+            signs: new SpritePool(this.layers.signs, plainSprite),
         };
         app.stage.removeChildren();
         app.stage.addChild(this.layers.screen, this.layers.overlay);
@@ -914,6 +917,11 @@ export class WorldRenderer {
             this.place(pools.air.next(), item, this.groundLift(item.x, item.footY));
         }
 
+        for (const item of scene.signs.filter(onScreen)) {
+            this.place(pools.signs.next(), item, this.groundLift(item.x, item.footY));
+        }
+
+        pools.signs.finish();
         pools.flat.finish();
         pools.cast.finish();
         pools.air.finish();

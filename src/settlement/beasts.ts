@@ -524,9 +524,9 @@ export class Beasts {
     /** A marked beast brought down or driven off gives up the Flux in it. */
     static yieldOf(beast: Creature): number {
         if (beast.breed) {
-            return BREEDS[beast.breed].flux;
+            return Math.ceil(BREEDS[beast.breed].flux / 2);
         }
 
-        return beast.species === "mammoth" ? 7 : beast.species === "hare" ? 2 : 4;
+        return beast.species === "mammoth" ? 4 : beast.species === "hare" ? 1 : 2;
     }
 }

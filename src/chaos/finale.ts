@@ -26,11 +26,11 @@ export interface Stage {
 
 export const STAGES: Stage[] = [
     { id: "omens", days: 1 },
-    { id: "turning", days: 0.7 },
-    { id: "lull", days: 0.25 },
-    { id: "fracture", days: 0.7 },
-    { id: "lull", days: 0.25 },
-    { id: "unmaking", days: 0.7 },
+    { id: "turning", days: 0.9 },
+    { id: "lull", days: 0.3 },
+    { id: "fracture", days: 0.9 },
+    { id: "lull", days: 0.3 },
+    { id: "unmaking", days: 0.9 },
 ];
 
 export type Clime = "winter" | "drought" | "deluge";
@@ -85,14 +85,14 @@ const FUEL = { base: 90, each: 10 };
 /** Health the hearth loses in a day without fuel. */
 const STARVED = 70;
 /** Days between the harm each Turning does: cold bites people, drought sets fires, damp rots the stores. */
-const BITES = 0.11;
+const BITES = 0.08;
 /** Share of the food the damp takes each time. */
-const ROT = 0.07;
+const ROT = 0.1;
 /** Seconds between the driving rains of a deluge. */
 const SQUALL = { every: 80, lasting: 22 };
 
 /** How fast unrest rises in a day, and what each thing adds or takes away. */
-const UNREST = { start: 30, base: 140, chaos: 0.7, crowded: 8, hungry: 60, warden: 18, priest: 15 };
+const UNREST = { start: 30, base: 118, chaos: 0.8, crowded: 8, hungry: 60, warden: 14, priest: 12 };
 const SOOTHING: Record<string, number> = {
     totem: 5,
     shrine: 15,
@@ -102,48 +102,45 @@ const SOOTHING: Record<string, number> = {
 };
 /** Days between the things angry people do, and what a blow at the hearth takes. */
 const TEMPER = 0.09;
-const BLOW = 9;
+const BLOW = 10;
+/** Share of the people who walk out when unrest boils over. */
+const SCHISM = 0.13;
 
 /** Days between rifts in the Unmaking, how near they open and how they sap the hearth. */
-const TEARS = 0.065;
+/** They come faster as it goes on, and in a large village sometimes two at a time. */
+const TEARS = { first: 0.075, last: 0.045, crowd: 18, twice: 0.4 };
 const TEAR_FROM = 5;
 const TEAR_TO = 11;
-const DRAIN = { reach: 18, idle: 0.3, daily: 55, erupted: 14 };
+const DRAIN = { reach: 18, idle: 0.3, daily: 46, erupted: 12 };
 const UNMAKERS: OutbreakKind[] = ["leak", "embers", "hollow", "silence", "echo", "timepocket", "whispers"];
 
 /** Mending: what one spell of work gives the hearth, and the wood it takes. */
-export const MEND = { wood: 2, health: 1.5 };
+export const MEND = { wood: 2, health: 1 };
+
+/** The calm a village can bring to its end, and the most a wild one adds: shares of every blow. */
+const MENACE = { least: 0.8, calm: 40, most: 0.6 };
 
 export interface Deed {
     id: "share" | "oath" | "kindle";
     name: string;
     detail: string;
     trial: TrialId;
-    /** Seconds before it can be done again. */
-    rest: number;
 }
 
+/** Each can be done only once: there is no buying a way through. */
 export const DEEDS: Deed[] = [
-    {
-        id: "share",
-        name: "Share out food",
-        detail: "Two food a head calms the angry",
-        trial: "fracture",
-        rest: 50,
-    },
+    { id: "share", name: "Share out food", detail: "Four food a head calms the angry", trial: "fracture" },
     {
         id: "oath",
         name: "Swear on the Flux",
-        detail: "Eight Flux binds them together again",
+        detail: "Twenty-five Flux binds them together again",
         trial: "fracture",
-        rest: 120,
     },
     {
         id: "kindle",
         name: "Feed the hearth Flux",
-        detail: "Six Flux mends the hearth at once",
+        detail: "Fifteen Flux mends the hearth at once",
         trial: "unmaking",
-        rest: 40,
     },
 ];
 
@@ -164,7 +161,9 @@ export interface FinaleData {
     flowed: number;
     /** Seconds towards the next thing a trial does. */
     tally: number;
-    rests: Partial<Record<Deed["id"], number>>;
+    used: Deed["id"][];
+    /** How hard the end hits, set by how wild things were when it was heralded. */
+    menace: number;
     outcome: Outcome | null;
 }
 
@@ -178,9 +177,15 @@ const fresh = (): FinaleData => ({
     lived: 0,
     flowed: 0,
     tally: 0,
-    rests: {},
+    used: [],
+    menace: 1,
     outcome: null,
 });
+
+/** How hard the end hits a village at a level of chaos, as a share of every blow. */
+export function menaceOf(level: number): number {
+    return MENACE.least + Math.max(0, Math.min(MENACE.most, (level - MENACE.calm) / 100));
+}
 
 /** What kind of Turning the land about the camp brings. */
 export function climeOf(biome: BiomeId): Clime {
@@ -272,7 +277,9 @@ export class Finale {
 
     /** Wood the hearth eats in a day of the Turning. */
     fuel(world: World): number {
-        return (FUEL.base + FUEL.each * world.villagers.length) * CLIMES[this.clime(world)].fuel;
+        const size = FUEL.base + FUEL.each * world.villagers.length;
+
+        return size * CLIMES[this.clime(world)].fuel * this.data.menace;
     }
 
     /** How fast unrest is moving, in points a day. */
@@ -324,6 +331,7 @@ export class Finale {
         this.data.spent = 0;
         this.data.hearth = 100;
         this.data.muster = world.villagers.length;
+        this.data.menace = menaceOf(world.chaos.level);
         world.log("Omens: the sky holds its breath. In a day the Grand Chaos breaks. Make ready!", "bad");
     }
 
@@ -333,6 +341,7 @@ export class Finale {
         this.data.stage = index;
         this.data.spent = 0;
         this.data.tally = 0;
+        this.data.used = [];
 
         if (leaving === "unmaking" || index >= STAGES.length) {
             this.finish(world, true);
@@ -364,27 +373,27 @@ export class Finale {
 
             world.chaos.stir(25);
             // The first tear comes at once.
-            this.data.tally = TEARS * DAY_SECONDS;
+            this.data.tally = TEARS.first * DAY_SECONDS;
         }
     }
 
     /** Harm to the hearth. */
     strike(amount: number) {
-        this.data.hearth = Math.max(0, this.data.hearth - amount);
+        this.data.hearth = Math.max(0, this.data.hearth - amount * this.data.menace);
     }
 
     mend(amount: number) {
         this.data.hearth = Math.min(100, this.data.hearth + amount);
     }
 
-    waitFor(world: World, deed: Deed): number {
-        return Math.max(0, (this.data.rests[deed.id] ?? 0) - world.elapsed);
+    isDone(deed: Deed): boolean {
+        return this.data.used.includes(deed.id);
     }
 
     /** What a deed asks, and whether it can be paid just now. */
     priceOf(world: World, deed: Deed): { food: number; flux: number; affordable: boolean } {
-        const food = deed.id === "share" ? Math.ceil(world.villagers.length * 2) : 0;
-        const flux = deed.id === "oath" ? 8 : deed.id === "kindle" ? 6 : 0;
+        const food = deed.id === "share" ? Math.ceil(world.villagers.length * 4) : 0;
+        const flux = deed.id === "oath" ? 25 : deed.id === "kindle" ? 15 : 0;
 
         return { food, flux, affordable: world.food >= food && world.stock.flux >= flux };
     }
@@ -393,20 +402,20 @@ export class Finale {
         const deed = DEEDS.find((entry) => entry.id === id)!;
         const price = this.priceOf(world, deed);
 
-        if (this.trial !== deed.trial || this.waitFor(world, deed) > 0 || !price.affordable) {
+        if (this.trial !== deed.trial || this.isDone(deed) || !price.affordable) {
             return false;
         }
 
         world.loseFood(price.food);
         world.stock.flux -= price.flux;
-        this.data.rests[id] = world.elapsed + deed.rest;
+        this.data.used.push(id);
 
         if (id === "share") {
-            this.data.unrest = Math.max(0, this.data.unrest - 22);
+            this.data.unrest = Math.max(0, this.data.unrest - 20);
         } else if (id === "oath") {
-            this.data.unrest = Math.max(0, this.data.unrest - 35);
+            this.data.unrest = Math.max(0, this.data.unrest - 30);
         } else {
-            this.mend(20);
+            this.mend(18);
         }
 
         world.log(`${deed.name}: done.`, "good");
@@ -519,7 +528,7 @@ export class Finale {
         if (data.unrest >= 100) {
             data.unrest = 55;
 
-            const leaving = Math.max(2, Math.round(world.villagers.length * 0.12));
+            const leaving = Math.max(3, Math.round(world.villagers.length * SCHISM));
 
             for (let gone = 0; gone < leaving; gone++) {
                 world.depart("walked out with the angry and did not come back");
@@ -570,13 +579,19 @@ export class Finale {
 
         this.data.tally += delta;
 
-        if (this.data.tally >= TEARS * DAY_SECONDS) {
+        const along = this.data.spent / (this.stage!.days * DAY_SECONDS);
+
+        if (this.data.tally >= (TEARS.first + (TEARS.last - TEARS.first) * along) * DAY_SECONDS) {
             this.data.tally = 0;
 
-            const spot = spotNear(world, middle, TEAR_FROM, TEAR_TO);
+            const crowded = world.villagers.length >= TEARS.crowd && world.rng.chance(TEARS.twice);
 
-            if (spot) {
-                world.chaos.outbreaks.start(world, world.rng.pick(UNMAKERS), spot);
+            for (let tear = crowded ? 2 : 1; tear > 0; tear--) {
+                const spot = spotNear(world, middle, TEAR_FROM, TEAR_TO);
+
+                if (spot) {
+                    world.chaos.outbreaks.start(world, world.rng.pick(UNMAKERS), spot);
+                }
             }
         }
 

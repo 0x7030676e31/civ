@@ -2,14 +2,14 @@ import { playSfx } from "../lab/audioBridge";
 import { useGame } from "./gameStore";
 
 /** Offered once the view has strayed out of sight of anything the player has built. */
-export function HomeButton({ onHome }: { onHome: () => void }) {
+export function ReturnButton({ onReturn }: { onReturn: () => void }) {
     const away = useGame((state) => state.away);
 
     return away === null ? null : (
         <button
             className="btn primary hud-home"
             onClick={() => {
-                onHome();
+                onReturn();
                 playSfx("ui-click");
             }}
         >

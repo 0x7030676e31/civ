@@ -1,3 +1,4 @@
+import { PERKS } from "../game/chronicle";
 import { DAY_SECONDS, type WeatherKind } from "../atmosphere/sky";
 import type { BiomeId } from "../content/biomes";
 import type { Season } from "../content/palette";
@@ -131,13 +132,21 @@ export interface Deed {
 /** The shield: how long it lasts, how much harm still lands, the Flux each raising costs. */
 export const SHIELD = { seconds: 100, harm: 0.4, costs: [8, 14] };
 
+/** What the deeds cost: food a head, and Flux. */
+const PRICE = { shareFood: 4, oathFlux: 25, kindleFlux: 15 };
+
 /** Each can be done only once: there is no buying a way through. */
 export const DEEDS: Deed[] = [
-    { id: "share", name: "Share out food", detail: "Four food a head calms the angry", trial: "fracture" },
+    {
+        id: "share",
+        name: "Share out food",
+        detail: `${PRICE.shareFood} food a head calms the angry`,
+        trial: "fracture",
+    },
     {
         id: "oath",
         name: "Swear on the Flux",
-        detail: "Twenty-five Flux binds them together again",
+        detail: `${PRICE.oathFlux} Flux binds them together again`,
         trial: "fracture",
     },
     {
@@ -416,15 +425,15 @@ export class Finale {
 
     /** What a deed asks, and whether it can be paid just now. */
     priceOf(world: World, deed: Deed): { food: number; flux: number; affordable: boolean } {
-        const food = deed.id === "share" ? Math.ceil(world.villagers.length * 4) : 0;
+        const food = deed.id === "share" ? Math.ceil(world.villagers.length * PRICE.shareFood) : 0;
         const raised = this.data.used.filter((id) => id === "shield").length;
         const flux =
             deed.id === "oath"
-                ? 25
+                ? PRICE.oathFlux
                 : deed.id === "kindle"
                   ? world.boon("kindled")
-                      ? 10
-                      : 15
+                      ? PERKS.kindledCost
+                      : PRICE.kindleFlux
                   : deed.id === "shield"
                     ? (SHIELD.costs[raised] ?? 0)
                     : 0;
@@ -456,7 +465,7 @@ export class Finale {
         } else if (id === "shield") {
             this.data.shield = SHIELD.seconds;
         } else {
-            this.mend(world.boon("kindled") ? 30 : 18);
+            this.mend(world.boon("kindled") ? PERKS.kindledMend : 18);
         }
 
         world.log(`${deed.name}: done.`, "good");

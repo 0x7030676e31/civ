@@ -25,8 +25,6 @@ export interface Era {
     summary: string;
     /** What it takes to enter this era from the one before. */
     needs?: EraNeeds;
-    /** What life in it asks for from then on. */
-    demands?: string[];
 }
 
 export const ERAS: Era[] = [
@@ -56,7 +54,6 @@ export const ERAS: Era[] = [
             monument: "cairn",
             foods: 2,
         },
-        demands: ["Hearths burn wood through the winter"],
     },
     {
         id: 3,
@@ -77,7 +74,6 @@ export const ERAS: Era[] = [
             monument: "great-hall",
             foods: 3,
         },
-        demands: ["Three kinds of food in store", "A shrine or temple for every dozen people"],
     },
 ];
 

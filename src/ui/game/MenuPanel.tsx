@@ -1,3 +1,4 @@
+import { randomSeed } from "../../core/rng";
 import { ENDINGS } from "../../game/score";
 import { readRecords } from "../../game/records";
 import { PastRuns } from "./PastRuns";
@@ -264,7 +265,7 @@ function GamePage({ world, onSave, onNew, onLoad, onHome }: Props) {
                 className="row"
                 onSubmit={(event) => {
                     event.preventDefault();
-                    onNew(seed.trim() || Math.random().toString(36).slice(2, 8));
+                    onNew(seed.trim() || randomSeed());
                 }}
             >
                 <input

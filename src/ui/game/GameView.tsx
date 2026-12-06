@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { randomSeed } from "../../core/rng";
 import { FLOORS, ROADS } from "../../game/resources";
 import { DEFAULT_GRAPHICS } from "../../render/detail";
 import { takeSnapshot } from "../../game/snapshot";
@@ -12,7 +13,7 @@ import { Chronicle } from "./Chronicle";
 import { EndingScreen } from "./EndingScreen";
 import { Herald } from "./Herald";
 import { HomeScreen } from "./HomeScreen";
-import { HomeButton } from "./HomeButton";
+import { ReturnButton } from "./ReturnButton";
 import { BuildPanel, ToolHint } from "./BuildPanel";
 import { BuildingCard } from "./BuildingCard";
 import { EraDialog } from "./EraDialog";
@@ -290,14 +291,15 @@ export function GameView() {
     };
 
     const play = () => fade(() => switchTo(currentWorld()));
-    const begin = () =>
-        gameStore.getState().set({ chronicle: { seed: Math.random().toString(36).slice(2, 8) } });
+    const begin = () => gameStore.getState().set({ chronicle: { seed: randomSeed() } });
 
     return (
         <div className={`game ${home ? "at-home" : ""}`} style={{ "--ui-scale": uiScale } as CSSProperties}>
             {home ? null : <TopBar />}
             <div className="world">
                 <div ref={hostRef} className="world-view" />
+                {/* Dark between pictures, over the world only: the menu stays readable. */}
+                <div className={`home-veil ${veil ? "dark" : ""}`} />
                 {showcase ? <ShowcaseLabels showcase={showcase} project={project} /> : null}
                 <div className="hud">
                     {home ? (
@@ -320,7 +322,7 @@ export function GameView() {
                     <BeastCard world={world} />
                     <SiteCard world={world} />
                     <ToolHint />
-                    {showcase || home ? null : <HomeButton onHome={goHome} />}
+                    {showcase || home ? null : <ReturnButton onReturn={goHome} />}
                     {showFps && !home ? <div className="hud-debug">{fps} fps</div> : null}
                 </div>
                 {panel === "era" ? <EraDialog world={world} /> : null}
@@ -345,7 +347,6 @@ export function GameView() {
                 />
             )}
             <Chronicle onBegin={(seed, start) => fade(() => switchTo(newGame(seed, start)))} />
-            <div className={`home-veil ${veil ? "dark" : ""}`} />
             <TooltipLayer />
         </div>
     );

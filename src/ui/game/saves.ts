@@ -1,3 +1,4 @@
+import { readText, removeKey, writeJson } from "../../core/storage";
 import { eraOf } from "../../game/eras";
 import { dayNumber } from "../../game/calendar";
 import type { WorldData } from "../../settlement/world";
@@ -23,37 +24,25 @@ export function parseSave(text: string): WorldData | null {
     }
 }
 
-/** Browser storage may be missing or refuse to be used. */
 export function readSlot(slot: number): WorldData | null {
-    try {
-        const stored = localStorage.getItem(key(slot));
+    const stored = readText(key(slot));
 
-        return stored ? parseSave(stored) : null;
-    } catch {
-        return null;
-    }
+    return stored ? parseSave(stored) : null;
 }
 
 export function writeSlot(slot: number, data: WorldData): boolean {
-    try {
-        localStorage.setItem(key(slot), JSON.stringify(data));
-
-        return true;
-    } catch {
-        return false;
-    }
+    return writeJson(key(slot), data);
 }
 
 export function clearSlot(slot: number) {
-    try {
-        localStorage.removeItem(key(slot));
-    } catch {
-        // Nothing to do: it cannot be reached.
-    }
+    removeKey(key(slot));
 }
 
-export function describeSave(data: WorldData): string {
-    return `Day ${dayNumber(data.elapsed)} · ${eraOf(data.era ?? 1).name} · ${data.villagers.length} people · seed ${data.seed}`;
+/** A saved game in a line: how far it has come, and by default which world it is. */
+export function describeSave(data: WorldData, withSeed = true): string {
+    const line = `Day ${dayNumber(data.elapsed)} · ${eraOf(data.era ?? 1).name} · ${data.villagers.length} people`;
+
+    return withSeed ? `${line} · seed ${data.seed}` : line;
 }
 
 /** Hands a saved game to the player as a file. */

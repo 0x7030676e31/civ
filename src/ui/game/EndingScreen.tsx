@@ -1,3 +1,4 @@
+import { randomSeed } from "../../core/rng";
 import { useEffect, useState } from "react";
 import { eraOf } from "../../game/eras";
 import { earn } from "../../game/chronicle";
@@ -76,10 +77,7 @@ export function EndingScreen({ world, onNew }: { world: World; onNew: (seed: str
                 <PastRuns records={records} current={outcome.id} />
 
                 <div className="row">
-                    <button
-                        className="btn primary"
-                        onClick={() => begin(Math.random().toString(36).slice(2, 8))}
-                    >
+                    <button className="btn primary" onClick={() => begin(randomSeed())}>
                         A new world
                     </button>
                     <button className="btn" onClick={() => begin(world.seed)}>

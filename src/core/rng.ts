@@ -86,3 +86,8 @@ export function createRng(seed: number): Rng {
         chance: (probability) => next() < probability,
     };
 }
+
+/** A short seed for a world, as typed into the menu or made on the spot. */
+export function randomSeed(): string {
+    return Math.random().toString(36).slice(2, 8);
+}

@@ -1,4 +1,5 @@
 import type { DiscoveryId } from "./research";
+import { readJson, writeJson } from "../core/storage";
 import { readRecords } from "./records";
 import type { Outcome } from "./score";
 
@@ -78,6 +79,26 @@ export type BoonId =
     | "kindled"
     | "edgewalker";
 
+/** What each memory is worth, in one place: the game's rules and the words on the stars both read it. */
+export const PERKS = {
+    kinEach: 2,
+    sight: 14,
+    spark: 15,
+    /** Shares of the usual that still happen. */
+    granaryRot: 0.67,
+    winterFirewood: 0.67,
+    rifts: 1.25,
+    tendingRisk: 0.35,
+    kindledCost: 10,
+    kindledMend: 30,
+    flowScore: 40,
+    edgeEase: 0.08,
+    hearth: 0.2,
+    hearth2: 0.133,
+};
+
+const share = (value: number) => Math.round(value * 100);
+
 /** The arms of the constellation. */
 export type Arm = "heritage" | "lands" | "wardens" | "kindlers";
 
@@ -120,10 +141,27 @@ const boon = (
 
 /** What the people remember from the runs before: knowledge that reaches into the later ages. */
 export const BOONS: Boon[] = [
-    boon("kin", "heritage", 380, 175, 300, "Kin from afar", "Two more people join the first camp"),
-    boon("kin2", "heritage", 380, 95, 900, "A second wave", "Two more again, so ten start out together", {
-        after: "kin",
-    }),
+    boon(
+        "kin",
+        "heritage",
+        380,
+        175,
+        300,
+        "Kin from afar",
+        `${PERKS.kinEach} more people join the first camp, with a tent of their own`,
+    ),
+    boon(
+        "kin2",
+        "heritage",
+        380,
+        95,
+        900,
+        "A second wave",
+        `${PERKS.kinEach} more again, so ten start out together`,
+        {
+            after: "kin",
+        },
+    ),
     boon(
         "crafts",
         "heritage",
@@ -150,7 +188,7 @@ export const BOONS: Boon[] = [
         255,
         500,
         "Granary lore",
-        "Stored food spoils a third slower, in every age",
+        `Stored food spoils ${share(1 - PERKS.granaryRot)}% slower, in every age`,
     ),
     boon(
         "wintering",
@@ -159,7 +197,7 @@ export const BOONS: Boon[] = [
         240,
         500,
         "Wintering",
-        "Winters burn a third less firewood, in every age",
+        `Winters burn ${share(1 - PERKS.winterFirewood)}% less firewood, in every age`,
         {
             after: "granary",
         },
@@ -184,7 +222,7 @@ export const BOONS: Boon[] = [
         185,
         700,
         "Hearth-song",
-        "In the Grand Chaos the hearth takes a fifth less harm",
+        `In the Grand Chaos the hearth takes ${share(PERKS.hearth)}% less harm`,
     ),
     boon(
         "hearth2",
@@ -193,15 +231,23 @@ export const BOONS: Boon[] = [
         140,
         1800,
         "The unquenched",
-        "A further sixth less: a third less in all",
+        `A little more again: ${share(PERKS.hearth + PERKS.hearth2)}% less in all`,
         {
             after: "hearth",
             excludes: ["kindled"],
         },
     ),
 
-    boon("riftlore", "kindlers", 475, 255, 600, "Rift lore", "Closing a rift yields a quarter more Flux"),
-    boon("spark", "kindlers", 540, 345, 350, "Spark-kin", "Begin with 15 Flux in the store"),
+    boon(
+        "riftlore",
+        "kindlers",
+        475,
+        255,
+        600,
+        "Rift lore",
+        `Closing a rift yields ${share(PERKS.rifts - 1)}% more Flux`,
+    ),
+    boon("spark", "kindlers", 540, 345, 350, "Spark-kin", `Begin with ${PERKS.spark} Flux in the store`),
     boon(
         "wildfire",
         "kindlers",
@@ -222,7 +268,7 @@ export const BOONS: Boon[] = [
         175,
         1200,
         "Edge-walkers",
-        "Flow is worth 60% more score, and The Edge asks 8% less of it",
+        `Flow is worth ${share(PERKS.flowScore / 25 - 1)}% more score, and The Edge asks ${share(PERKS.edgeEase)}% less of it`,
         {
             after: "wildfire",
         },
@@ -234,7 +280,7 @@ export const BOONS: Boon[] = [
         290,
         900,
         "The kindled hearth",
-        "Feeding the hearth costs 10 Flux and mends 30",
+        `Feeding the hearth costs ${PERKS.kindledCost} Flux and mends ${PERKS.kindledMend}`,
         {
             after: "riftlore",
             excludes: ["hearth2"],
@@ -262,7 +308,9 @@ export const REMEMBERED: Record<string, DiscoveryId[]> = {
 
 /** The part of the hearth's harm that still lands. */
 export function shelterOf(boons: BoonId[]): number {
-    return 1 - (boons.includes("hearth") ? 0.2 : 0) - (boons.includes("hearth2") ? 0.133 : 0);
+    return (
+        1 - (boons.includes("hearth") ? PERKS.hearth : 0) - (boons.includes("hearth2") ? PERKS.hearth2 : 0)
+    );
 }
 
 export interface Ledger {
@@ -291,43 +339,34 @@ function blank(): Ledger {
 }
 
 export function readLedger(): Ledger {
-    try {
-        const text = localStorage.getItem(KEY);
+    const data = readJson<Partial<Ledger> | null>(KEY, null);
 
-        if (text) {
-            const data = JSON.parse(text) as Partial<Ledger>;
-
-            return {
-                earned: Number(data.earned) || 0,
-                owned: Array.isArray(data.owned) ? data.owned : ["meadow"],
-                counted: Array.isArray(data.counted) ? data.counted : [],
-                site: data.site && LANDS.some((site) => site.id === data.site) ? data.site : "meadow",
-            };
-        }
-    } catch {
-        // Falls through to a fresh page.
+    if (!data) {
+        return blank();
     }
 
-    return blank();
+    return {
+        earned: Number(data.earned) || 0,
+        owned: Array.isArray(data.owned) ? data.owned : ["meadow"],
+        counted: Array.isArray(data.counted) ? data.counted : [],
+        site: data.site && LANDS.some((site) => site.id === data.site) ? data.site : "meadow",
+    };
 }
 
 function write(ledger: Ledger): Ledger {
-    try {
-        localStorage.setItem(KEY, JSON.stringify({ ...ledger, counted: ledger.counted.slice(-200) }));
-    } catch {
-        // Kept for this visit only.
-    }
+    // Kept for this visit only, if the browser refuses.
+    writeJson(KEY, { ...ledger, counted: ledger.counted.slice(-200) });
 
     return ledger;
 }
 
+/** A land or a memory by its id: both are stars with a price. */
+function starOf(id: string): { cost: number; after?: BoonId; excludes?: BoonId[] } | undefined {
+    return LANDS.find((land) => land.id === id) ?? BOONS.find((boon) => boon.id === id);
+}
+
 export const spentOf = (ledger: Ledger): number =>
-    ledger.owned.reduce(
-        (sum, id) =>
-            sum +
-            (LANDS.find((site) => site.id === id)?.cost ?? BOONS.find((boon) => boon.id === id)?.cost ?? 0),
-        0,
-    );
+    ledger.owned.reduce((sum, id) => sum + (starOf(id)?.cost ?? 0), 0);
 
 export const embersOf = (ledger: Ledger): number => ledger.earned - spentOf(ledger);
 
@@ -348,25 +387,23 @@ export function earn(outcome: Outcome): Ledger {
 
 /** Why a thing cannot be had yet, or null when it can. */
 export function lockedFor(ledger: Ledger, id: string): string | null {
-    const site = LANDS.find((entry) => entry.id === id);
-    const boon = BOONS.find((entry) => entry.id === id);
-    const cost = site?.cost ?? boon?.cost ?? 0;
+    const star = starOf(id);
 
     if (ledger.owned.includes(id)) {
         return "Already yours";
     }
 
-    const clash = boon?.excludes?.find((other) => ledger.owned.includes(other));
+    const clash = star?.excludes?.find((other) => ledger.owned.includes(other));
 
     if (clash) {
         return `Closed by ${boonOf(clash as BoonId).name}`;
     }
 
-    if (boon?.after && !ledger.owned.includes(boon.after)) {
-        return `Needs ${boonOf(boon.after).name}`;
+    if (star?.after && !ledger.owned.includes(star.after)) {
+        return `Needs ${boonOf(star.after).name}`;
     }
 
-    return embersOf(ledger) < cost ? "Not enough embers" : null;
+    return embersOf(ledger) < (star?.cost ?? 0) ? "Not enough embers" : null;
 }
 
 /** Whether a star can be given up: nothing held hangs from it, and it is not the land in use. */

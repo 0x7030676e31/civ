@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.21.1: Tidy
+
+- **The home screen's menu no longer goes black** when the background changes: the dark now covers only the world.
+- **One way to use browser storage** (saves, slots, records, the Chronicle and settings used five copies of the same
+  try/catch), one way to make a seed, and one dimmed-screen component (with Escape and click-outside) for the menu
+  and the Chronicle.
+- **What the Chronicle's memories are worth lives in one place** (`PERKS`), read by both the rules and the words on
+  the stars, so they cannot drift apart. The same for the finale deeds' prices.
+- The home screen's save line and the save slots share one description; "Return to the village" (the button that
+  flies the camera home) is renamed so it is not confused with the home screen.
+- Removed: era "demands" text that nothing showed (and that said what is now true in every age), an unused biome
+  table and an unused style rule.
+- Saves from v0.21.0 still load.
+
 ## v0.21.0: Fuel
 
 Chaos is Vital: Flux is now what ages and the end are built from, so a village that holds chaos down to nothing

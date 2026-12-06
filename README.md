@@ -4,7 +4,7 @@ Settlement-builder roguelite: React + Vite + Bun, drawn with PixiJS. Design: [do
 
 ```sh
 bun install
-bun run dev            # style lab at http://localhost:5173
+bun run dev            # the game (home screen, then play) at http://localhost:5173
 bun run format         # apply code style (Prettier + ESLint)
 bun run lint           # check code style
 bun run test           # world generation and settlement rules

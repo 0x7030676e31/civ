@@ -223,8 +223,3 @@ export const BIOMES: Record<BiomeId, BiomeDef> = {
         cons: ["eruptions"],
     },
 };
-
-export const BIOME_INDEX = Object.fromEntries(BIOME_IDS.map((id, index) => [id, index])) as Record<
-    BiomeId,
-    number
->;

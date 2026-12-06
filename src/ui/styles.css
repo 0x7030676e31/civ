@@ -175,19 +175,6 @@ p {
     display: flex;
     gap: 6px;
 }
-.lab-controls {
-    margin-left: auto;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 15px;
-}
-.lab-controls .row {
-    gap: 5px !important;
-}
-.lab-controls select {
-    padding: 3px 4px;
-}
 .lab-body {
     overflow: auto;
     position: relative;
@@ -2153,9 +2140,8 @@ button.discovery {
     font-size: 14px;
 }
 .home-veil {
-    position: fixed;
+    position: absolute;
     inset: 0;
-    z-index: 50;
     background: #120d16;
     opacity: 0;
     pointer-events: none;

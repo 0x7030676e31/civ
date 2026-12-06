@@ -1,3 +1,4 @@
+import { readJson, writeJson } from "../../core/storage";
 import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand";
 import type { Season } from "../../content/palette";
@@ -56,11 +57,7 @@ const KEPT = [
 const SETTINGS_KEY = "civ.settings.v1";
 
 function storedSettings(): Partial<LabState> {
-    try {
-        return JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") as Partial<LabState>;
-    } catch {
-        return {};
-    }
+    return readJson<Partial<LabState>>(SETTINGS_KEY, {});
 }
 
 /**
@@ -91,14 +88,8 @@ export const labStore = createStore<LabState>((set) => ({
 }));
 
 labStore.subscribe((state) => {
-    try {
-        localStorage.setItem(
-            SETTINGS_KEY,
-            JSON.stringify(Object.fromEntries(KEPT.map((name) => [name, state[name]]))),
-        );
-    } catch {
-        // Settings that cannot be stored simply last as long as the page.
-    }
+    // Settings that cannot be stored simply last as long as the page.
+    writeJson(SETTINGS_KEY, Object.fromEntries(KEPT.map((name) => [name, state[name]])));
 });
 
 export const useLab = <T>(selector: (state: LabState) => T) => useStore(labStore, selector);

@@ -1,3 +1,4 @@
+import { readJson, writeJson } from "../core/storage";
 import type { Outcome } from "./score";
 
 /** The runs that have come to an end, kept across worlds. */
@@ -6,15 +7,10 @@ export type RunRecord = Pick<Outcome, "id" | "ending" | "seed" | "day" | "era" |
 const KEY = "civ.records.v1";
 const KEPT = 30;
 
-/** Browser storage may be missing or refuse to be used. */
 export function readRecords(): RunRecord[] {
-    try {
-        const data: unknown = JSON.parse(localStorage.getItem(KEY) ?? "[]");
+    const data = readJson<unknown>(KEY, []);
 
-        return Array.isArray(data) ? (data as RunRecord[]) : [];
-    } catch {
-        return [];
-    }
+    return Array.isArray(data) ? (data as RunRecord[]) : [];
 }
 
 /** Writes a finished run down, newest first. A run already there is left as it is. */
@@ -27,11 +23,8 @@ export function keepRecord({ id, ending, seed, day, era, people, total }: Outcom
 
     const next = [{ id, ending, seed, day, era, people, total }, ...records].slice(0, KEPT);
 
-    try {
-        localStorage.setItem(KEY, JSON.stringify(next));
-    } catch {
-        // The run is still shown, only not remembered.
-    }
+    // If it cannot be kept the run is still shown, only not remembered.
+    writeJson(KEY, next);
 
     return next;
 }

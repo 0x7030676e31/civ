@@ -17,6 +17,7 @@ import {
 } from "../../game/chronicle";
 import { playSfx } from "../lab/audioBridge";
 import { gameStore, useGame } from "./gameStore";
+import { Scrim } from "./Modal";
 
 /** The light each arm of the constellation gives. */
 const LIGHT: Record<Arm, string> = {
@@ -106,22 +107,11 @@ export function Chronicle({ onBegin }: { onBegin: (seed: string, start: Start) =
 
     const close = () => gameStore.getState().set({ chronicle: null });
 
+    // Whatever was earned or spent elsewhere is read afresh each time it opens.
     useEffect(() => {
-        if (!open) {
-            return;
+        if (open) {
+            setLedger(readLedger());
         }
-
-        setLedger(readLedger());
-
-        const onKey = (event: KeyboardEvent) => {
-            if (event.key === "Escape") {
-                close();
-            }
-        };
-
-        window.addEventListener("keydown", onKey);
-
-        return () => window.removeEventListener("keydown", onKey);
     }, [open]);
 
     const rivals = useMemo(
@@ -158,7 +148,7 @@ export function Chronicle({ onBegin }: { onBegin: (seed: string, start: Start) =
     };
 
     return (
-        <div className="veil" onPointerDown={(event) => event.target === event.currentTarget && close()}>
+        <Scrim onClose={close}>
             <div className="panel modal scrolls chronicle">
                 <div className="row spread">
                     <h2 className="title">The Chronicle</h2>
@@ -421,6 +411,6 @@ export function Chronicle({ onBegin }: { onBegin: (seed: string, start: Start) =
                     </div>
                 ) : null}
             </div>
-        </div>
+        </Scrim>
     );
 }

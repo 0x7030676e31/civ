@@ -1,20 +1,15 @@
 import { useEffect, useState } from "react";
-import { eraOf } from "../../game/eras";
 import { loadGame } from "../../settlement/world";
 import { playSfx } from "../lab/audioBridge";
 import { Logo } from "../Logo";
 import { gameStore } from "./gameStore";
-import { dayNumber } from "../../game/calendar";
+import { describeSave } from "./saves";
 
 /** What waits in the browser's automatic save, in a line, or null when nothing does. */
 function savedLine(): string | null {
     const data = loadGame();
 
-    if (!data) {
-        return null;
-    }
-
-    return `Day ${dayNumber(data.elapsed)} · ${eraOf(data.era ?? 1).name} · ${data.villagers.length} people`;
+    return data ? describeSave(data, false) : null;
 }
 
 /**

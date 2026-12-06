@@ -2,7 +2,7 @@ import type { WeatherMode, TimeMode } from "../atmosphere/sky";
 import { SEASONS, type Season } from "../content/palette";
 import { LANDS, type SiteKind } from "../game/chronicle";
 import type { Job } from "../game/jobs";
-import { createRng, hashSeed } from "../core/rng";
+import { createRng, hashSeed, randomSeed } from "../core/rng";
 import { TILE } from "../world/worldgen";
 import { findPath, roadCost } from "./navigation";
 import { doorOf, placementOf, type Facing4 } from "./settlement";
@@ -155,7 +155,7 @@ export function createPostcard(seed: string, stage: Stage, land: SiteKind): Post
 
 /** A random postcard: any land, and a stage that is likelier to be grown than bare. */
 export function randomPostcard(): Postcard {
-    const seed = Math.random().toString(36).slice(2, 8);
+    const seed = randomSeed();
     const rng = createRng(hashSeed(seed));
 
     return createPostcard(seed, rng.pick(STAGES), rng.pick(LANDS).id);

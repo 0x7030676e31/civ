@@ -1,4 +1,5 @@
 import type { Growth } from "../game/greatBeasts";
+import { readJson, writeJson } from "../core/storage";
 import { DAY_SECONDS, Sky } from "../atmosphere/sky";
 import { Chaos, type ChaosData } from "../chaos/chaos";
 import { SKILL, within } from "../chaos/outbreaks";
@@ -73,6 +74,7 @@ import { tileKey, type Tile, type TileArea } from "./tiles";
 import { addHome, findSite, foundVillage, siteClearing } from "./village";
 import {
     LANDS,
+    PERKS,
     PLAIN_START,
     REMEMBERED,
     shelterOf,
@@ -276,7 +278,7 @@ export class World {
             this.fitOut(store);
         }
 
-        this.fog.reveal(this.site.tx, this.site.ty, START_SIGHT + (this.boon("sight") ? 14 : 0));
+        this.fog.reveal(this.site.tx, this.site.ty, START_SIGHT + (this.boon("sight") ? PERKS.sight : 0));
         this.look();
         this.sites = this.gen.flat ? [] : scatterSites(this);
         this.settlement.openGlades(this.sites);
@@ -312,7 +314,7 @@ export class World {
 
         Object.assign(this.stock, { wood: 50, stone: 20, berries: 30, grain: 40 });
 
-        this.stock.flux += this.boon("spark") ? 15 : 0;
+        this.stock.flux += this.boon("spark") ? PERKS.spark : 0;
 
         for (const [resource, amount] of Object.entries(siteOf(this.start.site).stock)) {
             this.stock[resource as Resource] += amount;
@@ -333,7 +335,7 @@ export class World {
             addHome(this.settlement, this.site, 8, -9);
         }
 
-        const kin = (this.boon("kin") ? 2 : 0) + (this.boon("kin2") ? 2 : 0);
+        const kin = ((this.boon("kin") ? 1 : 0) + (this.boon("kin2") ? 1 : 0)) * PERKS.kinEach;
         const founders: Job[] = [...FOUNDERS, ...Array<Job>(kin).fill("idle")];
 
         this.villagers = founders.map((job, index) => {
@@ -1344,7 +1346,9 @@ export class World {
 
         for (const resource of FOODS) {
             const keeping =
-                (this.has("smoking") ? 0.5 : 1) * (1 - granaries * 0.15) * (this.boon("granary") ? 0.67 : 1);
+                (this.has("smoking") ? 0.5 : 1) *
+                (1 - granaries * 0.15) *
+                (this.boon("granary") ? PERKS.granaryRot : 1);
 
             this.stock[resource] *= 1 - (ROT * keeping * delta) / DAY_SECONDS;
         }
@@ -1889,7 +1893,10 @@ export class World {
     /** Winter burns wood, and without it the cold gets at people. */
     private warm(delta: number) {
         const burned =
-            (this.villagers.length * WINTER.firewood * (this.boon("wintering") ? 0.67 : 1) * delta) /
+            (this.villagers.length *
+                WINTER.firewood *
+                (this.boon("wintering") ? PERKS.winterFirewood : 1) *
+                delta) /
             DAY_SECONDS;
 
         if (this.stock.wood >= burned) {
@@ -2110,13 +2117,7 @@ const SAVE_KEY = "civ.save.v1";
 
 /** Browser storage may be missing or refuse to be used. */
 export function loadGame(): WorldData | null {
-    try {
-        const stored = localStorage.getItem(SAVE_KEY);
-
-        return stored ? (JSON.parse(stored) as WorldData) : null;
-    } catch {
-        return null;
-    }
+    return readJson<WorldData | null>(SAVE_KEY, null);
 }
 
 export function saveGame(world: World): boolean {
@@ -2124,13 +2125,7 @@ export function saveGame(world: World): boolean {
         return false;
     }
 
-    try {
-        localStorage.setItem(SAVE_KEY, JSON.stringify(world.save()));
-
-        return true;
-    } catch {
-        return false;
-    }
+    return writeJson(SAVE_KEY, world.save());
 }
 
 let current: World | null = null;

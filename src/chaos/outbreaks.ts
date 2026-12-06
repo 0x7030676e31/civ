@@ -1,3 +1,4 @@
+import { PERKS } from "../game/chronicle";
 import { DAY_SECONDS } from "../atmosphere/sky";
 import { ANCHOR_COST } from "../game/flux";
 import { BUYING_OFF } from "../game/hardship";
@@ -481,7 +482,7 @@ export class Outbreaks {
 
         // One left to ripen before it is closed is worth more, and hurts more while it is tended.
         const worth = 1 + Math.max(0, outbreak.strength - 0.3) * 1.2;
-        const flux = Math.ceil((reward.flux ?? 0) * worth * (world.boon("riftlore") ? 1.25 : 1));
+        const flux = Math.ceil((reward.flux ?? 0) * worth * (world.boon("riftlore") ? PERKS.rifts : 1));
         const knowledge = Math.round((reward.knowledge ?? 0) * worth);
 
         world.stock.flux += flux;
@@ -704,7 +705,7 @@ export class Outbreaks {
                 if (
                     outbreak.strength > 0.65 &&
                     !inGrace(world.elapsed) &&
-                    world.rng.chance((delta / 180) * (world.boon("wildfire") ? 0.35 : 1))
+                    world.rng.chance((delta / 180) * (world.boon("wildfire") ? PERKS.tendingRisk : 1))
                 ) {
                     world.injure(world.rng.pick(helpers), "got too close to the chaos");
                 }

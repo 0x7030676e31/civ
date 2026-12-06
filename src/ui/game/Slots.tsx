@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { FieldInfo, StoreInfo } from "../../game/buildingInfo";
+import type { FieldInfo, Good, StoreInfo } from "../../game/buildingInfo";
 import type { World } from "../../settlement/world";
 import { SpriteCanvas } from "../SpriteCanvas";
 import { playSfx } from "../lab/audioBridge";
@@ -103,6 +103,29 @@ export function StoreSlots({ world, id, store }: { world: World; id: number; sto
                     </button>
                 </Tip>
             ) : null}
+        </>
+    );
+}
+
+/** A woodpile's one place. It holds nothing but wood, so there is nothing to choose. */
+export function PileSlot({ pile }: { pile: { adds: number; wood: Good } }) {
+    const { amount, room } = pile.wood;
+
+    return (
+        <>
+            <b>Place · adds room for {pile.adds}</b>
+            <div className="slot-row">
+                <span className={`slot-box fixed ${amount > room ? "over" : ""}`}>
+                    <SpriteCanvas id="good-wood" scale={3} />
+                    <span className="num">
+                        {Math.min(amount, room)}/{room}
+                    </span>
+                </span>
+                <span className="slot-note">
+                    <b>Wood only</b>
+                    <span className="dim block">Counted with all the wood in store</span>
+                </span>
+            </div>
         </>
     );
 }

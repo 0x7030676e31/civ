@@ -299,6 +299,11 @@ function SettingsPage() {
                 </div>
             </div>
             <Switch
+                label="Always show building signs"
+                value={settings.showSigns}
+                onChange={(showSigns) => set({ showSigns })}
+            />
+            <Switch
                 label="Show frame rate"
                 value={settings.showFps}
                 onChange={(showFps) => set({ showFps })}

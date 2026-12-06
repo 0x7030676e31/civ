@@ -59,26 +59,26 @@ export function hearth(): KeyGrid[] {
 
 /** A log split flat to sit on, with a skin thrown over part of it. */
 export function logSeat(view: "s" | "n" | "w"): KeyGrid[] {
+    // A log lying away from us reads as a post, so turned sideways it is sawn into two rounds to
+    // sit on, one behind the other.
     if (view === "w") {
         const painter = new Painter(16, 32, 3);
 
-        painter.ball(3, 9, 2.6, 2.2, ["g", "G", "w"]);
-        painter.ball(13, 9, 2.6, 2.2, ["g", "G", "w"]);
-        painter.ball(3, 23, 2.6, 2.2, ["g", "G", "w"]);
-        painter.ball(13, 23, 2.6, 2.2, ["g", "G", "w"]);
-        // The flat face runs away from us, bark rolled under either side.
-        painter.rect(4, 4, 8, 21, "N");
-        painter.rect(3, 5, 2, 21, "B");
-        painter.rect(11, 5, 2, 21, "b");
-        painter.line(7, 5, 7, 12, "n");
-        painter.line(9, 16, 9, 23, "n");
-        painter.line(6, 19, 6, 24, "s");
-        // The sawn end towards us: bark about the pale wood.
-        painter.ellipse(8, 26, 5, 3, "B");
-        painter.ellipse(8, 25.6, 3.4, 1.9, "N");
-        painter.ellipse(8, 25.6, 1.6, 0.9, "n");
+        for (const y of [10, 22]) {
+            painter.rect(3, y, 11, 5, "B");
+            painter.ellipse(8.5, y + 5, 5.5, 2.4, "B");
+            painter.rect(11, y + 1, 3, 5, "b");
+            painter.line(5, y + 3, 5, y + 5, "b");
+            // The sawn top, ringed.
+            painter.ellipse(8.5, y, 5.5, 3, "n");
+            painter.ellipse(8.5, y, 4, 2, "N");
+            painter.ellipse(8.5, y, 2.2, 1.1, "n");
+            painter.set(8, y, "B");
+        }
+
         painter.outline("k");
-        painter.shadow(10, 27, 7, 3);
+        painter.shadow(10, 17, 7, 3);
+        painter.shadow(10, 29, 7, 3);
 
         return [painter.grid];
     }

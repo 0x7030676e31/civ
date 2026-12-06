@@ -45,7 +45,7 @@ export function pressureOn(world: World): Pressure {
 
     const sources = [
         force("The world itself", 5, "There is always some chaos"),
-        force("People", world.villagers.length * 1.2, "Every mind adds its own"),
+        force("People", world.villagers.length, "Every mind adds its own"),
         force("Buildings", bulk * 0.8, "More to run, more to go wrong"),
         force("Variety", kinds * 1.1, "Each new kind of thing complicates life"),
         force("Roads and paving", (paved + settlement.foundations.size) * 0.045, "Connections carry trouble"),

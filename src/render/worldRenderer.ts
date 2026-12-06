@@ -57,6 +57,8 @@ export interface RenderSettings {
     /** The old place being looked at. */
     site: string | null;
     follow: boolean;
+    /** Whether every building shows its plaques and signs, not only the one looked at. */
+    signs: boolean;
     /** Whether districts are tinted by their chaos. */
     heat: boolean;
     /** Overrides how chaotic things look; null follows the game. */
@@ -186,6 +188,9 @@ export class WorldRenderer {
     private lifts = new Map<number, number>();
     private abandoned = false;
     private destroyed = false;
+
+    /** The building under the pointer, as of the last frame. */
+    private pointed: number | null = null;
 
     constructor(
         private host: HTMLElement,
@@ -863,7 +868,12 @@ export class WorldRenderer {
     private drawScene(view: View) {
         const layers = this.layers!;
         const pools = this.pools!;
-        const scene = buildScene(this.world, this.time, this.settings.selected);
+        const { kind } = this.tool.tool;
+        const scene = buildScene(this.world, this.time, this.settings.selected, {
+            all: this.settings.signs,
+            roads: kind === "build" || kind === "road" || kind === "foundation",
+            lit: [this.settings.building, this.pointed],
+        });
         const onScreen = (item: Drawable) =>
             item.x > view.left - 80 &&
             item.x < view.left + view.width + 80 &&
@@ -1185,6 +1195,8 @@ export class WorldRenderer {
 
             pointed = person === null && beast === null && site === null ? building : null;
         }
+
+        this.pointed = pointed;
 
         // The remove tool works by the tile, so it rims whatever stands on that one.
         if (this.pointer && this.tool.tool.kind === "demolish") {

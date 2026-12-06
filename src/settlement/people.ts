@@ -93,6 +93,8 @@ export class Villager {
     sitting = false;
     /** How high the seat holds them, in pixels. */
     seatLift = 0;
+    /** What they must be drawn in front of while sat on it, as the foot of its picture. */
+    seatOver = 0;
     /** Seeds they have gone out to fetch, if any. */
     errand: Errand | null = null;
 
@@ -575,6 +577,7 @@ export class Villager {
             this.walker.flip = place.flip;
             this.sitting = true;
             this.seatLift = place.lift;
+            this.seatOver = place.over ?? 0;
 
             return true;
         }

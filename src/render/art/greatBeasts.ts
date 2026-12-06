@@ -233,7 +233,7 @@ function mossback(frame: KeyGrid) {
 }
 
 /** A little pine in the manner of the forests, its foot meant to be buried. */
-function sprig(like: KeyGrid, x: number, foot: number, height: number): KeyGrid {
+function sprig(like: KeyGrid, x: number, foot: number, height: number, edge: "k" | "f" = "k"): KeyGrid {
     return layer(
         like,
         (p) => {
@@ -274,7 +274,7 @@ function sprig(like: KeyGrid, x: number, foot: number, height: number): KeyGrid 
                 p.line(x - half + 1.5, bottom - 1.5, x - 1, top + 1.5, "V");
             }
         },
-        "k",
+        edge,
     );
 }
 
@@ -721,8 +721,11 @@ export function growthGrid(kind: GrowthKind, variant: number): KeyGrid {
         painter.line(9, 21, 9 - flip * 3, 16, "v");
         painter.set(9 - flip * 3, 16, "l");
     } else if (kind === "pine") {
-        lay(painter.grid, sprig(painter.grid, 11, 24, 18 + (variant % 3) * 3));
-        painter.ball(8, 25, 4, 2, ["F", "v", "V"]);
+        // Edged as softly as the trees of the forests, and only the once.
+        lay(painter.grid, sprig(painter.grid, 9, 24, 18 + (variant % 3) * 3, "f"));
+        painter.shadow(10, 26, 7, 2);
+
+        return painter.grid;
     } else {
         for (const [x, top] of [
             [6, 17],

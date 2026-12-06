@@ -61,8 +61,8 @@ export function buildingLights(
             });
         }
 
-        // A lamp with no path to it has gone out.
-        if (building.decay) {
+        // Nothing half built is lit, and a lamp with no path to it has gone out.
+        if (building.decay || (building.site && !building.site.upgrade)) {
             continue;
         }
 

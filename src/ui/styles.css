@@ -1977,3 +1977,12 @@ button.discovery {
 .run.current {
     color: var(--amber);
 }
+
+/* A place with nothing to choose does not ask to be clicked. */
+.slot-box.fixed {
+    cursor: default;
+}
+
+.hud-card .kv:empty {
+    display: none;
+}

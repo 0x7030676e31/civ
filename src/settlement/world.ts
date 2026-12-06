@@ -11,7 +11,16 @@ import { ERAS, eraOf, FIREWOOD, PLENTY, type Era } from "../game/eras";
 import { DISCOVERIES, discoveryOf, type DiscoveryId } from "../game/research";
 import { updateFlux } from "./flux";
 import { Fog, FOG_CELL } from "./fog";
-import { haulOf, scatterSites, SITES, type Haul, type Site as Place } from "./sites";
+import {
+    CLEARING_REACH,
+    CLEARING_SECONDS,
+    haulOf,
+    SALVAGE,
+    scatterSites,
+    SITES,
+    type Haul,
+    type Site as Place,
+} from "./sites";
 import type { Errand } from "./travel";
 import { dayNumber, FIRST_HOUR, GRACE_DAYS, inGrace, seasonAt } from "../game/calendar";
 import { JOB_ERA, JOB_NAMES, type Job } from "../game/jobs";
@@ -71,6 +80,10 @@ const START_SIGHT = 30;
 const BUILDING_SIGHT = 14;
 const PERSON_SIGHT = 8;
 const SCOUT_SIGHT = 13;
+
+/** The most who arrive at once, and the hour of the second arrival of the day. */
+const NEWCOMERS = 2;
+const MIDDAY = 13;
 
 /** Food each person eats in a day. */
 export const APPETITE = 3.5;
@@ -144,6 +157,8 @@ export interface WorldData {
     artifacts?: number;
     fog?: string[];
     looted?: string[];
+    razedSites?: string[];
+    clearingSites?: [string, number][];
     patches?: Partial<Record<CropKind, Tile>>;
     beastSeen?: boolean;
     finale?: FinaleData;
@@ -193,6 +208,9 @@ export class World {
     /** Places worth walking to, and those already emptied. */
     sites: Place[] = [];
     readonly looted = new Set<string>();
+    /** Emptied places ordered cleared away, with how far builders have got, and those gone. */
+    readonly clearingSites = new Map<string, number>();
+    readonly razedSites = new Set<string>();
     messages: Message[] = [];
     /** Overrides the calendar's season, for looking at the seasons in turn. */
     forcedSeason: Season | null = null;
@@ -210,6 +228,7 @@ export class World {
     private noticed = new Set<string>();
     private tick = 0;
     private wasNight = false;
+    private wasMorning = true;
     private wasHungry = false;
     private toldHunger = -DAY_SECONDS;
     private toldSpoil = -DAY_SECONDS;
@@ -240,6 +259,8 @@ export class World {
         this.look();
         this.sites = this.gen.flat ? [] : scatterSites(this);
         this.settlement.openGlades(this.sites);
+        // The ground of a place cleared away stays open.
+        this.sites = this.sites.filter((place) => !this.razedSites.has(place.id));
         this.hearOfCrops();
 
         while (this.surveyed < SURVEY_AT_ONCE) {
@@ -293,6 +314,8 @@ export class World {
         this.finale.restore(data.finale);
         this.fog.restore(data.fog ?? []);
         data.looted?.forEach((id) => this.looted.add(id));
+        data.razedSites?.forEach((id) => this.razedSites.add(id));
+        data.clearingSites?.forEach(([id, done]) => this.clearingSites.set(id, done));
 
         if (data.crops) {
             Object.assign(this.crops, data.crops);
@@ -338,6 +361,8 @@ export class World {
             artifacts: this.artifacts,
             fog: this.fog.toData(),
             looted: [...this.looted],
+            razedSites: [...this.razedSites],
+            clearingSites: [...this.clearingSites],
             patches: this.patches,
             villagers: this.villagers.map(({ id, name, job, walker, phase, load, errand }) => ({
                 id,
@@ -644,7 +669,8 @@ export class World {
 
     /** Asks for ground to be cleared. */
     mark(tiles: Tile[]): number {
-        const marked = this.settlement.mark(tiles) + this.beasts.orderPines(tiles, true);
+        const marked =
+            this.settlement.mark(tiles) + this.beasts.orderPines(tiles, true) + this.orderSites(tiles, true);
 
         if (marked) {
             this.checkHands();
@@ -655,12 +681,95 @@ export class World {
 
     /** Calls off the clearing of some tiles. */
     unmark(tiles: Tile[]): number {
-        return this.settlement.unmark(tiles) + this.beasts.orderPines(tiles, false);
+        return (
+            this.settlement.unmark(tiles) +
+            this.beasts.orderPines(tiles, false) +
+            this.orderSites(tiles, false)
+        );
     }
 
     /** Whether the plants rooted on a tile have been asked to come down. */
     isMarked({ tx, ty }: Tile): boolean {
-        return this.settlement.marked.has(tileKey(tx, ty)) || !!this.beasts.pineAt({ tx, ty })?.ordered;
+        const place = this.emptiedAt({ tx, ty });
+
+        return (
+            this.settlement.marked.has(tileKey(tx, ty)) ||
+            !!this.beasts.pineAt({ tx, ty })?.ordered ||
+            (!!place && this.clearingSites.has(place.id))
+        );
+    }
+
+    /** The emptied place whose remains cover a tile. */
+    emptiedAt({ tx, ty }: Tile): Place | undefined {
+        return this.sites.find(
+            (place) =>
+                this.looted.has(place.id) &&
+                Math.abs(place.tx - tx) <= 1 &&
+                ty - place.ty <= 0 &&
+                place.ty - ty <= 1,
+        );
+    }
+
+    /** Orders an emptied place cleared away, or calls that off. */
+    clearSite(id: string, ordered: boolean): boolean {
+        const place = this.sites.find((entry) => entry.id === id);
+
+        if (!place || !this.looted.has(id) || this.clearingSites.has(id) === ordered) {
+            return false;
+        }
+
+        if (!ordered) {
+            this.clearingSites.delete(id);
+
+            return true;
+        }
+
+        if (Math.hypot(place.tx - this.site.tx, place.ty - this.site.ty) > CLEARING_REACH) {
+            this.log("That is too far from the camp for builders to clear.", "bad");
+
+            return false;
+        }
+
+        this.clearingSites.set(id, 0);
+
+        if (!this.jobCount("builder")) {
+            this.log("Nobody is building: the old place waits for builders.", "bad");
+        }
+
+        return true;
+    }
+
+    private orderSites(tiles: Tile[], ordered: boolean): number {
+        const places = new Set(tiles.map((tile) => this.emptiedAt(tile)?.id));
+
+        return [...places].filter((id) => id && this.clearSite(id, ordered)).length;
+    }
+
+    /** A builder's labour at carting an old place away, in seconds. */
+    clearOn(id: string, seconds: number) {
+        const done = this.clearingSites.get(id);
+        const place = this.sites.find((entry) => entry.id === id);
+
+        if (done === undefined || !place) {
+            return;
+        }
+
+        if (done + seconds < CLEARING_SECONDS) {
+            this.clearingSites.set(id, done + seconds);
+
+            return;
+        }
+
+        const { resource, amount } = SALVAGE[place.kind];
+
+        this.stock[resource] += amount;
+        this.clearingSites.delete(id);
+        this.razedSites.add(id);
+        this.sites = this.sites.filter((entry) => entry !== place);
+        this.log(
+            `The ${SITES[place.kind].name.toLowerCase()} is cleared away: ${resource} +${amount}.`,
+            "good",
+        );
     }
 
     /** Warns when ordered work has nobody to do it. */
@@ -1424,21 +1533,27 @@ export class World {
         return this.villagers.length * APPETITE * (1 - granaries * 0.06) * hardship;
     }
 
-    /** Word of a good place spreads: with beds and food to spare, newcomers turn up of a morning. */
+    /**
+     * Word of a good place spreads: with beds and food to spare, newcomers turn up of a
+     * morning and again at midday, a couple at a time.
+     */
     private welcome() {
         const beds = [...this.settlement.buildings.values()].reduce(
             (sum, building) => sum + this.settlement.bedsIn(building),
             0,
         );
 
-        if (
-            !this.finale.begun &&
-            this.villagers.length &&
-            this.villagers.length < beds &&
-            this.food > this.appetite * 2 &&
-            this.chaos.level < 85 &&
-            this.rng.chance(0.75)
-        ) {
+        for (let guest = 0; guest < NEWCOMERS; guest++) {
+            if (
+                this.finale.begun ||
+                !this.villagers.length ||
+                this.villagers.length >= beds ||
+                this.food <= this.appetite * 2 ||
+                this.chaos.level >= 85
+            ) {
+                return;
+            }
+
             this.arrive();
         }
     }
@@ -1799,7 +1914,12 @@ export class World {
 
         this.wasNight = this.conditions.night;
 
-        if (morning) {
+        const early = this.sky.hour < MIDDAY;
+        const midday = this.wasMorning && !early;
+
+        this.wasMorning = early;
+
+        if (morning || midday) {
             this.welcome();
         }
 

@@ -28,6 +28,8 @@ export interface LabState {
     dayCollapsed: boolean;
     graphics: Graphics;
     showFps: boolean;
+    /** Whether buildings always wear their plaques and signs. */
+    showSigns: boolean;
     /** Keys the player has changed. */
     bindings: Bindings;
     set: (patch: Partial<Omit<LabState, "set">>) => void;
@@ -47,6 +49,7 @@ const KEPT = [
     "dayCollapsed",
     "graphics",
     "showFps",
+    "showSigns",
     "bindings",
 ] as const;
 
@@ -81,6 +84,7 @@ export const labStore = createStore<LabState>((set) => ({
     dayCollapsed: false,
     graphics: DEFAULT_GRAPHICS,
     showFps: true,
+    showSigns: false,
     bindings: {},
     ...storedSettings(),
     set: (patch) => set(patch),

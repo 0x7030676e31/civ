@@ -764,6 +764,24 @@ function pave(world: World, villager: Villager): Decision {
     return waiting;
 }
 
+/** Carts away an old place that has been ordered gone. */
+function clearAway(world: World): Plan | null {
+    for (const id of world.clearingSites.keys()) {
+        const place = world.sites.find((entry) => entry.id === id);
+        const key = `salvage:${id}`;
+        const spot = place && !world.isClaimed(key) ? standNear(world, place, true) : null;
+
+        if (place && spot) {
+            return claiming(world, key, {
+                ...simple("Clearing away an old place", spot, 4, () => world.clearOn(id, 4)),
+                look: toward({ tx: place.tx, ty: place.ty, width: 1, height: 1 }),
+            });
+        }
+    }
+
+    return null;
+}
+
 function build(world: World, villager: Villager): Decision {
     const sites = [...world.settlement.buildings.values()]
         .filter((building) => building.site)
@@ -827,6 +845,12 @@ function build(world: World, villager: Villager): Decision {
                 look: toward(building),
             });
         }
+    }
+
+    const salvage = clearAway(world);
+
+    if (salvage) {
+        return salvage;
     }
 
     const paving = pave(world, villager);

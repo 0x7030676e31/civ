@@ -3,7 +3,7 @@ import type { World } from "../../settlement/world";
 import { SpriteCanvas } from "../SpriteCanvas";
 import { playSfx } from "../lab/audioBridge";
 import { FluxSection } from "./FluxSection";
-import { CropSlots, StoreSlots } from "./Slots";
+import { CropSlots, PileSlot, StoreSlots } from "./Slots";
 import { useGame } from "./gameStore";
 import { Tip, TipText } from "./Tooltip";
 
@@ -99,6 +99,7 @@ export function BuildingCard({ world }: { world: World }) {
             </dl>
 
             {info.store ? <StoreSlots key={info.id} world={world} id={info.id} store={info.store} /> : null}
+            {info.pile ? <PileSlot pile={info.pile} /> : null}
             {info.field ? <CropSlots key={info.id} world={world} id={info.id} field={info.field} /> : null}
             {info.flux ? <FluxSection world={world} id={info.id} flux={info.flux} /> : null}
 

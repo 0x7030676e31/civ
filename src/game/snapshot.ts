@@ -6,7 +6,7 @@ import { CALL_WORTH, type Outcome } from "./score";
 import { DAY_SECONDS } from "../atmosphere/sky";
 import { OUTBREAKS, whereabouts } from "../chaos/outbreaks";
 import { fluxRoom, warded } from "../settlement/flux";
-import { SITES } from "../settlement/sites";
+import { SALVAGE, SITES } from "../settlement/sites";
 import { DISCOVERIES, type DiscoveryId } from "./research";
 import type { Force } from "../chaos/pressure";
 import { homes } from "../settlement/work";
@@ -23,6 +23,9 @@ export interface SiteInfo {
     promise: string;
     where: string;
     emptied: boolean;
+    /** Whether builders have been asked to cart it away, and what that would save. */
+    clearing: boolean;
+    salvage: string;
     party: string[];
 }
 
@@ -327,6 +330,8 @@ export function takeSnapshot(
                 ...SITES[site.kind],
                 where: whereabouts(world, site),
                 emptied: world.looted.has(site.id),
+                clearing: world.clearingSites.has(site.id),
+                salvage: `${SALVAGE[site.kind].amount} ${SALVAGE[site.kind].resource}`,
                 party: world.partyAt(site.id).map(({ name }) => name),
             })),
         goods: goodsOf(world),

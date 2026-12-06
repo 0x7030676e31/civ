@@ -21,6 +21,7 @@ export const ACTIONS = [
     { id: "clear", label: "Clearing tool", key: "KeyT" },
     { id: "remove", label: "Removal tool", key: "KeyX" },
     { id: "heat", label: "Show where chaos gathers", key: "KeyH" },
+    { id: "signs", label: "Show or hide building signs", key: "KeyL" },
 ] as const;
 
 export type ActionId = (typeof ACTIONS)[number]["id"];

@@ -34,7 +34,7 @@ const SNAPSHOT_MS = 250;
 const TYPES = [...BUILDABLE.map((building) => building.id), ...[...ROADS, ...FLOORS].map(({ id }) => id)];
 
 function settings(): RenderSettings {
-    const { season, chaos, time, weather, quality, graphics } = labStore.getState();
+    const { season, chaos, time, weather, quality, graphics, showSigns } = labStore.getState();
     const { speed, selected, building, outbreak, beast, site, follow, heat, panel, arrival } =
         gameStore.getState();
 
@@ -52,6 +52,7 @@ function settings(): RenderSettings {
         beast,
         site,
         follow,
+        signs: showSigns,
         heat: heat || panel === "chaos",
     };
 }

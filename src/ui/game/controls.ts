@@ -323,6 +323,8 @@ function commandFor(action: ActionId, renderer: WorldRenderer): () => void {
         case "chaos":
         case "menu":
             return () => togglePanel(action);
+        case "signs":
+            return () => labStore.getState().set({ showSigns: !labStore.getState().showSigns });
         case "heat":
             return () => set({ heat: !state.heat });
         case "pause":

@@ -34,7 +34,19 @@ export function SiteCard({ world }: { world: World }) {
             <span>{site.about}</span>
 
             {site.emptied ? (
-                <span className="dim">Nothing is left here.</span>
+                <>
+                    <span className="dim">
+                        Nothing is left here. Builders can cart it away, saving {site.salvage}.
+                    </span>
+                    <button
+                        className={`btn sm ${site.clearing ? "active" : ""}`}
+                        onClick={() =>
+                            playSfx(world.clearSite(site.id, !site.clearing) ? "ui-click" : "ui-error")
+                        }
+                    >
+                        {site.clearing ? "Leave it standing" : "Clear it away"}
+                    </button>
+                </>
             ) : (
                 <>
                     <span className="grace">{site.promise}</span>

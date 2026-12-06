@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.16.1: Less waiting, less clutter
+
+- **Newcomers arrive faster:** up to two of a morning and two more at midday, while there are free beds and
+  food to spare. Each person now stirs a little less chaos to make up for it.
+- **Building signs are hidden** until you point at or select a building. Press L (or use the switch in
+  settings) to show them all. While placing things, buildings without a road are still marked.
+- **Emptied old places can be cleared away** from their card or with the clearing tool. Builders cart them off
+  and save some stone or wood.
+- **Woodpiles** show their place and the wood in it, like storehouses.
+- **Benches:** people sitting on the side seats are no longer hidden behind them, and a seat turned sideways
+  is now two sawn stumps.
+- Signs and plaques now sit on the part of a building you can see, even when another stands in front.
+- Half-built buildings no longer give off light, and the pines left by the Pine ridge are drawn as softly as
+  other trees.
+
+Saves from v0.16.0 still load.
+
 ## v0.16.0: The Grand Chaos
 
 A run now ends.

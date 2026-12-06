@@ -195,6 +195,12 @@ Spring / summer / autumn / winter, with biome-specific weather (blizzards, monso
 - **Parked:** artifacts stay a plain count for now. More beasts, rifts, buildings and events are planned next;
   concept sheets are in `docs/concepts/`.
 
+### 3.13b Comforts (decided and built)
+- **Newcomers:** up to two each morning and midday while beds and two days of food are spare.
+- **Signs** (goods plaques, no-road marks) show on the building pointed at or selected; L shows all. Warnings
+  (collapse, waking, rifts) always show.
+- **Emptied old places** can be ordered cleared; builders save some stone or wood.
+
 ### 3.14 The founding camp (decided and built)
 - Laid out to suit its land (`src/settlement/village.ts`): homes about the hearth, the camp open towards water,
   stores to the woods, fields to the open side, and only a short way out between two lamps (a long road to the

@@ -26,6 +26,43 @@ function maskOf(image: HTMLCanvasElement): Uint8Array {
     return mask;
 }
 
+export interface Bounds {
+    left: number;
+    top: number;
+    /** Both one past the last solid pixel. */
+    right: number;
+    bottom: number;
+}
+
+const edges = new WeakMap<HTMLCanvasElement, Bounds>();
+
+/** The box about what is really drawn in a picture, without the empty canvas around it. */
+export function boundsOf(image: HTMLCanvasElement): Bounds {
+    let bounds = edges.get(image);
+
+    if (!bounds) {
+        const mask = maskOf(image);
+
+        bounds = { left: image.width, top: image.height, right: 0, bottom: 0 };
+
+        for (let i = 0; i < mask.length; i++) {
+            if (mask[i]) {
+                const x = i % image.width;
+                const y = Math.floor(i / image.width);
+
+                bounds.left = Math.min(bounds.left, x);
+                bounds.top = Math.min(bounds.top, y);
+                bounds.right = Math.max(bounds.right, x + 1);
+                bounds.bottom = Math.max(bounds.bottom, y + 1);
+            }
+        }
+
+        edges.set(image, bounds);
+    }
+
+    return bounds;
+}
+
 /** Whether a pixel of a picture, or one right beside it, is part of the thing drawn. */
 export function covers(image: HTMLCanvasElement, x: number, y: number): boolean {
     const column = Math.floor(x);

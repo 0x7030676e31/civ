@@ -7,7 +7,7 @@ import { JOB_NAMES, type Job } from "./jobs";
 import { whereabouts } from "../chaos/outbreaks";
 import { CROP_KINDS, CROPS, type CropKind, type CropKnowledge } from "./crops";
 import { FLOORS, FOOD_VALUE, RESOURCE_NAMES, rulesFor, type Cost, type Resource } from "./resources";
-import { CAMP_PILE, MOST_SLOTS, STORABLE, STORE_LEVELS, storeLevel } from "./storage";
+import { CAMP_PILE, WOODPILE_ROOM, MOST_SLOTS, STORABLE, STORE_LEVELS, storeLevel } from "./storage";
 
 export interface BuildingInfo {
     id: number;
@@ -26,6 +26,8 @@ export interface BuildingInfo {
     /** Further facts, as label and value. */
     facts: [string, string][];
     store: StoreInfo | null;
+    /** A woodpile's one place, which only ever takes wood. */
+    pile: { adds: number; wood: Good } | null;
     field: FieldInfo | null;
     flux: FluxInfo | null;
 }
@@ -320,6 +322,13 @@ export function buildingInfo(world: World, id: number): BuildingInfo | null {
         workers: job ? { job: JOB_NAMES[job], count: world.jobCount(job) } : null,
         facts,
         store: storeInfo(world, building),
+        pile:
+            type === "woodpile" && !site
+                ? {
+                      adds: Math.round(WOODPILE_ROOM * boostOf(building)),
+                      wood: goodsOf(world).find((good) => good.id === "wood")!,
+                  }
+                : null,
         field: fieldInfo(world, building),
         flux: fluxInfo(world, building),
     };

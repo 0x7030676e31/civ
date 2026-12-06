@@ -42,6 +42,19 @@ export const SITES: Record<SiteKind, { name: string; about: string; promise: str
     },
 };
 
+/** How far from camp an emptied place can be cleared away, and the work it takes. */
+export const CLEARING_REACH = 90;
+export const CLEARING_SECONDS = 32;
+
+/** What is saved from carting a place away. */
+export const SALVAGE: Record<SiteKind, { resource: "wood" | "stone"; amount: number }> = {
+    ruin: { resource: "stone", amount: 14 },
+    barrow: { resource: "stone", amount: 10 },
+    stones: { resource: "stone", amount: 12 },
+    camp: { resource: "wood", amount: 10 },
+    grove: { resource: "wood", amount: 6 },
+};
+
 export interface Haul {
     goods: Partial<Record<Resource, number>>;
     artifacts: number;

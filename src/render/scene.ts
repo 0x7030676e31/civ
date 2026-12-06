@@ -1,3 +1,4 @@
+import { boundsOf } from "./silhouette";
 import { driftGrid } from "./art/chaosArt";
 import type { Creature } from "../settlement/wildlife";
 import { BREEDS, type BreedId } from "../game/greatBeasts";
@@ -215,7 +216,17 @@ export function buildingPicture(building: Building, time: number, held: Map<numb
     };
 }
 
-function addBuildings(scene: Scene, world: World, time: number) {
+/** Which buildings are to show their signs just now. */
+export interface Signs {
+    /** Every plaque and sign, as the player asked. */
+    all: boolean;
+    /** While placing things, it matters which have no road. */
+    roads: boolean;
+    /** Those being pointed at or looked at. */
+    lit: (number | null)[];
+}
+
+function addBuildings(scene: Scene, world: World, time: number, signs: Signs) {
     const held = fluxHeld(world);
 
     for (const building of world.settlement.buildings.values()) {
@@ -259,7 +270,7 @@ function addBuildings(scene: Scene, world: World, time: number) {
                 image: frameAt("tool-remove", 0),
                 x,
                 footY,
-                altitude: image.height - 4 + Math.sin(time * 3 + building.id) * 2,
+                altitude: image.height - boundsOf(image).top + 2 + Math.sin(time * 3 + building.id) * 2,
             });
         } else {
             // Without a path a street item dims and leans towards collapse.
@@ -276,21 +287,28 @@ function addBuildings(scene: Scene, world: World, time: number) {
             addMotes(scene, building, time);
         }
 
+        // Signs hang just over the roof, wherever in its canvas that is.
+        const roof = image.height - boundsOf(image).top;
+        const bob = Math.sin(time * 3 + building.id) * 2;
+
         if (building.woken) {
             scene.air.push({
                 image: frameAt("icon-alert", 0),
                 x,
                 footY,
-                altitude: image.height - 2 + Math.sin(time * 3 + building.id) * 2,
+                altitude: roof + 3 + bob,
             });
         }
 
-        if (!world.settlement.isConnected(building) || building.decay) {
+        const asked = signs.all || signs.roads || signs.lit.includes(building.id);
+
+        // A street item on the way to collapse is a warning, and is always shown.
+        if (building.decay || (asked && !world.settlement.isConnected(building))) {
             scene.air.push({
                 image: noRoadMarker(),
                 x,
                 footY,
-                altitude: image.height - 6 + Math.sin(time * 3 + building.id) * 2,
+                altitude: roof + 1 + bob,
             });
         }
     }
@@ -393,6 +411,9 @@ function addPeople(scene: Scene, world: World, time: number, selected: number | 
         const moving = walker.moving;
         const animation = `${villager.sitting ? "sit" : working ? "work" : moving ? "walk" : "idle"}-${walker.facing}`;
 
+        // Somebody sat on a log is sorted in front of it, and lifted back to where they sit.
+        const sorted = villager.sitting ? Math.max(footY, villager.seatOver) : footY;
+
         scene.ground.push({
             // Walking frames follow the walker's own gait, which slows among the trees without skipping.
             image: frameAt("citizen", moving ? walker.gait : time, {
@@ -402,9 +423,9 @@ function addPeople(scene: Scene, world: World, time: number, selected: number | 
                 speed: moving ? 1 : working ? 0.7 : 0.3,
             }),
             x: walker.x,
-            footY,
+            footY: sorted,
             flip: walker.flip,
-            altitude: villager.sitting ? villager.seatLift : 0,
+            altitude: villager.sitting ? villager.seatLift + sorted - footY : 0,
         });
 
         if (villager.hurt > 0) {
@@ -1023,6 +1044,7 @@ function addOrders(scene: Scene, world: World, time: number) {
 }
 
 const badges = new Map<string, HTMLCanvasElement>();
+const PLAQUE = { width: 13, height: 12 };
 
 /** A little plaque showing one of the goods, rimmed by how its room stands. */
 function badge(resource: Resource | null, state: "fine" | "full" | "over") {
@@ -1031,8 +1053,8 @@ function badge(resource: Resource | null, state: "fine" | "full" | "over") {
 
     if (!image) {
         image = document.createElement("canvas");
-        image.width = 13;
-        image.height = 12;
+        image.width = PLAQUE.width;
+        image.height = PLAQUE.height;
 
         const context = image.getContext("2d")!;
 
@@ -1060,10 +1082,64 @@ function roomState(world: World, resource: Resource) {
     return over > 1 ? "over" : over > -5 ? "full" : "fine";
 }
 
+/** What is solidly drawn of each standing building, in world pixels. */
+function outlines(world: World, held: Map<number, number>, time: number) {
+    return [...world.settlement.buildings.values()]
+        .filter((building) => building.type !== "crop-plot" && !building.site)
+        .map((building) => {
+            const { image, x, footY } = buildingPicture(building, time, held);
+            const bounds = boundsOf(image);
+            const head = footY - image.height + 3;
+            const side = x - image.width / 2;
+
+            return {
+                id: building.id,
+                footY,
+                left: side + bounds.left,
+                right: side + bounds.right,
+                top: head + bounds.top,
+                bottom: head + bounds.bottom,
+            };
+        });
+}
+
+/**
+ * How low a row of plaques can hang on a building without lying across one that stands in
+ * front of it: at the foot of its own wall if that shows, else up on what does show of it.
+ */
+export function plaqueFoot(
+    own: { id: number; footY: number; top: number },
+    all: ReturnType<typeof outlines>,
+    centre: number,
+    width: number,
+): number {
+    const inFront = all
+        .filter(
+            (other) =>
+                other.id !== own.id &&
+                other.footY > own.footY &&
+                other.left < centre + width / 2 &&
+                other.right > centre - width / 2,
+        )
+        .sort((a, b) => b.footY - a.footY);
+    let foot = own.footY + 3;
+
+    for (const other of inFront) {
+        if (other.top < foot && other.bottom > foot - PLAQUE.height) {
+            foot = other.top - 1;
+        }
+    }
+
+    // Never above the building's own roof.
+    return Math.max(foot, Math.min(own.footY + 3, own.top + PLAQUE.height + 2));
+}
+
 /** Marks on buildings showing what they hold and whether they are full, kept within their walls. */
-function addBadges(scene: Scene, world: World) {
+function addBadges(scene: Scene, world: World, time: number, signs: Signs) {
+    const all = outlines(world, fluxHeld(world), time);
+
     for (const building of world.settlement.buildings.values()) {
-        if (!inUse(building)) {
+        if (!inUse(building) || !(signs.all || signs.lit.includes(building.id))) {
             continue;
         }
 
@@ -1071,7 +1147,7 @@ function addBadges(scene: Scene, world: World) {
 
         if (building.store) {
             shown = building.store.goods.map((good) => [good, good ? roomState(world, good) : "fine"]);
-        } else if (building.type === "woodpile" && roomState(world, "wood") !== "fine") {
+        } else if (building.type === "woodpile") {
             shown = [["wood", roomState(world, "wood")]];
         } else if (building.crop) {
             const crop = CROPS[building.crop.kind ?? "wheat"];
@@ -1079,15 +1155,25 @@ function addBadges(scene: Scene, world: World) {
             shown = [[crop.resource, building.crop.loads ? "full" : "fine"]];
         }
 
+        if (!shown.length) {
+            continue;
+        }
+
         const centre = (building.tx + building.width / 2) * TILE;
-        const footY = (building.ty + building.height) * TILE - 1;
+        const ground = (building.ty + building.height) * TILE - 1;
+        const own = all.find((entry) => entry.id === building.id);
+        const across = (shown.length - 1) * 12 + PLAQUE.width;
+        // A field lies flat and keeps its plaque on the soil. A woodpile is low, so its plaque hangs
+        // below the logs rather than across them.
+        const rest = building.crop ? 0 : building.type === "woodpile" ? -3 : 1;
+        const lift = building.crop || !own ? 0 : own.footY + 3 - plaqueFoot(own, all, centre, across);
 
         shown.forEach(([resource, state], index) => {
             scene.air.push({
                 image: badge(resource, state),
                 x: centre + (index - (shown.length - 1) / 2) * 12,
-                footY,
-                altitude: building.crop ? 0 : 1,
+                footY: ground,
+                altitude: rest + lift,
             });
         });
     }
@@ -1140,6 +1226,15 @@ function addSites(scene: Scene, world: World, time: number) {
 
         scene.ground.push({ image, x, footY, flat: true, opacity: emptied ? 0.6 : 1 });
 
+        if (world.clearingSites.has(place.id)) {
+            scene.air.push({
+                image: frameAt("tool-remove", 0),
+                x,
+                footY,
+                altitude: image.height - 2 + Math.sin(time * 3 + place.tx) * 2,
+            });
+        }
+
         if (!emptied) {
             scene.air.push({
                 image: frameAt("icon-explore", 0),
@@ -1151,11 +1246,11 @@ function addSites(scene: Scene, world: World, time: number) {
     }
 }
 
-export function buildScene(world: World, time: number, selected: number | null): Scene {
+export function buildScene(world: World, time: number, selected: number | null, signs: Signs): Scene {
     const scene: Scene = { water: [], ground: [], air: [] };
 
     addOrders(scene, world, time);
-    addBuildings(scene, world, time);
+    addBuildings(scene, world, time, signs);
     addPeople(scene, world, time, selected);
     addCreatures(scene, world, time);
     addGrowths(scene, world);
@@ -1163,7 +1258,7 @@ export function buildScene(world: World, time: number, selected: number | null):
     addOutbreaks(scene, world, time);
     addPatches(scene, world, time);
     addSites(scene, world, time);
-    addBadges(scene, world);
+    addBadges(scene, world, time, signs);
 
     for (const fish of world.fish) {
         if (!isFrozen(world.terrain, fish.x, fish.y, world.season)) {

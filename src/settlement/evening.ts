@@ -10,6 +10,8 @@ export interface Seat {
     flip: boolean;
     /** How high off the ground one sits there, in pixels. */
     lift: number;
+    /** The foot of the log sat on, which whoever sits there must be drawn in front of. */
+    over?: number;
 }
 
 /** Everywhere there is to sit about the campfire: on the seats first, then on the ground. */
@@ -39,7 +41,10 @@ export function seatsAbout(world: World): Seat[] {
             const x = upright ? (log.tx + 0.5) * TILE : log.tx * TILE + 8 + half * 15;
             const y = upright ? log.ty * TILE + 13 + half * 14 : (log.ty + 1) * TILE - 3;
 
-            seats.push({ x, y, lift: upright ? 3 : 4, ...towards(x, y) });
+            // The one nearer us is drawn over the one behind.
+            const over = (log.ty + log.height) * TILE - 2 + 0.2 * (half + 1);
+
+            seats.push({ x, y, lift: upright ? 3 : 4, over, ...towards(x, y) });
         }
     }
 

@@ -42,6 +42,11 @@ import { WorldGen } from "../world/worldgen";
 import { CROP_KINDS, CROPS, suitability, type CropKind, type CropKnowledge } from "../game/crops";
 import { buildReach, gapBetween } from "../game/reach";
 import { HEALING_DAYS } from "../balance/hardship";
+import { WARNING } from "../balance/expedition";
+import { dangerOf, meet, type Danger, type Member } from "./expedition";
+
+/** The most that can be sent to one place. */
+const MAX_PARTY = 4;
 import { findPatch } from "./seeds";
 import {
     CAMP_PILE,
@@ -149,6 +154,8 @@ export class World {
     /** Places worth walking to, and those already emptied. */
     sites: Place[] = [];
     readonly looted = new Set<string>();
+    /** Parties that have come to a place and are waiting on what is there. Not saved: they meet it again. */
+    readonly meetings = new Map<string, { left: number; at: number; danger: Danger }>();
     /** Emptied places ordered cleared away, with how far builders have got, and those gone. */
     readonly clearingSites = new Map<string, number>();
     readonly razedSites = new Set<string>();
@@ -1188,32 +1195,172 @@ export class World {
             .sort((a, b) => keen(b) - keen(a));
     }
 
+    /** What waits at an old place, as the people there expect it. */
+    dangerAt(site: Place): Danger {
+        return dangerOf(this.seed, site, this.site, this.era);
+    }
+
+    /** The members of a party, as the rules see them. */
+    private membersOf(id: string): Member[] {
+        return this.partyAt(id).map((villager) => ({
+            id: villager.id,
+            job: villager.job,
+            guard: !!villager.errand?.guard,
+        }));
+    }
+
     partyAt(id: string): Villager[] {
         return this.villagers.filter((villager) => villager.errand?.site === id);
     }
 
-    /** Sends a party to search a place that has been seen. */
-    expedition(id: string, size: number): boolean {
+    /**
+     * Sends a party of those named to search a place that has been seen. One of them may lead it
+     * as its guardian: that one stands in front and takes the first blow.
+     */
+    expedition(id: string, who: number[], guardian: number | null): boolean {
         const place = this.sites.find((entry) => entry.id === id);
 
         if (!place || this.looted.has(id) || this.partyAt(id).length || !this.fog.knows(place.tx, place.ty)) {
             return false;
         }
 
+        const free = this.travellers;
+        const party = who
+            .map((one) => free.find((villager) => villager.id === one))
+            .filter((villager): villager is Villager => !!villager)
+            .slice(0, MAX_PARTY);
+
         // Somebody has to stay behind.
-        const party = this.travellers.slice(0, Math.max(0, Math.min(size, 3, this.villagers.length - 2)));
+        if (!party.length || this.villagers.length - party.length < 2) {
+            return false;
+        }
+
+        const led = party.some((villager) => villager.id === guardian);
 
         for (const villager of party) {
-            villager.sendFor({ site: id, back: false });
+            villager.sendFor({ site: id, back: false, guard: led && villager.id === guardian });
         }
 
-        if (party.length) {
-            const names = party.map((villager) => villager.name).join(" and ");
+        const names = party.map((villager) => villager.name);
+        const lead = led ? party.find((villager) => villager.id === guardian)!.name : null;
+        const where = SITES[place.kind].name.toLowerCase();
 
-            this.log(`${names} set out for the ${SITES[place.kind].name.toLowerCase()}.`);
+        this.log(
+            lead
+                ? `${lead} leads ${names.length === 1 ? "the way" : names.filter((name) => name !== lead).join(" and ")} to the ${where}.`
+                : `${names.join(" and ")} set out for the ${where}.`,
+        );
+
+        return true;
+    }
+
+    /** Calls a party back before whatever waits for it comes. */
+    callBack(id: string): boolean {
+        const party = this.partyAt(id);
+
+        if (!party.length || party.every((villager) => villager.errand?.back)) {
+            return false;
         }
 
-        return party.length > 0;
+        for (const villager of party) {
+            villager.errand!.back = true;
+        }
+
+        this.meetings.delete(id);
+        this.log(
+            `${party.map((villager) => villager.name).join(" and ")} turned back from the ${SITES[this.sites.find((entry) => entry.id === id)!.kind].name.toLowerCase()}.`,
+        );
+
+        return true;
+    }
+
+    /**
+     * Whether a party at a place is still waiting on what it has met. The first to arrive sees the
+     * sign of it; there is a little time to call the party back, and then it comes.
+     */
+    facing(villager: Villager, delta: number): string | null {
+        const id = villager.errand?.site;
+        const place = this.sites.find((entry) => entry.id === id);
+
+        if (!place || !id) {
+            return null;
+        }
+
+        // The first days are quiet.
+        if (inGrace(this.elapsed)) {
+            for (const member of this.partyAt(id)) {
+                member.errand!.faced = true;
+            }
+
+            return null;
+        }
+
+        let meeting = this.meetings.get(id);
+
+        if (!meeting) {
+            meeting = { left: WARNING, at: -1, danger: this.dangerAt(place) };
+            this.meetings.set(id, meeting);
+            this.log(
+                `${meeting.danger.name[0]!.toUpperCase()}${meeting.danger.name.slice(1)} is near the ${SITES[place.kind].name.toLowerCase()}.`,
+                "bad",
+            );
+        }
+
+        // Several are waiting, but the time passes once.
+        if (meeting.at !== this.elapsed) {
+            meeting.at = this.elapsed;
+            meeting.left -= delta;
+        }
+
+        if (meeting.left > 0) {
+            return `Waiting on ${meeting.danger.name}`;
+        }
+
+        this.resolve(id, place, meeting.danger);
+
+        return null;
+    }
+
+    /** What comes of a party meeting what waited for it. */
+    private resolve(id: string, place: Place, danger: Danger) {
+        const party = this.partyAt(id);
+        const outcome = meet(this.membersOf(id), danger, this.rng);
+        const where = SITES[place.kind].name.toLowerCase();
+
+        this.meetings.delete(id);
+
+        for (const member of party) {
+            member.errand!.faced = true;
+        }
+
+        if (!outcome.struck.length) {
+            this.log(`The party got past ${danger.name} at the ${where} unharmed.`, "good");
+
+            return;
+        }
+
+        for (const { id: who, dies } of outcome.struck) {
+            const victim = party.find((member) => member.id === who);
+
+            if (!victim) {
+                continue;
+            }
+
+            if (dies) {
+                this.remove(victim, `${victim.name} did not come back from the ${where}: ${danger.name}.`);
+            } else {
+                victim.wound(DAY_SECONDS * HEALING_DAYS);
+                this.log(`${victim.name} was hurt by ${danger.name} at the ${where} and must rest.`, "bad");
+            }
+        }
+
+        if (outcome.routed) {
+            for (const member of this.partyAt(id)) {
+                member.errand!.back = true;
+            }
+
+            this.log(`The rest turned back from the ${where} with nothing.`, "bad");
+        }
     }
 
     /** The first of a party to finish searching takes what there is. */
@@ -1234,11 +1381,6 @@ export class World {
 
         this.looted.add(place.id);
         villager.errand!.haul = haul;
-
-        // Old places are not always safe, least of all alone.
-        if (!inGrace(this.elapsed) && this.rng.chance(0.22 / company)) {
-            this.injure(villager, `was hurt searching the ${SITES[place.kind].name.toLowerCase()}`);
-        }
     }
 
     /** What a traveller carried home is added to the stores. */

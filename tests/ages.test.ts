@@ -203,15 +203,17 @@ describe("the unknown", () => {
         const world = stocked();
         const place = world.sites.find((entry) => entry.kind === "ruin")!;
 
-        expect(world.expedition(place.id, 2)).toBe(false);
+        const two = () => world.travellers.slice(0, 2).map((villager) => villager.id);
+
+        expect(world.expedition(place.id, two(), null)).toBe(false);
         world.fog.reveal(place.tx, place.ty, 12);
-        expect(world.expedition(place.id, 2)).toBe(true);
+        expect(world.expedition(place.id, two(), null)).toBe(true);
         expect(world.partyAt(place.id).length).toBe(2);
         pass(world, DAY * 1.5, 0.2);
         expect(world.looted.has(place.id)).toBe(true);
         expect(world.artifacts).toBe(1);
         expect(world.partyAt(place.id).length).toBe(0);
-        expect(world.expedition(place.id, 1)).toBe(false);
+        expect(world.expedition(place.id, two(), null)).toBe(false);
     });
 });
 

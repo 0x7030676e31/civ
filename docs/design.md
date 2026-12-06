@@ -256,6 +256,23 @@ was run, and it earned about 2 Flux a day.
   (food, firewood, repairs, crops and hazards), `data.ts` (saved shapes) and `current.ts` (the world being
   played). The renderer's ground is `render/chunkManager.ts`.
 
+### 3.13h Parties and danger (decided and built)
+
+- An expedition to an old place is a **party of up to four, chosen by name**, and one of them may be named its
+  **guardian**: the one who stands in front and takes the first blow. Without one the party walks 20% faster but
+  nobody stands in front. At least two people always stay at home.
+- Every place has a **danger** (`src/settlement/expedition.ts`, numbers in `src/balance/expedition.ts`): a level from
+  distance, kind of place and age, and one **kind of trouble**: beasts, exposure or chaos. It is always the same
+  for the same place, so it is shown before anyone leaves.
+- What people are decides what they hold: fighters (wardens, hunters) answer beasts, providers (foragers, hunters)
+  answer exposure, warders (Flux-weavers, priests) answer chaos, and scouts (explorers) take the edge off all of
+  it. The guardian counts one and a half times. The card says how well covered a chosen party is.
+- At the place the party **waits 14 seconds** on what is there (the player may call it back), then it comes:
+  held, or the one in front is hurt (and, if badly short, a second), and a party that fell far short turns back
+  with nothing. People usually come home hurt; each one struck has a small chance of not living. The first days of a
+  run are quiet.
+- No new creature pictures yet: the trouble is named and told, not drawn. Creatures for it are the next piece.
+
 ### 3.14 The founding camp (decided and built)
 - Laid out to suit its land (`src/settlement/village.ts`): homes about the hearth, the camp open towards water,
   stores to the woods, fields to the open side, and only a short way out between two lamps (a long road to the

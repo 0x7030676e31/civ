@@ -2251,3 +2251,33 @@ button.discovery {
 .panel > span {
     text-wrap: balance;
 }
+
+/* An expedition: what waits, who goes, and how well they are covered. */
+.danger.beasts {
+    color: #e0866a;
+}
+.danger.exposure {
+    color: #9fc4de;
+}
+.danger.chaos {
+    color: #df499d;
+}
+.roster {
+    display: grid;
+    gap: 4px;
+    max-height: 250px;
+    overflow: hidden auto;
+    padding-right: 12px;
+}
+.roster .person .btn .dim {
+    margin-left: 4px;
+}
+.cover.well {
+    color: var(--leaf, #8fcf7a);
+}
+.cover.thin {
+    color: var(--amber);
+}
+.cover.open {
+    color: var(--ember);
+}

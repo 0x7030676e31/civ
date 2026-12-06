@@ -14,6 +14,10 @@ export interface Errand {
     back: boolean;
     /** What is being carried home. */
     haul?: Haul;
+    /** The one in front: the party's guardian. A party without one travels faster and is less covered. */
+    guard?: boolean;
+    /** Whether the party has already met what waits at the place. */
+    faced?: boolean;
 }
 
 /** The longest leg planned in one go, in tiles. */

@@ -2,6 +2,7 @@ import { seatsAbout } from "./evening";
 import { tileOf } from "./tiles";
 import { OUTBREAKS, within } from "../chaos/outbreaks";
 import { CROPS } from "../game/crops";
+import { HASTE } from "../balance/expedition";
 import { SITES } from "./sites";
 import { journey, type Errand } from "./travel";
 import type { Rng } from "../core/rng";
@@ -340,6 +341,23 @@ export class Villager {
                 return false;
             }
 
+            // What waits at an old place is met before it is searched.
+            if (errand.site && !errand.faced) {
+                const waiting = world.facing(this, delta);
+
+                if (waiting) {
+                    this.working = false;
+                    this.activity = waiting;
+
+                    return true;
+                }
+
+                // It may have gone badly: the party is turning back, or this one is hurt.
+                if (errand.back || this.hurt) {
+                    return true;
+                }
+            }
+
             this.working = true;
             this.activity = errand.crop ? "Gathering seed" : `Searching ${target.name}`;
             this.walker.lookAt(...middleOf({ ...target.tile, width: 1, height: 1 }));
@@ -615,7 +633,8 @@ export class Villager {
         // Chaos underfoot drags at those who were not sent to face it.
         const drag = troubled && this.mission === null ? (troubled.kind === "timepocket" ? 0.5 : 0.7) : 1;
         const travelling = this.errand || this.job === "explorer";
-        const stride = travelling && world.has("wayfinding") ? 1.25 : 1;
+        const hasty = this.errand && !this.errand.crop && !this.errand.guard ? HASTE : 1;
+        const stride = (travelling && world.has("wayfinding") ? 1.25 : 1) * hasty;
 
         this.walker.footing = {
             pace: conditions.pace * vigour * limp * drag * stride,

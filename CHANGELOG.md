@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.24.0: Parties
+
+- **Expeditions are parties.** Pick up to four people by name for an old place, and if you like, one of them as the
+  **guardian**: the one who stands in front and takes the first blow. Without one the party walks faster and is
+  more exposed. Two people always stay at home.
+- **Every place has a danger:** shown first, as a level (low to deadly) and a kind: beasts, exposure or chaos. It grows
+  with distance and age. Fighters (wardens, hunters) answer beasts, providers (foragers, hunters) answer the open
+  country, warders (Flux-weavers, priests) answer chaos, and scouts (explorers) take the edge off all of it. The card tells you
+  how well covered your chosen party is.
+- **Meeting it.** At the place the party waits a moment on what is there, and you can call it back. Then it comes:
+  held, or the one in front is hurt (a second too if it goes badly), and a party that falls far short turns back
+  with nothing. People usually come home hurt, and each one struck has a small chance of not coming home. The first
+  days of a run are quiet.
+- No new creature pictures yet: this round is the rules; the creatures for them come next.
+
+Saves from v0.23.0 still load; parties out at the time simply meet what waits at the place.
+
 ## v0.23.0: Ember
 
 - **A useful menu.** The bottom of the menu is gone. The Game page now describes the run: where it began, the seed

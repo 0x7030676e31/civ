@@ -8,7 +8,8 @@ import type { Outcome } from "./score";
 import { DAY_SECONDS } from "../atmosphere/sky";
 import { OUTBREAKS, whereabouts } from "../chaos/outbreaks";
 import { fluxRoom, warded } from "../settlement/flux";
-import { SALVAGE, SITES } from "../settlement/sites";
+import { SALVAGE, SITES, type Site } from "../settlement/sites";
+import { dangerWord, roleOf } from "../settlement/expedition";
 import { DISCOVERIES, type DiscoveryId } from "./research";
 import type { Force } from "../chaos/pressure";
 import { homes } from "../settlement/work";
@@ -30,6 +31,18 @@ export interface SiteInfo {
     clearing: boolean;
     salvage: string;
     party: string[];
+    /** What waits there: the word for it, what it is, which trouble, and how likely it is to be held. */
+    danger: { word: string; name: string; threat: string; level: number };
+    /** What a party at the place is waiting on, if it is. */
+    meeting: string | null;
+}
+
+/** Someone who could be sent on a journey. */
+export interface TravellerInfo {
+    id: number;
+    name: string;
+    job: Job;
+    role: string;
 }
 
 export interface VillagerInfo {
@@ -264,6 +277,7 @@ export interface Snapshot {
     research: Record<DiscoveryId, string | null>;
     demands: { label: string; met: boolean }[];
     sites: SiteInfo[];
+    travellers: TravellerInfo[];
     /** How much of each goods there is room to keep. */
     room: Stock;
     goods: Good[];
@@ -292,6 +306,17 @@ export interface Snapshot {
     fluxRoom: number;
     chaos: ChaosInfo;
     finale: FinaleInfo;
+}
+
+function dangerInfo(world: World, site: Site): SiteInfo["danger"] {
+    const danger = world.dangerAt(site);
+
+    return {
+        word: dangerWord(danger.level),
+        name: danger.name,
+        threat: danger.threat,
+        level: danger.level,
+    };
 }
 
 function chaosInfo(world: World): ChaosInfo {
@@ -350,7 +375,17 @@ export function takeSnapshot(
                 clearing: world.clearingSites.has(site.id),
                 salvage: `${SALVAGE[site.kind].amount} ${SALVAGE[site.kind].resource}`,
                 party: world.partyAt(site.id).map(({ name }) => name),
+                danger: dangerInfo(world, site),
+                meeting: world.meetings.has(site.id)
+                    ? `Waiting on ${world.meetings.get(site.id)!.danger.name}: ${Math.ceil(world.meetings.get(site.id)!.left)} s`
+                    : null,
             })),
+        travellers: world.travellers.map((villager) => ({
+            id: villager.id,
+            name: villager.name,
+            job: villager.job,
+            role: roleOf(villager.job),
+        })),
         goods: goodsOf(world),
         room: Object.fromEntries(RESOURCES.map((resource) => [resource, world.capacity(resource)])) as Stock,
         pending: {

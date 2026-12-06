@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { FieldInfo, Good, StoreInfo } from "../../game/buildingInfo";
 import type { World } from "../../settlement/world";
 import { SpriteCanvas } from "../SpriteCanvas";
-import { playSfx } from "../lab/audioBridge";
+import { playSfx } from "../audioBridge";
 import { costText } from "./BuildPanel";
 import { Tip, TipText } from "./Tooltip";
 

@@ -1,11 +1,6 @@
-import { readText, removeKey, writeJson } from "../../core/storage";
 import { eraOf } from "../../game/eras";
 import { dayNumber } from "../../game/calendar";
-import type { WorldData } from "../../settlement/world";
-
-export const SLOTS = [1, 2, 3];
-
-const key = (slot: number) => `civ.slot.${slot}`;
+import type { WorldData } from "../../settlement/data";
 
 /** Whether this looks enough like a saved game to be worth trying to load. */
 function isSave(value: unknown): value is WorldData {
@@ -22,20 +17,6 @@ export function parseSave(text: string): WorldData | null {
     } catch {
         return null;
     }
-}
-
-export function readSlot(slot: number): WorldData | null {
-    const stored = readText(key(slot));
-
-    return stored ? parseSave(stored) : null;
-}
-
-export function writeSlot(slot: number, data: WorldData): boolean {
-    return writeJson(key(slot), data);
-}
-
-export function clearSlot(slot: number) {
-    removeKey(key(slot));
 }
 
 /** A saved game in a line: how far it has come, and by default which world it is. */

@@ -201,21 +201,13 @@ Spring / summer / autumn / winter, with biome-specific weather (blizzards, monso
   (collapse, waking, rifts) always show.
 - **Emptied old places** can be ordered cleared; builders save some stone or wood.
 
-### 3.13f Fuel (decided and built)
-
-Chaos as something wanted. Each age asks for Flux on top of knowledge (`EraNeeds.flux`: 8 for Hearth, 24 for
-Bronze, to be extended for every later age). A rift is worth `1 + 1.2 * (strength - 0.3)` times its reward when
-closed, so ripe ones pay more. The finale's Flux shield (`SHIELD` in finale.ts) blunts harm but never touches the
-clock, so Flux cannot skip the Grand Chaos. The Edge's thresholds were not retuned: only a bot that closes rifts
-was run, and it earned about 2 Flux a day.
-
-### 3.13e The home screen (decided and built)
-
-The game opens on a title over **postcards**: villages grown at once (`settlement/postcard.ts`: the camp, a
-village or a town, on any of the four lands, with a random season, hour and weather) and drawn by the normal
-renderer, which is told to drift its camera and never save. A new postcard fades in about every 28 seconds
-(built while the screen is dark, since a world takes about half a second to make). Continue loads the saved
-world only when pressed. On low graphics quality the postcards stand still.
+### 3.13c Hardship (decided and built)
+Decided: a first run should usually be lost. Pressure comes from a brutal finale, a dangerous middle,
+scarcity and less safety; threats can be planned against while paused but only acted on while time runs.
+The numbers are gathered in `src/game/hardship.ts` and `src/chaos/finale.ts`.
+- **Surges** every 2.4 days after the grace period, warned 0.4 days ahead.
+- **Upkeep**, food rot, winter firewood in every age, scarcer Flux, escalating price of buying rifts off.
+- **The finale:** trials of 0.9 days, each action once, and a menace of 80–140% set by chaos at the omens.
 
 ### 3.13d The Chronicle (decided and built)
 
@@ -233,13 +225,36 @@ Meta-progression, kept in browser storage (`civ.chronicle.v1`) beside the past r
   are reduced for the whole run (rot, firewood, hearth harm), not only at the start.
 - Planned: more memories and lands with each new age and biome; the pricing assumes scores of 1000 to 3000.
 
-### 3.13c Hardship (decided and built)
-Decided: a first run should usually be lost. Pressure comes from a brutal finale, a dangerous middle,
-scarcity and less safety; threats can be planned against while paused but only acted on while time runs.
-The numbers are gathered in `src/game/hardship.ts` and `src/chaos/finale.ts`.
-- **Surges** every 2.4 days after the grace period, warned 0.4 days ahead.
-- **Upkeep**, food rot, winter firewood in every age, scarcer Flux, escalating price of buying rifts off.
-- **The finale:** trials of 0.9 days, each action once, and a menace of 80–140% set by chaos at the omens.
+### 3.13e The home screen (decided and built)
+
+The game opens on a title over **postcards**: villages grown at once (`settlement/postcard.ts`: the camp, a
+village or a town, on any of the four lands, with a random season, hour and weather) and drawn by the normal
+renderer, which is told to drift its camera and never save. A new postcard fades in about every 28 seconds
+(built while the screen is dark, since a world takes about half a second to make). Continue loads the saved
+world only when pressed. On low graphics quality the postcards stand still.
+
+### 3.13f Fuel (decided and built)
+
+Chaos as something wanted. Each age asks for Flux on top of knowledge (`EraNeeds.flux`: 8 for Hearth, 24 for
+Bronze, to be extended for every later age). A rift is worth `1 + 1.2 * (strength - 0.3)` times its reward when
+closed, so ripe ones pay more. The finale's Flux shield (`SHIELD` in finale.ts) blunts harm but never touches the
+clock, so Flux cannot skip the Grand Chaos. The Edge's thresholds were not retuned: only a bot that closes rifts
+was run, and it earned about 2 Flux a day.
+
+### 3.13g The Codex, one save, and the first sight of ground (decided and built)
+
+- **The Codex** is the gallery of everything in the game (every building in every state, the great beasts, rifts, roads
+  and floors) in a world apart. It is reached from the home screen and the menu. What a player has not met is
+  blacked out and named "???" (`src/game/codex.ts` keeps `civ.codex.v1`); `SHOW_EVERYTHING` in that file forces
+  everything visible, and is **on** for now.
+- **One save.** The three slots are gone: the game keeps a single automatic save and can export or open a file.
+  Slot data already in a browser is left where it is, unread.
+- **Ground comes first.** Chunks are made in workers and take a good while on weak machines, so each is first
+  *sketched* (a flat sixteenth-resolution picture, about a tenth of the work, by a worker of its own) and
+  nothing is drawn where there is no ground. The full chunk fades in over its sketch.
+- **Layout.** Tuning numbers live in `src/balance/`. The world is split into `world.ts` (the class), `daily.ts`
+  (food, firewood, repairs, crops and hazards), `data.ts` (saved shapes) and `current.ts` (the world being
+  played). The renderer's ground is `render/chunkManager.ts`.
 
 ### 3.14 The founding camp (decided and built)
 - Laid out to suit its land (`src/settlement/village.ts`): homes about the hearth, the camp open towards water,
@@ -498,76 +513,74 @@ Recommended for v1: **no rival AI civilizations.** Conflict comes from animals, 
 ## 9. Technical plan (React + Vite + Bun)
 
 ### 9.1 Stack
-- **Bun** for package management, scripts and `bun test` for the simulation.
-- **Vite + React 19 + TypeScript**, with the **React Compiler**.
-- **PixiJS v8** to draw the world. **React DOM** for the HUD and panels.
-- **Zustand** for UI state. **Comlink** to talk to the worker.
-- **IndexedDB** (idb-keyval) for saves and the Chronicle.
+- **Bun** for package management, scripts and `bun test` for the rules. **Vite + React 19 + TypeScript**, with the
+  **React Compiler**.
+- **PixiJS v8** draws the world. **React DOM** draws the HUD and panels. **Zustand** holds interface state.
+- **Web workers** (plain messages) make the ground chunks. **localStorage** keeps the save, past runs, the
+  Chronicle, the Codex and settings, all through `src/core/storage.ts`.
 
 ### 9.2 Architecture
 ```
- Main thread                         Worker
- ┌──────────────────────┐   cmds    ┌────────────────────────┐
- │ React HUD (≈4 Hz)    │ ───────▶ │ Sim core (pure TS)      │
- │ Pixi renderer (60fps)│ ◀─────── │  fixed tick ≈10/s       │
- │ input / camera       │ snapshots│  world gen (chunks)     │
- └──────────────────────┘ +deltas  │  pathfinding, chaos, eco│
-                                    └────────────────────────┘
+ Main thread                                   Workers
+ ┌─────────────────────────────────┐ chunk    ┌──────────────────────┐
+ │ World (rules, advanced in steps)│ requests │ chunk worker × N     │
+ │ WorldRenderer (Pixi, 60 fps)    │ ───────▶ │ sketch worker × 1    │
+ │ React interface (snapshot ≈4 Hz)│ ◀─────── │ ground pixels, plants│
+ └─────────────────────────────────┘          └──────────────────────┘
 ```
-- **The simulation is a pure, deterministic TS module.** Each system gets its own seeded RNG stream, so we get replays, daily seeds and reproducible bugs.
-- **Data-oriented:** citizens and animals stored as one typed array per property; tiles as `Uint8Array`/`Uint16Array` per chunk.
-- **Active area:** only chunks inside the territory plus a margin are fully simulated. Dormant chunks catch up with a closed-form calculation when they're revisited (animal regrowth, forest regrowth).
-- **Rendering:** each chunk is drawn into a cached texture and only redrawn when it changes. Off-screen chunks are culled. When zoomed out, each chunk is shown as one low-res texture. Units are drawn as batched sprites and smoothed between ticks.
-- **React never re-renders per frame.** The HUD subscribes to narrow selectors over a throttled snapshot.
-- **Content as data:** eras, buildings, resources, biomes, animals and events are typed definitions in `src/content/`. New content shouldn't need engine code.
+- **Rules and drawing are separate.** `World` knows nothing of Pixi or React. The renderer reads it and advances it
+  in steps of at most 0.05 s; the interface reads a throttled snapshot (`game/snapshot.ts`).
+- **Each system has its own seeded stream**, so a seed always gives the same land, and the same postcards.
+- **Ground is drawn once per chunk** into a texture (`render/chunkManager.ts`, `render/chunkView.ts`), repainted only
+  when the grid under it changes. Sprites are drawn in pooled batches. Pixel art is made from code (`render/art/`).
+- **Content as data:** eras, buildings, resources, biomes, crops and beasts are definitions in `src/content/` and
+  `src/game/`; the numbers that decide difficulty are in `src/balance/`.
 
-### 9.3 Proposed layout
+### 9.3 Layout
 ```
 src/
-  core/        sim, systems, rng, types (no DOM, no React)
-  world/       noise, chunk gen, biomes, lakes
-  content/     eras, buildings, resources, biomes, animals, events
-  worker/      sim worker entry, comlink API
-  render/      pixi stage, chunk cache, sprites, filters
-  ui/          React HUD, panels, menus, Chronicle
-  meta/        persistence, Chronicle, upgrades
+  atmosphere/  sky, weather, time of day
+  audio/       synthesis and music
+  balance/     every tuning number: hardship, finale, chaos, village, score
+  chaos/       chaos, rifts (outbreaks), the Grand Chaos (finale), troubles, heat
+  content/     biomes, palette, terrain, sprite definitions, music, sound effects
+  core/        random numbers, storage
+  game/        rules as data: eras, resources, research, crops, score, Chronicle, Codex, snapshot
+  render/      Pixi renderer, chunk manager, scene, camera, lights, art/ (procedural pixel art)
+  settlement/  the World, its daily routines, buildings and grid, people, work, wildlife, postcards, showcase
+  ui/          App, game/ (HUD, panels, home screen, Chronicle), gallery/ (sprites, sound, UI kit)
+  world/       noise, terrain generation, chunks
+  worker/      chunk worker
+tests/         rules and generation          scripts/  asset export, release packaging
 ```
 
 ---
 
 ## 10. Roadmap
 
-| Milestone | Goal | Playable result |
-|---|---|---|
-| **M0** Scaffold | Vite/React/Bun, Pixi, worker, tests, lint | empty canvas + HUD |
-| **M1** World | infinite seeded chunks, biomes, water, forests, mountains, camera, minimap | **explore any seed** |
-| **M2** Settlement | citizens, roles, gathering (wood/berries/fish/hunt), stockpile, placement, roads, hauling | era I economy |
-| **M3** Growth | needs, seasons, research, eras I–III, animals & ecology | a small town |
-| **M4** Chaos v1 | local and global chaos, events, Flux | the chaos band works |
-| **M5** The loop | Grand Chaos (simplified), score, 3 endings, Chronicle v1 | **first full run → meta → run** |
-| **M6** Breadth | eras IV–VII, quotas and rules, origins, wonders | |
-| **M7** The end-game | eras VIII–X, rift-scars, rule mutations, visual escalation, all endings | |
-| **M8** Polish | art pass, audio, balance, tutorial | |
+**Built (v0.21):** the world, the settlement, chaos and its rifts, ages I–III, the Grand Chaos with three endings, the
+Chronicle (a constellation of lands and memories, two opposing arms), the home screen, the Codex, hardship and Flux
+as the fuel of ages and of the end.
 
-**Vertical slice first:** M5 gives a complete loop with only eras I–III. That proves the game is fun before content goes wide.
+**Target:** runs that can reach **age X** (ten ages), so a great deal remains. In this order:
 
----
+| Next | What |
+|---|---|
+| **Playtest and tune** | Hardship, the Flux offerings, The Edge's thresholds: all tuned by scripted players only |
+| **Ages IV–VI** | New buildings, threats and one Flux-heavy mechanic per age, with Chronicle stars to match |
+| **A world that matters** | Stronger biome differences, metal, more starting lands |
+| **Ages VII–X** | The rest of the ladder, and the long end of the Grand Chaos |
+| **Chronicle extras** | Vows, a draft at the start of a run, deeds, ruins of past runs, relics |
 
-## 10.1 Direction (reviewed 2026-12-05)
-
-**Done (v0.16.0):** the run loop with eras I–III (6.0). New content waited for it.
-
-**Kept for later:**
-- **Chaos you want:** Flux needed to advance and to defend in the finale, quiet villages visibly stall, riskier
-  play pays more.
-- **The Chronicle:** a small first version where score buys starting upgrades.
-- **Consistency:** fold sudden events into rifts and weather, bring threats in age by age, cut noisy messages.
-- **A world that matters:** a choice of starting sites, stronger biome differences, metal for Bronze.
-- **Automation:** job targets and priorities, possibly before Iron.
-- **Pacing:** Bronze currently arrives close to the end of the clock.
-- **Content:** animals and new buildings, random events, later ages, powers for artifacts.
+Decided against: **automation** (micromanagement is part of the game). Kept in mind: animals and buildings already
+agreed (milk as food, dogs and cats that turn up, a healer's hut that needs no healer), events, powers for artifacts.
 
 ---
+
+## 10.1 Direction (reviewed 2026-12-05, updated 2026-12-06)
+
+The game should stay solid and consistent: before adding things, look for the same idea left somewhere else, and
+fold the two together. Features may be removed or merged only after the exact list has been shown and approved.
 
 ## 11. Decided
 - **Desktop only.** **90 minutes** for the longest possible run.

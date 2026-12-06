@@ -3,7 +3,8 @@ import { getAnimations } from "../src/render/sprites";
 import { isOpen } from "../src/settlement/settlement";
 import { LIES } from "../src/settlement/wildlife";
 import { standBy } from "../src/settlement/work";
-import { loadWorld, World } from "../src/settlement/world";
+import { World } from "../src/settlement/world";
+import { loadWorld } from "../src/settlement/current";
 
 describe("sprung pines", () => {
     test("can be ordered down with the clear tool and the order called off", () => {

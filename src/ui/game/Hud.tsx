@@ -1,8 +1,8 @@
 import { DAYS_PER_SEASON } from "../../game/calendar";
 import { ERAS } from "../../game/eras";
 import { SpriteCanvas } from "../SpriteCanvas";
-import { playSfx } from "../lab/audioBridge";
-import { useLab } from "../lab/labStore";
+import { playSfx } from "../audioBridge";
+import { useSettings } from "../settingsStore";
 import { FinalePanel } from "./FinalePanel";
 import { gameStore, inspect, useGame } from "./gameStore";
 import { Tip, TipText } from "./Tooltip";
@@ -38,11 +38,11 @@ function EraBanner({ line }: { line?: string }) {
 
 function DayPanel() {
     const snapshot = useGame((state) => state.snapshot);
-    const folded = useLab((state) => state.dayCollapsed);
+    const folded = useSettings((state) => state.dayCollapsed);
     // While the end is on, its panel and the rifts need the room.
     const ending = useGame((state) => !!state.snapshot?.finale.stage);
     const collapsed = folded || ending;
-    const setLab = useLab((state) => state.set);
+    const setLab = useSettings((state) => state.set);
 
     if (!snapshot) {
         return null;

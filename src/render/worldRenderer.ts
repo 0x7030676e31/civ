@@ -4,23 +4,22 @@ import type { TimeMode, WeatherMode } from "../atmosphere/sky";
 import { DISTRICT } from "../chaos/heat";
 import { reachOf } from "../chaos/outbreaks";
 import type { Season } from "../content/palette";
-import { saveGame, type World } from "../settlement/world";
+import { type World } from "../settlement/world";
+import { saveGame } from "../settlement/current";
 import { tileKey, tileOf, type Tile, type TileArea } from "../settlement/tiles";
 import { fluxHeld } from "../settlement/flux";
 import { tileFrom, type Building } from "../settlement/settlement";
-import { CHUNK_PX, type ChunkData } from "../world/chunk";
 import { smooth } from "../world/math";
 import { mountainLift, MAX_LIFT } from "../world/relief";
 import { TILE, type Fields } from "../world/worldgen";
-import type { ChunkRequest, ChunkResponse } from "../worker/chunkWorker";
 import { arrowPixels, OUTWARD } from "./arrow";
 import { BuildTool, type Preview } from "./buildTool";
 import { Camera } from "./camera";
 import { CloudLayer } from "./effects/cloud";
 import { RiftLayer } from "./effects/rifts";
 import { animationFrames } from "./canvasSprites";
-import { ChunkView } from "./chunkView";
-import { RIFT_ONSET } from "./colorize";
+import { ChunkManager, type View } from "./chunkManager";
+
 import {
     detailFor,
     QualityGovernor,
@@ -69,28 +68,15 @@ export interface RenderSettings {
     graphics: GraphicsChoices;
 }
 
-const MAX_CACHED_CHUNKS = 48;
-const MAX_REPAINTS_PER_FRAME = 2;
-const FADE_RATE = 5;
 const CHAOS_RATE = 4;
 /** Half the width of an old place's picture, and how far up it and its marker reach. */
 const SITE_HALF = 23;
 const SITE_HEIGHT = 56;
 /** Tiles beyond sight of any building before the way back is offered. */
 const STRAY_TILES = 30;
-/** How far outside the view a chunk's plants may still reach into it. */
-const OVERHANG = 90;
 const AUTOSAVE_SECONDS = 5;
 /** The longest step the rules are advanced by at once, so that nothing is skipped over at speed. */
 const STEP = 0.05;
-
-/** The part of the world on screen, in world pixels. */
-interface View {
-    left: number;
-    top: number;
-    width: number;
-    height: number;
-}
 
 /** The layers of the picture, from the ground up. */
 function createLayers() {
@@ -162,6 +148,8 @@ function plainSprite() {
 export class WorldRenderer {
     readonly camera = new Camera();
     readonly tool: BuildTool;
+    /** The ground under the view, made in workers. */
+    private ground: ChunkManager;
     /** Rolling figures for the debug readout. */
     stats = { fps: 60, chunks: 0, pending: 0 };
     /** The cursor over the view, if it is there. */
@@ -171,10 +159,6 @@ export class WorldRenderer {
     private layers: Layers | null = null;
     private pools: { flat: SpritePool; cast: SpritePool; air: SpritePool; signs: SpritePool } | null = null;
     private movers: Sprite[] = [];
-    private chunks = new Map<string, ChunkView>();
-    private pending = new Set<string>();
-    private workers: Worker[];
-    private nextWorker = 0;
     private animationFrame = 0;
     private frame = 0;
     private lastTime = performance.now();
@@ -183,7 +167,6 @@ export class WorldRenderer {
     private chaos: number;
     private unsubscribe = () => {};
     private unsaved = 0;
-    private paintBuffer = new Uint8ClampedArray(CHUNK_PX * CHUNK_PX * 4);
     private fields = {} as Fields;
     private governor = new QualityGovernor();
     private detail: Detail = detailFor(2, "high");
@@ -201,22 +184,11 @@ export class WorldRenderer {
     ) {
         this.chaos = this.chaosTarget(settings, world);
         this.tool = new BuildTool(() => this.world);
-
-        const workerCount = Math.min(6, Math.max(1, (navigator.hardwareConcurrency ?? 4) - 1));
-
-        this.workers = Array.from({ length: workerCount }, () => {
-            const worker = new Worker(new URL("../worker/chunkWorker.ts", import.meta.url), {
-                type: "module",
-            });
-
-            worker.onmessage = (event: MessageEvent<ChunkResponse>) => this.receive(event.data);
-
-            return worker;
-        });
+        this.ground = new ChunkManager(world, () => this.layers);
 
         this.applySettings();
         this.unsubscribe = world.settlement.subscribe((area, plantsOnly) =>
-            this.invalidate(area, plantsOnly),
+            this.ground.invalidate(area, plantsOnly),
         );
 
         const { view, site } = world;
@@ -254,14 +226,6 @@ export class WorldRenderer {
         this.unsaved = 0;
 
         return saveGame(this.world);
-    }
-
-    private clearChunks() {
-        for (const chunk of this.chunks.values()) {
-            chunk.destroy();
-        }
-
-        this.chunks.clear();
     }
 
     update(patch: Partial<RenderSettings>) {
@@ -587,11 +551,7 @@ export class WorldRenderer {
         this.world.view = this.camera.destination;
         this.unsubscribe();
 
-        for (const worker of this.workers) {
-            worker.terminate();
-        }
-
-        this.clearChunks();
+        this.ground.destroy();
 
         if (this.layers && this.app) {
             this.app.stage.removeChildren();
@@ -613,20 +573,10 @@ export class WorldRenderer {
         const worldX = x + (viewX - this.host.clientWidth / 2) / zoom;
         const worldY = y + (viewY - this.host.clientHeight / 2) / zoom;
 
-        const raised = tileOf(worldX, worldY + this.liftAt(worldX, worldY));
+        const raised = tileOf(worldX, worldY + this.ground.liftAt(worldX, worldY));
 
         // Under cloud nothing is seen to rise, so the pointer takes the ground as level.
         return this.world.fog.knows(raised.tx, raised.ty) ? raised : tileOf(worldX, worldY);
-    }
-
-    private liftAt(x: number, y: number): number {
-        const column = Math.floor(x);
-        const row = Math.floor(y);
-        const cx = Math.floor(column / CHUNK_PX);
-        const cy = Math.floor(row / CHUNK_PX);
-        const chunk = this.chunks.get(`${cx},${cy}`);
-
-        return chunk ? chunk.data.lift[(row - cy * CHUNK_PX) * CHUNK_PX + column - cx * CHUNK_PX]! : 0;
     }
 
     /** How high the ground stands under a sprite, remembered for each small patch of ground. */
@@ -649,197 +599,6 @@ export class WorldRenderer {
         }
 
         return lift;
-    }
-
-    // ───────────── chunks ─────────────
-
-    private request(cx: number, cy: number) {
-        const { seed, season } = this.world;
-        const key = `${cx},${cy},${season}`;
-
-        // Keep the queue short, so that chunks near the camera are never stuck behind old requests.
-        if (this.pending.has(key) || this.pending.size >= this.workers.length * 2) {
-            return;
-        }
-
-        this.pending.add(key);
-
-        const message: ChunkRequest = { seed, cx, cy, season, clearings: this.world.terrain.clearings };
-
-        this.workers[this.nextWorker++ % this.workers.length]!.postMessage(message);
-    }
-
-    private receive({ seed, chunk }: { seed: string; chunk: ChunkData }) {
-        this.pending.delete(`${chunk.cx},${chunk.cy},${chunk.season}`);
-
-        if (seed !== this.world.seed || !this.layers) {
-            return;
-        }
-
-        const key = `${chunk.cx},${chunk.cy}`;
-        const { standing, shadows, water, ground } = this.layers;
-        const view = new ChunkView(chunk, standing, shadows, water);
-        const old = this.chunks.get(key) ?? null;
-
-        // A chunk being replaced stays underneath while the new one fades in.
-        old?.previous?.destroy();
-
-        if (old) {
-            old.previous = null;
-        }
-
-        view.previous = old;
-        view.fade = old ? 0 : 0.3;
-        view.lastSeen = this.frame;
-        view.visible = false;
-        ground.addChild(view.ground);
-
-        if (view.rifts) {
-            this.layers.rifts.container.addChild(view.rifts);
-        }
-
-        this.chunks.set(key, view);
-    }
-
-    /** Marks every chunk that shows part of a changed area of the grid. */
-    private invalidate({ tx, ty, width, height }: TileArea, plantsOnly: boolean) {
-        const margin = 3 * TILE;
-        const first = {
-            x: Math.floor((tx * TILE - margin) / CHUNK_PX),
-            y: Math.floor((ty * TILE - margin - MAX_LIFT) / CHUNK_PX),
-        };
-        const last = {
-            x: Math.floor(((tx + width) * TILE + margin) / CHUNK_PX),
-            y: Math.floor(((ty + height) * TILE + margin) / CHUNK_PX),
-        };
-
-        for (let cy = first.y; cy <= last.y; cy++) {
-            for (let cx = first.x; cx <= last.x; cx++) {
-                const chunk = this.chunks.get(`${cx},${cy}`);
-
-                if (!chunk) {
-                    continue;
-                }
-
-                if (plantsOnly) {
-                    chunk.plantsStale = true;
-                } else {
-                    chunk.stale = true;
-                }
-            }
-        }
-    }
-
-    private updateChunks(view: View) {
-        const { season } = this.world;
-        const first = {
-            x: Math.floor((view.left - OVERHANG) / CHUNK_PX),
-            y: Math.floor((view.top - OVERHANG) / CHUNK_PX),
-        };
-        const last = {
-            x: Math.floor((view.left + view.width + OVERHANG) / CHUNK_PX),
-            y: Math.floor((view.top + view.height + OVERHANG) / CHUNK_PX),
-        };
-        const paintKey = this.chaos < RIFT_ONSET ? "calm" : `rift-${Math.round(this.chaos * 20)}`;
-        const wanted: { cx: number; cy: number; distance: number }[] = [];
-        const sky = this.world.sky;
-        const { lean, length } = sky.shadow;
-
-        let repaints = 0;
-
-        for (let cy = first.y - 1; cy <= last.y + 1; cy++) {
-            for (let cx = first.x - 1; cx <= last.x + 1; cx++) {
-                const chunk = this.chunks.get(`${cx},${cy}`);
-
-                if (!chunk || chunk.data.season !== season) {
-                    const distance = Math.hypot(
-                        (cx + 0.5) * CHUNK_PX - this.camera.x,
-                        (cy + 0.5) * CHUNK_PX - this.camera.y,
-                    );
-
-                    wanted.push({ cx, cy, distance });
-                }
-
-                if (chunk) {
-                    chunk.lastSeen = this.frame;
-                }
-            }
-        }
-
-        for (const chunk of this.chunks.values()) {
-            const { cx, cy } = chunk.data;
-            const shown = cx >= first.x && cx <= last.x && cy >= first.y && cy <= last.y;
-
-            if (shown) {
-                // Edits show at once; first paints and chaos repaints are spread over several frames.
-                const edited = chunk.stale && chunk.paintedKey !== "";
-
-                if (edited || (chunk.paintedKey !== paintKey && repaints < MAX_REPAINTS_PER_FRAME)) {
-                    chunk.paint(this.world.settlement, this.chaos, this.paintBuffer, paintKey);
-                    repaints++;
-                }
-            }
-
-            if (shown && chunk.plantsStale && !chunk.stale) {
-                chunk.refreshPlants(this.world.settlement);
-            }
-
-            const ready = shown && chunk.paintedKey !== "";
-
-            chunk.visible = ready;
-
-            if (chunk.previous) {
-                chunk.previous.visible = shown;
-            }
-
-            if (!ready) {
-                continue;
-            }
-
-            if (chunk.fade < 1) {
-                chunk.fade = smooth(chunk.fade, 1, FADE_RATE, this.delta);
-
-                if (chunk.fade > 0.99) {
-                    chunk.fade = 1;
-                    chunk.previous?.destroy();
-                    chunk.previous = null;
-                }
-
-                chunk.opacity = chunk.fade;
-            }
-
-            chunk.animate({
-                detail: this.detail,
-                time: this.time,
-                count: this.frame,
-                swayPhase: sky.swayPhase,
-                wind: sky.now.wind,
-                lean: lean * 0.9,
-                length,
-                light: sky.sunlight * (1 - sky.now.rain) * (1 - sky.now.cloud * 0.5),
-                left: view.left - 40,
-                right: view.left + view.width + 40,
-                top: view.top - 20,
-                bottom: view.top + view.height + OVERHANG + 40,
-            });
-        }
-
-        this.layers!.standing.cull(view.top - 20, view.top + view.height + MAX_LIFT + 60);
-        wanted.sort((a, b) => a.distance - b.distance).forEach(({ cx, cy }) => this.request(cx, cy));
-        this.evictChunks();
-    }
-
-    private evictChunks() {
-        if (this.chunks.size <= MAX_CACHED_CHUNKS) {
-            return;
-        }
-
-        const oldest = [...this.chunks.entries()].sort((a, b) => a[1].lastSeen - b[1].lastSeen);
-
-        for (const [key, chunk] of oldest.slice(0, this.chunks.size - MAX_CACHED_CHUNKS)) {
-            chunk.destroy();
-            this.chunks.delete(key);
-        }
     }
 
     // ───────────── sprites ─────────────
@@ -884,7 +643,12 @@ export class WorldRenderer {
             roads: kind === "build" || kind === "road" || kind === "foundation",
             lit: [this.settings.building, this.pointed],
         });
+
+        // Nothing is drawn where there is no ground yet, or it would float on the bare background.
+        const grounded = (item: Drawable) => this.ground.hasGround(item.x, item.footY);
+
         const onScreen = (item: Drawable) =>
+            grounded(item) &&
             item.x > view.left - 80 &&
             item.x < view.left + view.width + 80 &&
             item.footY > view.top - 40 &&
@@ -1409,7 +1173,15 @@ export class WorldRenderer {
         layers.world.position.set(Math.round(-view.left * zoom), Math.round(-view.top * zoom));
         layers.world.scale.set(zoom);
         layers.screen.filterArea = app.screen;
-        this.updateChunks(view);
+        this.ground.update(view, {
+            cameraX: this.camera.x,
+            cameraY: this.camera.y,
+            chaos: this.chaos,
+            delta: this.delta,
+            time: this.time,
+            count: this.frame,
+            detail: this.detail,
+        });
         this.drawScene(view);
         layers.cloud.update(this.world.fog, view, this.time);
         layers.rifts.update(this.chaos, this.delta);
@@ -1453,7 +1225,7 @@ export class WorldRenderer {
         layers.vignette.alpha = 0.28 + chaos * 0.2;
         app.render();
 
-        this.stats.chunks = this.chunks.size;
-        this.stats.pending = this.pending.size;
+        this.stats.chunks = this.ground.size;
+        this.stats.pending = this.ground.waiting;
     }
 }

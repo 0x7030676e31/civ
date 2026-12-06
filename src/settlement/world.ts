@@ -1,9 +1,7 @@
-import type { Growth } from "../game/greatBeasts";
-import { readJson, writeJson } from "../core/storage";
 import { DAY_SECONDS, Sky } from "../atmosphere/sky";
-import { Chaos, type ChaosData } from "../chaos/chaos";
-import { SKILL, within } from "../chaos/outbreaks";
-import { Finale, type FinaleData } from "../chaos/finale";
+import { Chaos } from "../chaos/chaos";
+import { SKILL } from "../chaos/outbreaks";
+import { Finale } from "../chaos/finale";
 import { createRng, type Rng } from "../core/rng";
 import { isTree } from "../world/vegetation";
 import { getSpriteDef } from "../render/sprites";
@@ -22,8 +20,9 @@ import {
     type Haul,
     type Site as Place,
 } from "./sites";
-import type { Errand } from "./travel";
-import { dayNumber, FIRST_HOUR, GRACE_DAYS, inGrace, seasonAt } from "../game/calendar";
+
+import { dayNumber, FIRST_HOUR, inGrace, seasonAt } from "../game/calendar";
+import { APPETITE, GRACE_DAYS, NEWCOMERS } from "../balance/village";
 import { JOB_ERA, JOB_NAMES, type Job } from "../game/jobs";
 import {
     emptyStock,
@@ -33,7 +32,6 @@ import {
     FOODS,
     ROADS,
     rulesFor,
-    SCENERY,
     surfaceOf,
     type Cost,
     type Resource,
@@ -43,14 +41,13 @@ import {
 import { WorldGen } from "../world/worldgen";
 import { CROP_KINDS, CROPS, suitability, type CropKind, type CropKnowledge } from "../game/crops";
 import { buildReach, gapBetween } from "../game/reach";
-import { HEALING_DAYS, ROT, UPKEEP, WINTER } from "../game/hardship";
+import { HEALING_DAYS } from "../balance/hardship";
 import { findPatch } from "./seeds";
 import {
     CAMP_PILE,
     GRANARY_GOODS,
     GRANARY_ROOM,
     MOST_SLOTS,
-    spoilRate,
     STORABLE,
     STORE_LEVELS,
     storeLevel,
@@ -58,19 +55,13 @@ import {
 } from "../game/storage";
 import { CALM, conditionsOf, type Conditions } from "./conditions";
 import { spawnFish, type Fish } from "./fish";
-import { NAMES, Villager, type Load } from "./people";
+import { NAMES, Villager } from "./people";
 import { searchOutward } from "./search";
-import {
-    boostOf,
-    placementOf,
-    Settlement,
-    type Building,
-    type Facing4,
-    type SettlementData,
-    type Site,
-} from "./settlement";
+import { boostOf, Settlement, type Building, type Facing4, type Site } from "./settlement";
 import { TerrainMap } from "./terrainMap";
 import { tileKey, type Tile, type TileArea } from "./tiles";
+import { note, seenIn } from "../game/codex";
+import { eat, growCrops, hazards, spoil, upkeepOf, wear } from "./daily";
 import { addHome, findSite, foundVillage, siteClearing } from "./village";
 import {
     LANDS,
@@ -84,7 +75,8 @@ import {
     type Start,
 } from "../game/chronicle";
 import { Beasts } from "./beasts";
-import { Wildlife, type BeastData, type Creature, type Remains, type Surroundings } from "./wildlife";
+import type { Message, Requirement, Shore, WorldData } from "./data";
+import { Wildlife, type Creature, type Surroundings } from "./wildlife";
 import { razeWork } from "./work";
 
 const WATERS = ["lake", "shallows", "ocean", "deepOcean"];
@@ -94,13 +86,6 @@ const START_SIGHT = 30;
 const BUILDING_SIGHT = 14;
 const PERSON_SIGHT = 8;
 const SCOUT_SIGHT = 13;
-
-/** The most who arrive at once, and the hour of the second arrival of the day. */
-const NEWCOMERS = 2;
-const MIDDAY = 13;
-
-/** Food each person eats in a day. */
-export const APPETITE = 4;
 
 /** How far around the camp the land is looked over, and how many tiles in one step. */
 const SURVEY_RADIUS = 40;
@@ -119,65 +104,6 @@ const FOUNDERS: Job[] = [
     "builder",
     "stonecutter",
 ];
-
-export interface Shore {
-    land: Tile;
-    water: Tile;
-}
-
-export interface Requirement {
-    label: string;
-    have: number;
-    need: number;
-}
-
-export interface Message {
-    id: number;
-    text: string;
-    tone: "good" | "bad" | "plain";
-    /** Seconds since the founding. */
-    at: number;
-    /** The outbreak it tells of, which clicking it shows. */
-    outbreak?: number;
-}
-
-export interface VillagerData {
-    id: number;
-    name: string;
-    job: Job;
-    x: number;
-    y: number;
-    phase: number;
-    load: Load | null;
-    errand?: Errand | null;
-}
-
-export interface WorldData {
-    seed: string;
-    elapsed: number;
-    stock: Stock;
-    hunger: number;
-    settlement: SettlementData;
-    villagers: VillagerData[];
-    view: { x: number; y: number; zoom: number } | null;
-    chaos?: ChaosData;
-    era?: number;
-    beasts?: BeastData[];
-    beastDue?: number;
-    growths?: Growth[];
-    remains?: Remains[];
-    crops?: Record<CropKind, CropKnowledge>;
-    discovered?: DiscoveryId[];
-    artifacts?: number;
-    fog?: string[];
-    looted?: string[];
-    razedSites?: string[];
-    clearingSites?: [string, number][];
-    patches?: Partial<Record<CropKind, Tile>>;
-    beastSeen?: boolean;
-    finale?: FinaleData;
-    start?: Start;
-}
 
 /**
  * One generated world, the settlement in it and everything living there: the whole
@@ -242,13 +168,20 @@ export class World {
     private nextMessage = 1;
     private noticed = new Set<string>();
     private tick = 0;
-    private wasNight = false;
-    private wasMorning = true;
-    /** Days spent without firewood since the last frostbite. */
-    private chilled = 0;
-    private wasHungry = false;
-    private toldHunger = -DAY_SECONDS;
-    private toldSpoil = -DAY_SECONDS;
+    /** What the daily routines remember from one moment to the next. */
+    readonly daily = {
+        wasNight: false,
+        wasMorning: true,
+        /** Days spent without firewood since the last frostbite. */
+        chilled: 0,
+        wasHungry: false,
+        toldHunger: -DAY_SECONDS,
+        toldSpoil: -DAY_SECONDS,
+    };
+
+    /** Whether what is seen here is written into the Codex: not for pictures made only to look at. */
+    records = true;
+    private codexTimer = 0;
 
     /** What this run began with, from the Chronicle. */
     readonly start: Start;
@@ -448,6 +381,11 @@ export class World {
             growths: this.beasts.growths,
             remains: this.wildlife.remains,
         });
+    }
+
+    /** Wood every standing building asks for in repairs of a morning. */
+    get upkeep(): number {
+        return upkeepOf(this);
     }
 
     get season(): Season {
@@ -1336,72 +1274,6 @@ export class World {
         this.log(`${CROPS[kind].name} can now be sown. Click a field.`, "good");
     }
 
-    /** Whatever has no room lies outside and is slowly lost. */
-    private spoil(delta: number) {
-        if (inGrace(this.elapsed)) {
-            return;
-        }
-
-        const granaries = this.settlement.strength("granary", 3);
-
-        for (const resource of FOODS) {
-            const keeping =
-                (this.has("smoking") ? 0.5 : 1) *
-                (1 - granaries * 0.15) *
-                (this.boon("granary") ? PERKS.granaryRot : 1);
-
-            this.stock[resource] *= 1 - (ROT * keeping * delta) / DAY_SECONDS;
-        }
-
-        for (const resource of STORABLE) {
-            const over = this.stock[resource] - this.capacity(resource);
-
-            if (over <= 0) {
-                continue;
-            }
-
-            const smoked = this.has("smoking") && FOODS.includes(resource) ? 0.5 : 1;
-
-            this.stock[resource] -= over * Math.min(1, (spoilRate(resource) * smoked * delta) / DAY_SECONDS);
-
-            if (over > 25 && this.elapsed - this.toldSpoil > DAY_SECONDS) {
-                this.toldSpoil = this.elapsed;
-                this.log(`There is no room for the ${resource}: it is spoiling outside.`, "bad");
-            }
-        }
-    }
-
-    /** Street items with no path beside them fall into disrepair and in the end fall down. */
-    private wear(delta: number) {
-        for (const building of [...this.settlement.buildings.values()]) {
-            if (placementOf(building.type) !== "street" || building.site) {
-                continue;
-            }
-
-            if (this.settlement.hasPathBy(building.tx, building.ty)) {
-                building.decay = undefined;
-                continue;
-            }
-
-            const name = getSpriteDef(building.type).name;
-
-            if (building.decay === undefined) {
-                this.log(`The ${name} has lost its path and is falling into disrepair.`, "bad");
-            }
-
-            building.decay = (building.decay ?? 0) + delta / (DAY_SECONDS * 2);
-
-            if (building.decay >= 1) {
-                const { cost } = rulesFor(building.type);
-
-                this.stock.wood += Math.floor(cost.wood / 2);
-                this.stock.stone += Math.floor(cost.stone / 2);
-                this.settlement.demolish(building.tx, building.ty);
-                this.log(`The ${name} has collapsed for want of a path.`, "bad");
-            }
-        }
-    }
-
     /**
      * Orders what is on a tile to be taken away. Things not yet begun are simply
      * called off; anything standing waits for builders to take it down.
@@ -1615,7 +1487,7 @@ export class World {
      * Word of a good place spreads: with beds and food to spare, newcomers turn up of a
      * morning and again at midday, a couple at a time.
      */
-    private welcome() {
+    welcome() {
         const beds = [...this.settlement.buildings.values()].reduce(
             (sum, building) => sum + this.settlement.bedsIn(building),
             0,
@@ -1748,7 +1620,7 @@ export class World {
         }
     }
 
-    private remove(villager: Villager, news: string) {
+    remove(villager: Villager, news: string) {
         villager.drop();
         this.villagers = this.villagers.filter((entry) => entry !== villager);
         this.log(news, "bad");
@@ -1837,13 +1709,22 @@ export class World {
         this.chaos.update(this, delta);
         this.finale.update(this, delta);
         updateFlux(this, delta);
-        this.eat(delta);
-        this.growCrops(delta);
-        this.hazards(delta);
-        this.spoil(delta);
-        this.wear(delta);
+        eat(this, delta);
+        growCrops(this, delta);
+        hazards(this, delta);
+        spoil(this, delta);
+        wear(this, delta);
 
         this.tick += delta;
+        this.codexTimer += delta;
+
+        if (this.codexTimer > 5) {
+            this.codexTimer = 0;
+
+            if (this.records) {
+                note(seenIn(this));
+            }
+        }
 
         if (this.tick > 2) {
             this.tick = 0;
@@ -1889,269 +1770,4 @@ export class World {
             }
         }
     }
-
-    /** Winter burns wood, and without it the cold gets at people. */
-    private warm(delta: number) {
-        const burned =
-            (this.villagers.length *
-                WINTER.firewood *
-                (this.boon("wintering") ? PERKS.winterFirewood : 1) *
-                delta) /
-            DAY_SECONDS;
-
-        if (this.stock.wood >= burned) {
-            this.stock.wood -= burned;
-            this.chilled = 0;
-
-            return;
-        }
-
-        this.stock.wood = 0;
-        this.chilled += delta / DAY_SECONDS;
-
-        if (this.chilled >= WINTER.bite && this.villagers.length) {
-            this.chilled = 0;
-            this.injure(this.rng.pick(this.villagers), "was bitten by the cold");
-        }
-    }
-
-    /** Wood every standing building asks for in repairs of a morning. */
-    get upkeep(): number {
-        const standing = [...this.settlement.buildings.values()].filter(
-            (building) => !building.site && building.type !== "campfire" && !SCENERY.includes(building.type),
-        );
-
-        return Math.ceil(standing.length * UPKEEP.wood);
-    }
-
-    /** Takes the morning's repairs out of the stores. What cannot be mended stops working. */
-    private repair() {
-        const wanted = this.upkeep;
-
-        if (this.stock.wood >= wanted) {
-            this.stock.wood -= wanted;
-
-            return;
-        }
-
-        let idle = Math.ceil((wanted - this.stock.wood) / UPKEEP.idles);
-
-        this.stock.wood = 0;
-
-        const worn = [...this.settlement.buildings.values()].filter(
-            (building) =>
-                !building.site &&
-                !building.stilled &&
-                building.type !== "campfire" &&
-                !SCENERY.includes(building.type),
-        );
-        const names: string[] = [];
-
-        while (idle-- > 0 && worn.length) {
-            const [building] = worn.splice(this.rng.int(0, worn.length - 1), 1);
-
-            building!.stilled = { until: this.elapsed + DAY_SECONDS, by: "wear" };
-            names.push(getSpriteDef(building!.type).name.toLowerCase());
-        }
-
-        if (names.length) {
-            this.chaos.stir(names.length);
-            this.log(`There was no wood for repairs. Out of use today: ${names.join(", ")}.`, "bad");
-        }
-    }
-
-    private eat(delta: number) {
-        if (this.season === "winter" && !inGrace(this.elapsed)) {
-            this.warm(delta);
-        }
-
-        const needed = (this.appetite * delta) / DAY_SECONDS;
-        const wanted = needed - this.loseFood(needed);
-
-        const days = delta / DAY_SECONDS;
-
-        this.hunger =
-            wanted > needed * 0.01
-                ? this.hunger + days * (wanted / needed)
-                : Math.max(0, this.hunger - days * 2);
-
-        const hungry = this.hunger > 0.08;
-
-        // Said once a day at most, however often the stores run dry and fill again.
-        if (hungry && !this.wasHungry && this.elapsed - this.toldHunger > DAY_SECONDS) {
-            this.toldHunger = this.elapsed;
-            this.log(
-                inGrace(this.elapsed)
-                    ? "The food has run out. Nobody leaves yet, but act soon."
-                    : "The food has run out!",
-                "bad",
-            );
-        }
-
-        this.wasHungry = hungry;
-
-        if (inGrace(this.elapsed)) {
-            // Hunger is never banked up against the day the grace ends.
-            this.hunger = Math.min(this.hunger, 0.5);
-
-            return;
-        }
-
-        if (this.hunger > 1 && this.villagers.length) {
-            const leaver =
-                this.villagers.find((villager) => villager.job === "idle") ?? this.rng.pick(this.villagers);
-
-            this.hunger -= 0.5;
-            this.remove(leaver, `${leaver.name} has left: there was nothing to eat.`);
-        }
-    }
-
-    private growCrops(delta: number) {
-        // Nothing grows while the land is turned.
-        if (this.finale.trial === "turning") {
-            return;
-        }
-
-        const rate = { spring: 0.5, summer: 0.65, autumn: 0.4, winter: 0 }[this.season];
-        const rained = this.sky.now.rain > 0.3 ? 1.5 : 1;
-        const battered = this.conditions.storm && !inGrace(this.elapsed) ? 0.4 : 0;
-        const choked = this.conditions.ash ? 0.5 : 1;
-        const blighted = this.chaos.outbreaks.active.filter((entry) => entry.kind === "blight");
-        const frozen = this.chaos.outbreaks.active.filter((entry) => entry.kind === "timepocket");
-        const hastened = this.chaos.outbreaks.anchored.filter((entry) => entry.kind === "timepocket");
-
-        for (const plot of this.settlement.finished("crop-plot")) {
-            const { crop } = plot;
-
-            if (!crop || crop.loads > 0) {
-                continue;
-            }
-
-            const kind = CROPS[crop.kind ?? "wheat"];
-            const seasonal = this.season === "winter" ? kind.hardiness * 0.5 : rate;
-            const rotting = blighted.some((entry) => within(entry, plot.tx + 1, plot.ty));
-            const watered = this.has("irrigation") ? 1.25 : 1;
-            const chilled = frozen.some((entry) => within(entry, plot.tx + 1, plot.ty));
-            // Time runs on inside an anchored pocket, whatever the season outside.
-            const warmth = hastened.some((entry) => within(entry, plot.tx + 1, plot.ty))
-                ? Math.max(seasonal, 0.5) * 3
-                : seasonal;
-            const growth = rotting
-                ? -0.4
-                : battered
-                  ? -battered
-                  : chilled
-                    ? -0.3
-                    : warmth * kind.pace * rained * choked * watered * boostOf(plot);
-
-            crop.growth = Math.max(0, crop.growth + (growth * delta) / DAY_SECONDS);
-
-            if (crop.growth >= 1) {
-                crop.growth = 0;
-                crop.loads = crop.second ? 5 : 4;
-            }
-        }
-    }
-
-    /** Troubles that only begin once the grace period is over. */
-    private hazards(delta: number) {
-        const nightfall = this.conditions.night && !this.wasNight;
-        const morning = !this.conditions.night && this.wasNight;
-
-        this.wasNight = this.conditions.night;
-
-        const early = this.sky.hour < MIDDAY;
-        const midday = this.wasMorning && !early;
-
-        this.wasMorning = early;
-
-        if (morning || midday) {
-            this.welcome();
-        }
-
-        if (inGrace(this.elapsed)) {
-            return;
-        }
-
-        if (morning && !this.finale.begun) {
-            this.repair();
-        }
-
-        if (
-            !this.finale.begun &&
-            this.conditions.storm &&
-            this.settlement.roads.size &&
-            this.rng.chance(delta / 100)
-        ) {
-            const roads = [...this.settlement.roads];
-            const [key, tier] = roads[this.rng.int(0, roads.length - 1)]!;
-            // Gravel holds out half the time, stone always.
-            const holds = tier === 3 || (tier === 2 && this.rng.chance(0.5));
-
-            if (!holds && this.settlement.washOut(key)) {
-                this.log("The storm washed out a stretch of road.", "bad");
-            }
-        }
-
-        if (
-            nightfall &&
-            this.creatures.some((creature) => creature.species === "wolf" && !creature.deadUntil)
-        ) {
-            const lanterns = this.settlement.strength("lantern");
-
-            if (
-                this.rng.chance(
-                    this.chaos.level / 130 / (1 + lanterns * 0.25 + this.jobCount("warden") * 0.5),
-                ) &&
-                foodIn(this.stock) > 1
-            ) {
-                this.loseFood(8);
-
-                this.log("Wolves raided the stores in the night. Lanterns keep them wary.", "bad");
-            }
-        }
-    }
-}
-
-const SAVE_KEY = "civ.save.v1";
-
-/** Browser storage may be missing or refuse to be used. */
-export function loadGame(): WorldData | null {
-    return readJson<WorldData | null>(SAVE_KEY, null);
-}
-
-export function saveGame(world: World): boolean {
-    if (world.gen.flat) {
-        return false;
-    }
-
-    return writeJson(SAVE_KEY, world.save());
-}
-
-let current: World | null = null;
-
-/** The world being played: the one in memory, else the saved one, else a new one. */
-export function currentWorld(): World {
-    if (!current) {
-        const saved = loadGame();
-
-        current = saved ? new World(saved.seed, saved) : new World("civ");
-    }
-
-    return current;
-}
-
-/** Takes up a saved game in place of the running one. */
-export function loadWorld(data: WorldData): World {
-    current = new World(data.seed, data);
-    saveGame(current);
-
-    return current;
-}
-
-export function newGame(seed: string, start?: Start): World {
-    current = new World(seed, undefined, start);
-    saveGame(current);
-
-    return current;
 }

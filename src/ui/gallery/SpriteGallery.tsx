@@ -8,8 +8,8 @@ import { ROLES } from "../../render/art/citizens";
 import { paintPlant, type PlantKind } from "../../render/art/vegetation";
 import { SpriteCanvas } from "../SpriteCanvas";
 import { CSS_NAMES } from "../theme";
-import { playSfx } from "./audioBridge";
-import { useLab } from "./labStore";
+import { playSfx } from "../audioBridge";
+import { useSettings } from "../settingsStore";
 
 const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
 
@@ -120,7 +120,7 @@ function Wildlife() {
 }
 
 function Nature() {
-    const season = useLab((state) => (state.season === "auto" ? "summer" : state.season));
+    const season = useSettings((state) => (state.season === "auto" ? "summer" : state.season));
     const [page, setPage] = useState(0);
 
     const rows = useMemo(
@@ -229,7 +229,7 @@ function Reference() {
 
 export function SpriteGallery() {
     return (
-        <div className="lab-page">
+        <div className="gallery-page">
             <Buildings />
             <Citizens />
             <Wildlife />

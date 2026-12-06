@@ -1,17 +1,10 @@
 import { BREEDS } from "./greatBeasts";
 import { Beasts } from "../settlement/beasts";
 import { ACTIONS, type ChaosAction } from "../chaos/chaos";
-import {
-    CLIMES,
-    DEEDS,
-    menaceOf,
-    STAGES,
-    TRIALS,
-    type Deed,
-    type StageId,
-    type TrialId,
-} from "../chaos/finale";
-import { CALL_WORTH, type Outcome } from "./score";
+import { CLIMES, DEEDS, menaceOf, TRIALS, type Deed, type StageId, type TrialId } from "../chaos/finale";
+import { STAGES } from "../balance/finale";
+import { CALL_WORTH } from "../balance/score";
+import type { Outcome } from "./score";
 import { DAY_SECONDS } from "../atmosphere/sky";
 import { OUTBREAKS, whereabouts } from "../chaos/outbreaks";
 import { fluxRoom, warded } from "../settlement/flux";
@@ -19,7 +12,8 @@ import { SALVAGE, SITES } from "../settlement/sites";
 import { DISCOVERIES, type DiscoveryId } from "./research";
 import type { Force } from "../chaos/pressure";
 import { homes } from "../settlement/work";
-import type { Message, Requirement, World } from "../settlement/world";
+import type { Message, Requirement } from "../settlement/data";
+import type { World } from "../settlement/world";
 import { JOBS, type Job } from "./jobs";
 import { foodIn, RESOURCES, type Cost, type Stock } from "./resources";
 import { buildingInfo, goodsOf, type BuildingInfo, type Good } from "./buildingInfo";

@@ -1,7 +1,7 @@
 import { ANCHOR_COST, ANCHOR_UPKEEP } from "../../game/flux";
 import type { World } from "../../settlement/world";
 import { SpriteCanvas } from "../SpriteCanvas";
-import { playSfx } from "../lab/audioBridge";
+import { playSfx } from "../audioBridge";
 import { useGame, FROZEN } from "./gameStore";
 import { Tip, TipText } from "./Tooltip";
 

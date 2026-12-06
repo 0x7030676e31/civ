@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { CALL_FROM } from "../../chaos/finale";
+import { CALL_FROM } from "../../balance/finale";
 import type { Force } from "../../chaos/pressure";
 import type { World } from "../../settlement/world";
-import { playSfx } from "../lab/audioBridge";
+import { playSfx } from "../audioBridge";
 import { inspect, useGame } from "./gameStore";
 import { Tip, TipText } from "./Tooltip";
 

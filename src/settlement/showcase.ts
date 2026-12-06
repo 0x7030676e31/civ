@@ -24,6 +24,18 @@ export interface Label {
     y: number;
     text: string;
     heading?: boolean;
+    /** The Codex entry it names, if it names one. */
+    key?: string;
+}
+
+/** A patch of the gallery that is blacked out until its Codex entry has been found. */
+export interface Cover {
+    key: string;
+    /** In world pixels. */
+    x: number;
+    y: number;
+    width: number;
+    height: number;
 }
 
 export interface Section {
@@ -38,6 +50,7 @@ export interface Showcase {
     world: World;
     sections: Section[];
     labels: Label[];
+    covers: Cover[];
 }
 
 /** One thing on show: what to build, and what to make of it once built. */
@@ -306,19 +319,31 @@ function place(settlement: Settlement, exhibit: Exhibit, area: TileArea) {
 }
 
 /** Short stretches of every road and floor, and of work ordered but not done. */
-function surfaces(settlement: Settlement, top: number, labels: Label[]): number {
+function surfaces(settlement: Settlement, top: number, labels: Label[], covers: Cover[]): number {
     const strip = (column: number, row: number): Tile[] =>
         [0, 1, 2, 3].flatMap((dx) => [0, 1].map((dy) => ({ tx: column * 7 + dx, ty: top + row * 5 + dy })));
-    const name = (column: number, row: number, text: string) =>
-        labels.push({ x: (column * 7 + 2) * TILE, y: (top + row * 5 + 2.4) * TILE, text });
+
+    const name = (column: number, row: number, text: string, key?: string) => {
+        labels.push({ x: (column * 7 + 2) * TILE, y: (top + row * 5 + 2.4) * TILE, text, key });
+
+        if (key) {
+            covers.push({
+                key,
+                x: (column * 7 - 0.5) * TILE,
+                y: (top + row * 5 - 0.5) * TILE,
+                width: 5 * TILE,
+                height: 3.7 * TILE,
+            });
+        }
+    };
 
     ROADS.forEach((road, column) => {
         settlement.pave(strip(column, 0), road.tier);
-        name(column, 0, road.name);
+        name(column, 0, road.name, `surface:${road.id}`);
     });
     FLOORS.forEach((floor, column) => {
         settlement.lay(strip(column, 1), floor.tier);
-        name(column, 1, floor.name);
+        name(column, 1, floor.name, `surface:${floor.id}`);
     });
     settlement.plan("road", strip(0, 2), 1);
     name(0, 2, "Road ordered");
@@ -332,13 +357,16 @@ function surfaces(settlement: Settlement, top: number, labels: Label[]): number 
 }
 
 /** Each of the great beasts, and what they leave behind them. */
-function greatBeasts(world: World, top: number, labels: Label[]): number {
+function greatBeasts(world: World, top: number, labels: Label[], covers: Cover[]): number {
     BREED_IDS.forEach((breed, index) => {
         const tx = 5 + (index % 3) * 14;
         const ty = top + 6 + Math.floor(index / 3) * 10;
 
         world.wildlife.summon(BREEDS[breed].species, { tx, ty }, breed);
-        labels.push({ x: (tx + 0.5) * TILE, y: (ty + 2.4) * TILE, text: BREEDS[breed].name });
+        const key = `beast:${breed}`;
+
+        labels.push({ x: (tx + 0.5) * TILE, y: (ty + 2.4) * TILE, text: BREEDS[breed].name, key });
+        covers.push({ key, x: (tx - 5) * TILE, y: (ty - 6) * TILE, width: 11 * TILE, height: 9.6 * TILE });
     });
 
     (
@@ -375,14 +403,20 @@ function greatBeasts(world: World, top: number, labels: Label[]): number {
         const { x, y } = tileCenter(tx, ty);
 
         world.wildlife.remains.push({ species, breed, x, y, flip: false, at: world.elapsed });
-        labels.push({ x: (tx + 0.5) * TILE, y: (ty + 2.4) * TILE, text: `${name}, slain` });
+        const key = breed ? `beast:${breed}` : undefined;
+
+        labels.push({ x: (tx + 0.5) * TILE, y: (ty + 2.4) * TILE, text: `${name}, slain`, key });
+
+        if (key) {
+            covers.push({ key, x: (tx - 4) * TILE, y: (ty - 2) * TILE, width: 9 * TILE, height: 5.6 * TILE });
+        }
     });
 
     return top + 58;
 }
 
 /** Every kind of rift, half grown, and those that can be anchored once held. */
-function rifts(world: World, top: number, labels: Label[]): number {
+function rifts(world: World, top: number, labels: Label[], covers: Cover[]): number {
     const kinds = Object.keys(OUTBREAKS) as OutbreakKind[];
     const shown: [OutbreakKind, boolean][] = [
         ...kinds.map((kind): [OutbreakKind, boolean] => [kind, false]),
@@ -403,6 +437,14 @@ function rifts(world: World, top: number, labels: Label[]): number {
             x: (tx + 0.5) * TILE,
             y: (ty + 5.4) * TILE,
             text: anchored ? `${OUTBREAKS[kind].name}, anchored` : OUTBREAKS[kind].name,
+            key: `rift:${kind}`,
+        });
+        covers.push({
+            key: `rift:${kind}`,
+            x: (tx - 5) * TILE,
+            y: (ty - 5) * TILE,
+            width: 11 * TILE,
+            height: 11 * TILE,
         });
     });
     world.messages = [];
@@ -419,6 +461,7 @@ export function createShowcase(): Showcase {
     const { settlement } = world;
     const sections: Section[] = [];
     const labels: Label[] = [];
+    const covers: Cover[] = [];
     let top = 0;
     let widest = 0;
 
@@ -437,15 +480,36 @@ export function createShowcase(): Showcase {
             const bottom = top + HEADROOM + deepest;
             let left = 0;
 
-            labels.push({ x: -4 * TILE, y: (bottom - 1) * TILE, text: title, heading: true });
+            labels.push({
+                x: -4 * TILE,
+                y: (bottom - 1) * TILE,
+                text: title,
+                heading: true,
+                key: `building:${exhibits[0]!.type}`,
+            });
 
             exhibits.forEach((exhibit, index) => {
+                const { type } = exhibit;
                 const [width, height] = sizes[index]!;
                 const room = Math.max(width, NARROWEST);
                 const tx = left + Math.floor((room - width) / 2);
 
                 place(settlement, exhibit, { tx, ty: bottom - height, width, height });
-                labels.push({ x: (tx + width / 2) * TILE, y: (bottom + 1.4) * TILE, text: exhibit.label });
+                const key = `building:${type}`;
+
+                labels.push({
+                    x: (tx + width / 2) * TILE,
+                    y: (bottom + 1.4) * TILE,
+                    text: exhibit.label,
+                    key,
+                });
+                covers.push({
+                    key,
+                    x: (tx - 1) * TILE,
+                    y: (bottom - height - 5) * TILE,
+                    width: (width + 2) * TILE,
+                    height: (height + 7.6) * TILE,
+                });
                 left += room + GAP;
             });
 
@@ -457,13 +521,13 @@ export function createShowcase(): Showcase {
     }
 
     open("Great beasts");
-    top = greatBeasts(world, top, labels);
+    top = greatBeasts(world, top, labels, covers);
 
     open("Rifts");
-    top = rifts(world, top, labels);
+    top = rifts(world, top, labels, covers);
 
     open("Roads and floors");
-    top = surfaces(settlement, top + 1, labels);
+    top = surfaces(settlement, top + 1, labels, covers);
 
     world.era = 3;
     world.chaos.burning = [...settlement.buildings.values()].filter((building) => building.fire);
@@ -478,5 +542,5 @@ export function createShowcase(): Showcase {
 
     world.view = { x: first.x, y: first.y, zoom: 2 };
 
-    return { world, sections, labels };
+    return { world, sections, labels, covers };
 }

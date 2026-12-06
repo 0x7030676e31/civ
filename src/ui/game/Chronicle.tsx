@@ -15,7 +15,7 @@ import {
     type Ledger,
     type Start,
 } from "../../game/chronicle";
-import { playSfx } from "../lab/audioBridge";
+import { playSfx } from "../audioBridge";
 import { gameStore, useGame } from "./gameStore";
 import { Scrim } from "./Modal";
 

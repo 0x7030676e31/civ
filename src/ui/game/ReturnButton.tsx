@@ -1,4 +1,4 @@
-import { playSfx } from "../lab/audioBridge";
+import { playSfx } from "../audioBridge";
 import { useGame } from "./gameStore";
 
 /** Offered once the view has strayed out of sight of anything the player has built. */

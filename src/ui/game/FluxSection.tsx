@@ -2,7 +2,7 @@ import type { FluxInfo } from "../../game/buildingInfo";
 import { CALM_COST, INFUSE_COST, INFUSE_UPKEEP } from "../../game/flux";
 import { calm, infuse, starve } from "../../settlement/flux";
 import type { World } from "../../settlement/world";
-import { playSfx } from "../lab/audioBridge";
+import { playSfx } from "../audioBridge";
 import { Tip, TipText } from "./Tooltip";
 
 const sound = (done: boolean) => playSfx(done ? "ui-click" : "ui-error");

@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { DAY_SECONDS } from "../src/atmosphere/sky";
-import { CALL_FROM, climeOf, DEEDS, menaceOf, SHIELD, STAGES } from "../src/chaos/finale";
-import { GRACE_DAYS } from "../src/game/calendar";
-import { loadWorld, World } from "../src/settlement/world";
+import { climeOf, DEEDS, menaceOf } from "../src/chaos/finale";
+import { CALL_FROM, SHIELD, STAGES } from "../src/balance/finale";
+import { GRACE_DAYS } from "../src/balance/village";
+import { repair } from "../src/settlement/daily";
+import { World } from "../src/settlement/world";
+import { loadWorld } from "../src/settlement/current";
 
 const run = (world: World, seconds: number) => {
     for (let passed = 0; passed < seconds && !world.finale.over; passed += 0.25) {
@@ -185,7 +188,7 @@ describe("hardship", () => {
 
         world.elapsed = DAY_SECONDS * 6;
         world.stock.wood = 0;
-        (world as unknown as { repair: () => void }).repair();
+        repair(world);
 
         expect([...world.settlement.buildings.values()].some((entry) => entry.stilled?.by === "wear")).toBe(
             true,

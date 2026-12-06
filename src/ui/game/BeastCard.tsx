@@ -1,6 +1,6 @@
 import type { World } from "../../settlement/world";
 import { SpriteCanvas } from "../SpriteCanvas";
-import { playSfx } from "../lab/audioBridge";
+import { playSfx } from "../audioBridge";
 import { useGame } from "./gameStore";
 
 /** An animal that is not right, and whether anyone should go after it. */

@@ -1,7 +1,7 @@
 import { eraOf } from "../../game/eras";
 import type { World } from "../../settlement/world";
 import { SpriteCanvas } from "../SpriteCanvas";
-import { playSfx } from "../lab/audioBridge";
+import { playSfx } from "../audioBridge";
 import { FluxSection } from "./FluxSection";
 import { CropSlots, PileSlot, StoreSlots } from "./Slots";
 import { useGame } from "./gameStore";

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { loadGame } from "../../settlement/world";
-import { playSfx } from "../lab/audioBridge";
+import { loadGame } from "../../settlement/current";
+import { playSfx } from "../audioBridge";
 import { Logo } from "../Logo";
 import { gameStore } from "./gameStore";
 import { describeSave } from "./saves";
@@ -16,7 +16,15 @@ function savedLine(): string | null {
  * The first thing seen: the title and the way into the game, over villages that change slowly
  * in the background. The pictures themselves are drawn by the game's own renderer.
  */
-export function HomeScreen({ onContinue, onNew }: { onContinue: () => void; onNew: () => void }) {
+export function HomeScreen({
+    onContinue,
+    onNew,
+    onCodex,
+}: {
+    onContinue: () => void;
+    onNew: () => void;
+    onCodex: () => void;
+}) {
     const [line] = useState(savedLine);
 
     const press = (action: () => void) => () => {
@@ -59,11 +67,14 @@ export function HomeScreen({ onContinue, onNew }: { onContinue: () => void; onNe
                     >
                         The Chronicle
                     </button>
+                    <button className="btn big" onClick={press(onCodex)}>
+                        The Codex
+                    </button>
                     <button
                         className="btn big"
                         onClick={press(() => gameStore.getState().set({ panel: "menu" }))}
                     >
-                        Saves, settings and gallery
+                        Settings and saves
                     </button>
                 </div>
             </div>

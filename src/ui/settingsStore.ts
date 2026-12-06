@@ -1,18 +1,18 @@
-import { readJson, writeJson } from "../../core/storage";
+import { readJson, writeJson } from "../core/storage";
 import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand";
-import type { Season } from "../../content/palette";
-import type { TimeMode, WeatherMode } from "../../atmosphere/sky";
-import { DEFAULT_GRAPHICS, type Graphics, type Quality } from "../../render/detail";
-import type { Bindings } from "../game/keys";
+import type { Season } from "../content/palette";
+import type { TimeMode, WeatherMode } from "../atmosphere/sky";
+import { DEFAULT_GRAPHICS, type Graphics, type Quality } from "../render/detail";
+import type { Bindings } from "./game/keys";
 
-export interface LabState {
+export interface SettingsState {
     /** The season shown, or "auto" to follow the calendar. */
     season: Season | "auto";
     /** Overrides how chaotic things look, 0 to 1; null follows the game. */
     chaos: number | null;
     /** The game itself, or the gallery of art and sound. */
-    view: "game" | "lab";
+    view: "game" | "gallery";
     era: number;
     time: TimeMode;
     weather: WeatherMode;
@@ -33,7 +33,7 @@ export interface LabState {
     showSigns: boolean;
     /** Keys the player has changed. */
     bindings: Bindings;
-    set: (patch: Partial<Omit<LabState, "set">>) => void;
+    set: (patch: Partial<Omit<SettingsState, "set">>) => void;
 }
 
 export const UI_SCALES = [0.9, 1, 1.15, 1.3];
@@ -56,15 +56,15 @@ const KEPT = [
 
 const SETTINGS_KEY = "civ.settings.v1";
 
-function storedSettings(): Partial<LabState> {
-    return readJson<Partial<LabState>>(SETTINGS_KEY, {});
+function storedSettings(): Partial<SettingsState> {
+    return readJson<Partial<SettingsState>>(SETTINGS_KEY, {});
 }
 
 /**
  * Vanilla store: React components subscribe with selectors, while the canvas
  * renderer and audio subscribe directly without causing React renders.
  */
-export const labStore = createStore<LabState>((set) => ({
+export const settingsStore = createStore<SettingsState>((set) => ({
     season: "auto",
     chaos: null,
     view: "game",
@@ -87,12 +87,12 @@ export const labStore = createStore<LabState>((set) => ({
     set: (patch) => set(patch),
 }));
 
-labStore.subscribe((state) => {
+settingsStore.subscribe((state) => {
     // Settings that cannot be stored simply last as long as the page.
     writeJson(SETTINGS_KEY, Object.fromEntries(KEPT.map((name) => [name, state[name]])));
 });
 
-export const useLab = <T>(selector: (state: LabState) => T) => useStore(labStore, selector);
+export const useSettings = <T>(selector: (state: SettingsState) => T) => useStore(settingsStore, selector);
 
 export function chaosBand(chaos: number): {
     id: "stagnation" | "flow" | "turmoil" | "collapse";

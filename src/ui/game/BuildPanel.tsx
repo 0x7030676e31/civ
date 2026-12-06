@@ -2,11 +2,11 @@ import { ERAS } from "../../game/eras";
 import { rulesFor, surfaceOf, type Cost } from "../../game/resources";
 import type { Tool } from "../../render/buildTool";
 import { SpriteCanvas } from "../SpriteCanvas";
-import { playSfx } from "../lab/audioBridge";
+import { playSfx } from "../audioBridge";
 import { BUILDABLE, CATEGORIES, entriesOf, isTool, type Entry } from "./buildings";
 import { pickTool, useGame } from "./gameStore";
 import { keyFor, keyName } from "./keys";
-import { useLab } from "../lab/labStore";
+import { useSettings } from "../settingsStore";
 import { Tip, TipText } from "./Tooltip";
 
 const TOOLS = [
@@ -133,7 +133,7 @@ function Card({ entry }: { entry: Entry }) {
 
 function ToolButton({ tool }: { tool: (typeof TOOLS)[number] }) {
     const current = useGame((state) => state.tool.kind);
-    const bindings = useLab((state) => state.bindings);
+    const bindings = useSettings((state) => state.bindings);
 
     return (
         <Tip
@@ -255,7 +255,7 @@ function hintFor(tool: Exclude<Tool, { kind: "select" }>, turnKey: string): stri
 /** A line at the foot of the screen saying what the tool in hand does. */
 export function ToolHint() {
     const tool = useGame((state) => state.tool);
-    const bindings = useLab((state) => state.bindings);
+    const bindings = useSettings((state) => state.bindings);
 
     return tool.kind === "select" ? null : (
         <div className="hud-hint">

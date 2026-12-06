@@ -1,5 +1,5 @@
 import { OUTBREAKS } from "../src/chaos/outbreaks";
-import { HEALING_DAYS } from "../src/game/hardship";
+import { HEALING_DAYS } from "../src/balance/hardship";
 import { describe, expect, test } from "bun:test";
 import { Sky } from "../src/atmosphere/sky";
 import { bandAt } from "../src/chaos/bands";

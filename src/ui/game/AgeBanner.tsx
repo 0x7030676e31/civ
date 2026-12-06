@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { ERAS } from "../../game/eras";
 import { BUILDING_RULES, FLOORS, ROADS } from "../../game/resources";
 import { SpriteCanvas } from "../SpriteCanvas";
-import { playSfx } from "../lab/audioBridge";
+import { playSfx } from "../audioBridge";
 import { BUILDABLE } from "./buildings";
 import { gameStore, useGame } from "./gameStore";
 

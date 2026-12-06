@@ -1,7 +1,8 @@
+import { CONTAIN, GIVES, LINGER, RIPEN, STAIN, START, TAKES, VISIT } from "../balance/chaos";
 import { PERKS } from "../game/chronicle";
 import { DAY_SECONDS } from "../atmosphere/sky";
 import { ANCHOR_COST } from "../game/flux";
-import { BUYING_OFF } from "../game/hardship";
+import { BUYING_OFF } from "../balance/hardship";
 import { inGrace } from "../game/calendar";
 import type { Job } from "../game/jobs";
 import { warded } from "../settlement/flux";
@@ -160,23 +161,6 @@ export const SKILL: Partial<Record<Job, number>> = {
     "flux-weaver": 1,
     idle: 0.45,
 };
-
-const START = 0.25;
-/** How often a hollow takes from the stores, and an anchored rift gives something up. */
-const TAKES = DAY_SECONDS / 6;
-const GIVES: Partial<Record<OutbreakKind, number>> = {
-    hollow: DAY_SECONDS / 8,
-    echo: DAY_SECONDS / 4,
-    silence: DAY_SECONDS / 8,
-};
-/** Seconds for an untended outbreak to ripen fully. */
-const RIPEN = DAY_SECONDS * 1.2;
-/** Seconds it takes one skilled person to contain a young outbreak. */
-const CONTAIN = 55;
-/** How long a ripened outbreak lingers before burning itself out. */
-const LINGER = DAY_SECONDS * 1.3;
-const VISIT = DAY_SECONDS * 0.8;
-const STAIN = DAY_SECONDS * 1.5;
 
 /** How far an outbreak is felt, in tiles. */
 export function reachOf(outbreak: Pick<Outbreak, "strength" | "kind">): number {

@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.22.0: Codex
+
+- **Home screen:** the villages in the background are mostly seen by day, and their people start out scattered about
+  the village instead of all at the fire (night still turns up now and then, at about one in fourteen).
+- **One save.** The three slots are gone. The game saves itself and picks up where it was; a copy can be exported to a
+  file and opened again. (Anything already in the old slots is left alone in the browser, unread.)
+- **The Codex** is the old testing world as a section of its own: from the home screen and the menu. Every building in
+  every state, the great beasts, rifts, roads and floors. What has not been met yet is blacked out and called "???",
+  and a switch in `src/game/codex.ts` (`SHOW_EVERYTHING`) shows everything, for now **on**. The Codex remembers across runs.
+- **Ground before things.** On slow machines the ground chunks took a long while, and buildings and people hung in
+  the dark background in the meantime. Each chunk is now sketched first (about a tenth of the work, by a worker of its
+  own) and nothing is drawn where there is no ground; the full chunk fades in over its sketch.
+- **Tidy.** Every tuning number is in `src/balance/`. `world.ts` lost its daily routines (`daily.ts`), saved shapes
+  (`data.ts`) and the world-in-play registry (`current.ts`); the renderer's ground is `render/chunkManager.ts`. The
+  gallery lives in `ui/gallery/` and the settings store is `settingsStore`. The design document is brought up to date.
+- Saves from v0.21.1 still load.
+
 ## v0.21.1: Tidy
 
 - **The home screen's menu no longer goes black** when the background changes: the dark now covers only the world.

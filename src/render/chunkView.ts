@@ -52,7 +52,7 @@ const SWAY: Partial<Record<PlantArt, number>> = {
     tuft: 2.6,
 };
 
-function paintedTexture(width: number, height: number) {
+export function paintedTexture(width: number, height: number) {
     const canvas = document.createElement("canvas");
 
     canvas.width = width;

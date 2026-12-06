@@ -173,6 +173,61 @@ function gatherPlants(gen: WorldGen, cx: number, cy: number, clearings: readonly
     return plants.sort((a, b) => a.y - b.y);
 }
 
+/** Ground of a chunk sketched at a sixteenth of the pixels, to stand in while the real one is made. */
+export interface ChunkSketch {
+    cx: number;
+    cy: number;
+    season: Season;
+    /** Pixels along each side. */
+    size: number;
+    rgba: Uint8ClampedArray<ArrayBuffer>;
+}
+
+/** Each pixel of a sketch stands for this many ground pixels along a side. */
+export const SKETCH_BLOCK = 4;
+
+/**
+ * A quick, flat sketch of the ground: colours worked out for a block of pixels at a time from
+ * a coarser sampling. It is only seen until the real ground arrives, so it leaves out the lift of
+ * mountains, plants, glints and rifts.
+ */
+export function sketchChunk(
+    gen: WorldGen,
+    cx: number,
+    cy: number,
+    season: Season,
+    clearings: readonly Clearing[] = [],
+): ChunkSketch {
+    const size = CHUNK_PX / SKETCH_BLOCK;
+    const rgba = new Uint8ClampedArray(size * size * 4);
+    const originX = cx * CHUNK_PX;
+    const originY = cy * CHUNK_PX;
+    const sampler = new FieldSampler(gen, originX, originY, CHUNK_PX, CHUNK_PX, 16);
+    const color: Rgb = [0, 0, 0];
+    const sample: SurfaceSample = {
+        fields: {} as Fields,
+        slopeX: 0,
+        slopeY: 0,
+        variation: 0,
+        grain: 0,
+        lawn: 0,
+    };
+
+    for (let row = 0; row < size; row++) {
+        for (let column = 0; column < size; column++) {
+            const x = column * SKETCH_BLOCK + SKETCH_BLOCK / 2;
+            const y = row * SKETCH_BLOCK + SKETCH_BLOCK / 2;
+
+            sampler.read(x, y, sample);
+            sample.lawn = lawnAmount(clearings, originX + x, originY + y);
+            terrainColor(color, gen, sample, season);
+            rgba.set([color[0], color[1], color[2], 255], (row * size + column) * 4);
+        }
+    }
+
+    return { cx, cy, season, size, rgba };
+}
+
 export function generateChunk(
     gen: WorldGen,
     cx: number,

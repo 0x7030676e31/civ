@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { isKnown } from "../../game/codex";
 import type { Showcase } from "../../settlement/showcase";
-import { playSfx } from "../lab/audioBridge";
-import { labStore, useLab } from "../lab/labStore";
+import { playSfx } from "../audioBridge";
+import { settingsStore, useSettings } from "../settingsStore";
 
 interface Props {
     showcase: Showcase;
@@ -14,6 +15,9 @@ interface Props {
 /** The names that stand under the exhibits. They are moved by hand every frame, without React. */
 export function ShowcaseLabels({ showcase, project }: Pick<Props, "showcase" | "project">) {
     const layer = useRef<HTMLDivElement>(null);
+    const covers = useRef<HTMLDivElement>(null);
+    // What has not been found yet is blacked out, and named only by a question mark.
+    const hidden = showcase.covers.filter((cover) => !isKnown(cover.key));
 
     useEffect(() => {
         let frame = 0;
@@ -23,8 +27,24 @@ export function ShowcaseLabels({ showcase, project }: Pick<Props, "showcase" | "
 
             const node = layer.current!;
 
+            hidden.forEach((cover, index) => {
+                const child = covers.current!.children[index] as HTMLElement;
+                const from = project(cover.x, cover.y);
+                const to = project(cover.x + cover.width, cover.y + cover.height);
+                const seen = from && to && to.x > -50 && to.y > -50 && from.x < node.clientWidth + 50;
+
+                child.style.display = seen ? "" : "none";
+
+                if (seen) {
+                    child.style.transform = `translate(${Math.round(from.x)}px, ${Math.round(from.y)}px)`;
+                    child.style.width = `${Math.round(to.x - from.x)}px`;
+                    child.style.height = `${Math.round(to.y - from.y)}px`;
+                }
+            });
+
             showcase.labels.forEach((label, index) => {
-                const child = node.children[index] as HTMLElement;
+                // The first child is the wrapper of the covers.
+                const child = node.children[index + 1] as HTMLElement;
                 const at = project(label.x, label.y);
                 const seen =
                     at &&
@@ -44,13 +64,20 @@ export function ShowcaseLabels({ showcase, project }: Pick<Props, "showcase" | "
         follow();
 
         return () => cancelAnimationFrame(frame);
-    }, [showcase, project]);
+    }, [showcase, project, hidden]);
 
     return (
         <div ref={layer} className="exhibit-labels">
+            <div ref={covers}>
+                {hidden.map((_, index) => (
+                    <div key={index} className="exhibit-cover">
+                        ?
+                    </div>
+                ))}
+            </div>
             {showcase.labels.map((label, index) => (
                 <span key={index} className={label.heading ? "exhibit-label heading" : "exhibit-label"}>
-                    {label.text}
+                    {label.key && !isKnown(label.key) ? "???" : label.text}
                 </span>
             ))}
         </div>
@@ -59,21 +86,21 @@ export function ShowcaseLabels({ showcase, project }: Pick<Props, "showcase" | "
 
 /** Takes the place of the day panel in the gallery: its sections, the light and the way back. */
 export function ShowcasePanel({ showcase, onGo, onLeave }: Omit<Props, "project">) {
-    const time = useLab((state) => state.time);
+    const time = useSettings((state) => state.time);
     const [current, setCurrent] = useState(showcase.sections[0]!.id);
 
     // The gallery is looked at by daylight, and the choice made before it is given back after.
     useEffect(() => {
-        const before = labStore.getState().time;
+        const before = settingsStore.getState().time;
 
-        labStore.getState().set({ time: "noon" });
+        settingsStore.getState().set({ time: "noon" });
 
-        return () => labStore.getState().set({ time: before });
+        return () => settingsStore.getState().set({ time: before });
     }, []);
 
     return (
         <div className="panel showcase">
-            <b>Every building</b>
+            <b>The Codex</b>
             <span className="dim">Nothing here is saved, and no time passes.</span>
             <div className="showcase-sections">
                 {showcase.sections.map((section) => (
@@ -96,7 +123,7 @@ export function ShowcasePanel({ showcase, onGo, onLeave }: Omit<Props, "project"
                         key={choice}
                         className={`btn sm ${time === choice ? "primary" : ""}`}
                         onClick={() => {
-                            labStore.getState().set({ time: choice });
+                            settingsStore.getState().set({ time: choice });
                             playSfx("ui-click");
                         }}
                     >
@@ -105,7 +132,7 @@ export function ShowcasePanel({ showcase, onGo, onLeave }: Omit<Props, "project"
                 ))}
             </div>
             <button className="btn" onClick={onLeave}>
-                Back to my settlement
+                Leave the Codex
             </button>
         </div>
     );

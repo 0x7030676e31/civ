@@ -1,6 +1,6 @@
-import { FEWEST } from "../../chaos/finale";
-import { currentWorld } from "../../settlement/world";
-import { playSfx } from "../lab/audioBridge";
+import { FEWEST } from "../../balance/finale";
+import { currentWorld } from "../../settlement/current";
+import { playSfx } from "../audioBridge";
 import { FROZEN, gameStore, useGame } from "./gameStore";
 import { Tip, TipText } from "./Tooltip";
 

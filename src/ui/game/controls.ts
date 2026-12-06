@@ -1,7 +1,7 @@
 import type { WorldRenderer } from "../../render/worldRenderer";
 import { BUILDING_RULES, rulesFor, surfaceOf } from "../../game/resources";
-import { playSfx } from "../lab/audioBridge";
-import { labStore } from "../lab/labStore";
+import { playSfx } from "../audioBridge";
+import { settingsStore } from "../settingsStore";
 import { entriesOf } from "./buildings";
 import { SPEEDS } from "./Hud";
 import { actionFor, type ActionId } from "./keys";
@@ -324,7 +324,7 @@ function commandFor(action: ActionId, renderer: WorldRenderer): () => void {
         case "menu":
             return () => togglePanel(action);
         case "signs":
-            return () => labStore.getState().set({ showSigns: !labStore.getState().showSigns });
+            return () => settingsStore.getState().set({ showSigns: !settingsStore.getState().showSigns });
         case "heat":
             return () => set({ heat: !state.heat });
         case "pause":
@@ -417,7 +417,7 @@ function attachKeyboard(renderer: WorldRenderer, glide: Glide, signal: AbortSign
             }
 
             const { panel } = gameStore.getState();
-            const action = actionFor(labStore.getState().bindings, event.code);
+            const action = actionFor(settingsStore.getState().bindings, event.code);
 
             // While a box covers the screen only closing it is of any use.
             if (panel && MODAL.includes(panel) && event.code !== "Escape" && action !== "menu") {
@@ -467,7 +467,7 @@ function attachKeyboard(renderer: WorldRenderer, glide: Glide, signal: AbortSign
         (event) => {
             renderer.camera.boost = event.shiftKey ? 2.2 : 1;
 
-            if (actionFor(labStore.getState().bindings, event.code) === "glide") {
+            if (actionFor(settingsStore.getState().bindings, event.code) === "glide") {
                 glide.release("key");
             }
 

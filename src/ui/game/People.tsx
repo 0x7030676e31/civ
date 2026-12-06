@@ -2,7 +2,7 @@ import { ERAS } from "../../game/eras";
 import { JOB_ERA, JOB_HINTS, JOB_NAMES, JOBS, type Job } from "../../game/jobs";
 import type { World } from "../../settlement/world";
 import { SpriteCanvas } from "../SpriteCanvas";
-import { playSfx } from "../lab/audioBridge";
+import { playSfx } from "../audioBridge";
 import { inspect, useGame } from "./gameStore";
 import { Dropdown } from "./Widgets";
 import { Tip, TipText } from "./Tooltip";

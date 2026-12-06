@@ -1,9 +1,10 @@
-import { CLOCK_PER_ERA, ERAS } from "../../game/eras";
+import { CLOCK_PER_ERA } from "../../balance/chaos";
+import { ERAS } from "../../game/eras";
 import { BUILDING_RULES, FLOORS, ROADS } from "../../game/resources";
 import { JOB_ERA, JOB_NAMES, type Job } from "../../game/jobs";
 import type { World } from "../../settlement/world";
 import { SpriteCanvas } from "../SpriteCanvas";
-import { playSfx } from "../lab/audioBridge";
+import { playSfx } from "../audioBridge";
 import { BUILDABLE } from "./buildings";
 import { useGame } from "./gameStore";
 import { Modal } from "./Modal";

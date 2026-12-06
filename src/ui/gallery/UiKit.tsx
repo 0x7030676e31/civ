@@ -1,14 +1,14 @@
 import { SpriteCanvas } from "../SpriteCanvas";
 import { Logo } from "../Logo";
-import { chaosBand, useLab } from "./labStore";
-import { playSfx } from "./audioBridge";
+import { chaosBand, useSettings } from "../settingsStore";
+import { playSfx } from "../audioBridge";
 
 export function UiKit() {
-    const chaos = useLab((s) => s.chaos ?? 0.1);
+    const chaos = useSettings((s) => s.chaos ?? 0.1);
     const band = chaosBand(chaos);
 
     return (
-        <div className="lab-page">
+        <div className="gallery-page">
             <section className="grid-3">
                 <div className="panel stack">
                     <span className="tag">Title · Jacquard 24</span>

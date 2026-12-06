@@ -3,8 +3,8 @@ import { SFX } from "../../content/sfx";
 import { ERA_MUSIC, MOTIF } from "../../content/music";
 import { hasAudio, getAudio } from "../../audio/engine";
 import { subscribeTicker } from "../ticker";
-import { useLab } from "./labStore";
-import { ensureAudio, playSfx } from "./audioBridge";
+import { useSettings } from "../settingsStore";
+import { ensureAudio, playSfx } from "../audioBridge";
 
 const GROUPS: { name: string; ids: string[] }[] = [
     { name: "Interface", ids: ["ui-click", "ui-hover", "ui-error"] },
@@ -25,15 +25,15 @@ const GROUPS: { name: string; ids: string[] }[] = [
 ];
 
 export function SoundLab() {
-    const musicOn = useLab((state) => state.musicOn);
-    const ambienceOn = useLab((state) => state.ambienceOn);
-    const era = useLab((state) => state.era);
-    const chaos = useLab((state) => state.chaos ?? 0.1);
-    const set = useLab((state) => state.set);
+    const musicOn = useSettings((state) => state.musicOn);
+    const ambienceOn = useSettings((state) => state.ambienceOn);
+    const era = useSettings((state) => state.era);
+    const chaos = useSettings((state) => state.chaos ?? 0.1);
+    const set = useSettings((state) => state.set);
     const theme = ERA_MUSIC.find((music) => music.era === era)!;
 
     return (
-        <div className="lab-page">
+        <div className="gallery-page">
             <section className="grid-2">
                 <div className="panel stack">
                     <h2 className="section">Adaptive music</h2>

@@ -3,9 +3,10 @@ import { useEffect, useState } from "react";
 import { eraOf } from "../../game/eras";
 import { earn } from "../../game/chronicle";
 import { keepRecord, type RunRecord } from "../../game/records";
-import { EDGE, ENDINGS } from "../../game/score";
+import { EDGE } from "../../balance/score";
+import { ENDINGS } from "../../game/score";
 import type { World } from "../../settlement/world";
-import { playSfx } from "../lab/audioBridge";
+import { playSfx } from "../audioBridge";
 import { gameStore, useGame } from "./gameStore";
 import { PastRuns } from "./PastRuns";
 

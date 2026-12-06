@@ -4,7 +4,8 @@ import { pressureOn } from "../src/chaos/pressure";
 import { BREED_IDS, BREEDS } from "../src/game/greatBeasts";
 import { getAnimations } from "../src/render/sprites";
 import { boostOf } from "../src/settlement/settlement";
-import { loadWorld, World } from "../src/settlement/world";
+import { World } from "../src/settlement/world";
+import { loadWorld } from "../src/settlement/current";
 
 const DAY = 300;
 

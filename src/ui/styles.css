@@ -153,12 +153,8 @@ p {
 }
 
 /* ── app shell ── */
-.lab {
-    display: grid;
-    grid-template-rows: auto 1fr;
-    height: 100%;
-}
-.lab-header {
+.gallery,
+.gallery-header {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -171,15 +167,15 @@ p {
     position: relative;
     z-index: 2;
 }
-.lab-tabs {
+.gallery-tabs {
     display: flex;
     gap: 6px;
 }
-.lab-body {
+.gallery-body {
     overflow: auto;
     position: relative;
 }
-.lab-page {
+.gallery-page {
     padding: 24px;
     display: grid;
     gap: 24px;
@@ -384,7 +380,7 @@ input[type="text"] {
     text-align: left;
     cursor: pointer;
 }
-.lab-header .back {
+.gallery-header .back {
     margin-left: auto;
 }
 
@@ -739,18 +735,6 @@ input[type="text"] {
 }
 .menu-modal .kv {
     margin: 0;
-}
-.slots {
-    display: grid;
-    gap: 8px;
-}
-.slot {
-    display: grid;
-    grid-template-columns: 1fr auto auto auto;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 10px;
-    background: var(--ink);
 }
 .volume {
     display: grid;
@@ -2149,4 +2133,18 @@ button.discovery {
 }
 .home-veil.dark {
     opacity: 1;
+}
+
+/* A patch of the gallery not yet discovered. */
+.exhibit-cover {
+    position: absolute;
+    left: 0;
+    top: 0;
+    display: grid;
+    place-items: center;
+    background: #0e0a12;
+    box-shadow: inset 0 0 0 2px var(--ink);
+    color: var(--stone);
+    font-family: var(--font-title);
+    font-size: 48px;
 }

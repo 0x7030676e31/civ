@@ -1,3 +1,4 @@
+import { discovered, SHOW_EVERYTHING } from "../../game/codex";
 import { randomSeed } from "../../core/rng";
 import { ENDINGS } from "../../game/score";
 import { readRecords } from "../../game/records";
@@ -9,14 +10,15 @@ import type { TimeMode, WeatherMode } from "../../atmosphere/sky";
 import { SEASONS, type Season } from "../../content/palette";
 import { eraOf } from "../../game/eras";
 import { DEFAULT_GRAPHICS, type Graphics, type Quality } from "../../render/detail";
-import type { World, WorldData } from "../../settlement/world";
-import { playSfx } from "../lab/audioBridge";
-import { labStore, UI_SCALES, useLab } from "../lab/labStore";
+import type { WorldData } from "../../settlement/data";
+import type { World } from "../../settlement/world";
+import { playSfx } from "../audioBridge";
+import { settingsStore, UI_SCALES, useSettings } from "../settingsStore";
 import { ACTIONS, FIXED, keyFor, keyName, rebind, type ActionId } from "./keys";
 import { gameStore, useGame } from "./gameStore";
 import { Modal } from "./Modal";
 import { Dropdown, plainOptions, Switch } from "./Widgets";
-import { clearSlot, describeSave, downloadSave, parseSave, readSlot, SLOTS, writeSlot } from "./saves";
+import { downloadSave, parseSave } from "./saves";
 
 const SEASON_CHOICES: (Season | "auto")[] = ["auto", ...SEASONS];
 const TIMES: TimeMode[] = ["cycle", "dawn", "noon", "dusk", "night"];
@@ -47,7 +49,7 @@ const MOUSE: [string, string][] = [
     ["Wheel", "Zoom"],
 ];
 
-const PAGES = ["Game", "Settings", "Controls", "Testing"] as const;
+const PAGES = ["Game", "Codex", "Settings", "Controls", "Testing"] as const;
 type Page = (typeof PAGES)[number];
 
 function Choice<T extends string>(props: {
@@ -128,26 +130,7 @@ function Summary({ world }: { world: World }) {
 function GamePage({ world, onSave, onNew, onLoad, onHome }: Props) {
     const home = useGame((state) => !!state.home);
     const [seed, setSeed] = useState("");
-    const [note, setNote] = useState("The game saves by itself every few seconds.");
-    /** The button that asks to be pressed once more. */
-    const [confirming, setConfirming] = useState("");
-    // Kept as state: reading storage while drawing would not be noticed when it changes.
-    const [slots, setSlots] = useState(() => SLOTS.map(readSlot));
-
-    const refresh = () => setSlots(SLOTS.map(readSlot));
-
-    /** Runs a destructive action only on the second press of the same button. */
-    const twice = (id: string, warning: string, action: () => void) => () => {
-        if (confirming !== id) {
-            setConfirming(id);
-            setNote(warning);
-
-            return;
-        }
-
-        setConfirming("");
-        action();
-    };
+    const [note, setNote] = useState("");
 
     const load = (data: WorldData | null) => {
         if (!data || !onLoad(data)) {
@@ -160,67 +143,11 @@ function GamePage({ world, onSave, onNew, onLoad, onHome }: Props) {
         <>
             {home ? null : <Summary world={world} />}
 
-            <h3>Saved games</h3>
-            <div className="slots">
-                {SLOTS.map((slot, index) => {
-                    const data = slots[index] ?? null;
-
-                    return (
-                        <div className="slot" key={slot}>
-                            <span>
-                                <b>Slot {slot}</b>
-                                <span className="dim block">{data ? describeSave(data) : "Empty"}</span>
-                            </span>
-                            <button
-                                className={`btn sm ${confirming === `save-${slot}` ? "primary" : ""}`}
-                                disabled={home}
-                                onClick={() => {
-                                    const store = () => {
-                                        onSave();
-                                        setNote(
-                                            writeSlot(slot, world.save())
-                                                ? `Saved to slot ${slot}.`
-                                                : "The browser refused to save.",
-                                        );
-                                        refresh();
-                                    };
-
-                                    if (data) {
-                                        twice(`save-${slot}`, "Press again to overwrite that slot.", store)();
-                                    } else {
-                                        store();
-                                    }
-                                }}
-                            >
-                                Save
-                            </button>
-                            <button
-                                className={`btn sm ${confirming === `load-${slot}` ? "primary" : ""}`}
-                                disabled={!data}
-                                onClick={twice(
-                                    `load-${slot}`,
-                                    "Press again to load. The running game is replaced.",
-                                    () => load(data),
-                                )}
-                            >
-                                Load
-                            </button>
-                            <button
-                                className={`btn sm ghost ${confirming === `clear-${slot}` ? "primary" : ""}`}
-                                disabled={!data}
-                                onClick={twice(`clear-${slot}`, "Press again to delete that slot.", () => {
-                                    clearSlot(slot);
-                                    setNote(`Slot ${slot} is empty.`);
-                                    refresh();
-                                })}
-                            >
-                                Delete
-                            </button>
-                        </div>
-                    );
-                })}
-            </div>
-
+            <h3>Saved game</h3>
+            <span className="dim">
+                The game saves itself every few seconds and picks up where it was left. A copy can be kept as
+                a file, and brought back here, or on another machine.
+            </span>
             <div className="row">
                 <button
                     className="btn sm"
@@ -233,7 +160,7 @@ function GamePage({ world, onSave, onNew, onLoad, onHome }: Props) {
                     Export to a file
                 </button>
                 <label className="btn sm">
-                    Import a file
+                    Open a save file
                     <input
                         type="file"
                         accept=".json,application/json"
@@ -272,10 +199,7 @@ function GamePage({ world, onSave, onNew, onLoad, onHome }: Props) {
                     type="text"
                     value={seed}
                     placeholder="seed, or leave empty"
-                    onChange={(event) => {
-                        setSeed(event.target.value);
-                        setConfirming("");
-                    }}
+                    onChange={(event) => setSeed(event.target.value)}
                 />
                 <button className="btn sm" type="submit">
                     Start a new world
@@ -299,7 +223,7 @@ function GamePage({ world, onSave, onNew, onLoad, onHome }: Props) {
 }
 
 function SettingsPage() {
-    const settings = useLab((state) => state);
+    const settings = useSettings((state) => state);
     const { set } = settings;
     const graphics = { ...DEFAULT_GRAPHICS, ...settings.graphics };
     const change = (patch: Partial<Graphics>) => set({ graphics: { ...graphics, ...patch } });
@@ -391,8 +315,8 @@ function SettingsPage() {
 
 /** Every key, each of which can be changed, and what the mouse does. */
 function ControlsPage() {
-    const bindings = useLab((state) => state.bindings);
-    const set = useLab((state) => state.set);
+    const bindings = useSettings((state) => state.bindings);
+    const set = useSettings((state) => state.set);
     const [waiting, setWaiting] = useState<ActionId | null>(null);
 
     useEffect(() => {
@@ -408,7 +332,7 @@ function ControlsPage() {
             const taken = event.code === "Escape" || /^(Digit|Shift|Control|Alt|Meta)/.test(event.code);
 
             if (!taken && !FIXED[event.code]) {
-                set({ bindings: rebind(labStore.getState().bindings, waiting, event.code) });
+                set({ bindings: rebind(settingsStore.getState().bindings, waiting, event.code) });
             }
 
             setWaiting(null);
@@ -457,13 +381,35 @@ function ControlsPage() {
 }
 
 /** Overrides for trying out the looks without waiting for them. */
-function TestingPage({ world, showcase, onShowcase }: Pick<Props, "world" | "showcase" | "onShowcase">) {
+/** The gallery of everything in the game, each thing in every state, blacked out until it is found. */
+function CodexPage({ showcase, onShowcase }: Pick<Props, "showcase" | "onShowcase">) {
+    return (
+        <>
+            <span>
+                Every building in every state, the great beasts, the rifts, roads and floors, set out in a
+                world apart. Nothing in it is saved and no time passes.
+            </span>
+            <span className="dim">
+                {SHOW_EVERYTHING
+                    ? "Everything is shown for now. Once the preview is over, what has not yet been found stays black."
+                    : `${discovered()} entries found so far. What has not yet been found stays black.`}
+            </span>
+            <div className="row">
+                <button className="btn primary" onClick={onShowcase}>
+                    {showcase ? "Back to the settlement" : "Open the Codex"}
+                </button>
+            </div>
+        </>
+    );
+}
+
+function TestingPage({ world }: Pick<Props, "world">) {
     const [note, setNote] = useState("");
-    const chaos = useLab((state) => state.chaos);
-    const season = useLab((state) => state.season);
-    const time = useLab((state) => state.time);
-    const weather = useLab((state) => state.weather);
-    const set = useLab((state) => state.set);
+    const chaos = useSettings((state) => state.chaos);
+    const season = useSettings((state) => state.season);
+    const time = useSettings((state) => state.time);
+    const weather = useSettings((state) => state.weather);
+    const set = useSettings((state) => state.set);
 
     return (
         <>
@@ -486,12 +432,6 @@ function TestingPage({ world, showcase, onShowcase }: Pick<Props, "world" | "sho
                 value={chaos ?? 0}
                 onChange={(next) => set({ chaos: next })}
             />
-            <div className="row spread">
-                <span>Every building in every state</span>
-                <button className="btn sm" onClick={onShowcase}>
-                    {showcase ? "Back to my settlement" : "Open the gallery"}
-                </button>
-            </div>
             <span className="dim">These change the running game.</span>
             <div className="row">
                 <button
@@ -591,7 +531,7 @@ function TestingPage({ world, showcase, onShowcase }: Pick<Props, "world" | "sho
                 <button className="btn sm ghost" onClick={() => set({ chaos: null })}>
                     Follow the game
                 </button>
-                <button className="btn sm ghost" onClick={() => set({ view: "lab" })}>
+                <button className="btn sm ghost" onClick={() => set({ view: "gallery" })}>
                     Art and sound gallery
                 </button>
             </div>
@@ -634,6 +574,7 @@ export function MenuPanel(props: Props) {
                         <GamePage {...props} />
                     )
                 ) : null}
+                {page === "Codex" ? <CodexPage {...props} /> : null}
                 {page === "Settings" ? <SettingsPage /> : null}
                 {page === "Controls" ? <ControlsPage /> : null}
                 {page === "Testing" ? <TestingPage {...props} /> : null}

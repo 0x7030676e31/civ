@@ -1,3 +1,4 @@
+import { CALL_WORTH, EDGE, ERA_WORTH, FLOW_WORTH } from "../balance/score";
 import { PERKS } from "./chronicle";
 import { DAY_SECONDS } from "../atmosphere/sky";
 import type { Finale } from "../chaos/finale";
@@ -25,15 +26,6 @@ export const ENDINGS: Record<EndingId, { name: string; text: string; bonus: numb
     },
 };
 
-/** What The Edge asks: how many of those mustered must live, and how much of life must have been flow. */
-export const EDGE = { kept: 0.75, flow: 0.4 };
-
-/** Points for each day lived in flow. */
-const FLOW_WORTH = 25;
-
-/** Points for each point of the clock still empty when the end was called down. */
-export const CALL_WORTH = 8;
-
 export interface ScoreLine {
     label: string;
     detail: string;
@@ -57,8 +49,6 @@ export interface Outcome {
     lines: ScoreLine[];
     total: number;
 }
-
-const ERA_WORTH = [1, 1.5, 2];
 
 /** Reckons up a run that has just ended. */
 export function score(world: World, finale: Finale, survived: boolean, reason: string): Outcome {

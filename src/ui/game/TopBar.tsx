@@ -2,10 +2,10 @@ import { BANDS, bandAt } from "../../chaos/bands";
 import { FOODS, type Resource } from "../../game/resources";
 import { Logo } from "../Logo";
 import { SpriteCanvas } from "../SpriteCanvas";
-import { playSfx } from "../lab/audioBridge";
+import { playSfx } from "../audioBridge";
 import { ChaosBar } from "./ChaosPanel";
 import { keyFor, keyName } from "./keys";
-import { useLab } from "../lab/labStore";
+import { useSettings } from "../settingsStore";
 import { togglePanel, useGame } from "./gameStore";
 import { Tip, TipText } from "./Tooltip";
 
@@ -28,7 +28,7 @@ const TABS: {
 
 function Tabs() {
     const panel = useGame((state) => state.panel);
-    const bindings = useLab((state) => state.bindings);
+    const bindings = useSettings((state) => state.bindings);
 
     return (
         <nav className="tabs">

@@ -6,9 +6,11 @@ import { takeSnapshot } from "../../game/snapshot";
 import { WorldRenderer, type RenderSettings } from "../../render/worldRenderer";
 import { randomPostcard, type Look, type Postcard } from "../../settlement/postcard";
 import { createShowcase, type Showcase } from "../../settlement/showcase";
-import { currentWorld, loadWorld, newGame, type World, type WorldData } from "../../settlement/world";
-import { playSfx } from "../lab/audioBridge";
-import { labStore, useLab } from "../lab/labStore";
+import { type World } from "../../settlement/world";
+import { type WorldData } from "../../settlement/data";
+import { currentWorld, loadWorld, newGame } from "../../settlement/current";
+import { playSfx } from "../audioBridge";
+import { settingsStore, useSettings } from "../settingsStore";
 import { Chronicle } from "./Chronicle";
 import { EndingScreen } from "./EndingScreen";
 import { Herald } from "./Herald";
@@ -47,7 +49,7 @@ function openingCard(): Postcard {
 }
 
 function settings(): RenderSettings {
-    const { season, chaos, time, weather, quality, graphics, showSigns } = labStore.getState();
+    const { season, chaos, time, weather, quality, graphics, showSigns } = settingsStore.getState();
     const { speed, selected, building, outbreak, beast, site, follow, heat, panel, arrival, home } =
         gameStore.getState();
 
@@ -85,6 +87,7 @@ function settings(): RenderSettings {
 export function GameView() {
     const hostRef = useRef<HTMLDivElement>(null);
     const rendererRef = useRef<WorldRenderer | null>(null);
+    const enteredFromHome = useRef(false);
     const [world, setWorld] = useState<World>(() => {
         const card = openingCard();
 
@@ -100,8 +103,8 @@ export function GameView() {
     const [gallery, setGallery] = useState<Showcase | null>(null);
     const showcase = gallery?.world === world ? gallery : null;
     const panel = useGame((state) => state.panel);
-    const uiScale = useLab((state) => state.uiScale);
-    const showFps = useLab((state) => state.showFps);
+    const uiScale = useSettings((state) => state.uiScale);
+    const showFps = useSettings((state) => state.showFps);
 
     useEffect(() => {
         const host = hostRef.current!;
@@ -157,7 +160,7 @@ export function GameView() {
 
         const timer = window.setInterval(publish, SNAPSHOT_MS);
         const sync = () => renderer.update(settings());
-        const unsubscribeLab = labStore.subscribe(sync);
+        const unsubscribeLab = settingsStore.subscribe(sync);
         const unsubscribeGame = gameStore.subscribe((state, previous) => {
             sync();
 
@@ -241,6 +244,8 @@ export function GameView() {
     /** Puts the game safely away and opens the gallery. */
     const openShowcase = () => {
         rendererRef.current?.save();
+        // Leaving the Codex goes back to wherever it was entered from.
+        enteredFromHome.current = !!gameStore.getState().home;
 
         const next = createShowcase();
 
@@ -250,7 +255,12 @@ export function GameView() {
 
     const leaveShowcase = () => {
         setGallery(null);
-        switchTo(currentWorld());
+
+        if (enteredFromHome.current) {
+            toHome();
+        } else {
+            switchTo(currentWorld());
+        }
     };
 
     /** Goes dark, does something unseen, and comes back. */
@@ -303,7 +313,7 @@ export function GameView() {
                 {showcase ? <ShowcaseLabels showcase={showcase} project={project} /> : null}
                 <div className="hud">
                     {home ? (
-                        <HomeScreen onContinue={play} onNew={begin} />
+                        <HomeScreen onContinue={play} onNew={begin} onCodex={openShowcase} />
                     ) : showcase ? (
                         <ShowcasePanel showcase={showcase} onGo={jumpTo} onLeave={leaveShowcase} />
                     ) : (

@@ -81,8 +81,5 @@ export function eraOf(id: number): Era {
     return ERAS[id - 1] ?? ERAS[0]!;
 }
 
-/** How much faster the Grand Chaos comes for each era reached. */
-export const CLOCK_PER_ERA = 0.15;
-
 /** How much of a food must be in store for it to count as being on the table. */
 export const PLENTY = 8;

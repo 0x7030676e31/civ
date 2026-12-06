@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { SALVAGE } from "../src/settlement/sites";
-import { loadWorld, World } from "../src/settlement/world";
+import { World } from "../src/settlement/world";
+import { loadWorld } from "../src/settlement/current";
 import { tileKey } from "../src/settlement/tiles";
 
 describe("clearing old places", () => {

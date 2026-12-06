@@ -5,6 +5,7 @@ import type { Job } from "../game/jobs";
 import { createRng, hashSeed, randomSeed } from "../core/rng";
 import { TILE } from "../world/worldgen";
 import { findPath, roadCost } from "./navigation";
+import { tileCenter } from "./tiles";
 import { doorOf, placementOf, type Facing4 } from "./settlement";
 import { placeNear } from "./village";
 import { World } from "./world";
@@ -78,7 +79,6 @@ const JOBS: Job[] = [
     "woodcutter",
     "forager",
 ];
-const HOURS: TimeMode[] = ["dawn", "noon", "noon", "dusk", "night", "cycle"];
 const STAGES: Stage[] = ["camp", "village", "village", "town"];
 
 /**
@@ -89,6 +89,8 @@ export function createPostcard(seed: string, stage: Stage, land: SiteKind): Post
     const world = new World(seed, undefined, { site: land, boons: [] });
     const rng = createRng(hashSeed(`${seed}:postcard`));
     const { settlement, site } = world;
+
+    world.records = false;
 
     if (stage !== "camp") {
         const hub = { tx: site.tx, ty: site.ty + 4 };
@@ -117,11 +119,30 @@ export function createPostcard(seed: string, stage: Stage, land: SiteKind): Post
         }
     }
 
-    world.villagers.forEach((villager, index) => villager.assign(JOBS[index % JOBS.length]!));
+    world.villagers.forEach((villager, index) => {
+        villager.assign(JOBS[index % JOBS.length]!);
+
+        // Nobody starts at the fire together: each is somewhere about the village already.
+        for (let attempt = 0; attempt < 30; attempt++) {
+            const spot = { tx: site.tx + rng.int(-14, 14), ty: site.ty + rng.int(-9, 12) };
+
+            if (world.terrain.at(spot.tx, spot.ty).level && !settlement.obstacleAt(spot.tx, spot.ty)) {
+                const { x, y } = tileCenter(spot.tx, spot.ty);
+
+                villager.walker.x = x;
+                villager.walker.y = y;
+                break;
+            }
+        }
+    });
     world.fog.reveal(site.tx, site.ty, 80);
 
     const season = rng.pick([...SEASONS]);
-    const time = rng.pick(HOURS);
+    // Mostly the working day, so that people are about; now and then the night.
+    const night = rng.chance(0.07);
+
+    world.sky.hour = night ? rng.range(22, 24) : rng.range(8, 16.5);
+
     const weather: WeatherMode =
         season === "winter" && rng.chance(0.6)
             ? "snow"
@@ -139,7 +160,7 @@ export function createPostcard(seed: string, stage: Stage, land: SiteKind): Post
         seed,
         look: {
             season,
-            time,
+            time: "cycle",
             weather,
             shot: {
                 x: site.tx * TILE + Math.cos(angle) * away,

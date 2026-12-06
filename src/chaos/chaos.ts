@@ -1,7 +1,7 @@
+import { CLOCK_PER_DAY, CLOCK_PER_ERA, DRIFT, FADE, FIRE, HEAT_SECONDS, VISIT_EVERY } from "../balance/chaos";
 import { DAY_SECONDS } from "../atmosphere/sky";
 import { inGrace } from "../game/calendar";
-import { CLOCK_PER_ERA } from "../game/eras";
-import { SURGE } from "../game/hardship";
+import { SURGE } from "../balance/hardship";
 import { FLOOR_FIREPROOF } from "../game/resources";
 import { smooth } from "../world/math";
 import { boostOf, type Building } from "../settlement/settlement";
@@ -12,15 +12,6 @@ import { districtOf, HeatMap } from "./heat";
 import { Outbreaks, type OutbreakKind } from "./outbreaks";
 import { pressureOn, type Pressure } from "./pressure";
 
-/** Level moves towards its target at this rate per second: about half the way in half a day. */
-const DRIFT = 0.69 / (DAY_SECONDS * 0.5);
-/** Stirred-up or soothed chaos wears off over about a day. */
-const FADE = 0.69 / DAY_SECONDS;
-const HEAT_SECONDS = 2;
-/** How much of the Grand Chaos clock passes in a day, calm and wild. */
-const CLOCK_PER_DAY = { base: 3.5, wild: 5 };
-/** Days between strangers turning up. */
-const VISIT_EVERY = 3.5;
 const BREAKS: OutbreakKind[] = [
     "leak",
     "blight",
@@ -32,9 +23,6 @@ const BREAKS: OutbreakKind[] = [
     "echo",
     "silence",
 ];
-
-/** Fire: how fast it grows, damages, and is beaten back, per second. */
-const FIRE = { start: 0.35, grow: 0.012, damage: 1 / 45, fought: 0.075, rained: 0.025, spread: 0.02 };
 
 export interface ChaosAction {
     id: "gathering" | "misrule";

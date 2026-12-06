@@ -11,7 +11,7 @@ import { tileCenter, tileOf, type Tile, type TileArea } from "./tiles";
 import type { Facing } from "./walker";
 import type { Villager } from "./people";
 import { DISTRICT } from "../chaos/heat";
-import { MEND } from "../chaos/finale";
+import { MEND } from "../balance/finale";
 import type { World } from "./world";
 import type { Creature } from "./wildlife";
 import { CROPS, GRAINS } from "../game/crops";

@@ -1,9 +1,8 @@
+import { GRACE_DAYS } from "../balance/village";
 import { SEASONS, type Season } from "../content/palette";
 import { DAY_SECONDS } from "../atmosphere/sky";
 
 export const DAYS_PER_SEASON = 3;
-/** Until this many days have passed, nobody starves or leaves and nothing is raided or wrecked. */
-export const GRACE_DAYS = 3;
 /** The settlement is founded in the morning. */
 export const FIRST_HOUR = 7;
 

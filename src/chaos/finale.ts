@@ -1,3 +1,26 @@
+import {
+    BITES,
+    BLOW,
+    CALL_FROM,
+    DAMP,
+    DRAIN,
+    FEWEST,
+    FUEL,
+    MENACE,
+    PRICE,
+    SCHISM,
+    SHIELD,
+    SOOTHING,
+    SQUALL,
+    STAGES,
+    STARVED,
+    TEARS,
+    TEAR_FROM,
+    TEAR_TO,
+    TEMPER,
+    UNMAKERS,
+    UNREST,
+} from "../balance/finale";
 import { PERKS } from "../game/chronicle";
 import { DAY_SECONDS, type WeatherKind } from "../atmosphere/sky";
 import type { BiomeId } from "../content/biomes";
@@ -8,7 +31,7 @@ import { warded } from "../settlement/flux";
 import { boostOf, inUse, type Building } from "../settlement/settlement";
 import type { World } from "../settlement/world";
 import { flammable } from "./events";
-import { OUTBREAKS, spotNear, type OutbreakKind } from "./outbreaks";
+import { OUTBREAKS, spotNear } from "./outbreaks";
 
 /*
  * The Grand Chaos: the end every run comes to. A day of omens, then three trials
@@ -24,15 +47,6 @@ export interface Stage {
     /** How long it lasts, in days. */
     days: number;
 }
-
-export const STAGES: Stage[] = [
-    { id: "omens", days: 1 },
-    { id: "turning", days: 0.9 },
-    { id: "lull", days: 0.3 },
-    { id: "fracture", days: 0.9 },
-    { id: "lull", days: 0.3 },
-    { id: "unmaking", days: 0.9 },
-];
 
 export type Clime = "winter" | "drought" | "deluge";
 
@@ -76,51 +90,6 @@ export const TRIALS: Record<TrialId, { name: string; text: string; counsel: stri
     },
 };
 
-/** The clock must be at least this full before the end can be called down early. */
-export const CALL_FROM = 50;
-/** A settlement of fewer than this is no longer one. */
-export const FEWEST = 3;
-
-/** Wood the hearth eats in a day of the Turning, and for each mouth on top. */
-const FUEL = { base: 90, each: 10 };
-/** Health the hearth loses in a day without fuel. */
-const STARVED = 70;
-/** Days between the harm each Turning does: cold bites people, drought sets fires, damp rots the stores. */
-const BITES = 0.08;
-/** Share of the food the damp takes each time. */
-const ROT = 0.1;
-/** Seconds between the driving rains of a deluge. */
-const SQUALL = { every: 80, lasting: 22 };
-
-/** How fast unrest rises in a day, and what each thing adds or takes away. */
-const UNREST = { start: 30, base: 118, chaos: 0.8, crowded: 8, hungry: 60, warden: 14, priest: 12 };
-const SOOTHING: Record<string, number> = {
-    totem: 5,
-    shrine: 15,
-    temple: 30,
-    cairn: 12,
-    "great-hall": 25,
-};
-/** Days between the things angry people do, and what a blow at the hearth takes. */
-const TEMPER = 0.09;
-const BLOW = 10;
-/** Share of the people who walk out when unrest boils over. */
-const SCHISM = 0.13;
-
-/** Days between rifts in the Unmaking, how near they open and how they sap the hearth. */
-/** They come faster as it goes on, and in a large village sometimes two at a time. */
-const TEARS = { first: 0.075, last: 0.045, crowd: 18, twice: 0.4 };
-const TEAR_FROM = 5;
-const TEAR_TO = 11;
-const DRAIN = { reach: 18, idle: 0.3, daily: 46, erupted: 12 };
-const UNMAKERS: OutbreakKind[] = ["leak", "embers", "hollow", "silence", "echo", "timepocket", "whispers"];
-
-/** Mending: what one spell of work gives the hearth, and the wood it takes. */
-export const MEND = { wood: 2, health: 1 };
-
-/** The calm a village can bring to its end, and the most a wild one adds: shares of every blow. */
-const MENACE = { least: 0.8, calm: 40, most: 0.6 };
-
 export interface Deed {
     id: "share" | "oath" | "kindle" | "shield";
     name: string;
@@ -128,12 +97,6 @@ export interface Deed {
     /** The trial it can be done in; "any" for all of them. */
     trial: TrialId | "any";
 }
-
-/** The shield: how long it lasts, how much harm still lands, the Flux each raising costs. */
-export const SHIELD = { seconds: 100, harm: 0.4, costs: [8, 14] };
-
-/** What the deeds cost: food a head, and Flux. */
-const PRICE = { shareFood: 4, oathFlux: 25, kindleFlux: 15 };
 
 /** Each can be done only once: there is no buying a way through. */
 export const DEEDS: Deed[] = [
@@ -543,7 +506,7 @@ export class Finale {
         if (clime === "drought") {
             this.kindleSomething(world);
         } else if (clime === "deluge") {
-            const lost = Math.floor(world.loseFood(world.food * ROT));
+            const lost = Math.floor(world.loseFood(world.food * DAMP));
 
             if (lost > 0) {
                 world.log(`The damp has rotted ${lost} food in the stores.`, "bad");

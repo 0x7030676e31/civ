@@ -1,7 +1,7 @@
-import { getAudio, type AudioEngine } from "../../audio/engine";
-import { Ambience, MusicDirector } from "../../audio/music";
-import { gameStore } from "../game/gameStore";
-import { labStore } from "./labStore";
+import { getAudio, type AudioEngine } from "../audio/engine";
+import { Ambience, MusicDirector } from "../audio/music";
+import { gameStore } from "./game/gameStore";
+import { settingsStore } from "./settingsStore";
 
 /**
  * Connects the lab store to the audio engine outside React. Audio is created
@@ -29,7 +29,7 @@ export function ensureAudio() {
     const ambience = new Ambience(engine);
     bridge = { engine, music, ambience };
 
-    const apply = (state = labStore.getState()) => {
+    const apply = (state = settingsStore.getState()) => {
         const snapshot = gameStore.getState().snapshot;
 
         // In the game the music follows the settlement; in the gallery, its own picker.
@@ -48,8 +48,8 @@ export function ensureAudio() {
     };
 
     apply();
-    labStore.subscribe((state) => apply(state));
-    gameStore.subscribe(() => apply(labStore.getState()));
+    settingsStore.subscribe((state) => apply(state));
+    gameStore.subscribe(() => apply(settingsStore.getState()));
 
     return bridge;
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { playSfx } from "../lab/audioBridge";
-import { useLab } from "../lab/labStore";
+import { playSfx } from "../audioBridge";
+import { useSettings } from "../settingsStore";
 
 /*
  * The game's own list and tick box, in place of the browser's.
@@ -37,7 +37,7 @@ export function Dropdown<T extends string>(props: {
     const [place, setPlace] = useState<Place | null>(null);
     const face = useRef<HTMLButtonElement>(null);
     const list = useRef<HTMLDivElement>(null);
-    const scale = useLab((state) => state.uiScale);
+    const scale = useSettings((state) => state.uiScale);
     const chosen = props.options.find((option) => option.value === props.value);
     const open = place !== null;
 

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { BUILDING_RULES } from "../src/game/resources";
 import { createShowcase } from "../src/settlement/showcase";
-import { saveGame } from "../src/settlement/world";
+import { saveGame } from "../src/settlement/current";
 
 describe("the gallery", () => {
     const { world, sections } = createShowcase();

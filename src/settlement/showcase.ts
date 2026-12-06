@@ -1,3 +1,4 @@
+import { isKnown } from "../game/codex";
 import { BREED_IDS, BREEDS, type BreedId } from "../game/greatBeasts";
 import { flammable } from "../chaos/events";
 import { OUTBREAKS, type OutbreakKind } from "../chaos/outbreaks";
@@ -338,11 +339,17 @@ function surfaces(settlement: Settlement, top: number, labels: Label[], covers: 
     };
 
     ROADS.forEach((road, column) => {
-        settlement.pave(strip(column, 0), road.tier);
+        if (isKnown(`surface:${road.id}`)) {
+            settlement.pave(strip(column, 0), road.tier);
+        }
+
         name(column, 0, road.name, `surface:${road.id}`);
     });
     FLOORS.forEach((floor, column) => {
-        settlement.lay(strip(column, 1), floor.tier);
+        if (isKnown(`surface:${floor.id}`)) {
+            settlement.lay(strip(column, 1), floor.tier);
+        }
+
         name(column, 1, floor.name, `surface:${floor.id}`);
     });
     settlement.plan("road", strip(0, 2), 1);
@@ -362,8 +369,11 @@ function greatBeasts(world: World, top: number, labels: Label[], covers: Cover[]
         const tx = 5 + (index % 3) * 14;
         const ty = top + 6 + Math.floor(index / 3) * 10;
 
-        world.wildlife.summon(BREEDS[breed].species, { tx, ty }, breed);
         const key = `beast:${breed}`;
+
+        if (isKnown(key)) {
+            world.wildlife.summon(BREEDS[breed].species, { tx, ty }, breed);
+        }
 
         labels.push({ x: (tx + 0.5) * TILE, y: (ty + 2.4) * TILE, text: BREEDS[breed].name, key });
         covers.push({ key, x: (tx - 5) * TILE, y: (ty - 6) * TILE, width: 11 * TILE, height: 9.6 * TILE });
@@ -402,8 +412,11 @@ function greatBeasts(world: World, top: number, labels: Label[], covers: Cover[]
         const ty = top + 33 + Math.floor(index / 3) * 8;
         const { x, y } = tileCenter(tx, ty);
 
-        world.wildlife.remains.push({ species, breed, x, y, flip: false, at: world.elapsed });
         const key = breed ? `beast:${breed}` : undefined;
+
+        if (!key || isKnown(key)) {
+            world.wildlife.remains.push({ species, breed, x, y, flip: false, at: world.elapsed });
+        }
 
         labels.push({ x: (tx + 0.5) * TILE, y: (ty + 2.4) * TILE, text: `${name}, slain`, key });
 
@@ -429,10 +442,13 @@ function rifts(world: World, top: number, labels: Label[], covers: Cover[]): num
     shown.forEach(([kind, anchored], index) => {
         const tx = 5 + (index % across) * 14;
         const ty = top + 5 + Math.floor(index / across) * 12;
-        const rift = world.chaos.outbreaks.start(world, kind, { tx, ty })!;
+        const rift = isKnown(`rift:${kind}`) ? world.chaos.outbreaks.start(world, kind, { tx, ty }) : null;
 
-        rift.strength = 0.65;
-        rift.anchored = anchored || undefined;
+        if (rift) {
+            rift.strength = 0.65;
+            rift.anchored = anchored || undefined;
+        }
+
         labels.push({
             x: (tx + 0.5) * TILE,
             y: (ty + 5.4) * TILE,
@@ -494,8 +510,12 @@ export function createShowcase(): Showcase {
                 const room = Math.max(width, NARROWEST);
                 const tx = left + Math.floor((room - width) / 2);
 
-                place(settlement, exhibit, { tx, ty: bottom - height, width, height });
                 const key = `building:${type}`;
+
+                // What has not been found is not built at all, path and all: only its cover stands there.
+                if (isKnown(key)) {
+                    place(settlement, exhibit, { tx, ty: bottom - height, width, height });
+                }
 
                 labels.push({
                     x: (tx + width / 2) * TILE,
@@ -526,7 +546,7 @@ export function createShowcase(): Showcase {
     open("Rifts");
     top = rifts(world, top, labels, covers);
 
-    open("Roads and floors");
+    open("Ground");
     top = surfaces(settlement, top + 1, labels, covers);
 
     world.era = 3;

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
     ARMS,
     BOONS,
@@ -17,6 +17,7 @@ import {
 } from "../../game/chronicle";
 import { playSfx } from "../audioBridge";
 import { gameStore, useGame } from "./gameStore";
+import { Embers } from "./Embers";
 import { Scrim } from "./Modal";
 
 /** The light each arm of the constellation gives. */
@@ -114,16 +115,6 @@ export function Chronicle({ onBegin }: { onBegin: (seed: string, start: Start) =
         }
     }, [open]);
 
-    const rivals = useMemo(
-        () =>
-            NODES.flatMap((node) =>
-                node.excludes
-                    .filter((other) => node.id < other)
-                    .map((other) => [node, nodeOf(other)] as const),
-            ),
-        [],
-    );
-
     if (!open) {
         return null;
     }
@@ -153,7 +144,9 @@ export function Chronicle({ onBegin }: { onBegin: (seed: string, start: Start) =
                 <div className="row spread">
                     <h2 className="title">The Chronicle</h2>
                     <div className="row">
-                        <span className="embers">{embersOf(ledger)} embers</span>
+                        <span className="embers">
+                            <Embers amount={embersOf(ledger)} big />
+                        </span>
                         <button className="btn sm ghost" onClick={close}>
                             Close (Esc)
                         </button>
@@ -201,17 +194,6 @@ export function Chronicle({ onBegin }: { onBegin: (seed: string, start: Start) =
                             </text>
                         );
                     })}
-
-                    {rivals.map(([one, other]) => (
-                        <line
-                            key={`${one.id}-${other.id}`}
-                            className="rival"
-                            x1={one.x}
-                            y1={one.y}
-                            x2={other.x}
-                            y2={other.y}
-                        />
-                    ))}
 
                     {NODES.map((item) => {
                         const parent = item.from ? nodeOf(item.from) : CENTRE;
@@ -341,14 +323,19 @@ export function Chronicle({ onBegin }: { onBegin: (seed: string, start: Start) =
                         <b style={{ color: LIGHT[node.arm] }}>{node.name}</b>
                         <span className="dim">
                             {ARMS[node.arm].name}
-                            {node.cost ? ` · ${node.cost} embers` : ""}
+                            {node.cost ? (
+                                <>
+                                    {" "}
+                                    · <Embers amount={node.cost} />
+                                </>
+                            ) : null}
                         </span>
                     </div>
                     <span>{node.about}</span>
                     {node.excludes.length ? (
-                        <span className="dim">
-                            Rivals: {node.excludes.map((other) => nodeOf(other).name).join(", ")}. Only one of
-                            the two can be held.
+                        <span className="rivals">
+                            A rival of {node.excludes.map((other) => nodeOf(other).name).join(" and ")}: only
+                            one of the two can be held.
                         </span>
                     ) : null}
                     <div className="row">

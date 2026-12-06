@@ -71,7 +71,7 @@ export function ShowcaseLabels({ showcase, project }: Pick<Props, "showcase" | "
             <div ref={covers}>
                 {hidden.map((_, index) => (
                     <div key={index} className="exhibit-cover">
-                        ?
+                        <span>?</span>
                     </div>
                 ))}
             </div>

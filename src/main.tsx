@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource/jacquard-24/400.css";
+import "@fontsource/pixelify-sans/600.css";
 import "@fontsource/nunito/600.css";
 import "@fontsource/nunito/800.css";
 import "./ui/styles.css";

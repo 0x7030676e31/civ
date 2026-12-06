@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 import { loadGame } from "../../settlement/current";
+import { readRecords } from "../../game/records";
 import { playSfx } from "../audioBridge";
 import { Logo } from "../Logo";
 import { gameStore } from "./gameStore";
+import { Scrim } from "./Modal";
+import { PastRuns } from "./PastRuns";
 import { describeSave } from "./saves";
 
 /** What waits in the browser's automatic save, in a line, or null when nothing does. */
@@ -26,6 +29,7 @@ export function HomeScreen({
     onCodex: () => void;
 }) {
     const [line] = useState(savedLine);
+    const [runs, setRuns] = useState(false);
 
     const press = (action: () => void) => () => {
         playSfx("ui-click");
@@ -35,7 +39,12 @@ export function HomeScreen({
     // Enter takes the main way in.
     useEffect(() => {
         const onKey = (event: KeyboardEvent) => {
-            if (event.key === "Enter" && !gameStore.getState().chronicle && !gameStore.getState().panel) {
+            if (
+                event.key === "Enter" &&
+                !runs &&
+                !gameStore.getState().chronicle &&
+                !gameStore.getState().panel
+            ) {
                 (line ? onContinue : onNew)();
             }
         };
@@ -43,7 +52,7 @@ export function HomeScreen({
         window.addEventListener("keydown", onKey);
 
         return () => window.removeEventListener("keydown", onKey);
-    }, [line, onContinue, onNew]);
+    }, [line, runs, onContinue, onNew]);
 
     return (
         <div className="home">
@@ -67,6 +76,9 @@ export function HomeScreen({
                     >
                         The Chronicle
                     </button>
+                    <button className="btn big" onClick={press(() => setRuns(true))}>
+                        Past runs
+                    </button>
                     <button className="btn big" onClick={press(onCodex)}>
                         The Codex
                     </button>
@@ -78,6 +90,20 @@ export function HomeScreen({
                     </button>
                 </div>
             </div>
+
+            {runs ? (
+                <Scrim onClose={() => setRuns(false)}>
+                    <div className="panel modal scrolls runs-modal">
+                        <div className="row spread">
+                            <h2 className="title">Past runs</h2>
+                            <button className="btn sm ghost" onClick={() => setRuns(false)}>
+                                Close (Esc)
+                            </button>
+                        </div>
+                        <PastRuns records={readRecords()} />
+                    </div>
+                </Scrim>
+            ) : null}
         </div>
     );
 }

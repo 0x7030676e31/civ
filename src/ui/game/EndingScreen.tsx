@@ -8,6 +8,7 @@ import { ENDINGS } from "../../game/score";
 import type { World } from "../../settlement/world";
 import { playSfx } from "../audioBridge";
 import { gameStore, useGame } from "./gameStore";
+import { Embers } from "./Embers";
 import { PastRuns } from "./PastRuns";
 
 const percent = (share: number) => `${Math.round(share * 100)}%`;
@@ -58,7 +59,7 @@ export function EndingScreen({ world, onNew }: { world: World; onNew: (seed: str
                     <div className="score-line total">
                         <span>Score</span>
                         <span />
-                        <span className="num">{outcome.total}</span>
+                        <Embers amount={outcome.total} big />
                     </div>
                 </div>
 
@@ -71,7 +72,7 @@ export function EndingScreen({ world, onNew }: { world: World; onNew: (seed: str
                 ) : null}
 
                 <span className="dim">
-                    {outcome.total} embers go into the Chronicle, to spend before the next run.
+                    <Embers amount={outcome.total} /> go into the Chronicle, to spend before the next run.
                 </span>
 
                 <h3>Past runs</h3>

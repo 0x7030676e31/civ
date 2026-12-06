@@ -1,8 +1,6 @@
+import { boonOf, siteOf } from "../../game/chronicle";
 import { discovered, SHOW_EVERYTHING } from "../../game/codex";
-import { randomSeed } from "../../core/rng";
 import { ENDINGS } from "../../game/score";
-import { readRecords } from "../../game/records";
-import { PastRuns } from "./PastRuns";
 import { spotNear } from "../../chaos/outbreaks";
 import { BREED_IDS, BREEDS } from "../../game/greatBeasts";
 import { useEffect, useState } from "react";
@@ -42,14 +40,11 @@ const MOUSE: [string, string][] = [
     ["Left or right drag", "Move around"],
     ["Right click", "Put the tool away"],
     ["Middle click", "Open the build panel, taking up whatever is pointed at"],
-    [
-        "Hold a side button",
-        "Glide towards the pointer (Firefox from version 162; the glide key works always)",
-    ],
+    ["Hold a side button", "Glide towards the pointer"],
     ["Wheel", "Zoom"],
 ];
 
-const PAGES = ["Game", "Codex", "Settings", "Controls", "Testing"] as const;
+const PAGES = ["Game", "Settings", "Controls", "Testing"] as const;
 type Page = (typeof PAGES)[number];
 
 function Choice<T extends string>(props: {
@@ -87,7 +82,6 @@ interface Props {
     world: World;
     /** Writes the running game to its automatic save. */
     onSave: () => boolean;
-    onNew: (seed: string) => void;
     onLoad: (data: WorldData) => boolean;
     /** Whether the gallery of every building is what is running. */
     showcase: boolean;
@@ -97,39 +91,74 @@ interface Props {
     onHome: () => void;
 }
 
-/** The running game in figures. */
+/** The running game in figures: where it began, what it carries and how far it has come. */
 function Summary({ world }: { world: World }) {
     const snapshot = useGame((state) => state.snapshot);
+    const [copied, setCopied] = useState(false);
 
     if (!snapshot) {
         return null;
     }
 
+    const land = siteOf(world.start.site);
+    const memories = world.start.boons.map(boonOf);
+
     return (
-        <dl className="kv summary">
-            <dt>Settlement</dt>
-            <dd>
-                Day {snapshot.day}, {eraOf(snapshot.era).name} era, {snapshot.villagers.length} people
-            </dd>
-            <dt>World seed</dt>
-            <dd className="num">{world.seed}</dd>
-            <dt>Time played</dt>
-            <dd className="num">{Math.floor(world.elapsed / 60)} min</dd>
-            <dt>Grand Chaos</dt>
-            <dd className="num">
-                {snapshot.finale.outcome
-                    ? ENDINGS[snapshot.finale.outcome.ending].name
-                    : snapshot.finale.stage
-                      ? "upon you"
-                      : `${Math.round(snapshot.chaos.clock)}% near`}
-            </dd>
-        </dl>
+        <>
+            <dl className="kv summary">
+                <dt>Settlement</dt>
+                <dd>
+                    Day {snapshot.day}, {eraOf(snapshot.era).name} era, {snapshot.villagers.length} people
+                </dd>
+                <dt>Grand Chaos</dt>
+                <dd className="num">
+                    {snapshot.finale.outcome
+                        ? ENDINGS[snapshot.finale.outcome.ending].name
+                        : snapshot.finale.stage
+                          ? "upon you"
+                          : `${Math.round(snapshot.chaos.clock)}% near`}
+                </dd>
+                <dt>Time played</dt>
+                <dd className="num">{Math.floor(world.elapsed / 60)} min</dd>
+                <dt>World seed</dt>
+                <dd className="num seed">
+                    {world.seed}
+                    <button
+                        className="btn sm ghost"
+                        onClick={() => {
+                            void navigator.clipboard?.writeText(world.seed);
+                            setCopied(true);
+                            playSfx("ui-click");
+                        }}
+                    >
+                        {copied ? "Copied" : "Copy"}
+                    </button>
+                </dd>
+                <dt>Founded on</dt>
+                <dd>{land.name}</dd>
+            </dl>
+
+            <h3>Carried into this run</h3>
+            {memories.length ? (
+                <div className="carried">
+                    {memories.map((memory) => (
+                        <div key={memory.id}>
+                            <b>{memory.name}</b>
+                            <span className="dim">{memory.about}</span>
+                        </div>
+                    ))}
+                </div>
+            ) : (
+                <span className="dim">
+                    No memories. Embers from finished runs buy them in the Chronicle, before a run begins.
+                </span>
+            )}
+        </>
     );
 }
 
-function GamePage({ world, onSave, onNew, onLoad, onHome }: Props) {
+function GamePage({ world, onSave, onLoad, onHome, onShowcase }: Props) {
     const home = useGame((state) => !!state.home);
-    const [seed, setSeed] = useState("");
     const [note, setNote] = useState("");
 
     const load = (data: WorldData | null) => {
@@ -146,7 +175,7 @@ function GamePage({ world, onSave, onNew, onLoad, onHome }: Props) {
             <h3>Saved game</h3>
             <span className="dim">
                 The game saves itself every few seconds and picks up where it was left. A copy can be kept as
-                a file, and brought back here, or on another machine.
+                a file, and brought back here, or on another machine. Opening a file replaces the current run.
             </span>
             <div className="row">
                 <button
@@ -176,48 +205,35 @@ function GamePage({ world, onSave, onNew, onLoad, onHome }: Props) {
                 </label>
             </div>
 
+            <span className="note">{note}</span>
+
             {home ? null : (
                 <>
-                    <h3>Main menu</h3>
+                    <h3>Elsewhere</h3>
                     <div className="row">
                         <button className="btn sm" onClick={onHome}>
                             Save and go to the main menu
                         </button>
+                        <button className="btn sm" onClick={onShowcase}>
+                            Open the Codex
+                        </button>
+                        <button
+                            className="btn sm ghost"
+                            onClick={() =>
+                                gameStore.getState().set({ panel: null, chronicle: { seed: world.seed } })
+                            }
+                        >
+                            Start this land over
+                        </button>
                     </div>
+                    <span className="dim">
+                        {SHOW_EVERYTHING
+                            ? "The Codex shows everything for now."
+                            : `${discovered()} entries found in the Codex.`}{" "}
+                        Starting over opens the Chronicle first, and the run is kept until you begin.
+                    </span>
                 </>
             )}
-
-            <h3>New world</h3>
-            <form
-                className="row"
-                onSubmit={(event) => {
-                    event.preventDefault();
-                    onNew(seed.trim() || randomSeed());
-                }}
-            >
-                <input
-                    type="text"
-                    value={seed}
-                    placeholder="seed, or leave empty"
-                    onChange={(event) => setSeed(event.target.value)}
-                />
-                <button className="btn sm" type="submit">
-                    Start a new world
-                </button>
-            </form>
-            <div className="row">
-                <button
-                    className="btn sm"
-                    onClick={() => gameStore.getState().set({ panel: null, chronicle: { seed: null } })}
-                >
-                    Open the Chronicle
-                </button>
-            </div>
-
-            <span className="note">{note}</span>
-
-            <h3>Past runs</h3>
-            <PastRuns records={readRecords()} />
         </>
     );
 }
@@ -380,29 +396,7 @@ function ControlsPage() {
     );
 }
 
-/** Overrides for trying out the looks without waiting for them. */
-/** The gallery of everything in the game, each thing in every state, blacked out until it is found. */
-function CodexPage({ showcase, onShowcase }: Pick<Props, "showcase" | "onShowcase">) {
-    return (
-        <>
-            <span>
-                Every building in every state, the great beasts, the rifts, roads and floors, set out in a
-                world apart. Nothing in it is saved and no time passes.
-            </span>
-            <span className="dim">
-                {SHOW_EVERYTHING
-                    ? "Everything is shown for now. Once the preview is over, what has not yet been found stays black."
-                    : `${discovered()} entries found so far. What has not yet been found stays black.`}
-            </span>
-            <div className="row">
-                <button className="btn primary" onClick={onShowcase}>
-                    {showcase ? "Back to the settlement" : "Open the Codex"}
-                </button>
-            </div>
-        </>
-    );
-}
-
+/** Overrides for trying out the looks without waiting for them, and tools for the running game. */
 function TestingPage({ world }: Pick<Props, "world">) {
     const [note, setNote] = useState("");
     const chaos = useSettings((state) => state.chaos);
@@ -574,7 +568,6 @@ export function MenuPanel(props: Props) {
                         <GamePage {...props} />
                     )
                 ) : null}
-                {page === "Codex" ? <CodexPage {...props} /> : null}
                 {page === "Settings" ? <SettingsPage /> : null}
                 {page === "Controls" ? <ControlsPage /> : null}
                 {page === "Testing" ? <TestingPage {...props} /> : null}

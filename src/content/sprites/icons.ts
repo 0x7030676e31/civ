@@ -30,6 +30,17 @@ const goods: SpriteDef[] = RESOURCES.map((resource) => ({
 /** Icons for the HUD: small ones authored by hand, and samples of each surface. */
 export const ICON_SPRITES: SpriteDef[] = [
     ...goods,
+    icon("icon-ember", "Ember", [
+        "....k....",
+        "...kEk...",
+        "..kEYEk..",
+        ".kEYqYEk.",
+        "kEYqqqYEk",
+        "kteYqYetk",
+        ".krteetrk",
+        "..kkrrkk.",
+        "....kk...",
+    ]),
     icon("icon-explore", "Explore", [
         "...kkkk...",
         "..kWWWWk..",
@@ -183,12 +194,12 @@ export const ICON_SPRITES: SpriteDef[] = [
         "..kWWk..",
         "..kkkk..",
     ]),
-    swatch("road", 1, "Trodden path"),
-    swatch("road", 2, "Gravel road"),
-    swatch("road", 3, "Stone road"),
-    swatch("floor", 1, "Packed earth"),
-    swatch("floor", 2, "Timber floor"),
-    swatch("floor", 3, "Stone flags"),
+    swatch("road", 1, "Trodden Path"),
+    swatch("road", 2, "Gravel Road"),
+    swatch("road", 3, "Stone Road"),
+    swatch("floor", 1, "Packed Earth"),
+    swatch("floor", 2, "Timber Floor"),
+    swatch("floor", 3, "Stone Flags"),
     icon("era-1", "Embers", [
         "....k.....",
         "...kek....",

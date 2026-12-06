@@ -162,7 +162,10 @@ export class WorldRenderer {
     private animationFrame = 0;
     private frame = 0;
     private lastTime = performance.now();
+    /** The clock of everything that is alive in the world: it stands still while the game is paused. */
     private time = 0;
+    /** The clock of marks that belong to the interface, which keep moving while it is paused. */
+    private clock = 0;
     private delta = 0;
     private chaos: number;
     private unsubscribe = () => {};
@@ -534,7 +537,8 @@ export class WorldRenderer {
 
             this.lastTime = now;
             this.delta = delta;
-            this.time += delta;
+            this.clock += delta;
+            this.time += this.settings.speed > 0 ? delta : 0;
             this.stats.fps = smooth(this.stats.fps, 1 / Math.max(delta, 0.001), 3, delta);
             this.chaos = smooth(this.chaos, this.chaosTarget(this.settings, this.world), CHAOS_RATE, delta);
             this.advance(delta);
@@ -835,7 +839,7 @@ export class WorldRenderer {
             pointer.stroke({ color, width });
         }
 
-        const bob = Math.round(Math.sin(this.time * 5) + 1);
+        const bob = Math.round(Math.sin(this.clock * 5) + 1);
         const pixels = arrowPixels(facing).map(([dx, dy]) => {
             const [outX, outY] = OUTWARD[facing];
 
@@ -863,7 +867,7 @@ export class WorldRenderer {
         const dashes = 48;
 
         for (let i = 0; i < dashes; i += 2) {
-            const turn = this.time * 0.04;
+            const turn = this.clock * 0.04;
             const from = (i / dashes) * Math.PI * 2 + turn;
             const to = ((i + 1) / dashes) * Math.PI * 2 + turn;
 
@@ -934,7 +938,7 @@ export class WorldRenderer {
 
         if (place) {
             const { x, foot } = this.siteFoot(place);
-            const swell = Math.sin(this.time * 3) * 1.2;
+            const swell = Math.sin(this.clock * 3) * 1.2;
 
             marks.ellipse(x, foot - 7, SITE_HALF + 3 + swell, 14 + swell * 0.6);
             marks.stroke({ color: 0xfbd975, alpha, width: 1.5 });
@@ -1184,14 +1188,14 @@ export class WorldRenderer {
         });
         this.drawScene(view);
         layers.cloud.update(this.world.fog, view, this.time);
-        layers.rifts.update(this.chaos, this.delta);
+        layers.rifts.update(this.chaos, this.settings.speed > 0 ? this.delta : 0);
 
         // The cursor tile is read every frame: the camera can move under a resting mouse.
         if (this.pointer) {
             this.tool.move(this.tileAt(this.pointer.x, this.pointer.y));
         }
 
-        this.drawPreview(this.tool.preview(this.time, this.delta), view);
+        this.drawPreview(this.tool.preview(this.clock, this.delta), view);
 
         const sky = this.world.sky;
 

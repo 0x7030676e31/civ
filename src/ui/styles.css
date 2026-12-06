@@ -5,6 +5,7 @@
     --font-title: "Jacquard 24", serif;
     --font-ui: "Nunito", system-ui, sans-serif;
     --font-num: "Nunito", system-ui, sans-serif;
+    --font-figure: "Pixelify Sans", "Nunito", sans-serif;
     --panel: var(--shadow);
     --panel-hi: #3a3146;
     --text: var(--bone);
@@ -79,6 +80,10 @@ button {
 }
 .btn:hover {
     background: #57506a;
+}
+/* Small buttons are labels: they take the room they need rather than breaking a word over two lines. */
+.btn.sm {
+    white-space: nowrap;
 }
 .btn:active,
 .btn.active {
@@ -580,7 +585,7 @@ input[type="text"] {
 }
 .btn.card-btn {
     position: relative;
-    width: 82px;
+    width: 92px;
     height: 100%;
     display: grid;
     grid-template-rows: 58px auto auto;
@@ -1937,10 +1942,12 @@ button.discovery {
     align-items: baseline;
     font-size: 14px;
 }
-/* The menu's page scrolls as a whole, so its list needs no scroll of its own. */
-.menu-modal .runs {
-    max-height: none;
-    overflow: visible;
+/* On the home screen the list has the box to itself. */
+.runs-modal .runs {
+    max-height: 50vh;
+}
+.runs-modal {
+    min-width: 520px;
 }
 .ending-modal .runs {
     min-height: 60px;
@@ -1997,11 +2004,8 @@ button.discovery {
     stroke-width: 2.5;
     opacity: 0.95;
 }
-.constellation .rival {
-    stroke: #df499d;
-    stroke-width: 1;
-    stroke-dasharray: 2 5;
-    opacity: 0.3;
+.star-card .rivals {
+    color: #df499d;
 }
 .constellation .first-fire {
     fill: #fbd975;
@@ -2135,16 +2139,115 @@ button.discovery {
     opacity: 1;
 }
 
-/* A patch of the gallery not yet discovered. */
+/* A patch of the gallery not yet discovered: unmapped ground under a dark cloth, framed like a map margin. */
 .exhibit-cover {
     position: absolute;
     left: 0;
     top: 0;
     display: grid;
     place-items: center;
-    background: #0e0a12;
-    box-shadow: inset 0 0 0 2px var(--ink);
-    color: var(--stone);
+    overflow: hidden;
+    background:
+        radial-gradient(ellipse at 50% 46%, rgba(240, 165, 60, 0.13), transparent 62%),
+        repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.035) 0 2px, transparent 2px 9px),
+        radial-gradient(ellipse at center, #2a2036 0%, #17101f 70%, #0d0813 100%);
+    box-shadow:
+        inset 0 0 0 2px var(--ink),
+        inset 0 0 0 4px rgba(240, 165, 60, 0.28),
+        inset 0 0 28px 6px rgba(0, 0, 0, 0.7);
+    color: var(--amber);
     font-family: var(--font-title);
-    font-size: 48px;
+    font-size: 54px;
+    text-shadow:
+        0 0 12px rgba(240, 165, 60, 0.55),
+        0 3px 0 var(--ink);
+}
+/* A dashed inner frame and a ring behind the mark. */
+.exhibit-cover::before {
+    content: "";
+    position: absolute;
+    inset: 9px;
+    border: 2px dashed rgba(240, 165, 60, 0.22);
+}
+.exhibit-cover::after {
+    content: "";
+    position: absolute;
+    width: 76px;
+    height: 76px;
+    border: 2px solid rgba(240, 165, 60, 0.2);
+    transform: rotate(45deg);
+}
+.exhibit-cover > span {
+    position: relative;
+    z-index: 1;
+    animation: cover-breathe 4.5s ease-in-out infinite;
+}
+@keyframes cover-breathe {
+    50% {
+        opacity: 0.55;
+    }
+}
+
+/* The seed and its copy button share a line. */
+.kv dd.seed {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+/* What the people remember in this run, one memory to a line. */
+.carried {
+    display: grid;
+    gap: 6px;
+    font-size: 14px;
+}
+.carried > div {
+    display: grid;
+    grid-template-columns: 130px 1fr;
+    gap: 10px;
+    align-items: baseline;
+}
+.carried b {
+    color: var(--amber);
+    font-weight: normal;
+}
+
+/* Embers: the coal beside a figure in the pixel face kept for what the Chronicle counts. */
+.embers-figure {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    vertical-align: middle;
+}
+.embers-figure canvas {
+    flex: none;
+}
+.figure {
+    font-family: var(--font-figure);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.03em;
+}
+.embers-figure.big .figure {
+    font-size: 1.3em;
+}
+.runs .best {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--amber);
+}
+.runs .best .mark {
+    width: 12px;
+}
+
+/* Names stay on one line, and a sentence that must break does so evenly instead of leaving one word behind. */
+.card-btn .name {
+    white-space: nowrap;
+}
+.dim,
+.note,
+.hint,
+.page > span,
+.panel > span {
+    text-wrap: balance;
 }

@@ -247,21 +247,27 @@ export function GameView() {
         // Leaving the Codex goes back to wherever it was entered from.
         enteredFromHome.current = !!gameStore.getState().home;
 
-        const next = createShowcase();
+        fade(() => {
+            const next = createShowcase();
 
-        setGallery(next);
-        switchTo(next.world);
+            setGallery(next);
+            switchTo(next.world);
+        });
     };
 
-    const leaveShowcase = () => {
-        setGallery(null);
+    // Everything changes behind the veil, so no half-changed screen is ever seen.
+    const leaveShowcase = () =>
+        fade(() => {
+            setGallery(null);
 
-        if (enteredFromHome.current) {
-            toHome();
-        } else {
-            switchTo(currentWorld());
-        }
-    };
+            if (enteredFromHome.current) {
+                const next = randomPostcard();
+
+                switchTo(next.world, next.look);
+            } else {
+                switchTo(currentWorld());
+            }
+        });
 
     /** Goes dark, does something unseen, and comes back. */
     const fade = (change: () => void) => {
@@ -340,7 +346,6 @@ export function GameView() {
                     <MenuPanel
                         world={world}
                         onSave={() => rendererRef.current?.save() ?? false}
-                        onNew={(seed) => gameStore.getState().set({ chronicle: { seed } })}
                         onLoad={load}
                         showcase={!!showcase}
                         onShowcase={showcase ? leaveShowcase : openShowcase}

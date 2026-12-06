@@ -6,6 +6,7 @@
       "dependencies": {
         "@fontsource/jacquard-24": "^5.3.0",
         "@fontsource/nunito": "^5.3.0",
+        "@fontsource/pixelify-sans": "^5.3.1",
         "pixi.js": "^8.23.0",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
@@ -79,6 +80,8 @@
     "@fontsource/jacquard-24": ["@fontsource/jacquard-24@5.3.0", "", {}, "sha512-oCWI8QHMueJt2HcdBbQPOUZ3ghLC1xZk8lG1cMYJN3Ds3pghVlVQrTdKJ+v1V6Otihtj4Iov20IfUJTg7HBdXQ=="],
 
     "@fontsource/nunito": ["@fontsource/nunito@5.3.0", "", {}, "sha512-vw9TaTQJ/zpEpKrsODuPmOvaVjXgdda6B+xXA4YqjrdeJ62MLgVoDerdRXFQHyBnSCt2yQ2nHKCHPP/Pv7Xq4Q=="],
+
+    "@fontsource/pixelify-sans": ["@fontsource/pixelify-sans@5.3.1", "", {}, "sha512-K0LXKpITSpGAGUhmIDyfyKG0ooPwqeunFn871emxD98YwWGIPWBMmfPwjObnbShxSQeq56BNvYP/ZGgUXPWtKA=="],
 
     "@humanfs/core": ["@humanfs/core@0.19.2", "", { "dependencies": { "@humanfs/types": "^0.15.0" } }, "sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA=="],
 

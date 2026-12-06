@@ -219,18 +219,18 @@ const surface = (
 });
 
 export const ROADS: Surface[] = [
-    surface("road", 1, "Trodden path", 1, 0, 0, "Easy walking. Storms can wash it away"),
-    surface("road", 2, "Gravel road", 2, 0, 1, "Walking 18% faster. Washes out half as often"),
-    surface("road", 3, "Stone road", 3, 0, 2, "Walking 35% faster. Never washes out, carries less chaos"),
+    surface("road", 1, "Trodden Path", 1, 0, 0, "Easy walking. Storms can wash it away"),
+    surface("road", 2, "Gravel Road", 2, 0, 1, "Walking 18% faster. Washes out half as often"),
+    surface("road", 3, "Stone Road", 3, 0, 2, "Walking 35% faster. Never washes out, carries less chaos"),
 ];
 
 export const FLOORS: Surface[] = [
-    surface("floor", 1, "Packed earth", 1, 0, 0, "Level ground to build on. Laid free under new buildings"),
-    surface("floor", 2, "Timber floor", 2, 1, 0, "Buildings on it: homes sleep 1 more, a quarter less chaos"),
+    surface("floor", 1, "Packed Earth", 1, 0, 0, "Level ground to build on. Laid free under new buildings"),
+    surface("floor", 2, "Timber Floor", 2, 1, 0, "Buildings on it: homes sleep 1 more, a quarter less chaos"),
     surface(
         "floor",
         3,
-        "Stone flags",
+        "Stone Flags",
         3,
         0,
         2,

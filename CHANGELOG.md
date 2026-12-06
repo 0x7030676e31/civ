@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.23.0: Ember
+
+- **A useful menu.** The bottom of the menu is gone. The Game page now describes the run: where it began, the seed
+  (with a Copy button), the memories carried into it, saving and opening files (opening one replaces the current run),
+  and the ways out: the main menu, the Codex, or starting the same land over. "Past runs" is a tab of the home screen.
+- **The Codex covers** are framed, glowing cloths with a "?" instead of black rectangles, and what has not been found
+  is not built at all: no building, path, beast or rift stands beneath its cover.
+- **Embers** have an icon (a small coal) and a pixel face of their own (Pixelify Sans) for the figures: in the
+  Chronicle, on the ending screen and in past runs.
+- **The Chronicle** no longer draws dotted lines between rival stars; the card says whom a star is a rival of.
+- **Pause pauses everything:** animations, butterflies, weather, clouds, light flicker, water and rifts stand still.
+- **Smoother changes:** going into or out of the Codex happens behind the fade, with no half-changed screen.
+- **Text:** small buttons and building names no longer wrap, short notes break evenly, "Roads and floors" is
+  "Ground", roads and floors are Title Case like buildings, and the odd Firefox note is gone.
+
+Saves from v0.22.0 still load; nothing in them changed.
+
 ## v0.22.0: Codex
 
 - **Home screen:** the villages in the background are mostly seen by day, and their people start out scattered about

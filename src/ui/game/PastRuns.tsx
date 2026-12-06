@@ -1,5 +1,6 @@
 import { eraOf } from "../../game/eras";
 import type { RunRecord } from "../../game/records";
+import { Embers } from "./Embers";
 import { ENDINGS } from "../../game/score";
 
 /** The runs that have ended, the best of them marked. */
@@ -19,9 +20,9 @@ export function PastRuns({ records, current }: { records: RunRecord[]; current?:
                         {eraOf(record.era).name} · day {record.day} · {record.people} people · seed{" "}
                         {record.seed}
                     </span>
-                    <span className="num">
-                        {record.total}
-                        {record.total === best ? " ★" : ""}
+                    <span className="best">
+                        <Embers amount={record.total} />
+                        <span className="mark">{record.total === best ? "★" : ""}</span>
                     </span>
                 </div>
             ))}

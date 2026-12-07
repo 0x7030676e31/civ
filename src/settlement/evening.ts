@@ -1,4 +1,6 @@
 import { TILE } from "../world/worldgen";
+import { walkCost } from "./navigation";
+import { tileOf } from "./tiles";
 import type { Walker } from "./walker";
 import type { World } from "./world";
 
@@ -48,13 +50,33 @@ export function seatsAbout(world: World): Seat[] {
         }
     }
 
-    for (let i = 0; i < 14; i++) {
-        const angle = (((i * 5) % 14) / 14) * Math.PI * 2 + 0.3;
-        const x = cx + Math.cos(angle) * 40;
-        const y = cy + Math.sin(angle) * 29 + 2;
+    // On the ground, in a ring about the fire, and a wider one beyond it; never where something stands, or just in
+    // front of something tall that would hide whoever sat there.
+    const walkable = walkCost(world.settlement, "small");
 
-        if (seats.every((seat) => Math.hypot(seat.x - x, seat.y - y) > 15)) {
-            seats.push({ x, y, lift: 0, ...towards(x, y) });
+    const clear = (x: number, y: number) => {
+        const { tx, ty } = tileOf(x, y);
+
+        return (
+            walkable(tx, ty) !== Infinity &&
+            [0, 1, 2].every((below) => !world.settlement.buildingAt(tx, ty + below)) &&
+            !world.settlement.buildingAt(tx - 1, ty + 1) &&
+            !world.settlement.buildingAt(tx + 1, ty + 1)
+        );
+    };
+
+    for (const [across, down] of [
+        [40, 29],
+        [58, 42],
+    ] as const) {
+        for (let i = 0; i < 14; i++) {
+            const angle = (((i * 5) % 14) / 14) * Math.PI * 2 + 0.3;
+            const x = cx + Math.cos(angle) * across;
+            const y = cy + Math.sin(angle) * down + 2;
+
+            if (clear(x, y) && seats.every((seat) => Math.hypot(seat.x - x, seat.y - y) > 15)) {
+                seats.push({ x, y, lift: 0, ...towards(x, y) });
+            }
         }
     }
 

@@ -74,7 +74,7 @@ export interface RenderSettings {
 
 const CHAOS_RATE = 4;
 /** Half the width of an old place's picture, and how far up it and its marker reach. */
-const SITE_HALF = 23;
+const SITE_HALF = 28;
 const SITE_HEIGHT = 56;
 /** Tiles beyond sight of any building before the way back is offered. */
 const STRAY_TILES = 30;

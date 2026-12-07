@@ -1,4 +1,5 @@
 import { eraOf } from "../../game/eras";
+import { ENDINGS } from "../../game/score";
 import { dayNumber } from "../../game/calendar";
 import type { WorldData } from "../../settlement/data";
 
@@ -21,7 +22,10 @@ export function parseSave(text: string): WorldData | null {
 
 /** A saved game in a line: how far it has come, and by default which world it is. */
 export function describeSave(data: WorldData, withSeed = true): string {
-    const line = `Day ${dayNumber(data.elapsed)} · ${eraOf(data.era ?? 1).name} · ${data.villagers.length} people`;
+    const outcome = data.finale?.outcome;
+    const line = outcome
+        ? `Ended: ${ENDINGS[outcome.ending].name} · ${outcome.total} embers`
+        : `Day ${dayNumber(data.elapsed)} · ${eraOf(data.era ?? 1).name} · ${data.villagers.length} people`;
 
     return withSeed ? `${line} · seed ${data.seed}` : line;
 }

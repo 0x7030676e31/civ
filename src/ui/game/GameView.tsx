@@ -141,6 +141,11 @@ export function GameView() {
                 playSfx("flux-harvest");
             }
 
+            // The end is written down at once, so that nothing can bring back what came before it.
+            if (ended) {
+                renderer.save();
+            }
+
             gameStore.getState().set({
                 snapshot,
                 away: renderer.stray(),

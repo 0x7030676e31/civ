@@ -46,6 +46,7 @@ import { COMBAT } from "../balance/combat";
 import { LEVELS } from "../balance/levels";
 import { REWARD, WARNING } from "../balance/expedition";
 import { Skirmish, type Stance, type Stand } from "./skirmish";
+import type { Look } from "../render/art/places";
 import { easing, type Result } from "./combat";
 import { DISTRICTS, SERVING } from "../balance/districts";
 import { calmSum, strengthAt } from "./districts";
@@ -1297,6 +1298,28 @@ export class World {
         return found;
     }
 
+    private looks = new Map<string, Look>();
+
+    /** How an old place looks, by the country it stands in. */
+    lookOf(place: Place): Look {
+        let look = this.looks.get(place.id);
+
+        if (!look) {
+            const biome = this.gen.biomeAt(place.tx, place.ty);
+
+            look = ["tundra", "taiga", "glacier", "ice"].includes(biome)
+                ? "cold"
+                : ["desert", "savanna", "steppe"].includes(biome)
+                  ? "arid"
+                  : ["jungle", "lake", "shallows"].includes(biome)
+                    ? "wet"
+                    : "temperate";
+            this.looks.set(place.id, look);
+        }
+
+        return look;
+    }
+
     /** What waits at an old place, as the people there expect it. */
     dangerAt(site: Place): Danger {
         return dangerOf(this.seed, site, this.site, this.era, this.regionAt(site).region);
@@ -2015,10 +2038,9 @@ export class World {
             return;
         }
 
-        // Once the story has ended only the sky goes on.
+        // Once the story has ended, nothing moves on: what is left stays as it was left.
         if (this.finale.over) {
             this.sky.omen = null;
-            this.sky.update(delta, this.season, this.chaos.level);
             this.conditions = conditionsOf(this.sky);
 
             return;

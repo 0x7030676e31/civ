@@ -98,7 +98,11 @@ export class ChunkManager {
     hasGround(x: number, y: number): boolean {
         const place = `${Math.floor(x / CHUNK_PX)},${Math.floor(y / CHUNK_PX)}`;
 
-        return this.chunks.get(place)?.visible === true || this.sketches.has(place);
+        // Painted ground counts even when its chunk is just off screen: something standing at the foot of the view
+        // reaches up into it, and must not vanish because the ground under its feet is out of sight.
+        const chunk = this.chunks.get(place);
+
+        return (!!chunk && chunk.paintedKey !== "") || this.sketches.has(place);
     }
 
     /** How far the ground is raised at a pixel of the world: the height of mountains under what stands there. */

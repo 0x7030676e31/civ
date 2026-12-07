@@ -8,7 +8,7 @@ import { tileOf } from "../settlement/tiles";
 import { reachOf, within, type Outbreak } from "../chaos/outbreaks";
 import { CROPS, type CropKind } from "../game/crops";
 import { rulesFor } from "../game/resources";
-import { siteGrid } from "./art/wonders";
+import { placeGrid } from "./art/places";
 import { inUse } from "../settlement/settlement";
 import type { Tile } from "../settlement/tiles";
 import { wildFrames } from "./art/crops";
@@ -1070,11 +1070,9 @@ function addFish(scene: Scene, fish: Fish, time: number) {
     });
 }
 
-/** Whales and sharks: shapes under the water, and now and then a spout or a fin. */
+/** Whales and sharks: soft shapes under the water that flex as they swim, and now and then a spout or a fin. */
 function addSeaBeasts(scene: Scene, world: World, time: number) {
     for (const beast of world.sea) {
-        const beat = Math.floor(time * 5 + beast.phase);
-
         for (const { x, y, age } of beast.disturbances) {
             scene.water.push({
                 image: progressFrame("ripple", age / 1.4),
@@ -1085,11 +1083,13 @@ function addSeaBeasts(scene: Scene, world: World, time: number) {
             });
         }
 
-        const flip = beast.velocity.x < 0;
-
         if (!world.fog.knows(Math.floor(beast.x / TILE), Math.floor(beast.y / TILE))) {
             continue;
         }
+
+        const flip = beast.velocity.x < 0;
+        // The body flexes in step with the ground it covers, so that it never seems to swim on the spot.
+        const stroke = Math.floor(beast.travelled * (beast.kind === "whale" ? 0.8 : 0.75) + beast.phase * 2);
 
         if (beast.kind === "whale") {
             if (beast.surfacing !== null) {
@@ -1105,11 +1105,11 @@ function addSeaBeasts(scene: Scene, world: World, time: number) {
                 const frames = animationFrames("whale", "swim");
 
                 scene.water.push({
-                    image: frames[beat % frames.length]!,
+                    image: frames[stroke % frames.length]!,
                     x: beast.x,
                     footY: beast.y + 12,
                     flip,
-                    opacity: 0.3,
+                    opacity: 0.34 + Math.sin(time * 0.7 + beast.phase) * 0.05,
                 });
             }
 
@@ -1119,16 +1119,21 @@ function addSeaBeasts(scene: Scene, world: World, time: number) {
         if (beast.finned) {
             const frames = animationFrames("shark", "fin");
 
-            scene.water.push({ image: frames[beat % frames.length]!, x: beast.x, footY: beast.y + 8, flip });
+            scene.water.push({
+                image: frames[stroke % frames.length]!,
+                x: beast.x,
+                footY: beast.y + 8,
+                flip,
+            });
         } else {
             const frames = animationFrames("shark", "swim");
 
             scene.water.push({
-                image: frames[beat % frames.length]!,
+                image: frames[stroke % frames.length]!,
                 x: beast.x,
                 footY: beast.y + 8,
                 flip,
-                opacity: 0.32,
+                opacity: 0.36 + Math.sin(time * 0.9 + beast.phase) * 0.05,
             });
         }
     }
@@ -1377,11 +1382,13 @@ function addSites(scene: Scene, world: World, time: number) {
             continue;
         }
 
-        let image = places.get(place.kind);
+        const look = world.lookOf(place);
+        const kept = `${place.kind}:${look}`;
+        let image = places.get(kept);
 
         if (!image) {
-            image = gridToCanvas(siteGrid(place.kind));
-            places.set(place.kind, image);
+            image = gridToCanvas(placeGrid(place.kind, look));
+            places.set(kept, image);
         }
 
         const x = (place.tx + 0.5) * TILE;

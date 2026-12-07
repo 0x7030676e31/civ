@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.31.0: Shores
+
+- **Whales, again:** the surfacing is now 22 frames (rise, blow, arch, flukes up, and sliding under head first) and quicker, and the whales
+  swim faster. Under the water, whales and sharks are soft shapes with a darker core and a lighter rim, whose bodies flex in a wave
+  from head to tail in step with the water they cover, instead of four stiff pictures.
+- **Old places by country:** every kind (ruin, barrow, buried city, sealed vault, camp, standing stones, garden) is redrawn larger and in more
+  detail (courses of stone, cracks, fluted columns, a portcullis, rivets, runes), and in four looks by the land it stands in: temperate
+  (tan stone, moss and flowers), dry (pale sandstone, scrub and sand), cold (grey stone under snow, small pines) and jungle (grey stone
+  hung with vines and ferns, red flowers).
+- **An ended run stays ended.** Once the Grand Chaos has passed, nothing moves on any more, the end is saved at once, and the home screen
+  offers **Look back** at it (with how it ended and the embers it earned) while **New run** is the way on.
+- **Things at the foot of the screen no longer vanish:** a ruin or building whose foot was just below the edge of the view was hidden
+  even though its picture reached up into it. Anything on ground that has been drawn is now shown.
+- **Nobody sits hidden by the fire:** places to sit on the ground are no longer laid inside or just in front of a tent or pot; there is a
+  second, wider ring if the first is crowded.
+- **Sleeping animals have legs:** folded, the forelegs tucked forward and the hind ones under the haunch.
+
+Saves from v0.30.0 still load.
+
 ## v0.30.0: Mended
 
 - **Fights are staged properly.** The party spreads out in a line across the front of the old place, the guardian a step forward, and

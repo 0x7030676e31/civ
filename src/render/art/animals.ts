@@ -200,6 +200,18 @@ function drawQuadruped(anatomy: Anatomy, pose: Pose): KeyGrid {
         legs.filter((leg) => !leg.far).forEach(drawLeg);
     }
 
+    // Lying asleep, the legs are folded: the forelegs tucked forward along the ground, the hind ones under the haunch.
+    if (pose.asleep !== undefined && !pose.dead) {
+        const width = Math.max(2, anatomy.legWidth);
+        const reach = Math.max(3, Math.round(legLength * 0.55));
+
+        painter.line(front - 1, ground - 1, front + reach, ground - 1, coat.mid, width);
+        painter.rect(front + reach, ground - 1, 1, width, "k");
+        painter.line(front - 3, ground - 2, front + reach - 2, ground - 2, coat.dark, 1);
+        painter.line(back, ground - 1, back + reach, ground - 1, coat.dark, width);
+        painter.rect(back + reach, ground - 1, 1, width, "k");
+    }
+
     painter.ball(centerX, centerY, body.length / 2, body.height / 2, [
         coat.dark,
         coat.mid,

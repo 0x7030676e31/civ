@@ -8,8 +8,8 @@ import { tileCenter, type Tile } from "./tiles";
 export type SeaKind = "whale" | "shark";
 
 /** How long a whale spends surfacing and blowing, and how far apart its dives are. */
-export const BREACH_SECONDS = 3.6;
-const SPEED: Record<SeaKind, number> = { whale: 6, shark: 13 };
+export const BREACH_SECONDS = 3;
+const SPEED: Record<SeaKind, number> = { whale: 9, shark: 13 };
 
 /** Sharks that come this close to a fisher's spot keep the fishers off the water. */
 export const SHARK_ALARM = 12;
@@ -24,6 +24,8 @@ export class SeaBeast {
     /** 0 to 1 while surfacing, otherwise null. */
     surfacing: number | null = null;
     readonly disturbances: Disturbance[] = [];
+    /** How far it has swum in all, in pixels: its body flexes with it. */
+    travelled = 0;
     /** Whether a shark has its fin up: it comes and goes. */
     finned = true;
 
@@ -110,6 +112,7 @@ export class SeaBeast {
         const nextY = this.y + y * speed * delta;
 
         if (terrain.isOpenWater(nextX, nextY)) {
+            this.travelled += speed * delta;
             this.x = nextX;
             this.y = nextY;
         } else {

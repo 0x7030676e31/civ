@@ -27,30 +27,30 @@ function clipBelow(painter: Painter, line: number) {
 }
 
 /** A point along the whale's arched back, from the tail (0) to the snout (1). */
-function along(t: number, arch: number, dive: number): { x: number; y: number; radius: number } {
+function along(t: number, arch: number, dive: number, sink = 0): { x: number; y: number; radius: number } {
     const x = 10 + t * 52;
     // The back rises out of the water and comes down again; a dive lifts the tail end first.
     const hump = Math.sin(Math.min(1, t * 1.05) * Math.PI) * arch;
     const tail = (1 - t) ** 2 * dive;
     const radius = t < 0.3 ? 2.2 + t * 10 : t < 0.75 ? 5.2 + (t - 0.3) * 6.2 : 8 - (t - 0.75) * 6;
 
-    return { x, y: WATER - hump - tail + 2, radius };
+    return { x, y: WATER - hump - tail + 2 + sink * (0.4 + 0.6 * t), radius };
 }
 
 /** The whole whale, drawn as a body of balls along an arch, with its head, eye, jaw, flipper and grooves. */
-function whale(painter: Painter, arch: number, dive: number) {
+function whale(painter: Painter, arch: number, dive: number, sink = 0) {
     const steps = 40;
 
     // The body, light from above.
     for (let i = 0; i <= steps; i++) {
-        const point = along(i / steps, arch, dive);
+        const point = along(i / steps, arch, dive, sink);
 
         painter.ball(point.x, point.y, point.radius, point.radius * 0.92, ["o", "o", "O", "O"]);
     }
 
     // The pale underside and its grooves, following the curve of the belly.
     for (let i = 8; i <= steps; i++) {
-        const point = along(i / steps, arch, dive);
+        const point = along(i / steps, arch, dive, sink);
 
         if (i / steps > 0.42) {
             painter.set(point.x, point.y + point.radius * 0.55, "i");
@@ -62,15 +62,15 @@ function whale(painter: Painter, arch: number, dive: number) {
         }
     }
 
-    const head = along(1, arch, dive);
-    const neck = along(0.82, arch, dive);
+    const head = along(1, arch, dive, sink);
+    const neck = along(0.82, arch, dive, sink);
 
     // The jaw, a long line back from the snout to under the eye.
     painter.line(head.x - 1, head.y + 2.5, neck.x - 2, neck.y + 3.2, "k");
     painter.set(neck.x + 2, neck.y - 1.6, "k");
     painter.set(neck.x + 3, neck.y - 1.6, "k");
     // The flipper, long, trailing back and down.
-    const flank = along(0.7, arch, dive);
+    const flank = along(0.7, arch, dive, sink);
 
     painter.polygon(
         [
@@ -82,7 +82,7 @@ function whale(painter: Painter, arch: number, dive: number) {
         "O",
     );
     // A dorsal knob, scars, and barnacles on the head and back.
-    const back = along(0.34, arch, dive);
+    const back = along(0.34, arch, dive, sink);
 
     painter.polygon(
         [
@@ -94,13 +94,13 @@ function whale(painter: Painter, arch: number, dive: number) {
     );
 
     for (const t of [0.52, 0.64, 0.9, 0.97]) {
-        const point = along(t, arch, dive);
+        const point = along(t, arch, dive, sink);
 
         painter.set(point.x, point.y - point.radius * 0.7, "w");
     }
 
     // The flukes at the end of the tail, two broad lobes that lift as it dives.
-    const root = along(0, arch, dive);
+    const root = along(0, arch, dive, sink);
     const spread = 6 + dive * 0.15;
 
     painter.polygon(
@@ -117,9 +117,13 @@ function whale(painter: Painter, arch: number, dive: number) {
     painter.line(root.x - 1, root.y, root.x - spread + 1, root.y - 2, "O");
 }
 
-/** A spout of water, in stages: a thin column that opens at the top into a crown of spray and falls as drops. */
-function spout(painter: Painter, step: number, at: { x: number; y: number; radius: number }) {
-    const height = [0, 7, 13, 16, 11, 5][step]!;
+/** A spout of water, by how far through the blow it is (0 to 1): a thin column that opens into a crown of spray and falls as drops. */
+function spout(painter: Painter, progress: number, at: { x: number; y: number; radius: number }) {
+    if (progress <= 0 || progress >= 1) {
+        return;
+    }
+
+    const height = Math.round(18 * Math.sin(progress * Math.PI) ** 0.8);
     const x = at.x - 8;
     const base = at.y - at.radius;
 
@@ -132,7 +136,7 @@ function spout(painter: Painter, step: number, at: { x: number; y: number; radiu
     }
 
     // The crown: arms of spray bending outwards, with drops falling from them.
-    const crown = Math.min(4, Math.floor(height / 3));
+    const crown = Math.min(5, Math.floor(height / 3));
 
     for (let k = 1; k <= crown; k++) {
         painter.set(x - k, base - height + 1 + Math.floor(k * 0.6), "W");
@@ -141,9 +145,9 @@ function spout(painter: Painter, step: number, at: { x: number; y: number; radiu
         painter.set(x + k + 1, base - height + 2 + k, "i");
     }
 
-    if (step >= 3) {
-        for (const dx of [-5, -3, 3, 5]) {
-            painter.set(x + dx, base - height + 5 + Math.abs(dx), "i");
+    if (progress > 0.5) {
+        for (const dx of [-6, -4, 4, 6]) {
+            painter.set(x + dx, base - height + 4 + Math.abs(dx) + Math.floor((progress - 0.5) * 8), "i");
         }
     }
 }
@@ -174,50 +178,82 @@ function foam(painter: Painter, ends: { x: number }[], size: number) {
     }
 }
 
-/** A great whale: it swims as a dim shape, and now and then arches up out of the water, blows, and dives with its flukes raised. */
-export function whaleAnimations(): Record<string, KeyGrid[]> {
-    const swim = [0, 1, 2, 1].map((flick) => {
-        const painter = new Painter(64, 34, 4);
+/**
+ * The shape of a creature under the water, seen from above or the side and swimming to the right: a
+ * body whose spine bends in a wave that runs from the head to the tail, with a darker core and a lighter
+ * rim so that it fades into the water instead of ending in an edge.
+ */
+function undersea(
+    painter: Painter,
+    spec: { length: number; half: number; sway: number; fork: number; waves: number },
+    phase: number,
+    left: number,
+    middle: number,
+) {
+    const { length, half, sway, fork, waves } = spec;
+    const centre = (u: number) => middle + sway * (1 - u) ** 1.3 * Math.sin(u * waves * Math.PI * 2 - phase);
 
-        painter.polygon(
-            [
-                [62, 24],
-                [52, 18],
-                [38, 16],
-                [24, 18],
-                [12, 22],
-                [8, 24],
-                [0, 18 + flick],
-                [3, 24],
-                [0, 30 - flick],
-                [8, 26],
-                [14, 28],
-                [28, 31],
-                [42, 31],
-                [54, 29],
-            ],
-            "o",
+    for (let column = 0; column <= length; column++) {
+        const u = column / length;
+        const width =
+            u < 0.78
+                ? half * (0.22 + 0.78 * Math.sin((u / 0.78) * Math.PI * 0.5) ** 1.1)
+                : half * Math.sqrt(Math.max(0, 1 - ((u - 0.78) / 0.22) ** 2));
+        const y = centre(u);
+
+        for (let dy = -Math.ceil(width); dy <= Math.ceil(width); dy++) {
+            if (Math.abs(dy) <= width) {
+                painter.set(left + column, y + dy, Math.abs(dy) <= width * 0.55 ? "o" : "O");
+            }
+        }
+    }
+
+    // The tail: two lobes that swing with the wave.
+    const root = centre(0.02);
+    const swing = Math.cos(phase) * fork * 0.35;
+
+    for (let i = 0; i <= fork; i++) {
+        painter.set(left - i * 0.6, root - i * 0.7 + swing, i < fork * 0.6 ? "o" : "O");
+        painter.set(left - i * 0.6, root + i * 0.7 + swing, i < fork * 0.6 ? "o" : "O");
+    }
+}
+
+/** A great whale: it swims as a soft dim shape with a flexing spine, and now and then arches up, blows and dives with its flukes raised. */
+export function whaleAnimations(): Record<string, KeyGrid[]> {
+    const swim = Array.from({ length: 16 }, (_, frame) => {
+        const painter = new Painter(WIDTH, 40, 4);
+
+        undersea(
+            painter,
+            { length: 62, half: 7.5, sway: 3, fork: 7, waves: 0.9 },
+            (frame / 16) * Math.PI * 2,
+            8,
+            20,
         );
 
         return painter.grid;
     });
 
-    // Rise, blow, arch, and dive: the tail goes up last.
-    const arches = [4, 9, 11, 10, 7, 3];
-    const dives = [0, 0, 0, 4, 11, 15];
-    const surface = [0, 1, 2, 3, 4, 5].map((step) => {
+    const frames = 22;
+    const surface = Array.from({ length: frames }, (_, frame) => {
+        const t = frame / (frames - 1);
         const painter = new Painter(WIDTH, 52, 4);
+        // The back comes up and over; the tail lifts after the blow, and the whole goes under.
+        const arch = 12 * Math.sin(Math.min(1, t * 1.02) * Math.PI) ** 0.75;
+        const dive = t < 0.5 ? 0 : 22 * ((t - 0.5) / 0.5) ** 1.4;
+        // At the end it slides under, head first, the tail going in last.
+        const sink = t < 0.78 ? 0 : 26 * ((t - 0.78) / 0.22) ** 1.2;
 
-        whale(painter, arches[step]!, dives[step]!);
+        whale(painter, arch, dive, sink);
         painter.outline("k");
         clipBelow(painter, WATER + 4);
 
-        const head = along(1, arches[step]!, dives[step]!);
-        const tail = along(0, arches[step]!, dives[step]!);
+        const head = along(1, arch, dive, sink);
+        const tail = along(0, arch, dive, sink);
 
-        foam(painter, [{ x: head.x - 3 }, { x: tail.x - 2 }], step % 3);
+        foam(painter, [{ x: head.x - 3 }, { x: tail.x - 2 }], Math.round(arch / 4) + (t > 0.78 ? 2 : 0));
         // The spout is water, not a body, so it carries no outline.
-        spout(painter, step, along(0.82, arches[step]!, dives[step]!));
+        spout(painter, (t - 0.12) / 0.42, along(0.82, arch, dive, sink));
 
         return painter.grid;
     });
@@ -225,44 +261,37 @@ export function whaleAnimations(): Record<string, KeyGrid[]> {
     return { swim, surface };
 }
 
-/** A shark: a dim shape under the water, and a fin that cuts the surface. */
+/** A shark: a soft dim shape under the water, and a fin that cuts the surface. */
 export function sharkAnimations(): Record<string, KeyGrid[]> {
-    const swim = [0, 1, 2, 1].map((flick) => {
-        const painter = new Painter(34, 16, 2);
+    const swim = Array.from({ length: 16 }, (_, frame) => {
+        const painter = new Painter(40, 20, 3);
 
-        painter.polygon(
-            [
-                [32, 8],
-                [26, 5],
-                [16, 4],
-                [8, 6],
-                [1, 3 + flick],
-                [4, 8],
-                [1, 13 - flick],
-                [8, 10],
-                [16, 12],
-                [26, 11],
-            ],
-            "o",
+        undersea(
+            painter,
+            { length: 34, half: 4.2, sway: 2.2, fork: 5, waves: 1.1 },
+            (frame / 16) * Math.PI * 2,
+            4,
+            10,
         );
 
         return painter.grid;
     });
 
-    const fin = [0, 1, 2, 3].map((step) => {
+    const fin = Array.from({ length: 8 }, (_, step) => {
         const painter = new Painter(26, 22, 2);
+        const lean = Math.sin((step / 8) * Math.PI * 2) * 0.8;
 
         painter.polygon(
             [
                 [8, 16],
-                [13 + (step % 2), 3],
+                [13 + lean, 3],
                 [18, 16],
             ],
             "K",
         );
         painter.polygon(
             [
-                [13 + (step % 2), 3],
+                [13 + lean, 3],
                 [18, 16],
                 [14, 16],
             ],
@@ -270,10 +299,12 @@ export function sharkAnimations(): Record<string, KeyGrid[]> {
         );
         painter.outline("k");
         // The wake, right at the foot of the fin: foam on both sides and a V trailing behind.
-        painter.ellipse(13, 16, 6 + step * 0.5, 1.6, "i");
+        const spread = Math.sin((step / 8) * Math.PI * 2) * 1.2;
+
+        painter.ellipse(13, 16, 6 + spread, 1.6, "i");
         painter.ellipse(13, 16, 3.5, 0.8, "W");
-        painter.line(8, 17, 2 - step * 0.5, 19, "i");
-        painter.line(18, 17, 24 + step * 0.5, 19, "i");
+        painter.line(8, 17, 2 - spread, 19, "i");
+        painter.line(18, 17, 24 + spread, 19, "i");
 
         return painter.grid;
     });

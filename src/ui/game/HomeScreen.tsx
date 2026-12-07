@@ -29,6 +29,8 @@ export function HomeScreen({
     onCodex: () => void;
 }) {
     const [line] = useState(savedLine);
+    // A run that has ended can be looked back on, but the way on is a new one.
+    const [ended] = useState(() => !!loadGame()?.finale?.outcome);
     const [runs, setRuns] = useState(false);
 
     const press = (action: () => void) => () => {
@@ -45,14 +47,14 @@ export function HomeScreen({
                 !gameStore.getState().chronicle &&
                 !gameStore.getState().panel
             ) {
-                (line ? onContinue : onNew)();
+                (line && !ended ? onContinue : onNew)();
             }
         };
 
         window.addEventListener("keydown", onKey);
 
         return () => window.removeEventListener("keydown", onKey);
-    }, [line, runs, onContinue, onNew]);
+    }, [line, ended, runs, onContinue, onNew]);
 
     return (
         <div className="home">
@@ -62,12 +64,12 @@ export function HomeScreen({
 
                 <div className="home-menu">
                     {line ? (
-                        <button className="btn primary big" onClick={press(onContinue)}>
-                            Continue
+                        <button className={`btn big ${ended ? "" : "primary"}`} onClick={press(onContinue)}>
+                            {ended ? "Look back" : "Continue"}
                             <span className="dim block">{line}</span>
                         </button>
                     ) : null}
-                    <button className={`btn big ${line ? "" : "primary"}`} onClick={press(onNew)}>
+                    <button className={`btn big ${line && !ended ? "" : "primary"}`} onClick={press(onNew)}>
                         New run
                     </button>
                     <button

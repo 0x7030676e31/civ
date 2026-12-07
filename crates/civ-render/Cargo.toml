@@ -10,12 +10,9 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-civ-core.workspace = true
 civ-content.workspace = true
 civ-world.workspace = true
 bytemuck.workspace = true
 eframe.workspace = true
-rayon.workspace = true
-
-[dev-dependencies]
 pollster.workspace = true
+rayon.workspace = true

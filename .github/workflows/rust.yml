@@ -1,0 +1,40 @@
+name: Rust
+
+on:
+    push:
+        branches: [rust-rewrite]
+    pull_request:
+        branches: [rust-rewrite]
+
+jobs:
+    check:
+        strategy:
+            fail-fast: false
+            matrix:
+                os: [windows-latest, ubuntu-latest]
+
+        runs-on: ${{ matrix.os }}
+
+        steps:
+            - uses: actions/checkout@v7
+
+            # The runners have no graphics card: Windows draws in software on its own, Linux needs a driver for it.
+            - name: Software graphics
+              if: runner.os == 'Linux'
+              run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libxkbcommon-dev libwayland-dev
+
+            - name: Toolchain
+              run: rustup toolchain install
+
+            - name: Format, lint and test
+              run: cargo run -p civ-tools -- check
+
+            - name: Release build
+              run: cargo build --release -p civ-app
+
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: civ-${{ runner.os }}
+                  path: |
+                      target/release/civ-app
+                      target/release/civ-app.exe

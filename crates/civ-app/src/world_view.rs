@@ -1,0 +1,224 @@
+//! The part of the window the world is shown in, and how it is steered.
+
+use std::sync::Arc;
+
+use civ_core::math::smooth;
+use civ_render::{
+    Renderer, TextureKey,
+    camera::{Camera, View},
+    ground::{self, Ground, KEPT},
+};
+use civ_world::chunk::Chunk;
+use eframe::{egui, egui_wgpu, wgpu};
+
+/// How fast the keys move the view, in screen pixels a second, and how quickly they get up to it.
+const KEY_SPEED: f64 = 760.0;
+const KEY_RATE: f64 = 9.0;
+/// Points of smooth scrolling that count as one notch of a wheel.
+const NOTCH: f32 = 50.0;
+
+#[derive(Debug, Default)]
+pub(crate) struct Controls {
+    velocity: (f64, f64),
+    scrolled: f32,
+    pointed_at: Option<(f64, f64)>,
+    /// What was last drawn, for the tests to check the picture against.
+    #[cfg(test)]
+    drawn: Option<Drawn>,
+}
+
+/// Where in the window the world was drawn, what view of it, and whether ground was still being made.
+#[cfg(test)]
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Drawn {
+    pub(crate) origin: (i32, i32),
+    pub(crate) view: View,
+    pub(crate) waiting: bool,
+}
+
+/// A rectangle in screen pixels, rounded exactly as egui rounds the viewport it gives to drawing code.
+fn pixels(rect: egui::Rect, scale: f32) -> ((i32, i32), (u32, u32)) {
+    let left = (scale * rect.min.x).round() as i32;
+    let top = (scale * rect.min.y).round() as i32;
+    let right = (scale * rect.max.x).round() as i32;
+    let bottom = (scale * rect.max.y).round() as i32;
+
+    (
+        (left, top),
+        ((right - left).max(1) as u32, (bottom - top).max(1) as u32),
+    )
+}
+
+impl Controls {
+    #[cfg(test)]
+    pub(crate) fn drawn(&self) -> Option<Drawn> {
+        self.drawn
+    }
+
+    /// The spot of the world under the pointer, in art pixels.
+    pub(crate) fn pointed_at(&self) -> Option<(f64, f64)> {
+        self.pointed_at
+    }
+
+    pub(crate) fn show(&mut self, ui: &mut egui::Ui, camera: &mut Camera, ground: &mut Ground) {
+        let (rect, response) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
+        let scale = ui.ctx().pixels_per_point();
+        let (origin, size) = pixels(rect, scale);
+        // The pointer in screen pixels from the corner of the world.
+        let pointer = response.hover_pos().map(|at| {
+            (
+                f64::from(at.x * scale) - f64::from(origin.0),
+                f64::from(at.y * scale) - f64::from(origin.1),
+            )
+        });
+
+        if response.dragged() {
+            let moved = response.drag_delta() * scale;
+
+            camera.drag(f64::from(moved.x), f64::from(moved.y));
+        }
+
+        let moving = self.keys(ui, camera, pointer, size);
+        let view = camera.view(size.0, size.1);
+
+        self.pointed_at = pointer.map(|(x, y)| view.world_at(x, y));
+
+        let context = ui.ctx().clone();
+        let coming = ground.update(&view, &move || context.request_repaint());
+        let callback = WorldView {
+            view,
+            origin,
+            chunks: ground.visible(&view),
+        };
+
+        #[cfg(test)]
+        {
+            self.drawn = Some(Drawn {
+                origin,
+                view,
+                waiting: coming,
+            });
+        }
+
+        ui.painter()
+            .add(egui_wgpu::Callback::new_paint_callback(rect, callback));
+
+        if moving || coming {
+            ui.ctx().request_repaint();
+        }
+    }
+
+    /// Applies the keyboard and the wheel. Returns whether the view is still gliding.
+    fn keys(
+        &mut self,
+        ui: &egui::Ui,
+        camera: &mut Camera,
+        pointer: Option<(f64, f64)>,
+        (width, height): (u32, u32),
+    ) -> bool {
+        let typing = ui.memory(|memory| memory.focused().is_some());
+        let seconds = f64::from(ui.input(|input| input.stable_dt)).min(0.1);
+        let held = |first: egui::Key, second: egui::Key| {
+            !typing && ui.input(|input| input.key_down(first) || input.key_down(second))
+        };
+        let steer_x = i32::from(held(egui::Key::D, egui::Key::ArrowRight))
+            - i32::from(held(egui::Key::A, egui::Key::ArrowLeft));
+        let steer_y = i32::from(held(egui::Key::S, egui::Key::ArrowDown))
+            - i32::from(held(egui::Key::W, egui::Key::ArrowUp));
+
+        self.velocity.0 = smooth(self.velocity.0, f64::from(steer_x) * KEY_SPEED, KEY_RATE, seconds);
+        self.velocity.1 = smooth(self.velocity.1, f64::from(steer_y) * KEY_SPEED, KEY_RATE, seconds);
+
+        let moving = steer_x != 0 || steer_y != 0 || self.velocity.0.abs().max(self.velocity.1.abs()) > 1.0;
+
+        if moving {
+            camera.drag(-self.velocity.0 * seconds, -self.velocity.1 * seconds);
+        }
+
+        let mut notches = 0;
+
+        if !typing {
+            notches += i32::from(ui.input(|input| input.key_pressed(egui::Key::E)));
+            notches -= i32::from(ui.input(|input| input.key_pressed(egui::Key::Q)));
+        }
+
+        // The wheel zooms about the pointer, the keys about the middle.
+        let mut anchor = (f64::from(width) / 2.0, f64::from(height) / 2.0);
+
+        if let Some(at) = pointer {
+            for event in ui.input(|input| input.events.clone()) {
+                if let egui::Event::MouseWheel { unit, delta, .. } = event {
+                    self.scrolled += match unit {
+                        egui::MouseWheelUnit::Point => delta.y / NOTCH,
+                        egui::MouseWheelUnit::Line | egui::MouseWheelUnit::Page => delta.y,
+                    };
+                }
+            }
+
+            let whole = self.scrolled.trunc();
+
+            if whole != 0.0 {
+                self.scrolled -= whole;
+                notches += whole as i32;
+                anchor = at;
+            }
+        }
+
+        if notches != 0 {
+            let zoom = camera.zoom().saturating_add_signed(notches);
+
+            camera.zoom_at(zoom, anchor.0, anchor.1, width, height);
+        }
+
+        moving
+    }
+}
+
+/// What the graphics card is asked to draw this frame.
+struct WorldView {
+    view: View,
+    origin: (i32, i32),
+    chunks: Vec<(TextureKey, Arc<Chunk>)>,
+}
+
+impl egui_wgpu::CallbackTrait for WorldView {
+    fn prepare(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        _screen: &egui_wgpu::ScreenDescriptor,
+        encoder: &mut wgpu::CommandEncoder,
+        resources: &mut egui_wgpu::CallbackResources,
+    ) -> Vec<wgpu::CommandBuffer> {
+        let Some(renderer) = resources.get_mut::<Renderer>() else {
+            return Vec::new();
+        };
+        let mut quads = Vec::with_capacity(self.chunks.len());
+
+        for (key, chunk) in &self.chunks {
+            let quad = ground::quad(*key, chunk);
+
+            if !renderer.has(*key) {
+                renderer.upload(device, queue, *key, (quad.width, quad.height), &chunk.rgba);
+            }
+
+            quads.push(quad);
+        }
+
+        renderer.draw(device, queue, encoder, &self.view, self.origin, &quads);
+        renderer.trim(KEPT.max(quads.len()));
+
+        Vec::new()
+    }
+
+    fn paint(
+        &self,
+        _info: egui::PaintCallbackInfo,
+        pass: &mut wgpu::RenderPass<'static>,
+        resources: &egui_wgpu::CallbackResources,
+    ) {
+        if let Some(renderer) = resources.get::<Renderer>() {
+            renderer.show(pass);
+        }
+    }
+}

@@ -15,3 +15,6 @@ civ-content.workspace = true
 civ-world.workspace = true
 civ-render.workspace = true
 eframe.workspace = true
+
+[dev-dependencies]
+egui_kittest.workspace = true

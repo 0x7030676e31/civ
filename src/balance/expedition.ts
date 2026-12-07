@@ -35,21 +35,8 @@ export const APTITUDE: Record<Job, Record<Threat, number>> = {
     idle: { beasts: 0.2, exposure: 0.3, chaos: 0.1 },
 };
 
-/** What the guardian's share is multiplied by: they stand in front. */
-export const GUARD_STANDS = 1.5;
 /** Each scout sees trouble this much sooner, which takes this much off it. */
 export const SCOUT_EASE = 0.12;
 export const SCOUT_LIMIT = 0.36;
 /** A party with no guardian moves this much faster. */
 export const HASTE = 1.2;
-
-/** How badly a meeting went, by how far the party fell short. */
-export const SHORT = {
-    /** Short by less than this: the one in front is hurt, and the party goes on. */
-    hurt: 1,
-    /** Short by this much or more: a second is hurt too. */
-    badly: 1.5,
-};
-
-/** The chance that someone who is struck does not live, by how far the party fell short. */
-export const FALL = { base: 0.04, perShort: 0.08, most: 0.25 };

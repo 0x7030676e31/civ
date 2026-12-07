@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.26.0: Hitpoints
+
+- **The fight is real.** Everyone in a fight has health, shown as a bar over each foe and over each member of the party
+  while the blows fall. What each person strikes for comes from their trade against that trouble, the guardian takes
+  the leader's and most of the others' blows (and less of each), and the outcome is whatever the fight comes to:
+  the foes all down (the party holds), or the party beaten (its guardian or half of it down, or too long) and turning back.
+  Those brought down are hurt, with a small chance of not coming home; a beaten party has a bit more.
+- **The card's verdict** (well covered, thin, open) is now the same fight tried out forty times, so it means what it says.
+- **Exposure** (cold, hunger, the long road) is fought too, as an unseen foe: providers answer it.
+- A party can only be called back before the blows begin.
+- Numbers are in `src/balance/combat.ts`; the balance is untested by real play, so tell me what feels too easy or too hard.
+
+Saves from v0.25.0 still load.
+
 ## v0.25.0: Packs
 
 - **The fight is shown.** When a party meets what waits at an old place, you see it: the foes come (marked, so they can

@@ -42,10 +42,11 @@ import { WorldGen } from "../world/worldgen";
 import { CROP_KINDS, CROPS, suitability, type CropKind, type CropKnowledge } from "../game/crops";
 import { buildReach, gapBetween } from "../game/reach";
 import { HEALING_DAYS } from "../balance/hardship";
-import { APTITUDE, WARNING } from "../balance/expedition";
-import { SKIRMISH } from "../balance/skirmish";
+import { COMBAT } from "../balance/combat";
+import { WARNING } from "../balance/expedition";
 import { Skirmish, type Stance, type Stand } from "./skirmish";
-import { dangerOf, meet, type Danger, type Member } from "./expedition";
+import { easing, type Result } from "./combat";
+import { dangerOf, fightersOf as fightersFor, type Danger, type Member } from "./expedition";
 
 /** The most that can be sent to one place. */
 const MAX_PARTY = 4;
@@ -157,10 +158,7 @@ export class World {
     sites: Place[] = [];
     readonly looted = new Set<string>();
     /** Parties that have come to a place and are waiting on what is there. Not saved: they meet it again. */
-    readonly meetings = new Map<
-        string,
-        { left: number; at: number; danger: Danger; fighting: number | null }
-    >();
+    readonly meetings = new Map<string, { left: number; at: number; danger: Danger; fighting: boolean }>();
 
     /** What is shown of a meeting: the foes, coming, fighting and going. Not saved either. */
     readonly skirmishes = new Map<string, Skirmish>();
@@ -1208,18 +1206,13 @@ export class World {
         return dangerOf(this.seed, site, this.site, this.era);
     }
 
-    /** Where each of a party stands, and whether they strike back at what has come. */
-    private standsOf(id: string, danger: Danger): Stand[] {
+    /** Where each of a party stands. */
+    private standsOf(id: string): Stand[] {
         return this.partyAt(id).map((villager) => ({
             id: villager.id,
             x: villager.walker.x,
             y: villager.walker.y,
-            fighter: !!villager.errand?.guard || APTITUDE[villager.job][danger.threat] >= 0.8,
         }));
-    }
-
-    private guardianOf(id: string): number | null {
-        return this.partyAt(id).find((villager) => villager.errand?.guard)?.id ?? null;
     }
 
     /** How somebody is to be drawn while a fight goes on around them. */
@@ -1293,7 +1286,12 @@ export class World {
     callBack(id: string): boolean {
         const party = this.partyAt(id);
 
-        if (!party.length || party.every((villager) => villager.errand?.back)) {
+        // Once the blows have begun there is no calling anyone off.
+        if (
+            !party.length ||
+            party.every((villager) => villager.errand?.back) ||
+            this.meetings.get(id)?.fighting
+        ) {
             return false;
         }
 
@@ -1302,7 +1300,7 @@ export class World {
         }
 
         this.meetings.delete(id);
-        this.skirmishes.get(id)?.end(false);
+        this.skirmishes.get(id)?.dismiss();
         this.log(
             `${party.map((villager) => villager.name).join(" and ")} turned back from the ${SITES[this.sites.find((entry) => entry.id === id)!.kind].name.toLowerCase()}.`,
         );
@@ -1334,21 +1332,21 @@ export class World {
         let meeting = this.meetings.get(id);
 
         if (!meeting) {
-            meeting = { left: WARNING, at: -1, danger: this.dangerAt(place), fighting: null };
+            meeting = { left: WARNING, at: -1, danger: this.dangerAt(place), fighting: false };
             this.meetings.set(id, meeting);
 
             const away = Math.atan2(place.ty - this.site.ty, place.tx - this.site.tx);
-            const skirmish = new Skirmish(
-                `${this.seed}:${id}`,
-                tileCenter(place.tx, place.ty),
-                meeting.danger,
-                away,
+
+            this.skirmishes.set(
+                id,
+                new Skirmish(
+                    `${this.seed}:${id}`,
+                    tileCenter(place.tx, place.ty),
+                    meeting.danger,
+                    away,
+                    easing(this.partyAt(id).map((member) => member.job)),
+                ),
             );
-
-            if (skirmish.foes.length) {
-                this.skirmishes.set(id, skirmish);
-            }
-
             this.log(
                 `${meeting.danger.name[0]!.toUpperCase()}${meeting.danger.name.slice(1)} is near the ${SITES[place.kind].name.toLowerCase()}.`,
                 "bad",
@@ -1356,61 +1354,59 @@ export class World {
         }
 
         // Several are waiting, but the time passes once.
-        if (meeting.at !== this.elapsed) {
+        if (!meeting.fighting && meeting.at !== this.elapsed) {
             meeting.at = this.elapsed;
-
-            if (meeting.fighting === null) {
-                meeting.left -= delta;
-            } else {
-                meeting.fighting -= delta;
-            }
+            meeting.left -= delta;
         }
 
-        if (meeting.fighting === null) {
+        const skirmish = this.skirmishes.get(id);
+
+        if (!meeting.fighting) {
             if (meeting.left > 0) {
                 return `Waiting on ${meeting.danger.name}`;
             }
 
-            meeting.fighting = SKIRMISH.fight;
-            this.skirmishes.get(id)?.fight(this.standsOf(id, meeting.danger), this.guardianOf(id));
+            meeting.fighting = true;
+            skirmish?.fight(fightersFor(this.membersOf(id), meeting.danger.threat));
         }
 
-        if (meeting.fighting > 0) {
+        // The blows fall in the picture, and what comes of them is what happens.
+        if (skirmish && !skirmish.result) {
             return `Fighting ${meeting.danger.name}`;
         }
 
-        this.resolve(id, place, meeting.danger);
+        this.resolve(id, place, meeting.danger, skirmish!.result!);
 
         return null;
     }
 
     /** What comes of a party meeting what waited for it. */
-    private resolve(id: string, place: Place, danger: Danger) {
+    private resolve(id: string, place: Place, danger: Danger, outcome: Result) {
         const party = this.partyAt(id);
-        const outcome = meet(this.membersOf(id), danger, this.rng);
         const where = SITES[place.kind].name.toLowerCase();
 
         this.meetings.delete(id);
-        this.skirmishes.get(id)?.end(!outcome.routed);
 
         for (const member of party) {
             member.errand!.faced = true;
         }
 
-        if (!outcome.struck.length) {
+        if (!outcome.down.length && !outcome.hurt.length) {
             this.log(`The party got past ${danger.name} at the ${where} unharmed.`, "good");
 
             return;
         }
 
-        for (const { id: who, dies } of outcome.struck) {
+        const chance = COMBAT.fall.base + (outcome.routed ? COMBAT.fall.routed : 0);
+
+        for (const who of [...outcome.down, ...outcome.hurt]) {
             const victim = party.find((member) => member.id === who);
 
             if (!victim) {
                 continue;
             }
 
-            if (dies) {
+            if (outcome.down.includes(who) && this.rng.chance(chance)) {
                 this.remove(victim, `${victim.name} did not come back from the ${where}: ${danger.name}.`);
             } else {
                 victim.wound(DAY_SECONDS * HEALING_DAYS);
@@ -1885,9 +1881,8 @@ export class World {
     private updateSkirmishes(delta: number) {
         for (const [id, skirmish] of this.skirmishes) {
             const place = this.sites.find((entry) => entry.id === id);
-            const danger = this.meetings.get(id)?.danger;
 
-            skirmish.update(delta, place ? this.standsOf(id, danger ?? this.dangerAt(place)) : []);
+            skirmish.update(delta, place ? this.standsOf(id) : []);
 
             if (skirmish.done || !place) {
                 this.skirmishes.delete(id);

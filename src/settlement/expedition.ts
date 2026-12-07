@@ -1,14 +1,6 @@
-import { createRng, hashSeed, type Rng } from "../core/rng";
-import {
-    APTITUDE,
-    DANGER,
-    FALL,
-    GUARD_STANDS,
-    SCOUT_EASE,
-    SCOUT_LIMIT,
-    SHORT,
-    type Threat,
-} from "../balance/expedition";
+import { createRng, hashSeed } from "../core/rng";
+import { APTITUDE, DANGER, type Threat } from "../balance/expedition";
+import { easing, fighterOf, rehearse, type Fighter } from "./combat";
 import type { Job } from "../game/jobs";
 import type { Site, SiteKind } from "./sites";
 
@@ -81,64 +73,35 @@ export interface Member {
     id: number;
     job: Job;
     guard: boolean;
+    level?: number;
 }
 
-/** How much a party can hold against a kind of trouble. */
-export function holdAgainst(party: Member[], threat: Threat): number {
-    return party.reduce(
-        (sum, member) => sum + APTITUDE[member.job][threat] * (member.guard ? GUARD_STANDS : 1),
-        0,
-    );
+/** The fighters a party makes against one kind of trouble. */
+export function fightersOf(party: Member[], threat: Threat): Fighter[] {
+    return party.map((one) => fighterOf(one.id, one.job, one.guard, threat, one.level));
 }
 
-/** What a party makes of a danger before it comes: well covered, thin, or open to it. */
+/** What a party makes of a danger before it comes: well covered, thin, or open to it. Tried out many times over. */
 export function cover(party: Member[], danger: Danger): "well" | "thin" | "open" {
     if (!party.length) {
         return "open";
     }
 
-    const ratio = holdAgainst(party, danger.threat) / (danger.level * easing(party));
+    const rng = createRng(hashSeed(party.map((one) => `${one.id}${one.job}${one.guard}`).join(",")));
+    const fighters = fightersOf(party, danger.threat);
+    const ease = easing(party.map((one) => one.job));
+    const tries = 40;
+    let won = 0;
+    let down = 0;
 
-    return ratio >= 1.15 ? "well" : ratio >= 0.8 ? "thin" : "open";
-}
+    for (let i = 0; i < tries; i++) {
+        const result = rehearse(fighters, danger, rng, ease);
 
-/** Scouts take the edge off trouble by seeing it first. */
-function easing(party: Member[]): number {
-    return 1 - Math.min(SCOUT_LIMIT, party.filter((member) => member.job === "explorer").length * SCOUT_EASE);
-}
-
-export interface Meeting {
-    /** How far the party fell short; below nothing means it held. */
-    short: number;
-    /** Those who were struck, the one in front first, and which of them did not live. */
-    struck: { id: number; dies: boolean }[];
-    /** Whether the party must turn back with nothing. */
-    routed: boolean;
-}
-
-/** What comes of a meeting: who is hurt, who does not live, and whether the party goes on. */
-export function meet(party: Member[], danger: Danger, rng: Rng): Meeting {
-    const power = danger.level * easing(party) * rng.range(...DANGER.swing);
-    const short = power - holdAgainst(party, danger.threat);
-
-    if (short <= 0 || !party.length) {
-        return { short: Math.min(short, 0), struck: [], routed: false };
+        won += result.held ? 1 : 0;
+        down += result.down.length;
     }
 
-    // The guardian stands in front; with none, it falls on whoever it falls on.
-    const front = party.find((member) => member.guard) ?? rng.pick(party);
-    const rest = party.filter((member) => member !== front);
-    const hits = [front];
+    const rate = won / tries;
 
-    if (short >= SHORT.badly && rest.length) {
-        hits.push(rng.pick(rest));
-    }
-
-    const dies = Math.min(FALL.most, FALL.base + FALL.perShort * Math.max(0, short - SHORT.hurt));
-
-    return {
-        short,
-        struck: hits.map((member) => ({ id: member.id, dies: rng.chance(dies) })),
-        routed: short >= SHORT.hurt,
-    };
+    return rate >= 0.85 && down / tries < 0.7 ? "well" : rate >= 0.5 ? "thin" : "open";
 }

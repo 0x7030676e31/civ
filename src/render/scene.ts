@@ -433,7 +433,14 @@ function addPeople(scene: Scene, world: World, time: number, selected: number | 
             altitude: villager.sitting ? villager.seatLift + sorted - footY : 0,
         });
 
-        if (villager.hurt > 0) {
+        if (stance) {
+            scene.air.push({
+                image: healthBar(stance.health / stance.max, false),
+                x: walker.x + stance.dx,
+                footY,
+                altitude: 26,
+            });
+        } else if (villager.hurt > 0) {
             scene.air.push({ image: frameAt("icon-hurt", 0), x: walker.x, footY, altitude: 24 });
         } else if (load && !villager.sitting) {
             scene.air.push({
@@ -524,11 +531,38 @@ function addRemains(scene: Scene, world: World) {
     }
 }
 
+const bars = new Map<string, HTMLCanvasElement>();
+
+/** A bar of health, in tenths of its length, cached because the same few are drawn all the time. */
+function healthBar(share: number, hostile: boolean): HTMLCanvasElement {
+    const filled = Math.max(0, Math.min(12, Math.ceil(share * 12)));
+    const key = `${filled}${hostile ? "f" : "p"}`;
+    let bar = bars.get(key);
+
+    if (!bar) {
+        bar = document.createElement("canvas");
+        bar.width = 16;
+        bar.height = 4;
+
+        const context = bar.getContext("2d")!;
+
+        context.fillStyle = "#2e1f2e";
+        context.fillRect(0, 0, 16, 4);
+        context.fillStyle = "#4a364a";
+        context.fillRect(1, 1, 14, 2);
+        context.fillStyle = hostile ? "#b04c43" : filled > 6 ? "#73a554" : filled > 3 ? "#f3aa51" : "#b04c43";
+        context.fillRect(2, 1, Math.min(12, filled), 2);
+        bars.set(key, bar);
+    }
+
+    return bar;
+}
+
 /** The things that have come for a party at an old place, while they come, fight and go. */
 function addFoes(scene: Scene, world: World, time: number) {
     for (const skirmish of world.skirmishes.values()) {
         for (const foe of skirmish.foes) {
-            if (foe.opacity <= 0.02) {
+            if (foe.opacity <= 0.02 || foe.hidden) {
                 continue;
             }
 
@@ -550,13 +584,23 @@ function addFoes(scene: Scene, world: World, time: number) {
 
             scene.ground.push({ image, x: foe.x, footY: foe.y + 3, flip: foe.flip, opacity: foe.opacity });
 
-            // A mark over each, so that nobody has to look for them among the trees.
+            // A mark over each, so that nobody has to look for them among the trees, and its health once the blows fall.
             if (skirmish.stage !== "after") {
                 scene.air.push({
                     image: frameAt("icon-foe", 0),
                     x: foe.x,
                     footY: foe.y + 3,
-                    altitude: 24 + Math.sin(time * 6 + foe.phase) * 2,
+                    altitude: 30 + Math.sin(time * 6 + foe.phase) * 2,
+                    opacity: foe.opacity,
+                });
+            }
+
+            if (skirmish.stage === "fighting") {
+                scene.air.push({
+                    image: healthBar(foe.health / foe.max, true),
+                    x: foe.x,
+                    footY: foe.y + 3,
+                    altitude: 24,
                     opacity: foe.opacity,
                 });
             }

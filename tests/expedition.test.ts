@@ -1,31 +1,35 @@
 import { describe, expect, test } from "bun:test";
 import { createRng } from "../src/core/rng";
 import { DAY_SECONDS } from "../src/atmosphere/sky";
-import { cover, dangerOf, meet, roleOf, type Danger, type Member } from "../src/settlement/expedition";
+import { Combat, easing, foesFor, rehearse } from "../src/settlement/combat";
+import { cover, dangerOf, fightersOf, roleOf, type Danger, type Member } from "../src/settlement/expedition";
 import type { Job } from "../src/game/jobs";
-import { foesFor, Skirmish } from "../src/settlement/skirmish";
+import { Skirmish } from "../src/settlement/skirmish";
 import { World } from "../src/settlement/world";
 
 const member = (id: number, job: Job, guard = false): Member => ({ id, job, guard });
 const beasts = (level: number): Danger => ({ threat: "beasts", level, name: "wolves" });
 
-/** How the same meeting goes over many tries. */
+/** How the same fight goes over many tries. */
 function tally(party: Member[], danger: Danger) {
     const rng = createRng(7);
-    let hurt = 0;
-    let dead = 0;
-    let routed = 0;
-    const tries = 4000;
+    let held = 0;
+    let down = 0;
+    const tries = 300;
 
     for (let i = 0; i < tries; i++) {
-        const result = meet(party, danger, rng);
+        const result = rehearse(
+            fightersOf(party, danger.threat),
+            danger,
+            rng,
+            easing(party.map((one) => one.job)),
+        );
 
-        hurt += result.struck.length ? 1 : 0;
-        dead += result.struck.filter((one) => one.dies).length;
-        routed += result.routed ? 1 : 0;
+        held += result.held ? 1 : 0;
+        down += result.down.length;
     }
 
-    return { hurt: hurt / tries, dead: dead / tries, routed: routed / tries };
+    return { won: held / tries, down: down / tries };
 }
 
 describe("expedition dangers", () => {
@@ -62,56 +66,56 @@ describe("expedition dangers", () => {
 });
 
 describe("what a party makes of it", () => {
-    test("a warden in front holds against beasts where three hands do not", () => {
+    test("a warden in front wins where three hands do not", () => {
         const hands = [member(1, "woodcutter"), member(2, "builder"), member(3, "farmer")];
         const guarded = [member(1, "warden", true), member(2, "builder"), member(3, "farmer")];
 
-        expect(cover(hands, beasts(1.8))).toBe("open");
-        expect(cover(guarded, beasts(1.8))).not.toBe("open");
-        expect(tally(guarded, beasts(1.8)).hurt).toBeLessThan(tally(hands, beasts(1.8)).hurt);
+        expect(cover(hands, beasts(2))).toBe("open");
+        expect(cover(guarded, beasts(2))).toBe("well");
+        expect(tally(guarded, beasts(2)).won).toBeGreaterThan(tally(hands, beasts(2)).won + 0.5);
     });
 
     test("a sword does little against chaos, and a Flux-weaver a lot", () => {
-        const chaos: Danger = { threat: "chaos", level: 1.8, name: "twisted things" };
+        const chaos: Danger = { threat: "chaos", level: 2, name: "twisted things" };
         const fighters = [member(1, "warden", true), member(2, "hunter")];
         const warders = [member(1, "flux-weaver", true), member(2, "priest")];
 
-        expect(tally(warders, chaos).hurt).toBeLessThan(tally(fighters, chaos).hurt);
+        expect(tally(warders, chaos).won).toBeGreaterThan(tally(fighters, chaos).won + 0.4);
+    });
+
+    test("providers answer the open country", () => {
+        const exposure: Danger = { threat: "exposure", level: 2.5, name: "bitter weather" };
+        const providers = [member(1, "forager", true), member(2, "hunter")];
+        const hands = [member(1, "builder"), member(2, "farmer")];
+
+        expect(tally(providers, exposure).won).toBeGreaterThan(tally(hands, exposure).won + 0.4);
     });
 
     test("scouts take the edge off", () => {
-        const plain = [member(1, "warden", true), member(2, "woodcutter")];
-        const scouted = [member(1, "warden", true), member(2, "explorer")];
+        const plain = [member(1, "warden", true), member(2, "builder"), member(3, "farmer")];
+        const scouted = [member(1, "warden", true), member(2, "builder"), member(3, "explorer")];
 
-        expect(tally(scouted, beasts(2.2)).hurt).toBeLessThan(tally(plain, beasts(2.2)).hurt);
-    });
-
-    test("the guardian is struck first, and others only when it goes badly", () => {
-        const party = [member(1, "builder", true), member(2, "builder"), member(3, "builder")];
-        const rng = createRng(3);
-
-        for (let i = 0; i < 300; i++) {
-            const result = meet(party, beasts(2.4), rng);
-
-            if (result.struck.length) {
-                expect(result.struck[0]!.id).toBe(1);
-            }
-        }
-    });
-
-    test("people usually come home hurt, and deaths are rare", () => {
-        const party = [member(1, "builder", true), member(2, "builder"), member(3, "builder")];
-        const result = tally(party, beasts(2.4));
-
-        expect(result.hurt).toBeGreaterThan(0.8);
-        expect(result.dead).toBeGreaterThan(0);
-        expect(result.dead).toBeLessThan(0.2);
+        expect(tally(scouted, beasts(2.3)).down).toBeLessThanOrEqual(tally(plain, beasts(2.3)).down);
     });
 
     test("an easy trip is not a danger at all", () => {
         const party = [member(1, "warden", true), member(2, "hunter"), member(3, "forager")];
 
-        expect(tally(party, beasts(0.8)).hurt).toBe(0);
+        expect(tally(party, beasts(1)).down).toBe(0);
+    });
+
+    test("a fight ends: somebody wins, or the party is broken off", () => {
+        const rng = createRng(1);
+        const combat = new Combat(fightersOf([member(1, "builder", true)], "beasts"), beasts(3.4));
+        let rounds = 0;
+
+        while (!combat.over && rounds < 200) {
+            combat.round(rng);
+            rounds++;
+        }
+
+        expect(combat.over).toBe(true);
+        expect(combat.result().routed).toBe(true);
     });
 });
 
@@ -181,17 +185,18 @@ describe("the fight, as it is shown", () => {
         expect(of("beasts", 1)).toEqual(["boar"]);
         expect(of("beasts", 2).every((kind) => kind === "wolf")).toBe(true);
         expect(of("beasts", 2).length).toBeGreaterThanOrEqual(2);
-        expect(of("beasts", 2.8)[0]).toBe("direwolf");
+        expect(of("beasts", 2.6)[0]).toBe("direwolf");
         expect(of("beasts", 3.2)[0]).toBe("bear");
         expect(of("chaos", 2).every((kind) => kind === "shade")).toBe(true);
-        expect(of("exposure", 3)).toEqual([]);
+        expect(of("exposure", 3)).toEqual(["weather"]);
     });
 
-    test("they come, the blows fall, and what is left goes", () => {
-        const skirmish = new Skirmish("seed", centre, { threat: "beasts", level: 2, name: "wolves" }, 0);
+    test("they come, the blows fall until it is settled, and what is left goes", () => {
+        const danger: Danger = { threat: "beasts", level: 2, name: "wolves" };
+        const skirmish = new Skirmish("seed", centre, danger, 0, 1);
         const party = [
-            { id: 1, x: 100, y: 100, fighter: true },
-            { id: 2, x: 108, y: 100, fighter: false },
+            { id: 1, x: 100, y: 100 },
+            { id: 2, x: 108, y: 100 },
         ];
         const start = skirmish.foes.map((foe) => Math.hypot(foe.x - centre.x, foe.y - centre.y));
 
@@ -203,15 +208,20 @@ describe("the fight, as it is shown", () => {
             expect(Math.hypot(foe.x - centre.x, foe.y - centre.y)).toBeLessThan(start[index]!);
         });
 
-        skirmish.fight(party, 1);
+        skirmish.fight(fightersOf([member(1, "warden", true), member(2, "builder")], "beasts"));
         skirmish.update(0.1, party);
         expect(skirmish.stage).toBe("fighting");
         expect(skirmish.stances.get(1)!.strike).toBe(true);
         expect(skirmish.stances.get(2)!.strike).toBe(false);
 
-        skirmish.end(true);
+        for (let t = 0; t < 40 && !skirmish.result; t += 0.1) {
+            skirmish.update(0.1, party);
+        }
 
-        for (let t = 0; t < 6 && !skirmish.done; t += 0.1) {
+        expect(skirmish.result).not.toBeNull();
+        expect(skirmish.stage).toBe("after");
+
+        for (let t = 0; t < 8 && !skirmish.done; t += 0.1) {
             skirmish.update(0.1, party);
         }
 

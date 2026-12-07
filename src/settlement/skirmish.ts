@@ -1,5 +1,7 @@
+import { COMBAT } from "../balance/combat";
 import { SKIRMISH } from "../balance/skirmish";
-import { createRng, type Rng } from "../core/rng";
+import { createRng, hashSeed, type Rng } from "../core/rng";
+import { Combat, type Fighter, type Result } from "./combat";
 import type { Danger } from "./expedition";
 
 /** One of the things that came for a party. */
@@ -7,6 +9,8 @@ export interface Foe {
     species: string;
     /** The one that leads a pack. */
     leader: boolean;
+    /** Not drawn: the cold and the long road are only felt. */
+    hidden: boolean;
     x: number;
     y: number;
     flip: boolean;
@@ -15,13 +19,15 @@ export interface Foe {
     gait: number;
     /** Whom it is after while the blows fall. */
     target: number | null;
-    /** The ring spot it holds while it waits. */
+    /** The spot it holds while it waits. */
     spot: { x: number; y: number };
     phase: number;
     /** Lying where it fell. */
     fallen: boolean;
     /** 1 whole, towards 0 as it is gone. */
     opacity: number;
+    health: number;
+    max: number;
 }
 
 /** Where someone of the party stands, in world pixels. */
@@ -29,8 +35,6 @@ export interface Stand {
     id: number;
     x: number;
     y: number;
-    /** Whether they will strike back. */
-    fighter: boolean;
 }
 
 /** How a party member is drawn while the blows fall: shifted towards a foe, and swinging or not. */
@@ -38,77 +42,51 @@ export interface Stance {
     dx: number;
     dy: number;
     strike: boolean;
+    health: number;
+    max: number;
+    down: boolean;
 }
 
 export type Stage = "coming" | "fighting" | "after";
 
-/** What the foes are: by the trouble they are. Exposure has no foes to show. */
-export function foesFor(danger: Danger): { species: string; leader: boolean }[] {
-    const { threat, level } = danger;
-
-    if (threat === "exposure") {
-        return [];
-    }
-
-    if (threat === "chaos") {
-        return Array.from({ length: Math.min(3, 1 + Math.floor(level / 2)) }, () => ({
-            species: "shade",
-            leader: false,
-        }));
-    }
-
-    if (level < 1.5) {
-        return [{ species: "boar", leader: false }];
-    }
-
-    if (level < 3) {
-        const wolves = Math.min(4, 2 + Math.floor((level - 1.5) / 0.5));
-        const pack = Array.from({ length: wolves }, () => ({ species: "wolf", leader: false }));
-
-        // A big pack has something bigger at its head.
-        if (level >= 2.4) {
-            pack[0] = { species: "direwolf", leader: true };
-        }
-
-        return pack;
-    }
-
-    return [
-        { species: "bear", leader: true },
-        ...(level >= 3.6 ? [{ species: "direwolf", leader: false }] : []),
-    ];
-}
-
-/** The picture of a meeting with trouble: the foes come, the blows fall, and what is left goes. */
+/** The picture of a meeting with trouble, and the fight itself: the foes come, the blows fall, what is left goes. */
 export class Skirmish {
     stage: Stage = "coming";
     foes: Foe[];
     /** Seconds in the stage. */
     clock = 0;
-    /** Set when the fight is over: whether the party held. */
-    held: boolean | null = null;
+    combat: Combat | null = null;
+    /** Set once the fight is over. */
+    result: Result | null = null;
     stances = new Map<number, Stance>();
     /** Where blows are landing this moment. */
     clashes: { x: number; y: number }[] = [];
     private rng: Rng;
+    private owed = 0;
+    private flare = 0;
+    private party: Stand[] = [];
 
     constructor(
         seed: string,
         readonly centre: { x: number; y: number },
-        danger: Danger,
+        readonly danger: Danger,
         away: number,
+        private easing: number,
     ) {
-        this.rng = createRng(hashOf(seed));
-        const kinds = foesFor(danger);
+        this.rng = createRng(hashSeed(seed));
+        const probe = new Combat([], danger);
 
-        this.foes = kinds.map(({ species, leader }, index) => {
-            const angle = away + (index - (kinds.length - 1) / 2) * 0.45 + this.rng.range(-0.15, 0.15);
+        this.foes = probe.enemies.map(({ species, leader, health, max }, index) => {
+            const angle =
+                away + (index - (probe.enemies.length - 1) / 2) * 0.45 + this.rng.range(-0.15, 0.15);
             const from = SKIRMISH.from + this.rng.range(-20, 20);
             const spotAngle = angle + this.rng.range(-0.2, 0.2);
+            const hidden = species === "weather";
 
             return {
                 species,
                 leader,
+                hidden,
                 x: centre.x + Math.cos(angle) * from,
                 y: centre.y + Math.sin(angle) * from,
                 flip: false,
@@ -123,41 +101,58 @@ export class Skirmish {
                 phase: this.rng.range(0, Math.PI * 2),
                 fallen: false,
                 opacity: species === "shade" ? 0 : 1,
+                health,
+                max,
             };
         });
     }
 
     /** The blows begin. */
-    fight(party: Stand[], guardian: number | null) {
+    fight(party: Fighter[]) {
         this.stage = "fighting";
         this.clock = 0;
+        this.combat = new Combat(party, this.danger, this.easing);
+
+        const guardian = this.combat.guardian?.id ?? null;
 
         this.foes.forEach((foe, index) => {
             // The one in front draws the leader and the first of the rest.
-            const front = guardian !== null && (foe.leader || index === 0);
-
-            foe.target = front
-                ? guardian
-                : (party[this.rng.int(0, Math.max(0, party.length - 1))]?.id ?? null);
+            foe.target =
+                guardian !== null && (foe.leader || index === 0)
+                    ? guardian
+                    : (party[this.rng.int(0, Math.max(0, party.length - 1))]?.id ?? null);
         });
     }
 
-    /** It is over: the party held or it did not. */
-    end(held: boolean) {
+    /** The fight is over, or the party was called off. */
+    private finish(result: Result) {
         this.stage = "after";
         this.clock = 0;
-        this.held = held;
+        this.result = result;
+    }
 
-        if (held) {
-            // Some of what came does not get up.
-            this.foes.forEach((foe, index) => {
-                foe.fallen = foe.species !== "shade" && index % 3 === 1;
-            });
-        }
+    /** Called off before the blows fell: whatever came loses interest. */
+    dismiss() {
+        this.finish({ held: false, routed: true, down: [], hurt: [] });
     }
 
     get done(): boolean {
-        return this.stage === "after" && this.clock > SKIRMISH.after;
+        return this.stage === "after" && this.clock > SKIRMISH.after + 2;
+    }
+
+    /** How a person is doing in the fight, if they are in it. */
+    private stanceFor(one: Stand, strike: boolean, toward: number): Stance {
+        const fighter = this.combat?.fighters.find((entry) => entry.id === one.id);
+        const swing = strike && Math.sin(this.clock * 9 + one.id) > -0.2;
+
+        return {
+            dx: swing ? toward * 3 : 0,
+            dy: 0,
+            strike: strike && !fighter?.down,
+            health: fighter?.health ?? 0,
+            max: fighter?.max ?? 1,
+            down: !!fighter?.down,
+        };
     }
 
     private step(foe: Foe, to: { x: number; y: number }, speed: number, delta: number): boolean {
@@ -185,12 +180,50 @@ export class Skirmish {
         return true;
     }
 
+    /** Lands a round of blows and shows where they fell. */
+    private strikeRound(stood: Map<number, Stand>) {
+        const combat = this.combat!;
+
+        for (const blow of combat.round(this.rng)) {
+            const person = stood.get(blow.person);
+            const foe = this.foes[blow.enemy]!;
+
+            if (person && !foe.hidden) {
+                this.clashes.push({ x: (person.x + foe.x) / 2, y: (person.y + foe.y) / 2 });
+            }
+        }
+
+        combat.enemies.forEach((enemy, index) => {
+            const foe = this.foes[index]!;
+
+            foe.health = enemy.health;
+            foe.fallen = enemy.health <= 0 && !foe.hidden;
+        });
+
+        if (combat.over) {
+            this.finish(combat.result());
+        }
+    }
+
     update(delta: number, party: Stand[]) {
         this.clock += delta;
         this.stances.clear();
         this.clashes = [];
+        this.party = party;
 
         const stood = new Map(party.map((one) => [one.id, one]));
+
+        if (this.stage === "fighting" && this.combat) {
+            this.owed += delta;
+            this.flare = Math.max(0, this.flare - delta);
+
+            while (this.owed >= COMBAT.round && this.stage === "fighting") {
+                this.owed -= COMBAT.round;
+                this.strikeRound(stood);
+            }
+        }
+
+        const held = this.result?.held ?? false;
 
         for (const foe of this.foes) {
             const pace = SKIRMISH.pace[foe.species] ?? 40;
@@ -201,7 +234,7 @@ export class Skirmish {
 
             if (foe.fallen) {
                 foe.moving = false;
-                foe.opacity = Math.max(0, foe.opacity - delta / SKIRMISH.after);
+                foe.opacity = this.stage === "after" ? Math.max(0, foe.opacity - delta / SKIRMISH.after) : 1;
 
                 continue;
             }
@@ -221,65 +254,44 @@ export class Skirmish {
 
                 if (mark && !foe.moving && lunging) {
                     foe.x += (mark.x > foe.x ? 1 : -1) * SKIRMISH.lunge.reach * 0.2;
-                    this.clashes.push({ x: (foe.x + mark.x) / 2, y: (foe.y + mark.y) / 2 });
                 }
-            } else if (this.held) {
-                // Driven off: away from the place, faster, and gone.
+            } else if (held || this.clock > 2) {
+                // Driven off, or having lost interest: away from the place, and gone.
                 const away = {
                     x: foe.x + (foe.x - this.centre.x) * 4,
                     y: foe.y + (foe.y - this.centre.y) * 4,
                 };
 
-                this.step(foe, away, pace * 1.6, delta);
-                foe.opacity = Math.max(0, foe.opacity - delta / SKIRMISH.after);
-            } else if (this.clock > 2) {
-                // The party has turned back; what came for it loses interest.
-                const away = {
-                    x: foe.x + (foe.x - this.centre.x) * 4,
-                    y: foe.y + (foe.y - this.centre.y) * 4,
-                };
-
-                this.step(foe, away, pace * 0.8, delta);
+                this.step(foe, away, pace * (held ? 1.6 : 0.8), delta);
                 foe.opacity = Math.max(0, foe.opacity - delta / SKIRMISH.after);
             } else {
                 foe.moving = false;
             }
         }
 
-        if (this.stage !== "fighting") {
+        if (this.stage !== "fighting" || !this.combat) {
             return;
         }
 
         // Fighters answer their nearest foe; the rest stand back.
         for (const one of party) {
+            const fighter = this.combat.fighters.find((entry) => entry.id === one.id);
             const near = this.foes
-                .filter((foe) => !foe.fallen && foe.target !== null)
+                .filter((foe) => !foe.fallen && !foe.hidden)
                 .sort(
                     (a, b) => Math.hypot(a.x - one.x, a.y - one.y) - Math.hypot(b.x - one.x, b.y - one.y),
                 )[0];
+            const toward = near && near.x > one.x ? 1 : -1;
 
-            if (!near) {
-                continue;
-            }
-
-            const toward = near.x > one.x ? 1 : -1;
-            const swing = one.fighter && Math.sin(this.clock * 9 + one.id) > -0.2;
-
-            this.stances.set(one.id, {
-                dx: swing ? toward * 3 : 0,
-                dy: 0,
-                strike: one.fighter,
-            });
+            this.stances.set(
+                one.id,
+                this.stanceFor(one, !!fighter && !fighter.down && fighter.strike > 3, toward),
+            );
         }
     }
-}
 
-function hashOf(seed: string): number {
-    let hash = 2166136261;
-
-    for (let i = 0; i < seed.length; i++) {
-        hash = Math.imul(hash ^ seed.charCodeAt(i), 16777619);
+    /** The party as it stood at the last update. */
+    get stood(): Stand[] {
+        return this.party;
     }
-
-    return hash >>> 0;
 }

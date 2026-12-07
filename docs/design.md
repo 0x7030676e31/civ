@@ -271,12 +271,17 @@ was run, and it earned about 2 Flux a day.
   held, or the one in front is hurt (and, if badly short, a second), and a party that fell far short turns back
   with nothing. People usually come home hurt; each one struck has a small chance of not living. The first days of a
   run are quiet.
-- **The fight is shown** (`src/settlement/skirmish.ts`, numbers in `src/balance/skirmish.ts`). The warning is the
-  foes coming: a boar for a small danger, a wolf pack (with a **dire wolf** at its head once the danger is high),
-  a **bear** for the worst, **shades** for chaos; exposure has no creature. Then five seconds of blows: fighters
-  (the guardian, and anyone whose trade answers the trouble, such as wardens and hunters) strike, the rest stand
-  back, and the foes lunge at the guardian first. What the rules decided is what the picture ends on: driven off
-  (some fall) or the party turning back. Pictures only: nothing in them is saved or decides anything.
+- **The fight is real and shown** (`src/settlement/combat.ts`, `skirmish.ts`; numbers in `src/balance/combat.ts` and
+  `skirmish.ts`). The warning is the foes coming: a boar for a small danger, a wolf pack (with a **dire wolf** at its
+  head once the danger is high), a **bear** for the worst, **shades** for chaos, and for exposure the weather itself
+  (not drawn, only felt). Then rounds of blows, 0.8 s apart: everyone has health, a blow misses a quarter of the time,
+  and what a person strikes for comes from their trade against that trouble (the same aptitudes that rate the party
+  on the card). The guardian stands in front: it draws the leader's and most of the foes' blows, takes 40% less of
+  each, and has more health. A bar of health shows over each foe and each member of the party.
+  The party **holds** when every foe is down, and is **beaten** when its guardian is down, half the party is, or
+  24 seconds have passed; it then turns back with nothing. Those brought down are hurt, with a small chance of
+  not living (more if it was beaten); those left under 30% health are hurt too. The card's verdict (well covered,
+  thin, open) is the same fight tried out forty times. Calling the party back is only possible before the blows.
 
 ### 3.14 The founding camp (decided and built)
 - Laid out to suit its land (`src/settlement/village.ts`): homes about the hearth, the camp open towards water,

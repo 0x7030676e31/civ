@@ -296,6 +296,19 @@ was run, and it earned about 2 Flux a day.
 - Not yet built: abilities that open at set levels, and tools that workshops make for people to carry (to
   be designed with the later ages).
 
+### 3.13j Districts: buildings serve the places about them (decided and built)
+
+- The buildings that used to give one global bonus now serve **the places within their reach**
+  (`src/settlement/districts.ts`, numbers in `src/balance/districts.ts`): the **lantern, shrine and temple** calm chaos in
+  proportion to how much of the settlement lies within their reach (never less than a quarter of their worth); the **signpost**
+  sends the gatherers who work near it farther; the **windmill** enlarges the grain from fields near it; the **workshop**
+  speeds the builders working near it; the **smithy** gives tools to woodcutters and stonecutters near it; and the **market
+  stall** adds knowledge in proportion to how many homes it reaches. Granaries, woodpiles and storehouses are storage and stay global.
+- A building's reach is its radius, widened by **levels** (**Widen** on its card: three levels, one more age each, for its own
+  price again per level), by **Flux** (an infused one reaches 30% farther) and by research (**Planning** makes every reach a fifth longer).
+- **Seeing reach:** looking at such a building, or placing one, draws its reach (and that of its kind); **Show reach** in the build
+  panel draws all of them, and the card says what is covered now.
+
 ### 3.14 The founding camp (decided and built)
 - Laid out to suit its land (`src/settlement/village.ts`): homes about the hearth, the camp open towards water,
   stores to the woods, fields to the open side, and only a short way out between two lamps (a long road to the

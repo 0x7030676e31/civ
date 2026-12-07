@@ -7,6 +7,7 @@ import type { World } from "./world";
 
 import { DAY_SECONDS } from "../atmosphere/sky";
 import { within } from "../chaos/outbreaks";
+import { calmSum } from "./districts";
 
 import { getSpriteDef } from "../render/sprites";
 
@@ -293,7 +294,7 @@ export function hazards(world: World, delta: number) {
     }
 
     if (nightfall && world.creatures.some((creature) => creature.species === "wolf" && !creature.deadUntil)) {
-        const lanterns = world.settlement.strength("lantern");
+        const lanterns = calmSum(world, "lantern", 8);
 
         if (
             world.rng.chance(

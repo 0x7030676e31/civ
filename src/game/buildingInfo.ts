@@ -1,4 +1,6 @@
-import { boostOf, placementOf, type Building } from "../settlement/settlement";
+import { DISTRICTS, SERVING } from "../balance/districts";
+import { centreOf, radiusOf } from "../settlement/districts";
+import { boostOf, inUse, placementOf, type Building } from "../settlement/settlement";
 import { getSpriteDef } from "../render/sprites";
 import type { World } from "../settlement/world";
 import { CALM_COST, FLUX_ERA, FLUX_ROOM, INFUSABLE, WARD_REACH, WARD_UPKEEP } from "./flux";
@@ -6,7 +8,7 @@ import { fluxHeld, infuseBlock } from "../settlement/flux";
 import { JOB_NAMES, type Job } from "./jobs";
 import { whereabouts } from "../chaos/outbreaks";
 import { CROP_KINDS, CROPS, type CropKind, type CropKnowledge } from "./crops";
-import { FLOORS, FOOD_VALUE, RESOURCE_NAMES, rulesFor, type Cost, type Resource } from "./resources";
+import { FLOORS, FOOD_VALUE, RESOURCE_NAMES, rulesFor, SCENERY, type Cost, type Resource } from "./resources";
 import { CAMP_PILE, WOODPILE_ROOM, MOST_SLOTS, STORABLE, STORE_LEVELS, storeLevel } from "./storage";
 
 export interface BuildingInfo {
@@ -30,6 +32,19 @@ export interface BuildingInfo {
     pile: { adds: number; wood: Good } | null;
     field: FieldInfo | null;
     flux: FluxInfo | null;
+    reach: ReachInfo | null;
+}
+
+/** How far a building that serves the places about it reaches, and what it would take to widen it. */
+export interface ReachInfo {
+    radius: number;
+    level: number;
+    levels: number;
+    serves: string;
+    /** How much of what it serves lies within the reach, in words. */
+    covers: string;
+    widen: { radius: number; cost: Cost; block: string | null } | null;
+    widening: boolean;
 }
 
 /** Feeding a building with Flux, and what has come of it. */
@@ -139,6 +154,59 @@ function storeInfo(world: World, building: Building): StoreInfo | null {
               }
             : null,
         upgrading: !!building.site?.upgrade,
+    };
+}
+
+function reachInfo(world: World, building: Building): ReachInfo | null {
+    const serving = SERVING[building.type];
+
+    if (!serving || (building.site && !building.site.upgrade)) {
+        return null;
+    }
+
+    const level = building.level ?? 1;
+    const radius = radiusOf(world, building);
+    const centre = centreOf(building);
+    const near = (entries: { tx: number; ty: number }[]) =>
+        entries.filter((entry) => Math.hypot(entry.tx - centre.tx, entry.ty - centre.ty) <= radius).length;
+    let covers: string;
+
+    if (serving.service === "grain") {
+        const fields = world.settlement.finished("crop-plot");
+
+        covers = `${near(fields)} of ${fields.length} fields`;
+    } else if (serving.service === "building" || serving.service === "reach" || serving.service === "tools") {
+        const people = world.villagers.map((villager) => villager.walker.tile);
+
+        covers = `${near(people)} of ${people.length} people are within it now`;
+    } else {
+        const homes = serving.service === "trade";
+        const all = [...world.settlement.buildings.values()].filter(
+            (entry) =>
+                inUse(entry) &&
+                !SCENERY.includes(entry.type) &&
+                (!homes || world.settlement.bedsIn(entry) > 0),
+        );
+
+        covers = `${near(all)} of ${all.length} ${homes ? "homes" : "buildings"}`;
+    }
+
+    const next = level < DISTRICTS.levels ? level + 1 : null;
+
+    return {
+        radius: Math.round(radius),
+        level,
+        levels: DISTRICTS.levels,
+        serves: serving.serves,
+        covers,
+        widen: next
+            ? {
+                  radius: Math.round(radiusOf(world, { ...building, level: next })),
+                  cost: world.widenCost(building),
+                  block: world.widenBlock(building),
+              }
+            : null,
+        widening: !!building.site?.upgrade,
     };
 }
 
@@ -335,5 +403,6 @@ export function buildingInfo(world: World, id: number): BuildingInfo | null {
                 : null,
         field: fieldInfo(world, building),
         flux: fluxInfo(world, building),
+        reach: reachInfo(world, building),
     };
 }

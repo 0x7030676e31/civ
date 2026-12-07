@@ -1,3 +1,4 @@
+import { ReachSection } from "./Reach";
 import { eraOf } from "../../game/eras";
 import type { World } from "../../settlement/world";
 import { SpriteCanvas } from "../SpriteCanvas";
@@ -101,6 +102,7 @@ export function BuildingCard({ world }: { world: World }) {
             {info.store ? <StoreSlots key={info.id} world={world} id={info.id} store={info.store} /> : null}
             {info.pile ? <PileSlot pile={info.pile} /> : null}
             {info.field ? <CropSlots key={info.id} world={world} id={info.id} field={info.field} /> : null}
+            {info.reach ? <ReachSection key={info.id} world={world} id={info.id} reach={info.reach} /> : null}
             {info.flux ? <FluxSection world={world} id={info.id} flux={info.flux} /> : null}
 
             <div className="row">

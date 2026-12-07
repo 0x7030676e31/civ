@@ -1,6 +1,8 @@
 import { LOOSE_CHAOS } from "../game/flux";
 import { FLOOR_CALM, SCENERY } from "../game/resources";
 import { looseFlux } from "../settlement/flux";
+import { SERVING } from "../balance/districts";
+import { calmSum } from "../settlement/districts";
 import { boostOf, inUse } from "../settlement/settlement";
 import type { World } from "../settlement/world";
 
@@ -22,7 +24,7 @@ export interface Pressure {
 const CALMING: Record<string, { each: number; most: number }> = {
     campfire: { each: 3, most: 2 },
     totem: { each: 4, most: 2 },
-    lantern: { each: 0.8, most: 8 },
+    lantern: { each: 1.1, most: 8 },
     well: { each: 2, most: 3 },
     shrine: { each: 7, most: 5 },
     temple: { each: 13, most: 2 },
@@ -78,12 +80,15 @@ export function pressureOn(world: World): Pressure {
 
     const sinks = Object.entries(CALMING).map(([type, { each, most }]) => {
         // An infused one counts twice and a woken one not at all; the best are the ones counted.
-        const count = built
-            .filter((building) => building.type === type)
-            .map(boostOf)
-            .sort((a, b) => b - a)
-            .slice(0, most)
-            .reduce((sum, boost) => sum + boost, 0);
+        // Those that serve the places about them count for as much of the settlement as they reach.
+        const count = SERVING[type]
+            ? calmSum(world, type, most)
+            : built
+                  .filter((building) => building.type === type)
+                  .map(boostOf)
+                  .sort((a, b) => b - a)
+                  .slice(0, most)
+                  .reduce((sum, boost) => sum + boost, 0);
         const words = type.replace("-", " ");
         const name = words.charAt(0).toUpperCase() + words.slice(1) + (most > 1 ? "s" : "");
 

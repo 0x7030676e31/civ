@@ -178,6 +178,7 @@ export function BuildPanel() {
     const category = useGame((state) => state.category);
     const era = useGame((state) => state.snapshot?.era ?? 1);
     const set = useGame((state) => state.set);
+    const reach = useGame((state) => state.reach);
     const entries = entriesOf(category);
 
     return (
@@ -202,6 +203,15 @@ export function BuildPanel() {
                     {TOOLS.map((tool) => (
                         <ToolButton key={tool.kind} tool={tool} />
                     ))}
+                    <button
+                        className={`btn ${reach ? "active" : ""}`}
+                        onClick={() => {
+                            set({ reach: !reach });
+                            playSfx("ui-click");
+                        }}
+                    >
+                        Show reach
+                    </button>
                 </div>
             </div>
 

@@ -39,6 +39,8 @@ export interface GameState {
     follow: boolean;
     /** Whether the districts are tinted by how much chaos gathers in them. */
     heat: boolean;
+    /** Whether the reach of every building that serves the places about it is shown. */
+    reach: boolean;
     /** Tiles to the nearest building, while none is in sight; otherwise null. */
     away: number | null;
     /** The latest copy of the game, or null before the first one is taken. */
@@ -65,6 +67,7 @@ export const gameStore = createStore<GameState>((set) => ({
     chronicle: null,
     follow: false,
     heat: false,
+    reach: false,
     away: null,
     snapshot: null,
     set: (patch) => set(patch),

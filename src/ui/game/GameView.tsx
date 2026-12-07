@@ -50,7 +50,7 @@ function openingCard(): Postcard {
 
 function settings(): RenderSettings {
     const { season, chaos, time, weather, quality, graphics, showSigns } = settingsStore.getState();
-    const { speed, selected, building, outbreak, beast, site, follow, heat, panel, arrival, home } =
+    const { speed, selected, building, outbreak, beast, site, follow, heat, reach, panel, arrival, home } =
         gameStore.getState();
 
     return {
@@ -76,6 +76,7 @@ function settings(): RenderSettings {
         follow,
         signs: home ? false : showSigns,
         heat: heat || panel === "chaos",
+        reach,
     };
 }
 

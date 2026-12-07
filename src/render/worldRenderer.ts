@@ -1,7 +1,9 @@
 import { WARD_REACH } from "../game/flux";
 import { Container, Graphics, Sprite, type Application } from "pixi.js";
 import type { TimeMode, WeatherMode } from "../atmosphere/sky";
+import { SERVING } from "../balance/districts";
 import { DISTRICT } from "../chaos/heat";
+import { centreOf, radiusOf } from "../settlement/districts";
 import { reachOf } from "../chaos/outbreaks";
 import type { Season } from "../content/palette";
 import { type World } from "../settlement/world";
@@ -60,6 +62,8 @@ export interface RenderSettings {
     signs: boolean;
     /** Whether districts are tinted by their chaos. */
     heat: boolean;
+    /** Whether the reach of everything that serves the places about it is shown. */
+    reach: boolean;
     /** Overrides how chaotic things look; null follows the game. */
     chaos: number | null;
     time: TimeMode;
@@ -859,6 +863,62 @@ export class WorldRenderer {
         pointer.fill(0xfbd975);
     }
 
+    /** A slowly turning dashed ring. */
+    private ring(marks: Graphics, x: number, y: number, radius: number, color: number, alpha: number) {
+        const dashes = Math.max(24, Math.round(radius / 3));
+
+        for (let i = 0; i < dashes; i += 2) {
+            const turn = this.clock * 0.03;
+            const from = (i / dashes) * Math.PI * 2 + turn;
+            const to = ((i + 1) / dashes) * Math.PI * 2 + turn;
+
+            marks.moveTo(x + Math.cos(from) * radius, y + Math.sin(from) * radius);
+            marks.lineTo(x + Math.cos(to) * radius, y + Math.sin(to) * radius);
+        }
+
+        marks.stroke({ color, alpha, width: 1 });
+    }
+
+    /**
+     * What each building that serves the places about it reaches: all of it when asked for, the one being
+     * looked at, and those of a kind with the one being placed.
+     */
+    private drawServing(marks: Graphics, view: View, placing: string | null) {
+        const placingService = placing ? SERVING[placing]?.service : undefined;
+
+        for (const building of this.world.settlement.buildings.values()) {
+            const serving = SERVING[building.type];
+
+            if (!serving || building.site || building.razing) {
+                continue;
+            }
+
+            const chosen = this.settings.building === building.id;
+            const shown = this.settings.reach || chosen || serving.service === placingService;
+
+            if (!shown) {
+                continue;
+            }
+
+            const { tx, ty } = centreOf(building);
+            const x = (tx + 0.5) * TILE;
+            const y = (ty + 0.5) * TILE - TILE / 2;
+            const radius = radiusOf(this.world, building) * TILE;
+
+            if (
+                x + radius < view.left ||
+                x - radius > view.left + view.width ||
+                y + radius < view.top ||
+                y - radius > view.top + view.height
+            ) {
+                continue;
+            }
+
+            marks.circle(x, y, radius).fill({ color: serving.color, alpha: chosen ? 0.1 : 0.06 });
+            this.ring(marks, x, y, radius, serving.color, chosen ? 0.85 : 0.55);
+        }
+    }
+
     /** The ring a ward stone holds rifts outside of, centred on its tile. */
     private ringWard(marks: Graphics, tx: number, ty: number, alpha: number) {
         const x = (tx + 0.5) * TILE;
@@ -1083,6 +1143,8 @@ export class WorldRenderer {
             this.drawHeat(marks, view);
         }
 
+        this.drawServing(marks, view, preview?.ghost?.type ?? null);
+
         this.drawOrders(marks, view);
         this.drawHover(marks);
 
@@ -1100,6 +1162,19 @@ export class WorldRenderer {
 
         for (const { x, y, alpha } of preview.dots) {
             marks.rect(x - 0.5, y - 0.5, 1, 1).fill({ color: 0xf8f2e6, alpha });
+        }
+
+        if (preview.ghost && SERVING[preview.ghost.type]) {
+            const reach = radiusOf(this.world, { type: preview.ghost.type } as Building);
+
+            this.ring(
+                marks,
+                preview.ghost.x,
+                preview.ghost.footY - TILE / 2,
+                reach * TILE,
+                SERVING[preview.ghost.type]!.color,
+                0.8,
+            );
         }
 
         if (preview.ghost?.type === "ward-stone") {

@@ -125,7 +125,7 @@ export const BUILDING_RULES: Record<string, BuildingRules> = {
         6,
         "Room for 50 more grain and roots, and people need 6% less food. Up to 3 count",
     ),
-    windmill: rules(3, "food", 50, 24, "Every load of grain harvested is 2 larger"),
+    windmill: rules(3, "food", 50, 24, "Grain harvested from fields near it comes in 2 larger"),
 
     storehouse: rules(
         1,
@@ -135,8 +135,14 @@ export const BUILDING_RULES: Record<string, BuildingRules> = {
         "Holds goods in its places. Click it to set them; it can be enlarged later",
     ),
     woodpile: rules(1, "craft", 10, 0, "Room for 40 more wood, and a place for woodcutters to drop it"),
-    smithy: rules(3, "craft", 40, 34, "Better tools: wood and stone loads are 1 larger"),
-    workshop: rules(3, "craft", 60, 40, "Builders work 25% faster. Up to 2 count"),
+    smithy: rules(
+        3,
+        "craft",
+        40,
+        34,
+        "Better tools for woodcutters and stonecutters near it: loads 1 larger",
+    ),
+    workshop: rules(3, "craft", 60, 40, "Builders working near it build 25% faster. Up to 2 count"),
 
     cairn: rules(
         1,
@@ -160,14 +166,32 @@ export const BUILDING_RULES: Record<string, BuildingRules> = {
     "log-seat": rules(1, "decor", 3, 0, "Somewhere to sit by the fire of an evening"),
     "cook-pot": rules(1, "decor", 3, 2, "Something warm on the go"),
     totem: rules(1, "order", 12, 4, "Something to believe in: calms a little around it"),
-    lantern: rules(1, "order", 4, 0, "Lights the way, keeps wolves wary and calms a little"),
+    lantern: rules(1, "order", 4, 0, "Lights the way, keeps wolves wary and calms the buildings near it"),
     well: rules(2, "order", 4, 12, "Water to fight fires nearby, and a little calm"),
-    shrine: rules(2, "order", 8, 12, "Calms chaos around it. A priest can study here"),
-    temple: rules(3, "order", 30, 60, "Calms chaos far around. A priest gathers twice the knowledge"),
+    shrine: rules(2, "order", 8, 12, "Calms chaos for the buildings near it. A priest can study here"),
+    temple: rules(
+        3,
+        "order",
+        30,
+        60,
+        "Calms chaos for the buildings far around. A priest gathers twice the knowledge",
+    ),
     "flux-altar": rules(3, "order", 5, 35, "A flux-weaver draws Flux from it, by day or night"),
 
-    signpost: rules(1, "decor", 2, 0, "Marks the way: gatherers roam 6 tiles farther. Up to 2 count"),
-    "market-stall": rules(2, "decor", 12, 0, "Talk and trade: 15% more knowledge. Up to 3 count"),
+    signpost: rules(
+        1,
+        "decor",
+        2,
+        0,
+        "Marks the way: gatherers working near it roam 6 tiles farther. Up to 2 count",
+    ),
+    "market-stall": rules(
+        2,
+        "decor",
+        12,
+        0,
+        "Talk and trade: 15% more knowledge from the homes near it. Up to 3 count",
+    ),
 };
 
 // The settlement has one heart, and each great work is raised but once.

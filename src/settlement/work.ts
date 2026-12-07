@@ -13,6 +13,7 @@ import type { Villager } from "./people";
 import { DISTRICT } from "../chaos/heat";
 import { MEND } from "../balance/finale";
 import type { World } from "./world";
+import { strengthAt } from "./districts";
 import type { Creature } from "./wildlife";
 import { CROPS, GRAINS } from "../game/crops";
 import { Beasts } from "./beasts";
@@ -178,7 +179,7 @@ function simple(
 
 /** Finds the nearest plant of a sort that nobody else is after, and where to stand by it. */
 function findPlant(world: World, home: Tile, sort: string, wanted: (plant: Planting) => boolean) {
-    const reach = REACH + SIGNPOST_REACH * world.settlement.strength("signpost", 2);
+    const reach = REACH + SIGNPOST_REACH * strengthAt(world, "signpost", home, 2);
 
     return world.searchFor(sort, () =>
         searchOutward(home, Math.min(reach, world.surveyed), (tile) => {
@@ -241,10 +242,11 @@ function nearestOrder(world: World, villager: Villager, tree: boolean) {
 }
 
 /** How much a trip for wood or stone brings in, with the tools there are. */
-function haul(world: World, resource: "wood" | "stone"): number {
+function haul(world: World, resource: "wood" | "stone", at: Tile): number {
     const skill = world.has(resource === "wood" ? "axes" : "masonry") ? 1 : 0;
 
-    return YIELD[resource] + skill + world.settlement.strength("smithy", 1);
+    // Tools come from a smithy near enough to fetch them from.
+    return YIELD[resource] + skill + strengthAt(world, "smithy", at, 1);
 }
 
 function takeDown(
@@ -261,7 +263,7 @@ function takeDown(
     return claiming(world, key, {
         ...simple(label, stand, 12, () => {
             world.settlement.fell(plant, world.elapsed + regrows);
-            villager.load = { resource, amount: haul(world, resource) };
+            villager.load = { resource, amount: haul(world, resource, villager.walker.tile) };
         }),
         look: { x: plant.x, y: plant.y - 4 },
     });
@@ -316,7 +318,7 @@ function cutStone(world: World, villager: Villager, home: Tile): Decision {
 
     return {
         ...simple("Quarrying a rock face", face, 14, () => {
-            villager.load = { resource: "stone", amount: haul(world, "stone") };
+            villager.load = { resource: "stone", amount: haul(world, "stone", villager.walker.tile) };
         }),
         look: toward({ tx: face.tx + 1, ty: face.ty, width: 1, height: 1 }),
     };
@@ -361,7 +363,7 @@ function glean(
         ...simple(label, tile, wood ? 10 : 8, () => {
             world.beasts.gather(world, growth);
             villager.load = wood
-                ? { resource: "wood", amount: haul(world, "wood") }
+                ? { resource: "wood", amount: haul(world, "wood", villager.walker.tile) }
                 : { resource: "berries", amount: YIELD.berries + (world.has("baskets") ? 1 : 0) };
         }),
         look: tileCenter(growth.tx, growth.ty),
@@ -609,7 +611,7 @@ function farm(world: World, villager: Villager): Decision {
                 () => {
                     if (ripe.crop!.loads > 0) {
                         const milled = GRAINS.includes(crop.resource)
-                            ? 2 * world.settlement.strength("windmill", 1)
+                            ? 2 * strengthAt(world, "windmill", { tx: ripe.tx, ty: ripe.ty }, 1)
                             : 0;
                         const amount =
                             Math.max(1, Math.round(crop.load * world.fieldFit(ripe, crop.id))) + milled;

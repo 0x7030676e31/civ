@@ -47,6 +47,8 @@ import { LEVELS } from "../balance/levels";
 import { WARNING } from "../balance/expedition";
 import { Skirmish, type Stance, type Stand } from "./skirmish";
 import { easing, type Result } from "./combat";
+import { DISTRICTS, SERVING } from "../balance/districts";
+import { calmSum, strengthAt } from "./districts";
 import { dangerOf, fightersOf as fightersFor, type Danger, type Member } from "./expedition";
 
 /** The most that can be sent to one place. */
@@ -823,7 +825,7 @@ export class World {
             return;
         }
 
-        const workshops = this.settlement.strength("workshop", 2);
+        const workshops = strengthAt(this, "workshop", { tx: building.tx, ty: building.ty }, 2);
         const haste = (1 + workshops * 0.25) * (this.has("smelting") ? 1.25 : 1);
 
         site.progress += (seconds * haste) / rulesFor(building.type).work;
@@ -853,10 +855,16 @@ export class World {
                 }
             }
 
-            if (site.upgrade) {
-                building.store!.level++;
+            if (site.upgrade && building.store) {
+                building.store.level++;
                 this.log(
-                    `The storehouse is now a ${storeLevel(building.store!.level).name.toLowerCase()}.`,
+                    `The storehouse is now a ${storeLevel(building.store.level).name.toLowerCase()}.`,
+                    "good",
+                );
+            } else if (site.upgrade) {
+                building.level = (building.level ?? 1) + 1;
+                this.log(
+                    `The ${getSpriteDef(building.type).name.toLowerCase()} now reaches farther.`,
                     "good",
                 );
             } else {
@@ -953,6 +961,10 @@ export class World {
 
     /** Why a storehouse cannot be enlarged just now, or null if it can. */
     upgradeBlock(building: Building): string | null {
+        if (!building.store && SERVING[building.type]) {
+            return this.widenBlock(building);
+        }
+
         const next = building.store && STORE_LEVELS[building.store.level];
 
         if (!next) {
@@ -972,7 +984,38 @@ export class World {
         return free.wood < next.cost.wood || free.stone < next.cost.stone ? "Not enough materials" : null;
     }
 
-    /** Orders a storehouse enlarged. It stays in use while builders work on it. */
+    /** What widening a building's reach costs: its own price again for each level it already has. */
+    widenCost(building: Building): Cost {
+        const { cost } = rulesFor(building.type);
+        const level = building.level ?? 1;
+
+        return { wood: cost.wood * level, stone: cost.stone * level };
+    }
+
+    /** Why a building's reach cannot be widened just now, or null if it can. */
+    widenBlock(building: Building): string | null {
+        const level = building.level ?? 1;
+
+        if (level >= DISTRICTS.levels) {
+            return "It reaches as far as it can";
+        }
+
+        // Each widening waits for an age: the second from the second, the third from the third.
+        if (level + 1 > this.era) {
+            return `Needs the ${eraOf(level + 1).name} era`;
+        }
+
+        if (building.site || building.razing) {
+            return "Work is already under way";
+        }
+
+        const need = this.widenCost(building);
+        const free = this.available;
+
+        return free.wood < need.wood || free.stone < need.stone ? "Not enough materials" : null;
+    }
+
+    /** Orders a storehouse enlarged, or a building made to reach farther. It stays in use while builders work on it. */
     upgrade(id: number): boolean {
         const building = this.settlement.buildings.get(id);
 
@@ -981,7 +1024,7 @@ export class World {
         }
 
         building.site = {
-            need: { ...STORE_LEVELS[building.store!.level]!.cost },
+            need: building.store ? { ...STORE_LEVELS[building.store.level]!.cost } : this.widenCost(building),
             delivered: { wood: 0, stone: 0 },
             coming: { wood: 0, stone: 0 },
             progress: 0,
@@ -1678,7 +1721,8 @@ export class World {
 
     /** Knowledge people come upon in a day. */
     get insight(): number {
-        const stalls = this.settlement.strength("market-stall", 3);
+        // A stall helps as much as it reaches of the homes.
+        const stalls = calmSum(this, "market-stall", 3);
 
         return this.villagers.length * this.chaos.band.insight * (1 + stalls * 0.15);
     }

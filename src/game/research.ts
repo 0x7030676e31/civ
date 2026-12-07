@@ -11,7 +11,8 @@ export type DiscoveryId =
     | "smelting"
     | "rites"
     | "cellars"
-    | "irrigation";
+    | "irrigation"
+    | "planning";
 
 export interface Discovery {
     id: DiscoveryId;
@@ -74,6 +75,16 @@ export const DISCOVERIES: Discovery[] = [
         "Cartography",
         "Expeditions bring back half as much again",
         "wayfinding",
+    ),
+
+    discovery(
+        "planning",
+        2,
+        20,
+        "icon-build",
+        "Planning",
+        "Everything that serves the places about it reaches a fifth farther",
+        "customs",
     ),
 
     discovery("smelting", 3, 30, "era-3", "Smelting", "Builders work a quarter faster", "axes"),

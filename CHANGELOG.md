@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.28.0: Districts
+
+- **Place matters.** The lantern, shrine and temple now calm chaos in proportion to how much of the settlement they reach; the signpost
+  sends only the gatherers near it farther; the windmill, workshop, smithy and market stall help the fields, builders, woodcutters and
+  stonecutters, and homes within their reach. Put them where the people are: a lantern in the wilds is worth a quarter of one in the village.
+  Granaries, woodpiles and storehouses are storage and stay as they were.
+- **Reach can grow.** Each of these has three levels (**Widen** on its card, one more age for each, for its own price again),
+  grows 30% farther when fed with Flux, and the new research **Planning** (second age) lengthens every reach by a fifth.
+- **Seeing reach:** the reach of a building you look at or are placing is drawn, and **Show reach** in the build panel shows all of them. The card says what is covered.
+
+Saves from v0.27.0 still load.
+
 ## v0.27.0: Craft
 
 - **Professions are learned.** Every villager has a level in their present trade, gained by doing the work (and by exploring,

@@ -66,6 +66,8 @@ export interface Building extends TileArea {
     fire?: Fire;
     /** Present while it is being taken down. */
     razing?: { progress: number };
+    /** How far it has been widened, for those that serve the places about them: one is the first. */
+    level?: number;
     /** Fed with Flux, and doing twice its work. */
     infused?: boolean;
     /** How far Flux has stained it, 0 to 1. */

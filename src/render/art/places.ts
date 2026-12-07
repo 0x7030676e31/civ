@@ -1,6 +1,7 @@
 import type { PaletteKey } from "../../content/palette";
+import { DRAWN } from "../../content/placesDrawn";
 import type { SiteKind } from "../../settlement/sites";
-import type { KeyGrid } from "../pixels";
+import { parseGrid, type KeyGrid } from "../pixels";
 import { Painter } from "./painter";
 
 /** What the country about an old place is like, which decides how weathered and overgrown it looks. */
@@ -500,8 +501,8 @@ function grove(painter: Painter, look: Look) {
     growth(painter, look, 52, 47, 0.7);
 }
 
-/** What stands at each kind of old place, as it looks in each kind of country. */
-export function placeGrid(kind: SiteKind, look: Look = "temperate"): KeyGrid {
+/** The place as painted from shapes: what is shown where there is no drawn picture, and what those are made from. */
+export function paintedPlace(kind: SiteKind, look: Look = "temperate"): KeyGrid {
     const painter = new Painter(56, 50, 4);
 
     ({ ruin, barrow, city, vault, camp, stones, grove })[kind](painter, look);
@@ -510,4 +511,12 @@ export function placeGrid(kind: SiteKind, look: Look = "temperate"): KeyGrid {
     painter.shadow(28, 46, 25, 3);
 
     return painter.grid;
+}
+
+/** What stands at each kind of old place, as it looks in each kind of country. */
+export function placeGrid(kind: SiteKind, look: Look = "temperate"): KeyGrid {
+    const name = `${kind}:${look}`;
+    const rows = DRAWN[name];
+
+    return rows ? parseGrid(rows, name) : paintedPlace(kind, look);
 }

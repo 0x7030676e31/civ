@@ -1,0 +1,2218 @@
+{
+    "daySeconds": 300,
+    "balance": {
+        "chaos": {
+            "CLOCK_PER_DAY": {
+                "base": 3.5,
+                "wild": 5
+            },
+            "CLOCK_PER_ERA": 0.15,
+            "CONTAIN": 55,
+            "DRIFT": 0.0046,
+            "FADE": 0.0023,
+            "FIRE": {
+                "start": 0.35,
+                "grow": 0.012,
+                "damage": 0.022222222222222223,
+                "fought": 0.075,
+                "rained": 0.025,
+                "spread": 0.02
+            },
+            "GIVES": {
+                "hollow": 37.5,
+                "echo": 75,
+                "silence": 37.5
+            },
+            "HEAT_SECONDS": 2,
+            "LINGER": 390,
+            "RIPEN": 360,
+            "STAIN": 450,
+            "START": 0.25,
+            "TAKES": 50,
+            "VISIT": 240,
+            "VISIT_EVERY": 3.5
+        },
+        "combat": {
+            "COMBAT": {
+                "round": 0.8,
+                "longest": 24,
+                "miss": 0.25,
+                "person": {
+                    "health": 14,
+                    "strike": {
+                        "base": 0.8,
+                        "perAptitude": 2.2
+                    },
+                    "guardStrike": 1.25,
+                    "guardTakes": 0.6,
+                    "guardHealth": 4
+                },
+                "foe": {
+                    "boar": {
+                        "health": 12,
+                        "strike": 3
+                    },
+                    "wolf": {
+                        "health": 10,
+                        "strike": 2.3
+                    },
+                    "direwolf": {
+                        "health": 20,
+                        "strike": 3.6
+                    },
+                    "bear": {
+                        "health": 38,
+                        "strike": 5.5
+                    },
+                    "shade": {
+                        "health": 15,
+                        "strike": 3.2
+                    },
+                    "polarbear": {
+                        "health": 38,
+                        "strike": 5.5
+                    },
+                    "crab": {
+                        "health": 12,
+                        "strike": 2.8
+                    },
+                    "weather": {
+                        "health": 24,
+                        "strike": 2.8
+                    }
+                },
+                "growth": {
+                    "health": 0.18,
+                    "strike": 0.07
+                },
+                "toGuardian": 0.6,
+                "badly": 0.3,
+                "fall": {
+                    "base": 0.04,
+                    "routed": 0.05
+                }
+            }
+        },
+        "districts": {
+            "DISTRICTS": {
+                "perLevel": 0.4,
+                "infused": 0.3,
+                "levels": 3,
+                "floor": 0.25,
+                "planning": 0.2
+            },
+            "SERVING": {
+                "lantern": {
+                    "service": "calm",
+                    "radius": 14,
+                    "color": 15968849,
+                    "serves": "buildings nearby"
+                },
+                "shrine": {
+                    "service": "calm",
+                    "radius": 12,
+                    "color": 13102308,
+                    "serves": "buildings nearby"
+                },
+                "temple": {
+                    "service": "calm",
+                    "radius": 20,
+                    "color": 13102308,
+                    "serves": "buildings nearby"
+                },
+                "signpost": {
+                    "service": "reach",
+                    "radius": 16,
+                    "color": 10470622,
+                    "serves": "gatherers working nearby"
+                },
+                "windmill": {
+                    "service": "grain",
+                    "radius": 12,
+                    "color": 15321999,
+                    "serves": "fields nearby"
+                },
+                "workshop": {
+                    "service": "building",
+                    "radius": 14,
+                    "color": 13408350,
+                    "serves": "building sites nearby"
+                },
+                "smithy": {
+                    "service": "tools",
+                    "radius": 16,
+                    "color": 14842944,
+                    "serves": "woodcutters and stonecutters nearby"
+                },
+                "market-stall": {
+                    "service": "trade",
+                    "radius": 12,
+                    "color": 14633373,
+                    "serves": "homes nearby"
+                }
+            }
+        },
+        "expedition": {
+            "APTITUDE": {
+                "woodcutter": {
+                    "beasts": 0.3,
+                    "exposure": 0.5,
+                    "chaos": 0.2
+                },
+                "stonecutter": {
+                    "beasts": 0.3,
+                    "exposure": 0.5,
+                    "chaos": 0.2
+                },
+                "forager": {
+                    "beasts": 0.25,
+                    "exposure": 1,
+                    "chaos": 0.2
+                },
+                "farmer": {
+                    "beasts": 0.2,
+                    "exposure": 0.6,
+                    "chaos": 0.2
+                },
+                "fisher": {
+                    "beasts": 0.2,
+                    "exposure": 0.7,
+                    "chaos": 0.2
+                },
+                "hunter": {
+                    "beasts": 0.9,
+                    "exposure": 0.9,
+                    "chaos": 0.2
+                },
+                "builder": {
+                    "beasts": 0.25,
+                    "exposure": 0.4,
+                    "chaos": 0.2
+                },
+                "warden": {
+                    "beasts": 1.2,
+                    "exposure": 0.4,
+                    "chaos": 0.4
+                },
+                "priest": {
+                    "beasts": 0.15,
+                    "exposure": 0.4,
+                    "chaos": 1
+                },
+                "flux-weaver": {
+                    "beasts": 0.15,
+                    "exposure": 0.3,
+                    "chaos": 1.2
+                },
+                "explorer": {
+                    "beasts": 0.4,
+                    "exposure": 0.7,
+                    "chaos": 0.4
+                },
+                "idle": {
+                    "beasts": 0.2,
+                    "exposure": 0.3,
+                    "chaos": 0.1
+                }
+            },
+            "DANGER": {
+                "perTile": 0.03333333333333333,
+                "least": 0.6,
+                "most": 4.5,
+                "perAge": 0.25,
+                "kind": {
+                    "ruin": 0.3,
+                    "barrow": 0.6,
+                    "camp": 0,
+                    "stones": 0.1,
+                    "grove": -0.2,
+                    "city": 0.9,
+                    "vault": 1
+                },
+                "swing": [
+                    0.85,
+                    1.2
+                ]
+            },
+            "HASTE": 1.2,
+            "REWARD": {
+                "base": 0.5,
+                "perLevel": 0.7,
+                "flawless": 1.25
+            },
+            "SCOUT_EASE": 0.12,
+            "SCOUT_LIMIT": 0.36,
+            "WARNING": 14
+        },
+        "finale": {
+            "BITES": 0.08,
+            "BLOW": 10,
+            "CALL_FROM": 50,
+            "DAMP": 0.1,
+            "DRAIN": {
+                "reach": 18,
+                "idle": 0.3,
+                "daily": 46,
+                "erupted": 12
+            },
+            "FEWEST": 3,
+            "FUEL": {
+                "base": 90,
+                "each": 10
+            },
+            "MENACE": {
+                "least": 0.8,
+                "calm": 40,
+                "most": 0.6
+            },
+            "MEND": {
+                "wood": 2,
+                "health": 1
+            },
+            "PRICE": {
+                "shareFood": 4,
+                "oathFlux": 25,
+                "kindleFlux": 15
+            },
+            "SCHISM": 0.13,
+            "SHIELD": {
+                "seconds": 100,
+                "harm": 0.4,
+                "costs": [
+                    8,
+                    14
+                ]
+            },
+            "SOOTHING": {
+                "totem": 5,
+                "shrine": 15,
+                "temple": 30,
+                "cairn": 12,
+                "great-hall": 25
+            },
+            "SQUALL": {
+                "every": 80,
+                "lasting": 22
+            },
+            "STAGES": [
+                {
+                    "id": "omens",
+                    "days": 1
+                },
+                {
+                    "id": "turning",
+                    "days": 0.9
+                },
+                {
+                    "id": "lull",
+                    "days": 0.3
+                },
+                {
+                    "id": "fracture",
+                    "days": 0.9
+                },
+                {
+                    "id": "lull",
+                    "days": 0.3
+                },
+                {
+                    "id": "unmaking",
+                    "days": 0.9
+                }
+            ],
+            "STARVED": 70,
+            "TEARS": {
+                "first": 0.075,
+                "last": 0.045,
+                "crowd": 18,
+                "twice": 0.4
+            },
+            "TEAR_FROM": 5,
+            "TEAR_TO": 11,
+            "TEMPER": 0.09,
+            "UNMAKERS": [
+                "leak",
+                "embers",
+                "hollow",
+                "silence",
+                "echo",
+                "timepocket",
+                "whispers"
+            ],
+            "UNREST": {
+                "start": 30,
+                "base": 118,
+                "chaos": 0.8,
+                "crowded": 8,
+                "hungry": 60,
+                "warden": 14,
+                "priest": 12
+            }
+        },
+        "hardship": {
+            "BUYING_OFF": {
+                "dearer": 0.45,
+                "forgotten": 0.6,
+                "finale": 1.5
+            },
+            "HEALING_DAYS": 1.5,
+            "ROT": 0.025,
+            "SURGE": {
+                "first": 1.5,
+                "every": 2.4,
+                "warning": 0.4,
+                "size": 1,
+                "swell": 28,
+                "worst": 55
+            },
+            "UPKEEP": {
+                "wood": 0.8,
+                "idles": 6
+            },
+            "WINTER": {
+                "firewood": 1.2,
+                "bite": 0.16
+            }
+        },
+        "levels": {
+            "LEVELS": {
+                "reach": [
+                    0,
+                    300,
+                    800,
+                    1600,
+                    2700,
+                    4200,
+                    6200,
+                    8800,
+                    12000,
+                    16000
+                ],
+                "speed": 0.07,
+                "extra": 0.09,
+                "fight": 0.1,
+                "sight": 2,
+                "fought": 70,
+                "won": 50,
+                "searched": 40
+            },
+            "TITLES": [
+                "Novice",
+                "Apprentice",
+                "Journeyman",
+                "Skilled",
+                "Adept",
+                "Expert",
+                "Master",
+                "Grand master",
+                "Sage",
+                "Legend"
+            ]
+        },
+        "score": {
+            "CALL_WORTH": 8,
+            "EDGE": {
+                "kept": 0.75,
+                "flow": 0.4
+            },
+            "ERA_WORTH": [
+                1,
+                1.5,
+                2
+            ],
+            "FLOW_WORTH": 25
+        },
+        "skirmish": {
+            "SKIRMISH": {
+                "after": 4,
+                "from": 230,
+                "ring": 30,
+                "pace": {
+                    "wolf": 48,
+                    "direwolf": 52,
+                    "boar": 40,
+                    "bear": 34,
+                    "shade": 22,
+                    "polarbear": 34,
+                    "crab": 36
+                },
+                "walk": 44,
+                "lunge": {
+                    "reach": 7,
+                    "rate": 8
+                }
+            }
+        },
+        "village": {
+            "APPETITE": 4,
+            "GRACE_DAYS": 3,
+            "MIDDAY": 13,
+            "NEWCOMERS": 2
+        }
+    },
+    "calendar": {
+        "DAYS_PER_SEASON": 3,
+        "FIRST_HOUR": 7
+    },
+    "resources": {
+        "BUILDING_RULES": {
+            "hide-tent": {
+                "era": 1,
+                "category": "homes",
+                "cost": {
+                    "wood": 10,
+                    "stone": 0
+                },
+                "work": 12,
+                "use": "A home for 3",
+                "beds": 3
+            },
+            "round-hut": {
+                "era": 2,
+                "category": "homes",
+                "cost": {
+                    "wood": 20,
+                    "stone": 3
+                },
+                "work": 19.799999999999997,
+                "use": "A home for 4",
+                "beds": 4
+            },
+            "cottage": {
+                "era": 3,
+                "category": "homes",
+                "cost": {
+                    "wood": 30,
+                    "stone": 13
+                },
+                "work": 31.8,
+                "use": "A home for 6",
+                "beds": 6
+            },
+            "crop-plot": {
+                "era": 1,
+                "category": "food",
+                "cost": {
+                    "wood": 8,
+                    "stone": 0
+                },
+                "work": 10.8,
+                "use": "A field. Click it to choose what is sown there"
+            },
+            "granary": {
+                "era": 2,
+                "category": "food",
+                "cost": {
+                    "wood": 28,
+                    "stone": 6
+                },
+                "work": 26.4,
+                "use": "Room for 50 more grain and roots, and people need 6% less food. Up to 3 count"
+            },
+            "windmill": {
+                "era": 3,
+                "category": "food",
+                "cost": {
+                    "wood": 50,
+                    "stone": 24
+                },
+                "work": 50.4,
+                "use": "Grain harvested from fields near it comes in 2 larger"
+            },
+            "storehouse": {
+                "era": 1,
+                "category": "craft",
+                "cost": {
+                    "wood": 30,
+                    "stone": 3
+                },
+                "work": 25.8,
+                "use": "Holds goods in its places. Click it to set them; it can be enlarged later"
+            },
+            "woodpile": {
+                "era": 1,
+                "category": "craft",
+                "cost": {
+                    "wood": 10,
+                    "stone": 0
+                },
+                "work": 12,
+                "use": "Room for 40 more wood, and a place for woodcutters to drop it"
+            },
+            "smithy": {
+                "era": 3,
+                "category": "craft",
+                "cost": {
+                    "wood": 40,
+                    "stone": 34
+                },
+                "work": 50.4,
+                "use": "Better tools for woodcutters and stonecutters near it: loads 1 larger"
+            },
+            "workshop": {
+                "era": 3,
+                "category": "craft",
+                "cost": {
+                    "wood": 60,
+                    "stone": 40
+                },
+                "work": 66,
+                "use": "Builders working near it build 25% faster. Up to 2 count"
+            },
+            "cairn": {
+                "era": 1,
+                "category": "order",
+                "cost": {
+                    "wood": 12,
+                    "stone": 10
+                },
+                "work": 19.2,
+                "use": "The great work of Embers, raised in three stages. It calms far and wide",
+                "most": 1,
+                "stages": 3
+            },
+            "great-hall": {
+                "era": 2,
+                "category": "order",
+                "cost": {
+                    "wood": 26,
+                    "stone": 16
+                },
+                "work": 31.2,
+                "use": "The great work of Hearth, raised in three stages. It calms far and wide",
+                "most": 1,
+                "stages": 3
+            },
+            "flux-jar": {
+                "era": 2,
+                "category": "craft",
+                "cost": {
+                    "wood": 0,
+                    "stone": 6
+                },
+                "work": 9.6,
+                "use": "Keeps 10 Flux quiet. Brimming, it may burst"
+            },
+            "flux-vault": {
+                "era": 3,
+                "category": "craft",
+                "cost": {
+                    "wood": 10,
+                    "stone": 30
+                },
+                "work": 30,
+                "use": "Keeps 60 Flux quiet. Brimming, it may burst"
+            },
+            "ward-stone": {
+                "era": 2,
+                "category": "order",
+                "cost": {
+                    "wood": 0,
+                    "stone": 15
+                },
+                "work": 15,
+                "use": "Holds rifts outside its ring while it has 1 Flux a day to burn",
+                "most": 6,
+                "flux": 5
+            },
+            "campfire": {
+                "era": 1,
+                "category": "order",
+                "cost": {
+                    "wood": 4,
+                    "stone": 0
+                },
+                "work": 8.4,
+                "use": "The heart of the settlement. There is only ever one",
+                "most": 1
+            },
+            "log-seat": {
+                "era": 1,
+                "category": "decor",
+                "cost": {
+                    "wood": 3,
+                    "stone": 0
+                },
+                "work": 7.8,
+                "use": "Somewhere to sit by the fire of an evening"
+            },
+            "cook-pot": {
+                "era": 1,
+                "category": "decor",
+                "cost": {
+                    "wood": 3,
+                    "stone": 2
+                },
+                "work": 9,
+                "use": "Something warm on the go"
+            },
+            "totem": {
+                "era": 1,
+                "category": "order",
+                "cost": {
+                    "wood": 12,
+                    "stone": 4
+                },
+                "work": 15.6,
+                "use": "Something to believe in: calms a little around it"
+            },
+            "lantern": {
+                "era": 1,
+                "category": "order",
+                "cost": {
+                    "wood": 4,
+                    "stone": 0
+                },
+                "work": 8.4,
+                "use": "Lights the way, keeps wolves wary and calms the buildings near it"
+            },
+            "well": {
+                "era": 2,
+                "category": "order",
+                "cost": {
+                    "wood": 4,
+                    "stone": 12
+                },
+                "work": 15.6,
+                "use": "Water to fight fires nearby, and a little calm"
+            },
+            "shrine": {
+                "era": 2,
+                "category": "order",
+                "cost": {
+                    "wood": 8,
+                    "stone": 12
+                },
+                "work": 18,
+                "use": "Calms chaos for the buildings near it. A priest can study here"
+            },
+            "temple": {
+                "era": 3,
+                "category": "order",
+                "cost": {
+                    "wood": 30,
+                    "stone": 60
+                },
+                "work": 60,
+                "use": "Calms chaos for the buildings far around. A priest gathers twice the knowledge"
+            },
+            "flux-altar": {
+                "era": 3,
+                "category": "order",
+                "cost": {
+                    "wood": 5,
+                    "stone": 35
+                },
+                "work": 30,
+                "use": "A flux-weaver draws Flux from it, by day or night"
+            },
+            "signpost": {
+                "era": 1,
+                "category": "decor",
+                "cost": {
+                    "wood": 2,
+                    "stone": 0
+                },
+                "work": 7.2,
+                "use": "Marks the way: gatherers working near it roam 6 tiles farther. Up to 2 count"
+            },
+            "market-stall": {
+                "era": 2,
+                "category": "decor",
+                "cost": {
+                    "wood": 12,
+                    "stone": 0
+                },
+                "work": 13.2,
+                "use": "Talk and trade: 15% more knowledge from the homes near it. Up to 3 count"
+            }
+        },
+        "FLOORS": [
+            {
+                "kind": "floor",
+                "tier": 1,
+                "id": "floor-1",
+                "name": "Packed Earth",
+                "era": 1,
+                "cost": {
+                    "wood": 0,
+                    "stone": 0
+                },
+                "work": 1.4,
+                "use": "Level ground to build on. Laid free under new buildings"
+            },
+            {
+                "kind": "floor",
+                "tier": 2,
+                "id": "floor-2",
+                "name": "Timber Floor",
+                "era": 2,
+                "cost": {
+                    "wood": 1,
+                    "stone": 0
+                },
+                "work": 2,
+                "use": "Buildings on it: homes sleep 1 more, a quarter less chaos"
+            },
+            {
+                "kind": "floor",
+                "tier": 3,
+                "id": "floor-3",
+                "name": "Stone Flags",
+                "era": 3,
+                "cost": {
+                    "wood": 0,
+                    "stone": 2
+                },
+                "work": 2.5999999999999996,
+                "use": "Buildings on it: homes sleep 2 more, half the chaos, burn slowly"
+            }
+        ],
+        "FLOOR_BEDS": [
+            0,
+            0,
+            1,
+            2
+        ],
+        "FLOOR_CALM": [
+            0,
+            0,
+            0.25,
+            0.5
+        ],
+        "FLOOR_FIREPROOF": [
+            0,
+            0,
+            0,
+            0.5
+        ],
+        "FOODS": [
+            "berries",
+            "fish",
+            "meat",
+            "pumpkin",
+            "maize",
+            "roots",
+            "rice",
+            "barley",
+            "grain"
+        ],
+        "FOOD_VALUE": {
+            "berries": 0.7,
+            "fish": 1.1,
+            "meat": 1.5,
+            "pumpkin": 0.8,
+            "maize": 1.1,
+            "roots": 0.9,
+            "rice": 1.35,
+            "barley": 1,
+            "grain": 1.2
+        },
+        "RESOURCES": [
+            "wood",
+            "stone",
+            "berries",
+            "grain",
+            "roots",
+            "barley",
+            "pumpkin",
+            "maize",
+            "rice",
+            "fish",
+            "meat",
+            "knowledge",
+            "flux"
+        ],
+        "RESOURCE_NAMES": {
+            "wood": "Wood",
+            "stone": "Stone",
+            "berries": "Berries",
+            "grain": "Wheat",
+            "roots": "Turnips",
+            "barley": "Barley",
+            "pumpkin": "Pumpkins",
+            "maize": "Maize",
+            "rice": "Rice",
+            "fish": "Fish",
+            "meat": "Meat",
+            "knowledge": "Knowledge",
+            "flux": "Flux"
+        },
+        "ROADS": [
+            {
+                "kind": "road",
+                "tier": 1,
+                "id": "road-1",
+                "name": "Trodden Path",
+                "era": 1,
+                "cost": {
+                    "wood": 0,
+                    "stone": 0
+                },
+                "work": 1.4,
+                "use": "Easy walking. Storms can wash it away"
+            },
+            {
+                "kind": "road",
+                "tier": 2,
+                "id": "road-2",
+                "name": "Gravel Road",
+                "era": 2,
+                "cost": {
+                    "wood": 0,
+                    "stone": 1
+                },
+                "work": 2,
+                "use": "Walking 18% faster. Washes out half as often"
+            },
+            {
+                "kind": "road",
+                "tier": 3,
+                "id": "road-3",
+                "name": "Stone Road",
+                "era": 3,
+                "cost": {
+                    "wood": 0,
+                    "stone": 2
+                },
+                "work": 2.5999999999999996,
+                "use": "Walking 35% faster. Never washes out, carries less chaos"
+            }
+        ],
+        "ROAD_PACE": [
+            1,
+            1,
+            1.18,
+            1.35
+        ],
+        "SCENERY": [
+            "log-seat",
+            "cook-pot"
+        ]
+    },
+    "storage": {
+        "CAMP_PILE": 40,
+        "GRANARY_GOODS": [
+            "grain",
+            "roots",
+            "barley",
+            "pumpkin",
+            "maize",
+            "rice"
+        ],
+        "GRANARY_ROOM": 50,
+        "MOST_SLOTS": 4,
+        "STORABLE": [
+            "wood",
+            "stone",
+            "berries",
+            "fish",
+            "meat",
+            "pumpkin",
+            "maize",
+            "roots",
+            "rice",
+            "barley",
+            "grain"
+        ],
+        "STORE_LEVELS": [
+            {
+                "level": 1,
+                "name": "Storehouse",
+                "era": 1,
+                "slots": 1,
+                "capacity": 120,
+                "cost": {
+                    "wood": 0,
+                    "stone": 0
+                }
+            },
+            {
+                "level": 2,
+                "name": "Great storehouse",
+                "era": 2,
+                "slots": 2,
+                "capacity": 170,
+                "cost": {
+                    "wood": 30,
+                    "stone": 15
+                }
+            },
+            {
+                "level": 3,
+                "name": "Warehouse",
+                "era": 3,
+                "slots": 3,
+                "capacity": 230,
+                "cost": {
+                    "wood": 45,
+                    "stone": 40
+                }
+            }
+        ],
+        "WOODPILE_ROOM": 40
+    },
+    "eras": {
+        "ERAS": [
+            {
+                "id": 1,
+                "numeral": "I",
+                "name": "Embers",
+                "icon": "era-1",
+                "summary": "A band around a fire: tents, trodden paths and what the land gives"
+            },
+            {
+                "id": 2,
+                "numeral": "II",
+                "name": "Hearth",
+                "icon": "era-2",
+                "summary": "Settled life: huts, wells, shrines, gravel roads and timber floors",
+                "needs": {
+                    "knowledge": 16,
+                    "flux": 8,
+                    "people": 10,
+                    "buildings": [
+                        {
+                            "label": "homes",
+                            "types": [
+                                "hide-tent"
+                            ],
+                            "count": 4
+                        },
+                        {
+                            "label": "totem",
+                            "types": [
+                                "totem"
+                            ],
+                            "count": 1
+                        }
+                    ],
+                    "discoveries": 2,
+                    "artifacts": 1,
+                    "monument": "cairn",
+                    "foods": 2
+                }
+            },
+            {
+                "id": 3,
+                "numeral": "III",
+                "name": "Bronze",
+                "icon": "era-3",
+                "summary": "The first town: smithy, temple, stone roads, and Flux to be drawn",
+                "needs": {
+                    "knowledge": 30,
+                    "flux": 24,
+                    "people": 14,
+                    "buildings": [
+                        {
+                            "label": "huts",
+                            "types": [
+                                "round-hut"
+                            ],
+                            "count": 2
+                        },
+                        {
+                            "label": "shrine",
+                            "types": [
+                                "shrine"
+                            ],
+                            "count": 1
+                        }
+                    ],
+                    "discoveries": 2,
+                    "artifacts": 3,
+                    "monument": "great-hall",
+                    "foods": 3
+                }
+            }
+        ],
+        "PLENTY": 8
+    },
+    "research": {
+        "DISCOVERIES": [
+            {
+                "id": "baskets",
+                "era": 1,
+                "cost": 7,
+                "icon": "good-berries",
+                "name": "Woven baskets",
+                "about": "Foragers and fishers bring in 1 more a trip"
+            },
+            {
+                "id": "axes",
+                "era": 1,
+                "cost": 7,
+                "icon": "good-wood",
+                "name": "Hafted axes",
+                "about": "Woodcutters bring in 1 more a trip"
+            },
+            {
+                "id": "smoking",
+                "era": 1,
+                "cost": 8,
+                "icon": "good-fish",
+                "name": "Smoke racks",
+                "about": "Food left without room spoils half as fast"
+            },
+            {
+                "id": "wayfinding",
+                "era": 1,
+                "cost": 8,
+                "icon": "icon-explore",
+                "name": "Wayfinding",
+                "about": "Explorers see farther, and travellers walk faster"
+            },
+            {
+                "id": "bins",
+                "era": 2,
+                "cost": 16,
+                "icon": "icon-stores",
+                "name": "Storage bins",
+                "about": "Every storehouse gains a place",
+                "after": "smoking"
+            },
+            {
+                "id": "rotation",
+                "era": 2,
+                "cost": 18,
+                "icon": "good-grain",
+                "name": "Crop rotation",
+                "about": "Fields take a second crop, and yield one load more"
+            },
+            {
+                "id": "masonry",
+                "era": 2,
+                "cost": 15,
+                "icon": "good-stone",
+                "name": "Masonry",
+                "about": "Stonecutters bring in 1 more a trip"
+            },
+            {
+                "id": "customs",
+                "era": 2,
+                "cost": 18,
+                "icon": "icon-chaos",
+                "name": "Customs",
+                "about": "Shared ways hold chaos down"
+            },
+            {
+                "id": "cartography",
+                "era": 2,
+                "cost": 15,
+                "icon": "icon-explore",
+                "name": "Cartography",
+                "about": "Expeditions bring back half as much again",
+                "after": "wayfinding"
+            },
+            {
+                "id": "planning",
+                "era": 2,
+                "cost": 20,
+                "icon": "icon-build",
+                "name": "Planning",
+                "about": "Everything that serves the places about it reaches a fifth farther",
+                "after": "customs"
+            },
+            {
+                "id": "smelting",
+                "era": 3,
+                "cost": 30,
+                "icon": "era-3",
+                "name": "Smelting",
+                "about": "Builders work a quarter faster",
+                "after": "axes"
+            },
+            {
+                "id": "rites",
+                "era": 3,
+                "cost": 28,
+                "icon": "icon-alert",
+                "name": "Rites of binding",
+                "about": "Outbreaks are contained much faster",
+                "after": "customs"
+            },
+            {
+                "id": "cellars",
+                "era": 3,
+                "cost": 32,
+                "icon": "icon-stores",
+                "name": "Cellars",
+                "about": "Every place in a storehouse holds half as much again",
+                "after": "bins"
+            },
+            {
+                "id": "irrigation",
+                "era": 3,
+                "cost": 30,
+                "icon": "good-rice",
+                "name": "Irrigation",
+                "about": "Crops grow a quarter faster",
+                "after": "rotation"
+            }
+        ]
+    },
+    "crops": {
+        "CROPS": {
+            "wheat": {
+                "id": "wheat",
+                "name": "Wheat",
+                "era": 1,
+                "resource": "grain",
+                "load": 4,
+                "pace": 1,
+                "hardiness": 0,
+                "warmth": [
+                    0.55,
+                    0.3
+                ],
+                "damp": [
+                    0.5,
+                    0.35
+                ],
+                "about": "The steady choice for mild country"
+            },
+            "turnip": {
+                "id": "turnip",
+                "name": "Turnips",
+                "era": 1,
+                "resource": "roots",
+                "load": 5,
+                "pace": 0.85,
+                "hardiness": 0.35,
+                "warmth": [
+                    0.35,
+                    0.3
+                ],
+                "damp": [
+                    0.55,
+                    0.35
+                ],
+                "about": "Plentiful but thin fare, and it keeps growing a little through winter"
+            },
+            "barley": {
+                "id": "barley",
+                "name": "Barley",
+                "era": 2,
+                "resource": "barley",
+                "load": 4,
+                "pace": 1.2,
+                "hardiness": 0,
+                "warmth": [
+                    0.33,
+                    0.35
+                ],
+                "damp": [
+                    0.3,
+                    0.35
+                ],
+                "about": "Quick, and content with cold or dry ground"
+            },
+            "pumpkin": {
+                "id": "pumpkin",
+                "name": "Pumpkins",
+                "era": 2,
+                "resource": "pumpkin",
+                "load": 8,
+                "pace": 0.7,
+                "hardiness": 0,
+                "warmth": [
+                    0.6,
+                    0.3
+                ],
+                "damp": [
+                    0.6,
+                    0.35
+                ],
+                "about": "Great heaps of watery food, slow to come"
+            },
+            "maize": {
+                "id": "maize",
+                "name": "Maize",
+                "era": 3,
+                "resource": "maize",
+                "load": 7,
+                "pace": 0.8,
+                "hardiness": 0,
+                "warmth": [
+                    0.75,
+                    0.25
+                ],
+                "damp": [
+                    0.6,
+                    0.3
+                ],
+                "about": "Heavy harvests where it is warm and wet"
+            },
+            "rice": {
+                "id": "rice",
+                "name": "Rice",
+                "era": 3,
+                "resource": "rice",
+                "load": 5,
+                "pace": 0.9,
+                "hardiness": 0,
+                "warmth": [
+                    0.65,
+                    0.3
+                ],
+                "damp": [
+                    0.85,
+                    0.25
+                ],
+                "about": "The most filling grain of all, for wet country"
+            }
+        },
+        "CROP_KINDS": [
+            "wheat",
+            "turnip",
+            "barley",
+            "pumpkin",
+            "maize",
+            "rice"
+        ],
+        "GRAINS": [
+            "grain",
+            "barley",
+            "maize",
+            "rice"
+        ]
+    },
+    "jobs": {
+        "JOBS": [
+            "woodcutter",
+            "stonecutter",
+            "forager",
+            "farmer",
+            "fisher",
+            "hunter",
+            "builder",
+            "warden",
+            "priest",
+            "flux-weaver",
+            "explorer",
+            "idle"
+        ],
+        "JOB_ERA": {
+            "priest": 2,
+            "flux-weaver": 3
+        },
+        "JOB_HINTS": {
+            "woodcutter": "Fells trees marked for building first, then others nearby, which grow back in time",
+            "stonecutter": "Breaks boulders and quarries rock faces",
+            "forager": "Picks berries from bushes, except in winter",
+            "farmer": "Tends wheat plots and brings in the grain",
+            "fisher": "Fishes from the shore while the water is open",
+            "hunter": "Stalks wild animals for meat",
+            "builder": "Carries materials to sites, builds, and lays roads and foundations",
+            "warden": "Keeps order where chaos gathers, fights fires and drives off beasts",
+            "priest": "Studies at a temple, or half as well at a shrine. Learns most while chaos is in Flow",
+            "flux-weaver": "Draws Flux at an altar, more when chaos runs high. Works through the night",
+            "explorer": "Walks into the unknown, lifting the cloud and finding what lies under it",
+            "idle": "Strolls about until given work"
+        },
+        "JOB_NAMES": {
+            "woodcutter": "Woodcutter",
+            "stonecutter": "Stonecutter",
+            "forager": "Forager",
+            "farmer": "Farmer",
+            "fisher": "Fisher",
+            "hunter": "Hunter",
+            "builder": "Builder",
+            "warden": "Warden",
+            "priest": "Priest",
+            "flux-weaver": "Flux-weaver",
+            "explorer": "Explorer",
+            "idle": "Unassigned"
+        }
+    },
+    "flux": {
+        "ANCHOR_COST": 8,
+        "ANCHOR_UPKEEP": 1,
+        "BURST": {
+            "calm": 0.04,
+            "wild": 0.1
+        },
+        "CALM_COST": 8,
+        "FLUX_ERA": 2,
+        "FLUX_ROOM": {
+            "flux-vault": 60,
+            "flux-jar": 10
+        },
+        "INFUSABLE": {
+            "hide-tent": "Sleeps twice as many",
+            "round-hut": "Sleeps twice as many",
+            "cottage": "Sleeps twice as many",
+            "crop-plot": "The crop grows twice as fast",
+            "storehouse": "Each place holds twice as much",
+            "woodpile": "Holds twice as much wood",
+            "granary": "Twice the room and twice the saving",
+            "windmill": "Adds twice as much to each load of grain",
+            "smithy": "Tools add twice as much to each load",
+            "workshop": "Hastens builders twice as much",
+            "shrine": "Calms twice as much",
+            "temple": "Calms twice as much",
+            "totem": "Calms twice as much",
+            "well": "Calms and fights fire twice as well",
+            "lantern": "Calms and wards off wolves twice as well",
+            "market-stall": "Twice the trade and talk",
+            "signpost": "Sends gatherers twice as much farther"
+        },
+        "INFUSE_COST": 10,
+        "INFUSE_UPKEEP": 2,
+        "LOOSE_CHAOS": 0.45,
+        "TAINT_FADE": 0.2,
+        "TAINT_RISE": 0.12,
+        "WARD_REACH": 8,
+        "WARD_UPKEEP": 1,
+        "WOKEN_FADE": 0.4
+    },
+    "chronicle": {
+        "LANDS": [
+            {
+                "id": "meadow",
+                "x": 380,
+                "y": 335,
+                "name": "The meadow",
+                "about": "A little of everything within reach. The steady beginning.",
+                "cost": 0,
+                "stock": {},
+                "lean": {
+                    "water": 2,
+                    "woods": 1,
+                    "mountains": 3.5
+                }
+            },
+            {
+                "id": "lakeshore",
+                "x": 305,
+                "y": 385,
+                "name": "The lakeshore",
+                "about": "Water on most sides: fish are plentiful and the founders bring nets. Stone is a long way off.",
+                "cost": 350,
+                "stock": {
+                    "fish": 25
+                },
+                "lean": {
+                    "water": 5,
+                    "woods": 0.6,
+                    "mountains": 0.3
+                }
+            },
+            {
+                "id": "woodland",
+                "x": 380,
+                "y": 420,
+                "name": "The woodland",
+                "about": "Timber to the horizon and a cleared yard of felled logs. Fields are harder to find.",
+                "cost": 350,
+                "stock": {
+                    "wood": 60
+                },
+                "lean": {
+                    "water": 0.5,
+                    "woods": 3,
+                    "mountains": 0.3
+                }
+            },
+            {
+                "id": "highlands",
+                "x": 455,
+                "y": 385,
+                "name": "The highlands",
+                "about": "Under the mountains: stone and ore close by, a cold wind, and little soft food.",
+                "cost": 450,
+                "stock": {
+                    "stone": 50
+                },
+                "lean": {
+                    "water": 0.3,
+                    "woods": 0.3,
+                    "mountains": 7
+                }
+            }
+        ],
+        "BOONS": [
+            {
+                "id": "kin",
+                "arm": "heritage",
+                "x": 380,
+                "y": 175,
+                "cost": 300,
+                "name": "Kin from afar",
+                "about": "2 more people join the first camp, with a tent of their own"
+            },
+            {
+                "id": "kin2",
+                "arm": "heritage",
+                "x": 380,
+                "y": 95,
+                "cost": 900,
+                "name": "A second wave",
+                "about": "2 more again, so ten start out together",
+                "after": "kin"
+            },
+            {
+                "id": "crafts",
+                "arm": "heritage",
+                "x": 300,
+                "y": 120,
+                "cost": 250,
+                "name": "Remembered crafts",
+                "about": "Begin knowing baskets, axes and smoke racks"
+            },
+            {
+                "id": "sight",
+                "arm": "heritage",
+                "x": 460,
+                "y": 120,
+                "cost": 200,
+                "name": "Far sight",
+                "about": "The first camp sees much farther, and travellers know the way"
+            },
+            {
+                "id": "granary",
+                "arm": "wardens",
+                "x": 285,
+                "y": 255,
+                "cost": 500,
+                "name": "Granary lore",
+                "about": "Stored food spoils 33% slower, in every age"
+            },
+            {
+                "id": "wintering",
+                "arm": "wardens",
+                "x": 195,
+                "y": 240,
+                "cost": 500,
+                "name": "Wintering",
+                "about": "Winters burn 33% less firewood, in every age",
+                "after": "granary"
+            },
+            {
+                "id": "customs",
+                "arm": "wardens",
+                "x": 105,
+                "y": 215,
+                "cost": 800,
+                "name": "Elder customs",
+                "about": "Shared ways hold chaos down from the first day",
+                "after": "wintering",
+                "excludes": [
+                    "wildfire"
+                ]
+            },
+            {
+                "id": "hearth",
+                "arm": "wardens",
+                "x": 270,
+                "y": 185,
+                "cost": 700,
+                "name": "Hearth-song",
+                "about": "In the Grand Chaos the hearth takes 20% less harm"
+            },
+            {
+                "id": "hearth2",
+                "arm": "wardens",
+                "x": 175,
+                "y": 140,
+                "cost": 1800,
+                "name": "The unquenched",
+                "about": "A little more again: 33% less in all",
+                "after": "hearth",
+                "excludes": [
+                    "kindled"
+                ]
+            },
+            {
+                "id": "riftlore",
+                "arm": "kindlers",
+                "x": 475,
+                "y": 255,
+                "cost": 600,
+                "name": "Rift lore",
+                "about": "Closing a rift yields 25% more Flux"
+            },
+            {
+                "id": "spark",
+                "arm": "kindlers",
+                "x": 540,
+                "y": 345,
+                "cost": 350,
+                "name": "Spark-kin",
+                "about": "Begin with 15 Flux in the store"
+            },
+            {
+                "id": "wildfire",
+                "arm": "kindlers",
+                "x": 575,
+                "y": 215,
+                "cost": 700,
+                "name": "Wildfire hands",
+                "about": "Tending a ripe rift is far less dangerous",
+                "after": "riftlore",
+                "excludes": [
+                    "customs"
+                ]
+            },
+            {
+                "id": "edgewalker",
+                "arm": "kindlers",
+                "x": 675,
+                "y": 175,
+                "cost": 1200,
+                "name": "Edge-walkers",
+                "about": "Flow is worth 60% more score, and The Edge asks 8% less of it",
+                "after": "wildfire"
+            },
+            {
+                "id": "kindled",
+                "arm": "kindlers",
+                "x": 600,
+                "y": 290,
+                "cost": 900,
+                "name": "The kindled hearth",
+                "about": "Feeding the hearth costs 10 Flux and mends 30",
+                "after": "riftlore",
+                "excludes": [
+                    "hearth2"
+                ]
+            }
+        ],
+        "PERKS": {
+            "kinEach": 2,
+            "sight": 14,
+            "spark": 15,
+            "granaryRot": 0.67,
+            "winterFirewood": 0.67,
+            "rifts": 1.25,
+            "tendingRisk": 0.35,
+            "kindledCost": 10,
+            "kindledMend": 30,
+            "flowScore": 40,
+            "edgeEase": 0.08,
+            "hearth": 0.2,
+            "hearth2": 0.133
+        }
+    },
+    "chaos": {
+        "BANDS": [
+            {
+                "id": "stagnation",
+                "name": "Stagnation",
+                "from": 0,
+                "insight": 0,
+                "study": 0,
+                "troubleEvery": null,
+                "outbreakEvery": null,
+                "outbreaks": 0,
+                "summary": "Too quiet. Nobody learns anything new"
+            },
+            {
+                "id": "flow",
+                "name": "Flow",
+                "from": 20,
+                "insight": 0.6,
+                "study": 1,
+                "troubleEvery": 1.6,
+                "outbreakEvery": 2.2,
+                "outbreaks": 1,
+                "summary": "The sweet spot. Knowledge comes fast, trouble is rare"
+            },
+            {
+                "id": "turmoil",
+                "name": "Turmoil",
+                "from": 60,
+                "insight": 0.25,
+                "study": 0.5,
+                "troubleEvery": 0.9,
+                "outbreakEvery": 1.4,
+                "outbreaks": 2,
+                "summary": "Restless. Trouble comes often and bites harder"
+            },
+            {
+                "id": "collapse",
+                "name": "Collapse",
+                "from": 85,
+                "insight": 0,
+                "study": 0.5,
+                "troubleEvery": 0.45,
+                "outbreakEvery": 0.9,
+                "outbreaks": 3,
+                "summary": "Everything is coming apart"
+            }
+        ],
+        "ACTIONS": [
+            {
+                "id": "gathering",
+                "name": "Hold a gathering",
+                "detail": "Songs by the fire settle people",
+                "food": 15,
+                "effect": -12,
+                "flux": 0
+            },
+            {
+                "id": "misrule",
+                "name": "Night of misrule",
+                "detail": "Stir things up on purpose, and catch the Flux",
+                "food": 15,
+                "effect": 16,
+                "flux": 3
+            }
+        ],
+        "OUTBREAKS": {
+            "leak": {
+                "name": "Flux leak",
+                "text": "Raw Flux seeps from a crack in the ground. The air around it hums.",
+                "pay": {
+                    "label": "Wall it in",
+                    "stone": 15
+                },
+                "reward": {
+                    "flux": 3
+                },
+                "threat": "Left alone it tears open a second crack"
+            },
+            "blight": {
+                "name": "Creeping blight",
+                "text": "Grey rot spreads through the soil. Nothing near it will grow.",
+                "pay": {
+                    "label": "Burn offerings",
+                    "food": 20
+                },
+                "reward": {
+                    "knowledge": 5
+                },
+                "threat": "Left alone it takes every crop within reach"
+            },
+            "whispers": {
+                "name": "Whispering ground",
+                "text": "Voices rise from nowhere. People who stray close lose their thread.",
+                "pay": {
+                    "label": "Feast the fear away",
+                    "food": 15
+                },
+                "reward": {
+                    "knowledge": 8
+                },
+                "threat": "Left alone somebody follows the voices and is gone"
+            },
+            "embers": {
+                "name": "Ember rift",
+                "text": "The earth glows from beneath and spits sparks.",
+                "pay": {
+                    "label": "Smother it",
+                    "wood": 25
+                },
+                "reward": {
+                    "flux": 2
+                },
+                "threat": "Left alone it sets buildings alight"
+            },
+            "timepocket": {
+                "name": "Time pocket",
+                "text": "It is winter in one patch of ground. People who step inside grow slow and cold.",
+                "pay": {
+                    "label": "Burn it warm",
+                    "wood": 20
+                },
+                "reward": {
+                    "flux": 2,
+                    "knowledge": 6
+                },
+                "threat": "Left alone it freezes every crop within reach",
+                "anchor": "Crops inside grow three times as fast, in any season"
+            },
+            "bloom": {
+                "name": "Wild bloom",
+                "text": "Growth gone mad: caps taller than a child push up through the paving.",
+                "pay": {
+                    "label": "Cut it back",
+                    "food": 15
+                },
+                "reward": {
+                    "flux": 2,
+                    "knowledge": 4
+                },
+                "threat": "Left alone it swallows the roads about it",
+                "anchor": "Foragers gather from it without end, winter too"
+            },
+            "hollow": {
+                "name": "Hollow",
+                "text": "A pit with no bottom, and stones hanging in the air above it. Things stored nearby go missing.",
+                "pay": {
+                    "label": "Fill it in",
+                    "stone": 20
+                },
+                "reward": {
+                    "flux": 2,
+                    "knowledge": 3
+                },
+                "threat": "Left alone it swallows a good share of the stores",
+                "anchor": "Gives up stone, a load at a time"
+            },
+            "echo": {
+                "name": "Echo",
+                "text": "People near it are walked beside by thin copies of themselves, and lose track of which is which.",
+                "pay": {
+                    "label": "Drum them away",
+                    "food": 15
+                },
+                "reward": {
+                    "knowledge": 10
+                },
+                "threat": "Left alone those caught in it forget which of them they are",
+                "anchor": "The doubles can be questioned: knowledge, steadily"
+            },
+            "silence": {
+                "name": "Silence",
+                "text": "Colour and sound drain out of a patch of the village. Lamps die and work stops.",
+                "pay": {
+                    "label": "Light it up",
+                    "wood": 20
+                },
+                "reward": {
+                    "flux": 2
+                },
+                "threat": "Left alone it spreads its hush over everything near",
+                "anchor": "Held small and still, it keeps chaos low"
+            },
+            "strangers": {
+                "name": "Strangers at the edge",
+                "text": "Two travellers, thin and wary, wait to be asked in.",
+                "pay": {
+                    "label": "Take them in",
+                    "food": 15
+                },
+                "reward": {},
+                "threat": "Ignored, they move on",
+                "visit": true
+            }
+        },
+        "SKILL": {
+            "warden": 1,
+            "priest": 1.25,
+            "flux-weaver": 1,
+            "idle": 0.45
+        }
+    },
+    "finale": {
+        "CLIMES": {
+            "winter": {
+                "name": "The Endless Winter",
+                "text": "Winter falls out of season and does not lift. Nothing grows, and the water freezes.",
+                "season": "winter",
+                "fuel": 1.25
+            },
+            "drought": {
+                "name": "The Long Drought",
+                "text": "The sky bakes. Nothing grows, and timber catches at a spark.",
+                "season": "summer",
+                "fuel": 0.75
+            },
+            "deluge": {
+                "name": "The Deluge",
+                "text": "It rains without end, in sheets that drive people indoors. Nothing grows.",
+                "season": "autumn",
+                "fuel": 1.25
+            }
+        },
+        "TRIALS": {
+            "turning": {
+                "name": "The Turning",
+                "text": "The land itself turns against you.",
+                "counsel": "Keep plenty of wood: the hearth eats it, and dies without. Have food put by."
+            },
+            "fracture": {
+                "name": "The Fracture",
+                "text": "Fear splits your people. The angry stop working, and in time turn on the hearth.",
+                "counsel": "Wardens, priests and shrines hold unrest down. Share out food when it runs high."
+            },
+            "unmaking": {
+                "name": "The Unmaking",
+                "text": "Rifts tear open about the hearth and drink from it.",
+                "counsel": "Send people to the rifts or pay them shut. Ward stones keep them off. Flux feeds the hearth."
+            }
+        },
+        "DEEDS": [
+            {
+                "id": "share",
+                "name": "Share out food",
+                "detail": "4 food a head calms the angry",
+                "trial": "fracture"
+            },
+            {
+                "id": "oath",
+                "name": "Swear on the Flux",
+                "detail": "25 Flux binds them together again",
+                "trial": "fracture"
+            },
+            {
+                "id": "kindle",
+                "name": "Feed the hearth Flux",
+                "detail": "Flux mends the hearth at once",
+                "trial": "unmaking"
+            },
+            {
+                "id": "shield",
+                "name": "Raise a Flux shield",
+                "detail": "Blunts harm to the hearth for a while. Twice a trial at most, dearer the second time",
+                "trial": "any"
+            }
+        ],
+        "ENDINGS": {
+            "ashes": {
+                "name": "Ashes",
+                "text": "The world forgets your people. The ground will remember where the fire was.",
+                "bonus": 0
+            },
+            "remnant": {
+                "name": "Remnant",
+                "text": "Something came through. A few embers, carried on into whatever comes next.",
+                "bonus": 250
+            },
+            "edge": {
+                "name": "The Edge",
+                "text": "You did not hide from chaos, nor drown in it. Your people walk out of the storm whole.",
+                "bonus": 700
+            }
+        }
+    },
+    "wildlife": {
+        "deer": {
+            "speed": 22,
+            "size": "small",
+            "herd": [
+                3,
+                5
+            ],
+            "habitat": [
+                "forest",
+                "grassland",
+                "taiga",
+                "savanna"
+            ],
+            "roam": 7,
+            "keeps": 3,
+            "shy": 4,
+            "sleeps": "night",
+            "meat": 10,
+            "years": 22
+        },
+        "sheep": {
+            "speed": 9,
+            "size": "small",
+            "herd": [
+                4,
+                6
+            ],
+            "habitat": [
+                "grassland",
+                "hills",
+                "steppe"
+            ],
+            "roam": 4,
+            "keeps": 2,
+            "shy": 0,
+            "sleeps": "night",
+            "meat": 8,
+            "years": 24
+        },
+        "boar": {
+            "speed": 16,
+            "size": "large",
+            "herd": [
+                1,
+                2
+            ],
+            "habitat": [
+                "forest",
+                "savanna"
+            ],
+            "roam": 5,
+            "keeps": 3,
+            "shy": 0,
+            "sleeps": [
+                10,
+                16
+            ],
+            "meat": 12,
+            "years": 20
+        },
+        "wolf": {
+            "speed": 28,
+            "size": "small",
+            "herd": [
+                2,
+                4
+            ],
+            "habitat": [
+                "taiga",
+                "forest",
+                "tundra"
+            ],
+            "roam": 11,
+            "keeps": 2,
+            "shy": 0,
+            "sleeps": "day",
+            "meat": 4,
+            "years": 20
+        },
+        "hare": {
+            "speed": 32,
+            "size": "small",
+            "herd": [
+                1,
+                2
+            ],
+            "habitat": [
+                "grassland",
+                "steppe",
+                "hills"
+            ],
+            "roam": 6,
+            "keeps": 5,
+            "shy": 5,
+            "sleeps": [
+                11,
+                15.5
+            ],
+            "meat": 3,
+            "years": 12
+        },
+        "mammoth": {
+            "speed": 11,
+            "size": "large",
+            "herd": [
+                2,
+                3
+            ],
+            "habitat": [
+                "tundra",
+                "taiga",
+                "steppe"
+            ],
+            "roam": 9,
+            "keeps": 4,
+            "shy": 0,
+            "sleeps": [
+                0,
+                4.5
+            ],
+            "meat": 30,
+            "years": 40
+        },
+        "reindeer": {
+            "speed": 20,
+            "size": "small",
+            "herd": [
+                3,
+                6
+            ],
+            "habitat": [
+                "tundra",
+                "taiga"
+            ],
+            "roam": 8,
+            "keeps": 3,
+            "shy": 5,
+            "sleeps": "night",
+            "meat": 12,
+            "years": 20
+        },
+        "snowfox": {
+            "speed": 26,
+            "size": "small",
+            "herd": [
+                1,
+                2
+            ],
+            "habitat": [
+                "tundra",
+                "taiga",
+                "glacier"
+            ],
+            "roam": 8,
+            "keeps": 2,
+            "shy": 9,
+            "sleeps": "day",
+            "meat": 3,
+            "years": 8
+        },
+        "polarbear": {
+            "speed": 14,
+            "size": "large",
+            "herd": [
+                1,
+                1
+            ],
+            "habitat": [
+                "tundra",
+                "glacier"
+            ],
+            "roam": 6,
+            "keeps": 1,
+            "shy": 0,
+            "sleeps": "night",
+            "meat": 24,
+            "years": 30
+        },
+        "chicken": {
+            "speed": 12,
+            "size": "small",
+            "herd": [
+                5,
+                5
+            ],
+            "habitat": [
+                "grassland"
+            ],
+            "roam": 2,
+            "keeps": 2,
+            "shy": 0,
+            "sleeps": "night",
+            "meat": 2,
+            "years": 16
+        }
+    },
+    "greatBeasts": {
+        "BREEDS": {
+            "mossback": {
+                "name": "Mossback",
+                "species": "mammoth",
+                "text": "A mammoth gone green, ferns and toadstools riding on its back.",
+                "ways": "What it brushes against is overgrown and stands idle for a while. Rich picking is left where it walks.",
+                "flux": 8,
+                "risk": 0.22,
+                "spared": true,
+                "stays": 3
+            },
+            "pineridge": {
+                "name": "Pine ridge",
+                "species": "mammoth",
+                "text": "Young pines stand rooted all along its spine.",
+                "ways": "Where it rests pines spring up, over paths and fields too. They are good wood close to home.",
+                "flux": 8,
+                "risk": 0.22,
+                "spared": true,
+                "stays": 3
+            },
+            "oldoak": {
+                "name": "Old oak",
+                "species": "mammoth",
+                "text": "An old tree grows out of its hump, roots gripping its flanks.",
+                "ways": "While it lives nearby the village is calmer. Nobody who comes close keeps their nerve.",
+                "flux": 14,
+                "risk": 0.35,
+                "spared": true,
+                "stays": 4
+            },
+            "burntip": {
+                "name": "Burning stag",
+                "species": "deer",
+                "text": "Every tip of its antlers carries a bud of flame.",
+                "ways": "After dark it sets alight what it passes.",
+                "flux": 6,
+                "risk": 0.16,
+                "spared": false,
+                "stays": 3
+            },
+            "wisp": {
+                "name": "Wisp stag",
+                "species": "deer",
+                "text": "Cold loose lights drift about its antlers.",
+                "ways": "After dark someone may follow the lights until morning. Some come back having seen an old place.",
+                "flux": 6,
+                "risk": 0.14,
+                "spared": false,
+                "stays": 3
+            },
+            "lanternfruit": {
+                "name": "Lantern stag",
+                "species": "deer",
+                "text": "Ribbed pods hang from its antlers, glowing from inside.",
+                "ways": "It drops fruit that feeds and holds a little Flux. Now and then whoever eats it hears voices.",
+                "flux": 6,
+                "risk": 0.14,
+                "spared": true,
+                "stays": 3
+            }
+        },
+        "BREED_IDS": [
+            "mossback",
+            "pineridge",
+            "oldoak",
+            "burntip",
+            "wisp",
+            "lanternfruit"
+        ]
+    },
+    "sites": {
+        "SITES": {
+            "ruin": {
+                "name": "Fallen hall",
+                "about": "Dressed stone nobody here knows how to cut, half swallowed by the ground.",
+                "promise": "An artifact, stone, and something to learn"
+            },
+            "barrow": {
+                "name": "Barrow",
+                "about": "A long mound with a stone door that stands a little open.",
+                "promise": "An artifact and raw Flux"
+            },
+            "camp": {
+                "name": "Abandoned camp",
+                "about": "Somebody left in a hurry and never came back for any of it.",
+                "promise": "Wood and food"
+            },
+            "stones": {
+                "name": "Standing stones",
+                "about": "A ring of marked stones. The marks mean something.",
+                "promise": "Much knowledge"
+            },
+            "grove": {
+                "name": "Overgrown garden",
+                "about": "Beds gone wild, with things growing that nobody planted for years.",
+                "promise": "Seed of a crop you do not grow"
+            },
+            "city": {
+                "name": "Buried city",
+                "about": "Streets of dressed stone going down into the earth, far bigger than any hall.",
+                "promise": "Much stone, wood and knowledge, and two artifacts"
+            },
+            "vault": {
+                "name": "Sealed vault",
+                "about": "A door of metal nobody here could make, shut and humming faintly.",
+                "promise": "Raw Flux, knowledge and two artifacts"
+            }
+        },
+        "SALVAGE": {
+            "ruin": {
+                "resource": "stone",
+                "amount": 14
+            },
+            "barrow": {
+                "resource": "stone",
+                "amount": 10
+            },
+            "stones": {
+                "resource": "stone",
+                "amount": 12
+            },
+            "camp": {
+                "resource": "wood",
+                "amount": 10
+            },
+            "grove": {
+                "resource": "wood",
+                "amount": 6
+            },
+            "city": {
+                "resource": "stone",
+                "amount": 30
+            },
+            "vault": {
+                "resource": "stone",
+                "amount": 12
+            }
+        }
+    }
+}

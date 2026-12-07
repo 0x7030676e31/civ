@@ -1,0 +1,355 @@
+[
+    {
+        "id": "campfire",
+        "name": "Campfire",
+        "kind": "building",
+        "era": 1,
+        "footprint": [
+            3,
+            2
+        ],
+        "sideFootprint": [
+            3,
+            2
+        ],
+        "placement": "ground",
+        "open": true
+    },
+    {
+        "id": "storehouse",
+        "name": "Storehouse",
+        "kind": "building",
+        "era": 1,
+        "footprint": [
+            3,
+            2
+        ],
+        "sideFootprint": [
+            3,
+            2
+        ],
+        "placement": "foundation",
+        "door": 0
+    },
+    {
+        "id": "hide-tent",
+        "name": "Hide Tent",
+        "kind": "building",
+        "era": 1,
+        "footprint": [
+            3,
+            2
+        ],
+        "sideFootprint": [
+            3,
+            2
+        ],
+        "placement": "foundation",
+        "door": 0
+    },
+    {
+        "id": "round-hut",
+        "name": "Thatched Hut",
+        "kind": "building",
+        "era": 2,
+        "footprint": [
+            3,
+            2
+        ],
+        "sideFootprint": [
+            3,
+            2
+        ],
+        "placement": "foundation",
+        "door": -3
+    },
+    {
+        "id": "cottage",
+        "name": "Cottage",
+        "kind": "building",
+        "era": 3,
+        "footprint": [
+            3,
+            2
+        ],
+        "sideFootprint": [
+            3,
+            2
+        ],
+        "placement": "foundation",
+        "door": 0
+    },
+    {
+        "id": "smithy",
+        "name": "Bronze Smithy",
+        "kind": "building",
+        "era": 3,
+        "footprint": [
+            4,
+            2
+        ],
+        "sideFootprint": [
+            3,
+            3
+        ],
+        "placement": "foundation",
+        "door": 4
+    },
+    {
+        "id": "shrine",
+        "name": "Shrine",
+        "kind": "building",
+        "era": 2,
+        "footprint": [
+            2,
+            1
+        ],
+        "placement": "foundation",
+        "door": 0
+    },
+    {
+        "id": "temple",
+        "name": "Temple",
+        "kind": "building",
+        "era": 3,
+        "footprint": [
+            4,
+            2
+        ],
+        "sideFootprint": [
+            3,
+            3
+        ],
+        "placement": "foundation",
+        "door": 0
+    },
+    {
+        "id": "flux-altar",
+        "name": "Flux Altar",
+        "kind": "building",
+        "era": 3,
+        "footprint": [
+            3,
+            2
+        ],
+        "sideFootprint": [
+            3,
+            2
+        ],
+        "placement": "foundation",
+        "door": 0
+    },
+    {
+        "id": "windmill",
+        "name": "Windmill",
+        "kind": "building",
+        "era": 3,
+        "footprint": [
+            4,
+            2
+        ],
+        "sideFootprint": [
+            3,
+            3
+        ],
+        "placement": "foundation",
+        "door": -2
+    },
+    {
+        "id": "workshop",
+        "name": "Workshop",
+        "kind": "building",
+        "era": 3,
+        "footprint": [
+            5,
+            2
+        ],
+        "sideFootprint": [
+            3,
+            3
+        ],
+        "placement": "foundation",
+        "door": 2
+    },
+    {
+        "id": "log-seat",
+        "name": "Log Seat",
+        "kind": "prop",
+        "era": 1,
+        "footprint": [
+            2,
+            1
+        ],
+        "placement": "ground"
+    },
+    {
+        "id": "cook-pot",
+        "name": "Cooking Pot",
+        "kind": "prop",
+        "era": 1,
+        "footprint": [
+            1,
+            1
+        ],
+        "placement": "ground",
+        "open": true
+    },
+    {
+        "id": "flux-jar",
+        "name": "Flux Jar",
+        "kind": "prop",
+        "era": 2,
+        "footprint": [
+            1,
+            1
+        ],
+        "placement": "ground",
+        "open": true
+    },
+    {
+        "id": "flux-vault",
+        "name": "Flux Vault",
+        "kind": "prop",
+        "era": 3,
+        "footprint": [
+            3,
+            2
+        ],
+        "sideFootprint": [
+            3,
+            2
+        ],
+        "placement": "ground"
+    },
+    {
+        "id": "ward-stone",
+        "name": "Ward Stone",
+        "kind": "prop",
+        "era": 2,
+        "footprint": [
+            1,
+            1
+        ],
+        "placement": "ground",
+        "open": true
+    },
+    {
+        "id": "cairn",
+        "name": "Great Cairn",
+        "kind": "building",
+        "era": 1,
+        "footprint": [
+            3,
+            2
+        ],
+        "placement": "ground",
+        "open": true
+    },
+    {
+        "id": "great-hall",
+        "name": "Great Hall",
+        "kind": "building",
+        "era": 2,
+        "footprint": [
+            4,
+            3
+        ],
+        "placement": "ground"
+    },
+    {
+        "id": "totem",
+        "name": "Totem",
+        "kind": "prop",
+        "era": 1,
+        "footprint": [
+            2,
+            1
+        ],
+        "placement": "ground",
+        "open": true
+    },
+    {
+        "id": "granary",
+        "name": "Granary",
+        "kind": "building",
+        "era": 2,
+        "footprint": [
+            3,
+            2
+        ],
+        "sideFootprint": [
+            3,
+            2
+        ],
+        "placement": "foundation",
+        "door": 0
+    },
+    {
+        "id": "well",
+        "name": "Well",
+        "kind": "prop",
+        "era": 2,
+        "footprint": [
+            2,
+            1
+        ],
+        "placement": "foundation"
+    },
+    {
+        "id": "woodpile",
+        "name": "Woodpile",
+        "kind": "prop",
+        "era": 1,
+        "footprint": [
+            2,
+            1
+        ],
+        "placement": "ground",
+        "open": true
+    },
+    {
+        "id": "crop-plot",
+        "name": "Field",
+        "kind": "prop",
+        "era": 1,
+        "footprint": [
+            4,
+            2
+        ],
+        "placement": "ground",
+        "open": true
+    },
+    {
+        "id": "lantern",
+        "name": "Lantern",
+        "kind": "prop",
+        "era": 1,
+        "footprint": [
+            1,
+            1
+        ],
+        "placement": "street"
+    },
+    {
+        "id": "market-stall",
+        "name": "Market Stall",
+        "kind": "prop",
+        "era": 2,
+        "footprint": [
+            2,
+            1
+        ],
+        "placement": "street"
+    },
+    {
+        "id": "signpost",
+        "name": "Signpost",
+        "kind": "prop",
+        "era": 1,
+        "footprint": [
+            1,
+            1
+        ],
+        "placement": "street"
+    }
+]

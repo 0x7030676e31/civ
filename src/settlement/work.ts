@@ -4,7 +4,7 @@ import { rulesFor, surfaceOf, type Resource } from "../game/resources";
 import type { Job } from "../game/jobs";
 import { isTree, type Planting } from "../world/vegetation";
 import { isFrozen } from "./fish";
-import { walkCost } from "./navigation";
+import { findPath, walkCost } from "./navigation";
 import { searchOutward } from "./search";
 import { doorOf, isOpen, plantKey, tileFrom, type Building, type Order, type Site } from "./settlement";
 import { tileCenter, tileOf, type Tile, type TileArea } from "./tiles";
@@ -217,10 +217,43 @@ function claiming(world: World, key: string, plan: Plan): Plan {
     };
 }
 
-/** The nearest tree or boulder somebody has asked to have taken down. */
+/**
+ * A tile to stand on to fell something crowded about by other trees, when none of the tiles beside it can be
+ * stood on or got to: the nearest that can, a little farther off.
+ */
+function standFarther(world: World, tile: Tile, from: Tile): Tile | null {
+    const ring: Tile[] = [];
+
+    for (let dy = -3; dy <= 3; dy++) {
+        for (let dx = -3; dx <= 3; dx++) {
+            const reach = Math.max(Math.abs(dx), Math.abs(dy));
+
+            if (reach >= 2 && canStand(world, { tx: tile.tx + dx, ty: tile.ty + dy })) {
+                ring.push({ tx: tile.tx + dx, ty: tile.ty + dy });
+            }
+        }
+    }
+
+    ring.sort(
+        (a, b) => Math.hypot(a.tx - tile.tx, a.ty - tile.ty) - Math.hypot(b.tx - tile.tx, b.ty - tile.ty),
+    );
+
+    return ring.slice(0, 8).find((option) => canReach(world, from, option)) ?? null;
+}
+
+/** Whether somebody could walk from where they are to a place. */
+function canReach(world: World, from: Tile, to: Tile): boolean {
+    return !!findPath(from, to, walkCost(world.settlement, "small"));
+}
+
+/**
+ * The nearest tree or boulder somebody has asked to have taken down that can be got to, and, if some
+ * that were asked for are walled in by other trees, the nearest of those.
+ */
 function nearestOrder(world: World, villager: Villager, tree: boolean) {
     const here = villager.walker;
-    let best: { order: Order; stand: Tile; distance: number } | null = null;
+    const candidates: { order: Order; stand: Tile; distance: number }[] = [];
+    let shut: { order: Order; distance: number } | null = null;
 
     for (const [key, order] of world.settlement.orders) {
         if (order.tree !== tree || world.isClaimed(key)) {
@@ -229,11 +262,71 @@ function nearestOrder(world: World, villager: Villager, tree: boolean) {
 
         const distance = Math.hypot(order.x - here.x, order.y - here.y);
 
-        if (distance < ORDER_REACH * 16 && (!best || distance < best.distance)) {
-            const stand = standNear(world, tileOf(order.x, order.y), true);
+        if (distance >= ORDER_REACH * 16) {
+            continue;
+        }
 
-            if (stand) {
-                best = { order, stand, distance };
+        const near = standNear(world, tileOf(order.x, order.y), true);
+        // Right beside it is best; where that cannot be got to, a little farther off will do.
+        const stand =
+            near && canReach(world, here.tile, near)
+                ? near
+                : standFarther(world, tileOf(order.x, order.y), here.tile);
+
+        if (stand) {
+            candidates.push({ order, stand, distance });
+        } else if (!shut || distance < shut.distance) {
+            // Nowhere at all to stand by it: other trees crowd all round.
+            shut = { order, distance };
+        }
+    }
+
+    candidates.sort((a, b) => a.distance - b.distance);
+
+    let walled: { order: Order; distance: number } | null = shut;
+
+    // Only the nearest few are tried: asking the way to a walled-in tree is not cheap.
+    for (const candidate of candidates.slice(0, 5)) {
+        if (canReach(world, here.tile, candidate.stand)) {
+            return { best: candidate, walled: null };
+        }
+
+        if (!walled || candidate.distance < walled.distance) {
+            walled = candidate;
+        }
+    }
+
+    return { best: null, walled };
+}
+
+/**
+ * A tree to fell to open the way to one that is walled in: the one nearest to it that can be got to.
+ * Cutting through a thick wood one tree after another is how a path is made.
+ */
+function wayThrough(world: World, villager: Villager, goal: { x: number; y: number }) {
+    const centre = tileOf(goal.x, goal.y);
+    let best: { plant: Planting; stand: Tile; distance: number } | null = null;
+
+    for (let dy = -7; dy <= 7; dy++) {
+        for (let dx = -7; dx <= 7; dx++) {
+            const tile = { tx: centre.tx + dx, ty: centre.ty + dy };
+
+            for (const plant of world.terrain.at(tile.tx, tile.ty).plants) {
+                if (
+                    !isTree(plant.kind) ||
+                    world.settlement.isRemoved(plant) ||
+                    world.isClaimed(plantKey(plant))
+                ) {
+                    continue;
+                }
+
+                const distance = Math.hypot(plant.x - goal.x, plant.y - goal.y);
+                const stand: Tile | null =
+                    !best || distance < best.distance ? standNear(world, tile, true) : null;
+
+                if (stand && canReach(world, villager.walker.tile, stand)) {
+                    best = { plant, stand, distance };
+                }
             }
         }
     }
@@ -270,10 +363,17 @@ function takeDown(
 }
 
 function cutWood(world: World, villager: Villager, home: Tile): Decision {
-    const ordered = nearestOrder(world, villager, true);
+    const { best: ordered, walled } = nearestOrder(world, villager, true);
 
     if (ordered) {
         return takeDown(world, villager, "Clearing the way", ordered.order, ordered.stand, "wood");
+    }
+
+    // What is wanted down is walled in by the wood: cut towards it.
+    const through = walled && wayThrough(world, villager, walled.order);
+
+    if (through) {
+        return takeDown(world, villager, "Cutting a way through", through.plant, through.stand, "wood");
     }
 
     const sprung =
@@ -294,7 +394,7 @@ function cutWood(world: World, villager: Villager, home: Tile): Decision {
 }
 
 function cutStone(world: World, villager: Villager, home: Tile): Decision {
-    const ordered = nearestOrder(world, villager, false);
+    const { best: ordered } = nearestOrder(world, villager, false);
 
     if (ordered) {
         return takeDown(world, villager, "Clearing a boulder", ordered.order, ordered.stand, "stone");
@@ -867,7 +967,7 @@ function build(world: World, villager: Villager): Decision {
     }
 
     // With nobody to break stone, builders shift boulders out of their own way.
-    const boulder = world.jobCount("stonecutter") ? null : nearestOrder(world, villager, false);
+    const boulder = world.jobCount("stonecutter") ? null : nearestOrder(world, villager, false).best;
 
     if (boulder) {
         return takeDown(world, villager, "Clearing a boulder", boulder.order, boulder.stand, "stone");

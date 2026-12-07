@@ -1,3 +1,4 @@
+import { getSpriteDef } from "../render/sprites";
 import { BREEDS } from "./greatBeasts";
 import { Beasts } from "../settlement/beasts";
 import { ACTIONS, type ChaosAction } from "../chaos/chaos";
@@ -60,6 +61,8 @@ export interface VillagerInfo {
     progress: number;
     /** The most the age lets them reach. */
     cap: number;
+    /** The building they are indoors in, if they are. */
+    inside: string | null;
 }
 
 export interface ChaosInfo {
@@ -417,18 +420,21 @@ export function takeSnapshot(
         free: world.available,
         beds: homes(world).reduce((sum, home) => sum + world.settlement.bedsIn(home), 0),
         jobs: Object.fromEntries(JOBS.map((job) => [job, world.jobCount(job)])) as Record<Job, number>,
-        villagers: world.villagers.map(({ id, name, job, activity, load, hurt, level, experience, cap }) => ({
-            id,
-            name,
-            job,
-            activity,
-            hurt: hurt > 0,
-            carrying: load ? `${load.amount} ${load.resource}` : null,
-            level,
-            title: TITLES[level - 1]!,
-            progress: progressOf(experience, cap),
-            cap,
-        })),
+        villagers: world.villagers.map(
+            ({ id, name, job, activity, load, hurt, level, experience, cap, indoors }) => ({
+                id,
+                name,
+                job,
+                activity,
+                hurt: hurt > 0,
+                carrying: load ? `${load.amount} ${load.resource}` : null,
+                level,
+                title: TITLES[level - 1]!,
+                progress: progressOf(experience, cap),
+                cap,
+                inside: indoors ? getSpriteDef(indoors.type).name : null,
+            }),
+        ),
         insight: world.insight,
         fluxRoom: fluxRoom(world),
         chaos: chaosInfo(world),

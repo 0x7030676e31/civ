@@ -28,6 +28,8 @@ export interface Foe {
     opacity: number;
     health: number;
     max: number;
+    /** How far it is thrust at its target this moment, in pixels along the way it faces. */
+    lunge: number;
 }
 
 /** Where someone of the party stands, in world pixels. */
@@ -39,9 +41,16 @@ export interface Stand {
 
 /** How a party member is drawn while the blows fall: shifted towards a foe, and swinging or not. */
 export interface Stance {
+    /** How far they are drawn from where they stand, as they take their places and close with the foes. */
     dx: number;
     dy: number;
+    /** Which way they face, and whether they are on the move. */
+    flip: boolean;
+    moving: boolean;
+    gait: number;
     strike: boolean;
+    /** Whether the blows are falling, which is when health is shown. */
+    fighting: boolean;
     health: number;
     max: number;
     down: boolean;
@@ -65,6 +74,11 @@ export class Skirmish {
     private owed = 0;
     private flare = 0;
     private party: Stand[] = [];
+    /** Where each of the party is drawn: they spread out, step up to the foes and come back. */
+    private members = new Map<
+        number,
+        { x: number; y: number; flip: boolean; moving: boolean; gait: number }
+    >();
 
     constructor(
         seed: string,
@@ -103,6 +117,7 @@ export class Skirmish {
                 opacity: species === "shade" ? 0 : 1,
                 health,
                 max,
+                lunge: 0,
             };
         });
     }
@@ -140,21 +155,6 @@ export class Skirmish {
         return this.stage === "after" && this.clock > SKIRMISH.after + 2;
     }
 
-    /** How a person is doing in the fight, if they are in it. */
-    private stanceFor(one: Stand, strike: boolean, toward: number): Stance {
-        const fighter = this.combat?.fighters.find((entry) => entry.id === one.id);
-        const swing = strike && Math.sin(this.clock * 9 + one.id) > -0.2;
-
-        return {
-            dx: swing ? toward * 3 : 0,
-            dy: 0,
-            strike: strike && !fighter?.down,
-            health: fighter?.health ?? 0,
-            max: fighter?.max ?? 1,
-            down: !!fighter?.down,
-        };
-    }
-
     private step(foe: Foe, to: { x: number; y: number }, speed: number, delta: number): boolean {
         const dx = to.x - foe.x;
         const dy = to.y - foe.y;
@@ -185,7 +185,7 @@ export class Skirmish {
         const combat = this.combat!;
 
         for (const blow of combat.round(this.rng)) {
-            const person = stood.get(blow.person);
+            const person = this.members.get(blow.person) ?? stood.get(blow.person);
             const foe = this.foes[blow.enemy]!;
 
             if (person && !foe.hidden) {
@@ -205,6 +205,130 @@ export class Skirmish {
         }
     }
 
+    /** The party member a foe is after: its mark if it still stands, otherwise the nearest who does. */
+    private markOf(foe: Foe): { x: number; y: number } | undefined {
+        const standing = (this.combat?.standing ?? []).filter((one) => this.members.has(one.id));
+        const held = standing.find((one) => one.id === foe.target);
+        const mark =
+            held ??
+            standing.sort(
+                (a, b) =>
+                    Math.hypot(this.members.get(a.id)!.x - foe.x, this.members.get(a.id)!.y - foe.y) -
+                    Math.hypot(this.members.get(b.id)!.x - foe.x, this.members.get(b.id)!.y - foe.y),
+            )[0];
+
+        foe.target = mark?.id ?? null;
+
+        return mark ? this.members.get(mark.id) : undefined;
+    }
+
+    /** Where each member of the party takes their place: a line across the front of the place, the guardian a step forward. */
+    private formation(party: Stand[]): Map<number, { x: number; y: number }> {
+        const ahead = this.foes.reduce(
+            (sum, foe) => ({ x: sum.x + foe.spot.x - this.centre.x, y: sum.y + foe.spot.y - this.centre.y }),
+            { x: 0, y: 0 },
+        );
+        const length = Math.hypot(ahead.x, ahead.y) || 1;
+        const front = { x: ahead.x / length, y: ahead.y / length };
+        const along = { x: -front.y, y: front.x };
+        const guardian = this.combat?.guardian?.id;
+        const places = new Map<number, { x: number; y: number }>();
+
+        party.forEach((one, index) => {
+            const slot = (index - (party.length - 1) / 2) * 20;
+            const forward = one.id === guardian ? 9 : -3;
+
+            places.set(one.id, {
+                x: this.centre.x + along.x * slot + front.x * forward,
+                y: this.centre.y + along.y * slot + front.y * forward + 4,
+            });
+        });
+
+        return places;
+    }
+
+    /** Moves the party about as the fight goes: into line, up to the nearest foe if they fight, back when it is over. */
+    private moveMembers(party: Stand[], delta: number) {
+        const places = this.formation(party);
+        const alive = this.foes.filter((foe) => !foe.fallen && !foe.hidden);
+
+        for (const one of party) {
+            const member = this.members.get(one.id) ?? {
+                x: one.x,
+                y: one.y,
+                flip: false,
+                moving: false,
+                gait: 0,
+            };
+            let aim = places.get(one.id) ?? { x: one.x, y: one.y };
+            const fighter = this.combat?.fighters.find((entry) => entry.id === one.id);
+
+            if (this.stage === "after") {
+                aim = { x: one.x, y: one.y };
+            } else if (this.stage === "fighting" && fighter && !fighter.down) {
+                const near = alive.sort(
+                    (a, b) =>
+                        Math.hypot(a.x - member.x, a.y - member.y) -
+                        Math.hypot(b.x - member.x, b.y - member.y),
+                )[0];
+
+                if (near) {
+                    aim = { x: near.x + (near.x < member.x ? 12 : -12), y: near.y + 1 };
+                }
+            }
+
+            const dx = aim.x - member.x;
+            const dy = aim.y - member.y;
+            const distance = Math.hypot(dx, dy);
+            const stride = Math.min(distance, SKIRMISH.walk * delta);
+
+            member.moving = distance > 1.5;
+
+            if (member.moving) {
+                member.x += (dx / distance) * stride;
+                member.y += (dy / distance) * stride;
+                member.gait += stride / 16;
+                member.flip = Math.abs(dx) > 0.5 ? dx < 0 : member.flip;
+            } else if (alive.length && this.stage !== "after") {
+                const target = alive.sort(
+                    (a, b) =>
+                        Math.hypot(a.x - member.x, a.y - member.y) -
+                        Math.hypot(b.x - member.x, b.y - member.y),
+                )[0]!;
+
+                member.flip = target.x < member.x;
+            }
+
+            this.members.set(one.id, member);
+
+            const offX = member.x - one.x;
+            const offY = member.y - one.y;
+            const engaged = this.stage !== "after" || Math.hypot(offX, offY) > 1.5;
+
+            if (engaged) {
+                this.stances.set(one.id, {
+                    dx: offX,
+                    dy: offY,
+                    flip: member.flip,
+                    moving: member.moving,
+                    gait: member.gait,
+                    // Everyone still on their feet strikes once they are up against a foe.
+                    strike: this.stage === "fighting" && !member.moving && !!fighter && !fighter.down,
+                    fighting: this.stage === "fighting",
+                    health: fighter?.health ?? 0,
+                    max: fighter?.max ?? 1,
+                    down: !!fighter?.down,
+                });
+            }
+        }
+
+        for (const id of [...this.members.keys()]) {
+            if (!party.some((one) => one.id === id)) {
+                this.members.delete(id);
+            }
+        }
+    }
+
     update(delta: number, party: Stand[]) {
         this.clock += delta;
         this.stances.clear();
@@ -213,8 +337,21 @@ export class Skirmish {
 
         const stood = new Map(party.map((one) => [one.id, one]));
 
+        this.moveMembers(party, delta);
+
         if (this.stage === "fighting" && this.combat) {
-            this.owed += delta;
+            // The blows do not begin until somebody is up against a foe (or a while has gone by).
+            const contact = [...this.members.values()].some((member) =>
+                this.foes.some(
+                    (foe) =>
+                        !foe.fallen && !foe.hidden && Math.hypot(foe.x - member.x, foe.y - member.y) < 22,
+                ),
+            );
+
+            if (contact || this.clock > 5 || this.foes.every((foe) => foe.hidden)) {
+                this.owed += delta;
+            }
+
             this.flare = Math.max(0, this.flare - delta);
 
             while (this.owed >= COMBAT.round && this.stage === "fighting") {
@@ -244,16 +381,25 @@ export class Skirmish {
                     foe.flip = foe.spot.x > this.centre.x;
                 }
             } else if (this.stage === "fighting") {
-                const mark = foe.target === null ? undefined : stood.get(foe.target);
-                const aim = mark ? { x: mark.x + (foe.x < mark.x ? -11 : 11), y: mark.y } : foe.spot;
-                const lunging = Math.sin(this.clock * SKIRMISH.lunge.rate + foe.phase) > 0.2;
+                // Each goes to its mark and stays there, thrusting; when the mark is down it picks another.
+                const mark = this.markOf(foe);
+                const aim = mark ? { x: mark.x + (foe.x < mark.x ? -13 : 13), y: mark.y + 1 } : foe.spot;
 
-                if (!this.step(foe, aim, pace * 1.3, delta) && mark) {
-                    foe.flip = mark.x < foe.x;
+                foe.lunge = 0;
+
+                // Once it is up against its mark it holds its ground; the mark comes the rest of the way.
+                const close = !!mark && Math.hypot(mark.x - foe.x, mark.y - foe.y) <= 16;
+                const arrived = close || !this.step(foe, aim, pace * 1.3, delta);
+
+                if (close) {
+                    foe.moving = false;
                 }
 
-                if (mark && !foe.moving && lunging) {
-                    foe.x += (mark.x > foe.x ? 1 : -1) * SKIRMISH.lunge.reach * 0.2;
+                if (arrived && mark) {
+                    foe.flip = mark.x < foe.x;
+                    foe.lunge =
+                        Math.max(0, Math.sin(this.clock * SKIRMISH.lunge.rate + foe.phase)) *
+                        SKIRMISH.lunge.reach;
                 }
             } else if (held || this.clock > 2) {
                 // Driven off, or having lost interest: away from the place, and gone.
@@ -267,26 +413,6 @@ export class Skirmish {
             } else {
                 foe.moving = false;
             }
-        }
-
-        if (this.stage !== "fighting" || !this.combat) {
-            return;
-        }
-
-        // Fighters answer their nearest foe; the rest stand back.
-        for (const one of party) {
-            const fighter = this.combat.fighters.find((entry) => entry.id === one.id);
-            const near = this.foes
-                .filter((foe) => !foe.fallen && !foe.hidden)
-                .sort(
-                    (a, b) => Math.hypot(a.x - one.x, a.y - one.y) - Math.hypot(b.x - one.x, b.y - one.y),
-                )[0];
-            const toward = near && near.x > one.x ? 1 : -1;
-
-            this.stances.set(
-                one.id,
-                this.stanceFor(one, !!fighter && !fighter.down && fighter.strike > 3, toward),
-            );
         }
     }
 

@@ -396,12 +396,13 @@ function addPeople(scene: Scene, world: World, time: number, selected: number | 
         const footY = walker.y + 3;
 
         if (villager.id === selected) {
-            const hover = indoors ? 44 : 30;
+            // Somebody indoors is marked over the building they are in, not over the door they went in by.
+            const hover = indoors ? indoors.height * TILE + 26 : 30;
 
             scene.air.push({
                 image: pointerImage(),
-                x: walker.x,
-                footY,
+                x: indoors ? (indoors.tx + indoors.width / 2) * TILE : walker.x,
+                footY: indoors ? (indoors.ty + indoors.height) * TILE : footY,
                 altitude: hover + Math.sin(time * 4) * 2,
             });
         }
@@ -410,34 +411,34 @@ function addPeople(scene: Scene, world: World, time: number, selected: number | 
             continue;
         }
 
-        const moving = walker.moving;
-        const animation = `${villager.sitting ? "sit" : working ? "work" : moving ? "walk" : "idle"}-${walker.facing}`;
+        // In a fight somebody steps up to what they are striking, facing it.
+        const stance = world.stanceOf(villager.id);
+        const moving = stance ? stance.moving : walker.moving;
+        const facing = stance ? "side" : walker.facing;
+        const animation = `${villager.sitting ? "sit" : working ? "work" : moving ? "walk" : "idle"}-${facing}`;
 
         // Somebody sat on a log is sorted in front of it, and lifted back to where they sit.
         const sorted = villager.sitting ? Math.max(footY, villager.seatOver) : footY;
 
-        // In a fight somebody leans in towards what they are striking.
-        const stance = world.stanceOf(villager.id);
-
         scene.ground.push({
             // Walking frames follow the walker's own gait, which slows among the trees without skipping.
-            image: frameAt("citizen", moving ? walker.gait : time, {
+            image: frameAt("citizen", moving ? (stance ? stance.gait : walker.gait) : time, {
                 variant: villager.look,
                 animation,
                 phase,
                 speed: moving ? 1 : working ? (stance ? 1.8 : 0.7) : 0.3,
             }),
             x: walker.x + (stance?.dx ?? 0),
-            footY: sorted,
-            flip: walker.flip,
+            footY: sorted + (stance?.dy ?? 0),
+            flip: stance ? stance.flip : walker.flip,
             altitude: villager.sitting ? villager.seatLift + sorted - footY : 0,
         });
 
-        if (stance) {
+        if (stance?.fighting) {
             scene.air.push({
                 image: healthBar(stance.health / stance.max, false),
                 x: walker.x + stance.dx,
-                footY,
+                footY: footY + stance.dy,
                 altitude: 26,
             });
         } else if (villager.hurt > 0) {
@@ -582,7 +583,13 @@ function addFoes(scene: Scene, world: World, time: number) {
                 ? frameAt(foe.species, foe.gait, { animation: "walk" })
                 : frameAt(foe.species, time, { animation: "idle", phase: foe.phase, speed: 0.6 });
 
-            scene.ground.push({ image, x: foe.x, footY: foe.y + 3, flip: foe.flip, opacity: foe.opacity });
+            scene.ground.push({
+                image,
+                x: foe.x + (foe.flip ? -foe.lunge : foe.lunge),
+                footY: foe.y + 3,
+                flip: foe.flip,
+                opacity: foe.opacity,
+            });
 
             // A mark over each, so that nobody has to look for them among the trees, and its health once the blows fall.
             if (skirmish.stage !== "after") {

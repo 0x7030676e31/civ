@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.30.0: Mended
+
+- **Fights are staged properly.** The party spreads out in a line across the front of the old place, the guardian a step forward, and
+  each person walks up to a foe and strikes it, facing it. The foes go to their marks and stay there, thrusting, instead of running
+  about. The blows only begin once somebody is up against a foe, and everybody still on their feet fights (the picture is no longer
+  limited to wardens). When it is over everyone walks back to where they were.
+- **Clearing tools:** the **left** button always marks, and the **right** button calls marks off (drag to do many); a right click that
+  calls nothing off still puts the tool away. This is for both Clear and Remove.
+- **Woodcutters now clear trees that crowd a building site** even when no tile beside the tree can be stood on or got to: they stand a
+  little farther off, or cut a way through towards it, instead of leaving the site blocked for ever.
+- **"Fish are leaping"** is no longer shown twice at dawn in the rain.
+- **Art:** the whale is redrawn (arched back, jaw, flipper, grooved belly, spray, foam along the waterline and raised flukes as it dives, with
+  no hard cut at the waterline); the shark's fin sits in its wake; the buried city, sealed vault, ruin and barrow are in sandy stone with
+  mossy bushes; the reindeer, fox and polar bear have warmer colours.
+- **The sea serpent is gone** (it was not liked): the worst coastal danger is now a swarm of giant crabs.
+- Selecting somebody who is indoors marks the building they are in, and their card says which.
+
+Saves from v0.29.0 still load.
+
 ## v0.29.0: Frontier
 
 - **Risk pays.** What an old place gives now grows with its danger (about 1.2 times the usual at Low, 2.6 at High, 3.6 at Deadly), and a

@@ -14,8 +14,9 @@ export const SKIRMISH = {
         shade: 22,
         polarbear: 34,
         crab: 36,
-        serpent: 30,
     } as Record<string, number>,
     /** How far a foe lunges, and how fast. */
+    /** How fast the party moves into line and up to the foes, in pixels a second. */
+    walk: 44,
     lunge: { reach: 7, rate: 8 },
 };

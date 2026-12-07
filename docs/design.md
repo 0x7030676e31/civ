@@ -280,7 +280,7 @@ was run, and it earned about 2 Flux a day.
   each, and has more health. A bar of health shows over each foe and each member of the party.
   The party **holds** when every foe is down, and is **beaten** when its guardian is down, half the party is, or
   24 seconds have passed; it then turns back with nothing. Those brought down are hurt, with a small chance of
-  not living (more if it was beaten); those left under 30% health are hurt too. The card's verdict (well covered,
+  not living (more if it was beaten); those left under 30% health are hurt too. In the picture the party forms a line (the guardian a step forward), each person walks up to a foe and strikes it, the foes go to their marks and thrust, and the first blows land only once somebody is up against a foe. The card's verdict (well covered,
   thin, open) is the same fight tried out forty times. Calling the party back is only possible before the blows.
 
 ### 3.13i Professions that are learned (decided and built)
@@ -316,8 +316,7 @@ was run, and it earned about 2 Flux a day.
 - **Far places.** Beyond about 85 tiles the country holds **great places**: the **buried city** (stone, wood, knowledge, two
   artifacts) and the **sealed vault** (Flux, knowledge, two artifacts). Every world is promised one of each (at about 90 and 110 tiles);
   more appear in the far ring. Their danger is higher still (+0.9 and +1.0).
-- **Region decides the beasts** of an old place: cold lands (tundra, taiga, glacier) have **polar bears**; places by water have **giant
-  crabs and a sea serpent** that comes up out of the water; elsewhere boars, wolves and bears as before. A danger names what to expect.
+- **Region decides the beasts** of an old place: cold lands (tundra, taiga, glacier) have **polar bears**; places by water have **giant crabs** (in swarms at the worst) that come up out of the water; elsewhere boars, wolves and bears as before. A danger names what to expect.
 - **Cold-land animals** live in the wild: **reindeer** (game for hunters), **snow foxes**, **polar bears**.
 - **The sea.** Whales (which come up to blow now and then) and sharks (a fin above the water) cruise in the big water about the camp.
   A shark keeps fishers away from the shore it is near ("Waiting out a shark"). They are only drawn, not saved.

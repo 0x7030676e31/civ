@@ -101,10 +101,20 @@ export class BuildTool {
         }
     }
 
-    press(tile: Tile) {
+    /** Whether the stroke so far has changed anything, which decides whether a right click was a call-off or only putting the tool away. */
+    changed = false;
+
+    /** Whether the clearing or removing tool is in hand, which are the two that can call marks off. */
+    get marking(): boolean {
+        return this.tool.kind === "clear" || this.tool.kind === "demolish";
+    }
+
+    /** Begins a stroke. With `off` the stroke calls marks off instead of making them. */
+    press(tile: Tile, off = false) {
         this.hover = tile;
         this.anchor = tile;
         this.last = tile;
+        this.changed = false;
 
         const { settlement } = this.world();
 
@@ -134,11 +144,8 @@ export class BuildTool {
             case "foundation":
             case "clear":
             case "demolish":
-                // Starting on something already marked takes the mark off.
-                this.keeping =
-                    this.tool.kind === "clear"
-                        ? this.isOverMarked(tile)
-                        : this.world().isBeingRemoved(tile.tx, tile.ty);
+                // The left button always marks; the right button always calls off.
+                this.keeping = off;
                 this.drag(tile);
                 break;
         }
@@ -156,11 +163,6 @@ export class BuildTool {
         }
 
         this.cancel();
-    }
-
-    /** Whether a tile, or the root of a tree standing up into it, is marked for clearing. */
-    private isOverMarked({ tx, ty }: Tile): boolean {
-        return [0, 1, 2].some((below) => this.world().isMarked({ tx, ty: ty + below }));
     }
 
     /**
@@ -199,6 +201,8 @@ export class BuildTool {
                 ? this.world().unmark(stroke.flatMap((tile) => brush(this.aim(tile))))
                 : this.world().mark(stroke.flatMap(brush));
 
+            this.changed ||= !!changed;
+
             if (changed) {
                 this.onEffect(this.keeping ? "ui-click" : "chop-wood");
             }
@@ -207,7 +211,8 @@ export class BuildTool {
             const change = ({ tx, ty }: Tile) => (this.keeping ? world.keep(tx, ty) : world.demolish(tx, ty));
 
             if (stroke.map(change).some(Boolean)) {
-                this.onEffect("mine-stone");
+                this.changed = true;
+                this.onEffect(this.keeping ? "ui-click" : "mine-stone");
             }
         }
     }
@@ -400,7 +405,7 @@ export class BuildTool {
             }
 
             case "clear": {
-                const lifting = this.anchor ? this.keeping : this.isOverMarked(hover);
+                const lifting = this.anchor ? this.keeping : false;
                 const { tx, ty } = lifting ? this.aim(hover) : hover;
 
                 this.fill(

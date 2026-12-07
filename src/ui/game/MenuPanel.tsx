@@ -38,7 +38,7 @@ const QUALITIES: Quality[] = ["auto", "high", "medium", "low"];
 const MOUSE: [string, string][] = [
     ["Left click", "Use the tool, or look at a person, building or outbreak"],
     ["Left or right drag", "Move around"],
-    ["Right click", "Put the tool away"],
+    ["Right click", "Put the tool away. With Clear or Remove, right-drag calls marks off instead"],
     ["Middle click", "Open the build panel, taking up whatever is pointed at"],
     ["Hold a side button", "Glide towards the pointer"],
     ["Wheel", "Zoom"],

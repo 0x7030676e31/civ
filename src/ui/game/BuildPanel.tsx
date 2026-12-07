@@ -15,14 +15,14 @@ const TOOLS = [
         label: "Clear",
         action: "clear",
         icon: "tool-fell",
-        hint: "Drag to mark trees and boulders for taking down. Start on a marked one to call it off",
+        hint: "Drag to mark trees and boulders for taking down. Right-drag over marked ones to call them off",
     },
     {
         kind: "demolish",
         label: "Remove",
         action: "remove",
         icon: "tool-remove",
-        hint: "Drag to mark buildings and roads for builders to take away; unstarted orders are just called off. Start on a marked one to keep it",
+        hint: "Drag to mark buildings and roads for builders to take away; unstarted orders are just called off. Right-drag over marked ones to keep them",
     },
 ] as const;
 

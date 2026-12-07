@@ -209,10 +209,23 @@ describe("the fight, as it is shown", () => {
         });
 
         skirmish.fight(fightersOf([member(1, "warden", true), member(2, "builder")], "beasts"));
-        skirmish.update(0.1, party);
-        expect(skirmish.stage).toBe("fighting");
-        expect(skirmish.stances.get(1)!.strike).toBe(true);
-        expect(skirmish.stances.get(2)!.strike).toBe(false);
+
+        // The party spreads out and steps up to the foes before the blows land.
+        let struck = false;
+        let spread = 0;
+
+        for (let t = 0; t < 12 && !skirmish.result; t += 0.1) {
+            skirmish.update(0.1, party);
+            struck ||= !!skirmish.stances.get(1)?.strike;
+            spread = Math.max(
+                spread,
+                Math.abs((skirmish.stances.get(1)?.dx ?? 0) - (skirmish.stances.get(2)?.dx ?? 0)),
+            );
+        }
+
+        expect(skirmish.stage === "fighting" || skirmish.stage === "after").toBe(true);
+        expect(struck).toBe(true);
+        expect(spread).toBeGreaterThan(5);
 
         for (let t = 0; t < 40 && !skirmish.result; t += 0.1) {
             skirmish.update(0.1, party);

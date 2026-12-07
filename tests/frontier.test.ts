@@ -35,7 +35,7 @@ describe("the frontier", () => {
         expect(pays(4)).toBeGreaterThan(pays(1.2) * 2);
     });
 
-    test("cold lands have white bears and coasts have crabs and serpents", () => {
+    test("cold lands have white bears and coasts have crabs", () => {
         const danger = (region: "plain" | "cold" | "coast", level: number) => ({
             threat: "beasts" as const,
             level,
@@ -48,7 +48,7 @@ describe("the frontier", () => {
         expect(of("cold", 3.2)[0]).toBe("polarbear");
         expect(of("plain", 3.2)[0]).toBe("bear");
         expect(of("coast", 1)).toEqual(["crab"]);
-        expect(of("coast", 3.2)[0]).toBe("serpent");
+        expect(of("coast", 3.2)).toEqual(["crab", "crab", "crab"]);
     });
 
     test("a danger names what a coast brings", () => {
@@ -58,7 +58,7 @@ describe("the frontier", () => {
             .filter((danger) => danger.threat === "beasts");
 
         expect(beasts.length).toBeGreaterThan(0);
-        expect(beasts.every((danger) => /crab|serpent/.test(danger.name))).toBe(true);
+        expect(beasts.every((danger) => /crab/.test(danger.name))).toBe(true);
 
         const cold = world.sites
             .map((place) => dangerOf("civ", place, world.site, 1, "cold"))

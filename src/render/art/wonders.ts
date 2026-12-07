@@ -490,34 +490,68 @@ function hallEnd(done: number): KeyGrid[] {
     return done === 3 ? smoking(frames, 24, 18) : frames;
 }
 
+/** A clump of leafy growth, lit from above, at the foot of old stonework. */
+function bush(painter: Painter, x: number, y: number, size = 1) {
+    painter.ball(x, y, 5 * size, 3.6 * size, ["f", "F", "v", "V"]);
+    painter.ball(x - 3 * size, y + 1, 3.4 * size, 2.6 * size, ["F", "v", "V", "y"]);
+    painter.set(x + 1, y - 2 * size, "y");
+}
+
+/** A block of old stone, lit from the top left and a little weathered. */
+function stone(painter: Painter, x: number, y: number, width: number, height: number) {
+    painter.rect(x, y, width, height, "N");
+    painter.rect(x, y, width, 2, "s");
+    painter.rect(x, y, 2, height, "s");
+    painter.rect(x + width - 2, y + 2, 2, height - 2, "n");
+    painter.rect(x, y + height - 2, width, 2, "n");
+    painter.set(x + Math.floor(width / 2), y + Math.floor(height / 2), "B");
+}
+
 /** What stands at each kind of old place. */
 export function siteGrid(kind: SiteKind): KeyGrid {
     const painter = new Painter(48, 40, 4);
 
     if (kind === "ruin") {
-        for (const [x, height] of [
-            [8, 24],
-            [18, 12],
-            [30, 20],
-            [39, 8],
-        ] as const) {
-            painter.rect(x, 34 - height, 6, height, "w");
-            painter.rect(x + 4, 34 - height, 2, height, "G");
-            painter.rect(x - 1, 34 - height - 2, 8, 2, "c");
-            painter.set(x + 1, 38 - height, "G");
-        }
+        // A tall column with its capital, a short broken block, a second column snapped at the top, and rubble before them.
+        stone(painter, 7, 11, 7, 24);
+        painter.rect(5, 8, 11, 4, "s");
+        painter.rect(5, 11, 11, 1, "n");
+        painter.rect(6, 35, 9, 2, "n");
 
-        painter.rect(6, 8, 16, 4, "c");
-        painter.ball(26, 34, 5, 3, ["g", "G", "w"]);
-        painter.ball(14, 36, 4, 2.5, ["g", "G", "w"]);
-        painter.ball(37, 35, 3, 3, ["F", "v", "V"]);
+        stone(painter, 20, 24, 8, 11);
+        painter.rect(20, 23, 8, 2, "s");
+
+        stone(painter, 31, 15, 7, 20);
+        // The snapped top, slanting down to the right.
+        painter.polygon(
+            [
+                [30, 15],
+                [38, 15],
+                [38, 12],
+                [34, 9],
+                [30, 13],
+            ],
+            "N",
+        );
+        painter.line(30, 13, 34, 9, "s");
+
+        painter.rect(38, 27, 7, 9, "N");
+        painter.rect(38, 27, 7, 2, "s");
+        painter.rect(43, 29, 2, 7, "n");
+        stone(painter, 13, 32, 9, 4);
+        painter.rect(22, 34, 8, 2, "N");
+        bush(painter, 5, 35);
+        bush(painter, 42, 36, 0.9);
     } else if (kind === "barrow") {
-        painter.ball(24, 30, 20, 12, ["f", "F", "v", "V"]);
-        painter.rect(17, 24, 14, 12, "G");
+        painter.ball(24, 29, 21, 12, ["f", "F", "v", "V"]);
+        bush(painter, 8, 34);
+        bush(painter, 41, 34, 0.9);
+        stone(painter, 16, 24, 16, 12);
         painter.rect(19, 27, 10, 9, "k");
-        painter.rect(15, 21, 18, 4, "w");
-        painter.set(23, 30, "M");
-        painter.set(25, 30, "M");
+        painter.rect(14, 21, 20, 4, "N");
+        painter.rect(14, 21, 20, 1, "s");
+        painter.set(22, 31, "M");
+        painter.set(26, 31, "M");
     } else if (kind === "camp") {
         painter.polygon(
             [
@@ -554,42 +588,52 @@ export function siteGrid(kind: SiteKind): KeyGrid {
             painter.set(x, y + 1, "i");
         }
     } else if (kind === "city") {
-        // Walls and towers going down into the ground, with a broken gate.
-        painter.rect(2, 20, 44, 16, "g");
-        painter.rect(2, 20, 44, 3, "w");
-        painter.rect(2, 23, 44, 1, "G");
+        // A walled town sunk into the ground: a tall central tower and shorter ones, rounded crenels, a gate in the wall.
+        stone(painter, 3, 22, 42, 14);
 
-        for (const [x, height] of [
-            [4, 12],
-            [16, 17],
-            [29, 14],
-            [40, 10],
+        for (const [x, height, width] of [
+            [4, 14, 8],
+            [17, 22, 9],
+            [30, 15, 8],
+            [39, 11, 7],
         ] as const) {
-            painter.rect(x, 22 - height, 6, height, "w");
-            painter.rect(x + 4, 22 - height, 2, height, "G");
-            painter.rect(x - 1, 20 - height, 8, 2, "c");
-            painter.rect(x + 2, 26 - height, 2, 3, "k");
+            stone(painter, x, 24 - height, width, height);
+            painter.rect(x - 1, 22 - height, width + 2, 3, "s");
+            painter.rect(x - 1, 24 - height, width + 2, 1, "n");
+
+            // Crenels along the top, rounded off.
+            for (let notch = x - 1; notch < x + width; notch += 3) {
+                painter.rect(notch, 19 - height, 2, 3, "s");
+                painter.set(notch, 19 - height, "N");
+            }
+
+            painter.rect(x + Math.floor(width / 2) - 1, 28 - height, 2, 3, "k");
         }
 
-        painter.rect(20, 26, 8, 10, "k");
-        painter.rect(19, 25, 10, 2, "w");
-        painter.ball(11, 36, 4, 2.5, ["g", "G", "w"]);
-        painter.ball(37, 36, 5, 2.5, ["F", "v", "V"]);
+        // The gate, broken at one corner.
+        painter.rect(11, 28, 8, 8, "k");
+        painter.rect(10, 27, 10, 2, "s");
+        painter.rect(19, 30, 2, 6, "N");
+        stone(painter, 3, 33, 6, 4);
+        bush(painter, 6, 36);
+        bush(painter, 42, 36, 0.9);
     } else if (kind === "vault") {
-        painter.ball(24, 32, 21, 9, ["f", "F", "v", "V"]);
-        painter.rect(12, 14, 24, 21, "K");
-        painter.rect(12, 14, 24, 2, "G");
-        painter.rect(12, 16, 2, 19, "g");
-        painter.rect(34, 16, 2, 19, "g");
-        painter.rect(17, 20, 14, 15, "g");
-        painter.rect(23, 20, 2, 15, "k");
+        painter.ball(24, 33, 22, 8, ["f", "F", "v", "V"]);
+        painter.rect(12, 13, 24, 22, "K");
+        painter.rect(12, 13, 24, 2, "G");
+        painter.rect(12, 15, 2, 20, "g");
+        painter.rect(34, 15, 2, 20, "k");
+        painter.rect(17, 19, 14, 16, "g");
+        painter.rect(23, 19, 2, 16, "k");
 
         for (const x of [19, 28]) {
-            painter.rect(x, 26, 1, 4, "M");
-            painter.set(x, 25, "m");
+            painter.rect(x, 25, 1, 5, "M");
+            painter.set(x, 24, "m");
         }
 
-        painter.ball(24, 15, 3, 2, ["P", "m", "M"]);
+        painter.ball(24, 14, 3, 2.4, ["P", "m", "M"]);
+        bush(painter, 6, 35);
+        bush(painter, 42, 36, 0.9);
     } else {
         for (let i = 0; i < 6; i++) {
             const x = 7 + i * 7;

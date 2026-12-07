@@ -110,6 +110,6 @@ export function conditionsOf(sky: Sky, sleepless = false): Conditions {
         birds: !night && !storm && rain < 0.3,
         butterflies: !night && !storm && rain < 0.2 && snow < 0.1,
         title,
-        notes: notes.length ? notes : ["Everyone is at work"],
+        notes: notes.length ? [...new Set(notes)] : ["Everyone is at work"],
     };
 }

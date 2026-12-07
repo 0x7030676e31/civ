@@ -48,10 +48,7 @@ export function foesFor(danger: Danger): { species: string; leader: boolean }[] 
             return Array.from({ length: level < 2 ? 2 : 3 }, () => ({ species: "crab", leader: false }));
         }
 
-        return [
-            { species: "serpent", leader: true },
-            ...(level >= 3.6 ? [{ species: "crab", leader: false }] : []),
-        ];
+        return Array.from({ length: level >= 3.6 ? 4 : 3 }, () => ({ species: "crab", leader: false }));
     }
 
     if (level < 1.5) {

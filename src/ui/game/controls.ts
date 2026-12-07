@@ -166,6 +166,8 @@ function pickUp(renderer: WorldRenderer, viewX: number, viewY: number) {
  */
 function attachPointer(view: HTMLElement, renderer: WorldRenderer, glide: Glide, signal: AbortSignal) {
     let panning: { x: number; y: number; moved: number; button: number } | null = null;
+    // A right-handed stroke with the clearing or removing tool, which calls marks off.
+    let calling = false;
 
     view.addEventListener(
         "pointerdown",
@@ -185,6 +187,9 @@ function attachPointer(view: HTMLElement, renderer: WorldRenderer, glide: Glide,
                 pickUp(renderer, event.offsetX, event.offsetY);
             } else if (event.button === LEFT && renderer.tool.active) {
                 renderer.tool.press(renderer.tileAt(event.offsetX, event.offsetY));
+            } else if (event.button === RIGHT && renderer.tool.marking) {
+                calling = true;
+                renderer.tool.press(renderer.tileAt(event.offsetX, event.offsetY), true);
             } else {
                 panning = { x: event.clientX, y: event.clientY, moved: 0, button: event.button };
             }
@@ -227,6 +232,13 @@ function attachPointer(view: HTMLElement, renderer: WorldRenderer, glide: Glide,
         }
 
         const clicked = panning && panning.moved <= CLICK_SLOP ? panning.button : null;
+
+        // A right stroke that called nothing off was only a click: it puts the tool away.
+        if (calling && !renderer.tool.changed) {
+            pickTool({ kind: "select" });
+        }
+
+        calling = false;
 
         if (clicked === RIGHT) {
             pickTool({ kind: "select" });

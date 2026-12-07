@@ -9,7 +9,7 @@ export type Region = "plain" | "cold" | "coast";
 
 export interface Danger {
     threat: Threat;
-    /** What the country is like, which decides which beasts it is: cold lands have white bears, coasts crabs and serpents. */
+    /** What the country is like, which decides which beasts it is: cold lands have white bears, coasts crabs. */
     region?: Region;
     level: number;
     /** What the people expect to meet. */
@@ -31,7 +31,7 @@ const THREATS: Threat[] = ["beasts", "exposure", "chaos"];
 const BEASTS: Record<Region, string[]> = {
     plain: ["a boar", "a pack of wolves", "something large that hunts"],
     cold: ["a lone wolf", "a pack of wolves", "a great white bear"],
-    coast: ["a giant crab", "a scuttling pack of crabs", "a sea serpent"],
+    coast: ["a giant crab", "a scuttling pack of crabs", "a swarm of giant crabs"],
 };
 
 const NAMES: Record<Threat, string[]> = {

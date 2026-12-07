@@ -177,6 +177,12 @@ export function VillagerCard({ world, onLook }: { world: World; onLook: (id: num
             <dl className="kv">
                 <dt>Doing</dt>
                 <dd>{villager.activity}</dd>
+                {villager.inside ? (
+                    <>
+                        <dt>Inside</dt>
+                        <dd>{villager.inside}</dd>
+                    </>
+                ) : null}
                 <dt>Carrying</dt>
                 <dd>{villager.carrying ?? "nothing"}</dd>
                 <dt>Health</dt>

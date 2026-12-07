@@ -129,8 +129,9 @@ def cut_out(image, key=None):
     return np.asarray(image.convert("RGB"), dtype=float), mask
 
 
-def pixelate(image, colours, canvas=(64, 54), room=(60, 49), foot=52, outline="k", key=None):
-    """The sprite as rows of palette keys. `room` is the most it may cover, standing on row `foot`."""
+def pixelate(image, colours, canvas=(64, 54), room=(60, 49), foot=52, outline="k", key=None, middle=None):
+    """The sprite as rows of palette keys. `room` is the most it may cover, standing on row `foot` about the
+    column `middle`."""
     pixels, mask = cut_out(image, key)
     left, top, right, bottom = main_body(mask)
     scale = min(room[0] / (right - left), room[1] / (bottom - top))
@@ -138,7 +139,9 @@ def pixelate(image, colours, canvas=(64, 54), room=(60, 49), foot=52, outline="k
     keys = list(colours)
     table = oklab([colours[key] for key in keys])
     grid = [["."] * canvas[0] for _ in range(canvas[1])]
-    start_x, start_y = (canvas[0] - width) // 2, foot - height
+    start_x = (canvas[0] - width) // 2 if middle is None else int(middle - width / 2)
+    start_x = max(0, min(canvas[0] - width, start_x))
+    start_y = max(0, foot - height)
 
     for y in range(height):
         y0, y1 = top + int(y / scale), top + max(int(y / scale) + 1, int((y + 1) / scale))

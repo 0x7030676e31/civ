@@ -29,7 +29,7 @@ def open_pair(picture):
     return Image.open(picture), Image.open(key) if key.exists() else None
 
 
-def gather(pictures, known, count=len(SPARE), seed=1):
+def gather(pictures, known, count=len(SPARE), seed=1, keys=SPARE):
     """The colours most missed by the palette, found by clustering what the pictures are made of."""
     rng = np.random.default_rng(seed)
     samples = []
@@ -56,7 +56,7 @@ def gather(pictures, known, count=len(SPARE), seed=1):
     chosen = [samples[((points - centre) ** 2).sum(axis=1).argmin()] for centre in centres]
     chosen.sort(key=lambda colour: oklab(colour)[0])
 
-    return {key: "".join(f"{int(v):02x}" for v in colour) for key, colour in zip(SPARE, chosen)}
+    return {key: "".join(f"{int(v):02x}" for v in colour) for key, colour in zip(keys, chosen)}
 
 
 def install(extra, sprites):

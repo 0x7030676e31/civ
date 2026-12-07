@@ -60,7 +60,7 @@ KEEP = {
 }
 
 
-def run(references, prompt, seed, out, size=768, steps=4):
+def run(references, prompt, seed, out, size=(768, 768), steps=4):
     command = [
         str(ART / "runtime/sd-cli"),
         "--diffusion-model", str(ART / "models/flux-2-klein-4b-Q8_0.gguf"),
@@ -69,8 +69,8 @@ def run(references, prompt, seed, out, size=768, steps=4):
         "--offload-to-cpu",
         "--cfg-scale", "1.0",
         "--steps", str(steps),
-        "-W", str(size),
-        "-H", str(size),
+        "-W", str(size[0]),
+        "-H", str(size[1]),
         "-s", str(seed),
         "-p", prompt,
         "-o", str(out),

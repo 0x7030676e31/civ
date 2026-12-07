@@ -3,6 +3,7 @@ import { Beasts } from "../settlement/beasts";
 import { ACTIONS, type ChaosAction } from "../chaos/chaos";
 import { CLIMES, DEEDS, menaceOf, TRIALS, type Deed, type StageId, type TrialId } from "../chaos/finale";
 import { STAGES } from "../balance/finale";
+import { progressOf, TITLES } from "../balance/levels";
 import { CALL_WORTH } from "../balance/score";
 import type { Outcome } from "./score";
 import { DAY_SECONDS } from "../atmosphere/sky";
@@ -52,6 +53,12 @@ export interface VillagerInfo {
     activity: string;
     carrying: string | null;
     hurt: boolean;
+    /** Their level in the trade, the word for it, and how far they are towards the next. */
+    level: number;
+    title: string;
+    progress: number;
+    /** The most the age lets them reach. */
+    cap: number;
 }
 
 export interface ChaosInfo {
@@ -408,13 +415,17 @@ export function takeSnapshot(
         free: world.available,
         beds: homes(world).reduce((sum, home) => sum + world.settlement.bedsIn(home), 0),
         jobs: Object.fromEntries(JOBS.map((job) => [job, world.jobCount(job)])) as Record<Job, number>,
-        villagers: world.villagers.map(({ id, name, job, activity, load, hurt }) => ({
+        villagers: world.villagers.map(({ id, name, job, activity, load, hurt, level, experience, cap }) => ({
             id,
             name,
             job,
             activity,
             hurt: hurt > 0,
             carrying: load ? `${load.amount} ${load.resource}` : null,
+            level,
+            title: TITLES[level - 1]!,
+            progress: progressOf(experience, cap),
+            cap,
         })),
         insight: world.insight,
         fluxRoom: fluxRoom(world),

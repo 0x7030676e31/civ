@@ -43,6 +43,7 @@ import { CROP_KINDS, CROPS, suitability, type CropKind, type CropKnowledge } fro
 import { buildReach, gapBetween } from "../game/reach";
 import { HEALING_DAYS } from "../balance/hardship";
 import { COMBAT } from "../balance/combat";
+import { LEVELS } from "../balance/levels";
 import { WARNING } from "../balance/expedition";
 import { Skirmish, type Stance, type Stand } from "./skirmish";
 import { easing, type Result } from "./combat";
@@ -350,6 +351,7 @@ export class World {
             villager.walker.y = saved.y;
             villager.load = saved.load;
             villager.errand = saved.errand ? { ...saved.errand } : null;
+            villager.experience = saved.experience ?? 0;
 
             return villager;
         });
@@ -375,7 +377,7 @@ export class World {
             razedSites: [...this.razedSites],
             clearingSites: [...this.clearingSites],
             patches: this.patches,
-            villagers: this.villagers.map(({ id, name, job, walker, phase, load, errand }) => ({
+            villagers: this.villagers.map(({ id, name, job, walker, phase, load, errand, experience }) => ({
                 id,
                 name,
                 job,
@@ -384,6 +386,7 @@ export class World {
                 phase,
                 load,
                 errand,
+                experience: Math.round(experience),
             })),
             view: this.view,
             chaos: this.chaos.toData(),
@@ -1117,7 +1120,8 @@ export class World {
         for (const villager of this.villagers) {
             const { tx, ty } = villager.walker.tile;
             const far = villager.job === "explorer" || !!villager.errand;
-            const sight = far ? SCOUT_SIGHT + (this.has("wayfinding") ? 5 : 0) : PERSON_SIGHT;
+            const skilled = villager.job === "explorer" ? Math.floor((villager.level - 1) / LEVELS.sight) : 0;
+            const sight = far ? SCOUT_SIGHT + (this.has("wayfinding") ? 5 : 0) + skilled : PERSON_SIGHT;
 
             if (this.fog.reveal(tx, ty, sight) && far) {
                 this.noticeSites(tx, ty, sight);
@@ -1234,6 +1238,7 @@ export class World {
             id: villager.id,
             job: villager.job,
             guard: !!villager.errand?.guard,
+            level: villager.level,
         }));
     }
 
@@ -1389,6 +1394,8 @@ export class World {
 
         for (const member of party) {
             member.errand!.faced = true;
+            // A fight is learned from, and more from a won one.
+            member.train(LEVELS.fought + (outcome.held ? LEVELS.won : 0));
         }
 
         if (!outcome.down.length && !outcome.hurt.length) {
@@ -1725,7 +1732,9 @@ export class World {
         const from: Job = by > 0 ? "idle" : job;
         const to: Job = by > 0 ? job : "idle";
         const candidates = this.villagers.filter((villager) => villager.job === from);
-        // Whoever has their hands free moves first.
+        // The least practised move first, so that those who have learned a trade keep it; and with free hands.
+        candidates.sort((a, b) => a.experience - b.experience);
+
         const chosen = candidates.find((villager) => !villager.load) ?? candidates[0];
 
         chosen?.assign(to);

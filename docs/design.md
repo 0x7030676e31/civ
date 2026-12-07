@@ -283,6 +283,19 @@ was run, and it earned about 2 Flux a day.
   not living (more if it was beaten); those left under 30% health are hurt too. The card's verdict (well covered,
   thin, open) is the same fight tried out forty times. Calling the party back is only possible before the blows.
 
+### 3.13i Professions that are learned (decided and built)
+
+- Every villager has **experience in their present trade**, in seconds worked (`src/balance/levels.ts`): work that
+  has a plan to carry out teaches, and so do exploring, searching an old place and fighting (more for a won fight).
+  A level is reached at set amounts (300, 800, 1600, 2700 ... seconds), but **the age holds levels back**: three in
+  the first, then two more with each age (to ten), so later ages have room to grow into.
+- **Changing trade starts the new one at level 1** (only the present trade's experience is kept). Taking somebody off
+  a trade by the jobs list moves **the least practised** first.
+- A level makes work 7% faster, gives a 9% chance per level above the first of one more of what is gathered, makes
+  a person 10% tougher and hit harder in a fight, and lets an explorer see a tile farther for each two levels.
+- Not yet built: abilities that open at set levels, and tools that workshops make for people to carry (to
+  be designed with the later ages).
+
 ### 3.14 The founding camp (decided and built)
 - Laid out to suit its land (`src/settlement/village.ts`): homes about the hearth, the camp open towards water,
   stores to the woods, fields to the open side, and only a short way out between two lamps (a long road to the

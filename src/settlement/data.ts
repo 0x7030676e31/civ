@@ -44,6 +44,8 @@ export interface VillagerData {
     phase: number;
     load: Load | null;
     errand?: Errand | null;
+    /** Seconds worked at the present trade, which is what their level is made of. */
+    experience?: number;
 }
 
 export interface WorldData {

@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.27.0: Craft
+
+- **Professions are learned.** Every villager has a level in their present trade, gained by doing the work (and by exploring,
+  searching old places and fighting). The practised work faster, bring home an extra load now and then, are tougher and hit
+  harder in a fight, and explorers see farther. The people list and the villager's card show level, title and progress.
+- **Keep people in their trade:** changing a trade starts the new one at level 1, and taking someone off a trade moves the
+  least practised first.
+- **The age holds levels back:** three in the first age, then two more with each (to ten), so later ages have room to grow.
+- Numbers are in `src/balance/levels.ts`. Abilities at set levels, and workshop-made tools, are still to come.
+
+Saves from v0.26.0 still load; people start at level 1 and learn from there.
+
 ## v0.26.0: Hitpoints
 
 - **The fight is real.** Everyone in a fight has health, shown as a bar over each foe and over each member of the party

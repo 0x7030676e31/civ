@@ -2317,3 +2317,18 @@ button.discovery {
 .cover.open {
     color: var(--ember);
 }
+
+/* A person's progress towards their next level. */
+.levelbar {
+    display: block;
+    width: 100%;
+    height: 5px;
+    margin-top: 3px;
+    background: var(--ink);
+    box-shadow: 0 0 0 1px var(--stone-dark);
+}
+.levelbar > span {
+    display: block;
+    height: 100%;
+    background: var(--amber);
+}

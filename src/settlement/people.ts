@@ -3,6 +3,7 @@ import { tileOf } from "./tiles";
 import { OUTBREAKS, within } from "../chaos/outbreaks";
 import { CROPS } from "../game/crops";
 import { HASTE } from "../balance/expedition";
+import { LEVELS, levelOf } from "../balance/levels";
 import { SITES } from "./sites";
 import { journey, type Errand } from "./travel";
 import type { Rng } from "../core/rng";
@@ -28,6 +29,8 @@ export interface Load {
 /** How long it takes to gather seed, and to search an old place. */
 const GATHER_SECONDS = 15;
 const SEARCH_SECONDS = 25;
+/** The trades that bring something home from the country. */
+const GATHERS: Job[] = ["woodcutter", "stonecutter", "forager", "farmer", "fisher", "hunter", "flux-weaver"];
 /** How long a long walk may go without coming any nearer before it is given up. */
 const PATIENCE = 60;
 
@@ -84,6 +87,10 @@ export class Villager {
 
     /** Seconds of rest still needed to get over an injury. */
     hurt = 0;
+    /** Seconds spent working at the present trade. Changing trade starts it over. */
+    experience = 0;
+    /** The highest level the age allows, kept up to date by the world. */
+    cap = 1;
     /** The building whose fire they are fighting, if any. */
     fighting: number | null = null;
     /** The outbreak they have been sent to contain, if any. */
@@ -135,12 +142,26 @@ export class Villager {
         return this.job;
     }
 
+    /** Their level in the present trade: what they have done, held back by what the age allows. */
+    get level(): number {
+        return levelOf(this.experience, this.cap);
+    }
+
+    /** Learns by doing. */
+    train(seconds: number) {
+        if (this.job !== "idle") {
+            this.experience += seconds;
+        }
+    }
+
     assign(job: Job) {
         if (job === this.job) {
             return;
         }
 
         this.job = job;
+        // A new trade is begun from the start.
+        this.experience = 0;
         this.drop();
         this.pause = 0.3;
     }
@@ -362,6 +383,7 @@ export class Villager {
             this.activity = errand.crop ? "Gathering seed" : `Searching ${target.name}`;
             this.walker.lookAt(...middleOf({ ...target.tile, width: 1, height: 1 }));
             this.remaining = (this.remaining ?? (errand.crop ? GATHER_SECONDS : SEARCH_SECONDS)) - delta;
+            this.train(delta);
 
             if (this.remaining <= 0) {
                 this.remaining = null;
@@ -468,6 +490,7 @@ export class Villager {
         }
 
         this.activity = "Exploring";
+        this.train(delta);
 
         if (this.pause <= 0 || this.walker.moving) {
             const progress = journey(world, this.walker, this.heading, this.failures);
@@ -626,6 +649,7 @@ export class Villager {
         const { conditions } = world;
         const vigour = world.hunger > 0.25 ? 0.8 : 1;
 
+        this.cap = LEVELS.cap(world.era);
         const limp = this.hurt > 0 ? 0.6 : 1;
 
         const { tx, ty } = this.walker.tile;
@@ -781,14 +805,34 @@ export class Villager {
             this.working = plan.busy;
         }
 
-        this.remaining -= delta;
+        // The practised work faster, and work teaches.
+        this.remaining -= delta * (plan.busy ? 1 + LEVELS.speed * (this.level - 1) : 1);
+
+        if (plan.busy) {
+            this.train(delta);
+        }
 
         if (this.remaining <= 0) {
+            const before = this.load;
+
             this.plan = null;
             this.remaining = null;
             this.working = false;
             this.pause = 0.2;
             plan.finish();
+
+            // The practised bring home a little more now and then.
+            if (
+                this.load &&
+                this.load !== before &&
+                !this.load.plan &&
+                !this.load.site &&
+                GATHERS.includes(this.job)
+            ) {
+                if (this.rng.chance(LEVELS.extra * (this.level - 1))) {
+                    this.load.amount += 1;
+                }
+            }
         }
     }
 

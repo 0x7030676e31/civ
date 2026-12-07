@@ -34,6 +34,7 @@ function Jobs({ world }: { world: World }) {
                         content={
                             <TipText title={JOB_NAMES[job]}>
                                 <span>{JOB_HINTS[job]}</span>
+                                <span className="dim">Whoever has practised least is moved first.</span>
                                 {(JOB_ERA[job] ?? 1) > era ? (
                                     <span className="warn">From the {ERAS[JOB_ERA[job]! - 1]!.name} era</span>
                                 ) : null}
@@ -133,7 +134,11 @@ export function PeoplePanel({
                             fps={0}
                         />
                         <span>
-                            <b>{villager.name}</b> <span className="dim">{JOB_NAMES[villager.job]}</span>
+                            <b>{villager.name}</b>{" "}
+                            <span className="dim">
+                                {JOB_NAMES[villager.job]}
+                                {villager.job === "idle" ? "" : ` · level ${villager.level}`}
+                            </span>
                             {villager.hurt ? <span className="warn"> injured</span> : null}
                             <span className="dim doing">{villager.activity}</span>
                         </span>
@@ -178,6 +183,20 @@ export function VillagerCard({ world, onLook }: { world: World; onLook: (id: num
                 <dd className={villager.hurt ? "warn" : ""}>
                     {villager.hurt ? "Injured: another blow could be the last" : "Well"}
                 </dd>
+                {villager.job === "idle" ? null : (
+                    <>
+                        <dt>Level</dt>
+                        <dd>
+                            {villager.level} · {villager.title}
+                            <span className="levelbar">
+                                <span style={{ width: `${Math.round(villager.progress * 100)}%` }} />
+                            </span>
+                            {villager.level >= villager.cap ? (
+                                <span className="dim block">As far as this age allows</span>
+                            ) : null}
+                        </dd>
+                    </>
+                )}
                 <dt>Job</dt>
                 <dd>
                     <Dropdown
@@ -193,6 +212,12 @@ export function VillagerCard({ world, onLook }: { world: World; onLook: (id: num
                 </dd>
             </dl>
             <span className="dim">{JOB_HINTS[villager.job]}</span>
+            {villager.job === "idle" ? null : (
+                <span className="dim">
+                    Work teaches: the practised work faster, bring home more now and then, and fight harder.
+                    Changing trade starts the new one at level 1.
+                </span>
+            )}
 
             <div className="row">
                 <button className="btn sm" onClick={() => onLook(villager.id)}>

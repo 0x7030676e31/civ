@@ -1,0 +1,12 @@
+[package]
+name = "civ-content"
+description = "What exists in the game: seasons, biomes, plants and colours"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

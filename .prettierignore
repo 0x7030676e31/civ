@@ -5,3 +5,6 @@ bun.lock
 docs
 release
 .release
+target
+crates
+Cargo.lock

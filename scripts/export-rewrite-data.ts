@@ -6,6 +6,7 @@
  *   constants.md     numbers kept inside modules, as written there
  *   fixtures.json    reference values for porting random numbers, noise and world generation
  *   state-xref.md    which module writes and reads each piece of game state
+ *   chunks/          ground made by the TypeScript, to compare the port's against pixel by pixel
  */
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -42,7 +43,10 @@ import { SPRITE_DEFS } from "../src/render/sprites";
 import { SALVAGE, SITES } from "../src/settlement/sites";
 import { SPECIES } from "../src/settlement/wildlife";
 import { createNoise2D, fbm, ridged } from "../src/world/noise";
+import { findSite, siteClearing } from "../src/settlement/village";
+import { CHUNK_PX, generateChunk } from "../src/world/chunk";
 import { WorldGen } from "../src/world/worldgen";
+import { encodePng } from "./png";
 
 const root = join(import.meta.dir, "..");
 const out = join(root, "docs", "rewrite", "data");
@@ -193,6 +197,81 @@ json("fixtures.json", {
         };
     }),
 });
+
+// ───────────── ground chunks ─────────────
+
+mkdirSync(join(out, "chunks"), { recursive: true });
+
+const gen = new WorldGen("civ");
+
+/** The first chunk, ring by ring from the origin, whose spots satisfy a test. */
+function find(wanted: (biomes: string[]) => boolean): [number, number] {
+    for (let reach = 0; reach < 60; reach++) {
+        for (let cy = -reach; cy <= reach; cy++) {
+            for (let cx = -reach; cx <= reach; cx++) {
+                const biomes = Array.from({ length: 64 }, (_, i) =>
+                    gen.biomeAt(cx * 32 + (i % 8) * 4 + 2, cy * 32 + Math.floor(i / 8) * 4 + 2),
+                );
+
+                if (wanted(biomes)) {
+                    return [cx, cy];
+                }
+            }
+        }
+    }
+
+    throw new Error("no such chunk");
+}
+
+const share = (biomes: string[], names: string[]) =>
+    biomes.filter((biome) => names.includes(biome)).length / biomes.length;
+const camp = findSite(gen);
+const CHUNKS = [
+    {
+        name: "mountains",
+        season: "winter" as const,
+        at: find((b) => share(b, ["mountain"]) > 0.3),
+        clearings: [],
+    },
+    {
+        name: "coast",
+        season: "summer" as const,
+        at: find((b) => share(b, ["shallows", "ocean", "lake"]) > 0.35 && share(b, ["forest"]) > 0.15),
+        clearings: [],
+    },
+    {
+        name: "camp",
+        season: "autumn" as const,
+        at: [Math.floor(camp.tx / 32), Math.floor(camp.ty / 32)] as [number, number],
+        clearings: [siteClearing(camp)],
+    },
+];
+
+json(
+    "chunks/index.json",
+    CHUNKS.map(({ name, season, at: [cx, cy], clearings }) => {
+        const chunk = generateChunk(gen, cx, cy, season, clearings);
+        const maps = new Uint8ClampedArray(CHUNK_PX * CHUNK_PX * 4);
+
+        for (let i = 0; i < CHUNK_PX * CHUNK_PX; i++) {
+            maps.set([chunk.rift[i]!, chunk.lift[i]!, 0, 255], i * 4);
+        }
+
+        writeFileSync(join(out, "chunks", `${name}.png`), encodePng(chunk.rgba, CHUNK_PX, CHUNK_PX));
+        writeFileSync(join(out, "chunks", `${name}-maps.png`), encodePng(maps, CHUNK_PX, CHUNK_PX));
+
+        return {
+            name,
+            seed: "civ",
+            cx,
+            cy,
+            season,
+            clearings,
+            plants: chunk.plants.map(({ kind, variant, x, y, lift }) => [kind, variant, x, y, lift]),
+            glints: Array.from(chunk.glints),
+        };
+    }),
+);
 
 // ───────────── who touches what ─────────────
 

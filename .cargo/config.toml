@@ -1,0 +1,6 @@
+# Windows builds carry their C runtime, so that nothing has to be installed on the PC that runs them.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.x86_64-pc-windows-gnullvm]
+rustflags = ["-C", "target-feature=+crt-static"]

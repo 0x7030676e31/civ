@@ -7,7 +7,7 @@ import tseslint from "typescript-eslint";
  * chunks and a few readability rules.
  */
 export default tseslint.config(
-    { ignores: ["dist", "node_modules", "public", "release", ".release"] },
+    { ignores: ["dist", "node_modules", "public", "release", ".release", "target", "crates"] },
     {
         files: ["**/*.{ts,tsx,js}"],
         languageOptions: { parser: tseslint.parser },

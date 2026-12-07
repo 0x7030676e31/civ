@@ -8,3 +8,6 @@ release
 key.txt
 .env
 .env.*
+
+# Rust build output
+/target

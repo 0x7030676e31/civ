@@ -1,0 +1,7 @@
+//! What exists in the game, as data. No behaviour lives here.
+
+pub mod biome;
+pub mod colour;
+pub mod ground;
+pub mod plant;
+pub mod season;

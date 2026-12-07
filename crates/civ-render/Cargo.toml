@@ -1,0 +1,21 @@
+[package]
+name = "civ-render"
+description = "The picture: a pixel exact scene drawn with wgpu"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+civ-core.workspace = true
+civ-content.workspace = true
+civ-world.workspace = true
+bytemuck.workspace = true
+eframe.workspace = true
+rayon.workspace = true
+
+[dev-dependencies]
+pollster.workspace = true

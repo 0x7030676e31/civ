@@ -1,0 +1,5 @@
+# One toolchain for building, linting and formatting: the rustfmt options in use need nightly.
+# No `#![feature]` is used, so moving to stable later only means losing those options.
+[toolchain]
+channel = "nightly-2026-10-11"
+components = ["rustfmt", "clippy"]

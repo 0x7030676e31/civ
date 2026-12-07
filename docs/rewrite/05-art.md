@@ -2,82 +2,54 @@
 
 ## Where we are
 
-- About 8,700 lines of TypeScript paint every sprite from shapes into grids of palette letters
-  (`src/render/art/`, `src/content/sprites/`).
-- The registry holds **99 sprite definitions, 658 animations and 2,663 frames** (counted by building every
-  variant, 2026-12-07). All build without error.
-- One palette of 46 colours plus a soft shadow.
+- About 8,700 lines of TypeScript paint sprites from shapes into grids of palette letters
+  (`src/render/art/`, `src/content/sprites/`): 99 definitions, 658 animations, 2,663 frames, one palette of 46
+  colours. Code painting is good for first drafts and variants and poor at refinement.
+- Old places have been redrawn by an image model (`src/content/placesDrawn.ts`).
 
-Code painting is quick for a first version and for variants. It is poor at refinement: the author places
-coordinates without seeing them, cannot touch one pixel of one frame, and a change to a drawing routine moves
-every frame that uses it. The history shows where that hurt: side and back views redrawn over several releases,
-pieces clipped at canvas edges, parts that looked stuck on (lights and trees on beasts), people and animals
-hidden or legless, whales drawn twice and the sea serpent removed.
+## One grid
 
-## Plan
+**One art pixel is one world pixel, and a tile is 16×16, for every piece of art.** People are about 22×28,
+homes about 48×48, old places 64×54. Nothing is authored at another scale and resized by the game.
+The rules that keep it on screen are in [04](04-architecture.md#pixels).
 
-### 1. Bake once, then files are the art
+16 was kept because the existing 2,663 frames use it. A finer grid would mean redrawing every one.
 
-Do not port the painting code. Export what it produces, once, to PNG sheets with a manifest, and edit the files
-from then on. The existing `scripts/export-assets.ts` exports only each sprite's default variant; the bake must
-cover every facing, job, breed, mark, season and look, plus plants, stumps, old places, goods and rift pieces.
+## Where pictures come from
 
-Stays as code, because it depends on position or time: ground colours, mountains, water, roads and floors,
-weather, light, shaders.
-
-### 2. Format
-
-```
-assets/sprites/buildings/cottage.png     one sheet, a row per animation
-assets/sprites/buildings/cottage.ron     frame size, anchor, frames per second, rows, light points
-```
-
-- PNG so any pixel editor opens it (Aseprite, or the free LibreSprite and Pixelorama).
-- `civ-tools art text <sprite>` turns a sheet into palette-letter text grids and back. This lets an agent read
-  and change single pixels exactly, with readable diffs. The letters are the ones the code already uses.
-- Gameplay facts (footprint, door tile) stay in `civ-content`. A check confirms the picture matches them.
-
-### 3. Draw less
-
-- **People in layers:** body animation, tunic and hair recolour, hat, tool, with a hand point per frame. Thirteen
-  jobs become data, and carried tools (a planned feature) become possible.
-- **Recolour** for seasons, regions and marks where the shape does not change.
-- Effects such as infused, woken, mossed and hushed stay as small pixel filters.
-- Rotation of every placed object is an agreed rule, so **a new building costs four views**. Plan for that.
-
-### 4. A review loop
-
-For every new or changed sprite:
-
-1. `civ-tools art sheet <sprite>` renders a contact sheet at 1× and 4×, and a scene: on grass and snow, next to
-   neighbours, behind and in front of a person, at night.
-2. The agent looks at that image and fixes what is wrong.
-3. The owner sees it **before** behaviour is built around it.
-4. Its hash is recorded. Art cannot then change by accident.
-
-### Checks
-
-Run in CI:
-
-- only palette colours;
-- nothing solid touching the top or sides of a frame;
-- every animation that the rules ask for exists, for every facing;
-- every markable animal has an eye in every frame;
-- shadows and anchors line up with the footprint.
-
-## Who should draw
-
-| Work | Best done by |
+| Picture | Source |
 |---|---|
-| Recolours, props, goods, icons, variants, first drafts | an agent, in text grids |
-| The things looked at most: people, homes, great beasts | a person polishing in a pixel editor, over an agent draft |
-| Mood and concept ideas | image generators are fine here |
-| Final animation frames | not image generators: they do not keep a palette, a grid or a shape between frames |
-| Bought packs | only if the licence allows redistribution in a public repository, and the style matches |
+| People, animals, walk cycles | Painting code (TypeScript), exported to PNG. Image models do not keep frames consistent |
+| Old places | A local image model, from the painted sprite and a style picture (done: all 7 in 4 countries) |
+| Buildings, trees, props | Candidates for the same model pipeline; **each batch is approved before it replaces anything** |
+| Ground, water, roads, weather, light | Code in the game, per pixel |
 
-My recommendation: **bake, then have a person touch up the dozen most visible sprites.** That is a few evenings of
-work and will do more for the look than further rounds of painting code. If nobody wants to draw, agent editing
-of text grids with the review loop is still much better than editing drawing routines.
+The painting code is **kept as an offline art tool** that writes PNG files. The game only loads files.
+
+## The image pipeline
+
+`scripts/art/`: `sketches.ts` renders painted sprites, `generate.py` asks the model to redraw them,
+`pixelate.py` and `build.py` turn pictures into sprites on the grid, `scene.ts` and `looks.ts` show them on
+game ground. Setup (about 7 GB, runs on an 8 GB GPU) is described in `generate.py`.
+
+Learnt from the first run:
+
+- Give the painted sprite as the first picture (layout) and the style picture as the second.
+- Make variants by editing a chosen picture, so the shape stays.
+- Have the model remove the ground, then add the game's own shadow. Cut shapes from a magenta twin of each
+  picture, but take colours from the original.
+- The game palette alone is too coarse: old places add 32 colours of their own.
+- Always check in the running game, not only on a preview sheet.
+
+## Every sprite gets
+
+A one pixel dark outline, a soft shadow on the ground, no loose pixels, light from the upper left.
+
+## Checks
+
+Run in CI: nothing solid touches the top or sides of a frame; every animation and facing the rules ask for
+exists; every markable animal has an eye in every frame; footprints and anchors match the definitions.
+For anything new: render it in a scene, look at it, and show the owner before building on it.
 
 ## Direction
 

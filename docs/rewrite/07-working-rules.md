@@ -20,17 +20,29 @@
 ## Before finishing
 
 ```
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test
-cargo run -p civ-tools -- art check      # if art changed
-cargo run -p civ-tools -- balance        # if a number that affects difficulty changed; report before and after
+cargo run -p civ-tools -- check      # formatting, lints, tests: what CI runs
 ```
 
-For anything visible, run the game or render a sheet and look at it. Do not report a visual change as working
-from the code alone.
+For anything visible, take a screenshot (`cargo run -p civ-tools -- shot ...`) and look at it. Do not report a
+visual change as working from the code alone.
 
-Update [02](02-game.md) and [03](03-dependencies.md) in the same commit as the behaviour.
+Update [02](02-game.md), [03](03-dependencies.md) and [PROGRESS](PROGRESS.md) in the same commit as the
+behaviour.
+
+## Code style
+
+Formatting is `rustfmt.toml`; lints are in the workspace `Cargo.toml`. Beyond what they check:
+
+- Blank lines between the logical steps of a function. One idea per line.
+- Names say what a thing is (`shore_distance`, not `sd`). Units in the name when not obvious (`seconds`).
+- Comments say *why*, or what a number means. Not what the next line does.
+- Public items have a one-line doc comment.
+- Prefer plain functions, structs and enums. Add a trait or generic when there is a second user.
+- `match` on our enums lists every variant: no `_` arm, so a new variant is a compile error to handle.
+- No `unwrap` outside tests. `expect` only for what cannot happen, saying why.
+- No `unsafe`.
+- Tuning numbers are named constants beside the definition they tune.
+- A module that passes about 500 lines is probably two.
 
 ## Ask the owner first
 

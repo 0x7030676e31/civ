@@ -7,9 +7,9 @@ a real Windows PC without internet access. The riskiest questions (Windows, look
 
 | # | Milestone | Done when |
 |---|---|---|
-| 0 | **Skeleton** | Workspace, CI on Windows and Linux, an empty window that starts on a Windows PC. A `CLAUDE.md` pointing agents at this folder |
-| 1 | **Land** | core, content, world. Fixtures pass. Pan and zoom over generated terrain |
-| 2 | **Look** | Art baked to files; sprites drawn on the terrain; the art sheet tool; **one real panel in egui, approved by the owner**. If it is not good enough, revisit the interface choice now |
+| 0 | **Skeleton** | Workspace, lints, `check` command, CI file, a window that also builds for Windows |
+| 1 | **Land** | core, content, world. Fixtures pass. Pan and zoom over generated terrain on the pixel grid |
+| 2 | **Look** | Art exported to files; plants and sprites on the terrain; **one real panel, approved by the owner**; the redraw plan for buildings agreed |
 | 3 | **Village** | Grid, building, walking, jobs, storage, food, seasons, sky rules, saves. A playable camp |
 | 4 | **Chaos** | Level, heat, troubles, fire, rifts, Flux, districts |
 | 5 | **Wild** | Animals, marked and great beasts, fog, old places, expeditions, fights |

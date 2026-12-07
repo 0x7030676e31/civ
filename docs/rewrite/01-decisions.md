@@ -42,7 +42,7 @@ Made by the owner. Do not reopen them without being asked.
 
 | Area | Choice | Why | Not chosen |
 |---|---|---|---|
-| Language | Rust, stable toolchain, edition 2024 | | |
+| Language | Rust, edition 2024, one pinned nightly | The requested rustfmt options need nightly. No `#![feature]` in the code | Stable plus a second toolchain only for formatting |
 | Window, input, UI | `eframe` / `egui` 0.38 | Immediate-mode panels suit a game that reads state every frame; small, readable API | Bevy 0.20: a breaking release every few months, which makes agents write outdated code, and its ECS would reshape rules that already work. macroquad: its egui binding lags behind. Godot with `godot-rust`: good UI and export, but a second language of scene files and a binding layer |
 | Drawing | `wgpu` 30, own sprite batcher, WGSL shaders | The picture needs custom lighting and distortion | Drawing the world with egui's painter |
 | Rules structure | Plain structs and system functions | Signatures show what each system touches | ECS |
@@ -94,8 +94,9 @@ Everything not listed here keeps its behaviour.
 - "Not while paused" is enforced by the rules, not only by the interface.
 - Fights are timed by the rules. The picture follows. Today the first blow waits for sprites to touch.
 - All random numbers come from named streams whose state is saved, so loading a game continues it exactly.
+- Everything is drawn on one pixel grid (see [04](04-architecture.md#pixels)). No scaled or skewed sprites.
 - A fight starts when the **whole party** has arrived. Today it starts when the first member arrives and counts
-  members still walking (read in code, not reproduced). *This one changes play: confirm with the owner.*
+  members still walking (read in code, not reproduced). *This one changes play and is not yet approved.*
 
 ## Not in scope
 

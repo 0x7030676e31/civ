@@ -1,17 +1,23 @@
-# Architecture
+# Design
+
+How the Rust game is built. What it does is in [02](02-game.md); what could go wrong with this design, and how
+each risk is checked, is in [08](08-review.md).
 
 ## Workspace
 
 ```
+Cargo.toml            members, shared dependency versions, lints
+rust-toolchain.toml   one pinned nightly for building, linting and formatting
+rustfmt.toml
 crates/
-  civ-core/     ids, random streams, hashes, maths, time units
-  civ-content/  what exists: enums and tables (buildings, jobs, goods, ages, rifts, species, boons)
-  civ-world/    terrain, biomes, plants, ground pixels
-  civ-sim/      the rules: state, systems, commands, events
-  civ-render/   the picture: wgpu, atlases, chunks, sprites, light, weather, shaders
-  civ-app/      the program: window, input, egui panels, saves, settings (only binary)
-  civ-tools/    development commands: art sheets and checks, headless runs
-assets/         sprites, manifests, fonts, font licences
+  civ-core/     random numbers, hashes, JavaScript-compatible maths
+  civ-content/  what exists: seasons, biomes, plants, ground colours; later buildings, jobs, goods
+  civ-world/    terrain, lakes, plants, ground pixels
+  civ-sim/      (milestone 3) the rules: state, systems, commands, events
+  civ-render/   the picture: wgpu, pixel-exact scene, chunks, later sprites and light
+  civ-app/      the program: window, input, panels; the only game binary
+  civ-tools/    development commands: check, screenshot, later art and balance
+assets/         (milestone 2) sprites, manifests, fonts
 ```
 
 | Crate | May depend on |
@@ -20,39 +26,59 @@ assets/         sprites, manifests, fonts, font licences
 | content | core |
 | world | core, content |
 | sim | core, content, world |
-| render | core, content, world, sim (**read only**) |
-| app | all |
+| render | core, content, world, sim (read only) |
+| app | all but tools |
+| tools | all |
 
-`civ-sim` has no graphics, files, clocks, threads or global variables. Cargo enforces the arrows: if a change
-needs a forbidden one, the design is wrong.
+A crate is created when its first code is written, not before.
+
+`core`, `content`, `world` and `sim` are **pure**: no graphics, files, clocks, threads or globals, and the same
+inputs give the same outputs on every machine. A `clippy.toml` in each forbids `HashMap` iteration types,
+`Instant`, `SystemTime` and the standard library's transcendental functions (use `libm`).
+
+## Pixels
+
+**One art pixel is one world unit. A tile is 16×16. Every piece of art uses this one grid.**
+
+1. Sprites are drawn at their own size. The only transforms are moving by whole pixels and mirroring. The
+   drawing interface has no way to scale, rotate or skew.
+2. Effects that bend things (sway, leaning shadows) move whole rows by whole pixels.
+3. The world is drawn into a texture at one texel per art pixel, then shown at a **whole-number factor** in
+   physical screen pixels. Windows display scaling (125%, 150%) does not enter into it.
+4. The camera may sit between art pixels: the finished texture is shifted by whole physical pixels.
+5. Zoom is a whole number, 1 to 8. It changes at once, keeping the point under the cursor.
+6. Light, weather and world overlays are drawn into the same texture, so they share the grid.
+7. The interface is separate. Text is rendered at screen resolution; pixel icons are shown at whole multiples.
+
+```
+ chunks, sprites ──► scene texture (art pixels) ──► ×zoom, shifted ──► window ──► egui panels
+```
 
 ## One definition per thing
+
+(milestone 3 on)
 
 ```rust
 pub struct BuildingDef {
     pub name: &'static str,
     pub age: Age,
-    pub category: Category,
     pub cost: Cost,
-    pub footprint: Footprint,          // front and side shapes
+    pub footprint: Footprint,
     pub door: Option<DoorOffset>,
     pub placement: Placement,
     pub beds: u8,
-    pub limit: Option<u8>,
     pub flammable: bool,
-    pub scenery: bool,
-    pub calm: Option<Calm>,            // chaos, heat and unrest strengths together
+    pub calm: Option<Calm>, // chaos, heat and unrest strengths together
     pub service: Option<Service>,
-    pub infusable: bool,
-    // storage role, Flux room, stages, Flux price...
+    // limit, stages, Flux price, storage role, infusable, scenery...
 }
 
-pub const fn building(kind: BuildingKind) -> BuildingDef { match kind { /* ... */ } }
+pub const fn building(kind: BuildingKind) -> BuildingDef { /* exhaustive match */ }
 ```
 
-Rules ask for a property (`def.flammable`), never for a name (`kind == Shrine`). No string identifiers.
+Rules ask for a property, never for a name. No string identifiers.
 
-## State
+## State and systems
 
 ```rust
 pub struct State {
@@ -61,133 +87,104 @@ pub struct State {
     land: Land,           // buildings, roads, floors, plans, marks, felled plants
     stores: Stores,
     people: People,
-    wild: Wildlife,       // animals, marked and great beasts, what they leave
+    wild: Wildlife,
     explore: Exploration, // fog, old places, parties, fights
     chaos: Chaos,         // level, heat, scars, rifts, fires, surge, visits
     finale: Finale,
     progress: Progress,   // age, discoveries, artifacts, crops, starting boons
-    daily: Daily,         // night/morning memory, warnings already given
+    daily: Daily,         // night and morning memory, warnings already given
     claims: Claims,
-    rng: Streams,         // one per system
-    journal: Journal,     // messages
+    rng: Streams,
+    journal: Journal,
 }
 ```
 
-- Each part keeps its fields private to its module. Others use its methods.
-- **A system is a function whose parameters are its dependencies:**
+`step` is a list of calls in the order of [03](03-dependencies.md#order-of-one-step). Each system takes only the
+parts it uses, so its signature is its dependency list:
 
 ```rust
 pub fn spoil(stores: &mut Stores, land: &Land, progress: &Progress, clock: &Clock, journal: &mut Journal)
 ```
 
-  Adding a parameter is adding a dependency: update [03](03-dependencies.md) in the same commit.
-- Do not pass `&mut State` around. The TypeScript passes `World` everywhere; that is the habit to break, and the
-  borrow checker will object anyway.
-- Research and boon effects are read through one `Modifiers` value built from `Progress`, not through
-  `has("axes")` checks scattered in the rules.
-
-## Tasks and reservations
-
-The TypeScript uses closures (`finish`, `cancel`). Use data:
+**People are the exception** and are designed for it. One person's turn can touch almost anything, and must
+see what earlier people did, so the person is taken out of the list, updated against a context of separate
+borrows, and put back:
 
 ```rust
-pub struct Task { pub goal: TileId, pub seconds: f32, pub kind: TaskKind }
-
-pub enum TaskKind {
-    Fell { plant: PlantId },
-    Pick { plant: PlantId },
-    Fetch { material: Material, for_site: BuildingId },
-    Deliver { site: BuildingId },
-    // ...
+for id in people.order() {
+    let mut person = people.take(id);
+    behave(&mut person, &mut Context { land, stores, claims, others: people, /* ... */ });
+    people.put_back(person);
 }
 ```
 
-Claims live in one table. Ending a task, changing job, dying and leaving all go through the same release
-function, which also gives back material promised to a site.
+Queries over "everybody" made during a turn must count the one who is out. This is covered by invariant tests,
+not by the type system.
 
-## Commands and events
+## Tasks, claims, commands and events
 
-The interface never edits state.
+- A task is data (`TaskKind::Fell { plant }`, `Deliver { site }`...), saved with its owner.
+- All claims live in one table. Ending a task, changing job, dying and leaving use one release function, which
+  also returns material promised to a building site.
+- The interface changes nothing directly:
 
 ```rust
-pub enum Command { Place { .. }, Order { .. }, SetJobCount { .. }, SendToRift { .. }, Advance, /* ... */ }
-
 impl Sim {
-    pub fn check(&self, command: &Command) -> Result<(), Blocked>;   // greys out buttons and gives the reason
+    pub fn check(&self, command: &Command) -> Result<(), Blocked>; // why a button is greyed out
     pub fn apply(&mut self, command: Command) -> Result<(), Blocked>;
-    pub fn step(&mut self);                                          // one 0.05 s step
+    pub fn step(&mut self);                                        // 0.05 s
     pub fn drain_events(&mut self) -> Vec<Event>;
 }
 ```
 
-`check` and `apply` share one code path. Commands that act on threats return `Blocked::Paused` when time is
-stopped. Test and cheat actions are separate commands that exist only in debug builds.
-
-Events carry what changed (`GroundChanged(area)`, `PlantsChanged(area)`, `Message`, `FightBegan`, `AgeReached`,
-`RunEnded`). The renderer repaints from them, the interface announces from them, and **sound can later be built
-entirely on them.**
+- Events say what changed (`GroundChanged`, `Message`, `FightBegan`, `AgeReached`, `RunEnded`). The renderer
+  repaints from them; sound can later be built entirely on them.
 
 ## Time and determinism
 
-- Fixed steps of 0.05 s. The app accumulates real time, runs `speed` times as many, and caps catch-up.
-- The renderer blends positions between the last two steps.
-- The same seed, start and commands give the same game on Windows and Linux:
-  - no `HashMap` or `HashSet` iteration in the rules; use `BTreeMap`, `IndexMap` or vectors;
-  - transcendental maths through `libm`;
-  - random numbers only from `State::rng` streams;
-  - typed ids from saved counters.
+- Fixed steps of 0.05 s. Speed 2 runs twice as many. Catch-up per frame is capped.
+- The renderer blends positions between the last two steps, then rounds to whole pixels.
+- Random numbers come only from named streams saved in the state.
+- Numbers ported from the TypeScript keep its arithmetic, through `civ_core::js` (see [08](08-review.md)).
 
 ## Saves
 
-- `#[derive(Serialize, Deserialize)]` on `State` and everything in it. A skipped field must be a rebuildable
-  cache, with a comment saying so.
-- File: `{ "version": N, "seed": ..., "state": ... }`. A change of shape bumps the version and adds a migration.
-- Write to a temporary file, then rename. Keep the previous save as a backup.
-- `chronicle.json`, `records.json`, `codex.json` and `settings.json` are separate files in the same folder.
-- **Round-trip test:** run a busy game, save, load, run both on, compare. This one test would have caught all the
-  save bugs listed in [01](01-decisions.md#bugs-that-must-not-be-ported).
+- `serde` on the whole state; a skipped field must be a rebuildable cache, with a comment.
+- `{ "version": N, "seed": ..., "state": ... }`, written to a temporary file and renamed, with a backup.
+- Chronicle, records, Codex and settings are separate files in the user's data folder.
+- Round-trip test: run, save, load, run both on, compare.
 
-## Rendering
+## Terrain and chunks
 
-- `eframe` owns the window. The world is drawn in an `egui_wgpu` paint callback: offscreen passes in `prepare`,
-  the result composited in `paint`, panels on top.
-- One sprite batcher over texture atlases, nearest-neighbour sampling, integer-friendly camera.
-- Draw order: ground, rift cracks, water, flat things, shadows, standing things sorted by foot line, air,
-  cloud; then weather, light, overlay and signs.
-- Ground chunks: generated by `civ-world` on a `rayon` pool, uploaded as textures, cached (the web version
-  keeps 48), repainted on `GroundChanged`. Rust should be several times faster than the web version, but this
-  is unmeasured: **measure before porting the low-resolution "sketch" pass**.
-- Lighting: a light texture multiplied over the world. Rifts and distortion: WGSL fragment shaders.
+- `WorldGen` is a pure function of the seed. It caches lakes internally, so it is `Send` but not shared: each
+  worker thread builds its own.
+- A chunk is 32×32 tiles (512×512 pixels): ground colours, rift strength, lift, plants and glints.
+- The app asks a `rayon` pool for chunks nearest the camera first, drops answers for an old seed or season, and
+  keeps a bounded cache of textures.
+- A low-resolution first pass is **not** ported unless measurements show it is needed.
 
 ## Interface
 
-- egui panels read the state each frame; no copy of the state is needed (the web version builds a snapshot four
-  times a second).
-- Put derived texts and numbers (card contents, requirement lists) in `civ-sim::view`, where they can be tested.
-- One theme module: colours, spacing, frame art, fonts (Jacquard 24 for titles, Pixelify Sans, Nunito). Panels
-  use theme widgets, never raw egui styling, so the look is changed in one place.
+- egui panels read the state each frame. Derived texts live in `civ-sim::view`, where they are tested.
+- One theme module owns colours, spacing, frames and fonts. Panels never style egui directly.
+- Panels are tested by rendering them to images without a window (`egui_kittest`).
 
 ## Tests
 
 | Kind | Checks |
 |---|---|
-| Fixtures | random numbers, noise and terrain match [data/fixtures.json](data/fixtures.json) |
+| Fixtures | random numbers, noise, terrain and ground chunks against values from the TypeScript |
 | Rules | the TypeScript tests ported by name (about 190) |
-| Invariants | after every step in tests: stock not negative; promised material equals what is being carried; no claim without a living holder; footprints do not overlap; every mission points at a live rift |
+| Invariants | after every step: stock not negative; promised material equals what is carried; no claim without a holder; footprints do not overlap |
 | Determinism | same seed and commands give the same state; save round trip |
-| Art | see [05](05-art.md#checks) |
-| Balance | headless players over many seeds, reporting survival and ending; numbers, not pass or fail |
-| Performance | step time with 60 people; chunk time; a budget that fails if exceeded |
+| Pixels | one art pixel becomes exactly zoom × zoom screen pixels, at any camera position |
+| Art | palette, clipping, facings, anchors |
+| Balance | headless players over many seeds; numbers to read, not pass or fail |
 
-## Continuous integration
+`cargo run -p civ-tools -- check` runs formatting, lints and tests: the same thing CI runs.
 
-On every push, on `windows-latest` and `ubuntu-latest`: `cargo fmt --check`, `cargo clippy -- -D warnings`,
-`cargo test`, release build. On a tag: attach `civ-windows.zip` and `civ-linux.tar.gz`, with notes from the
-changelog.
+## Windows
 
-**The release workflow on this branch still builds the web game. Replace it before pushing any tag from here.**
-
-## Code style
-
-Four spaces (`rustfmt` default), blank lines between chunks, descriptive names, comments only where the code
-cannot say it. Prefer plain functions and enums over traits and generics until a second user exists.
+Releases are built on a Windows runner (`x86_64-pc-windows-msvc`, static C runtime). On Linux, a Windows build
+can be smoke-tested with `llvm-mingw` (`x86_64-pc-windows-gnullvm`) and Wine; see
+[PROGRESS](PROGRESS.md#windows-from-linux).

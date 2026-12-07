@@ -11,3 +11,6 @@ key.txt
 
 # Rust build output
 /target
+
+# Python caches
+__pycache__/

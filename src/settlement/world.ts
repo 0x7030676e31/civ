@@ -2,7 +2,7 @@ import { DAY_SECONDS, Sky } from "../atmosphere/sky";
 import { Chaos } from "../chaos/chaos";
 import { SKILL } from "../chaos/outbreaks";
 import { Finale } from "../chaos/finale";
-import { createRng, type Rng } from "../core/rng";
+import { createRng, hashSeed, type Rng } from "../core/rng";
 import { isTree } from "../world/vegetation";
 import { getSpriteDef } from "../render/sprites";
 import type { Season } from "../content/palette";
@@ -38,18 +38,18 @@ import {
     type Stock,
     type SurfaceKind,
 } from "../game/resources";
-import { WorldGen } from "../world/worldgen";
+import { TILE, WorldGen } from "../world/worldgen";
 import { CROP_KINDS, CROPS, suitability, type CropKind, type CropKnowledge } from "../game/crops";
 import { buildReach, gapBetween } from "../game/reach";
 import { HEALING_DAYS } from "../balance/hardship";
 import { COMBAT } from "../balance/combat";
 import { LEVELS } from "../balance/levels";
-import { WARNING } from "../balance/expedition";
+import { REWARD, WARNING } from "../balance/expedition";
 import { Skirmish, type Stance, type Stand } from "./skirmish";
 import { easing, type Result } from "./combat";
 import { DISTRICTS, SERVING } from "../balance/districts";
 import { calmSum, strengthAt } from "./districts";
-import { dangerOf, fightersOf as fightersFor, type Danger, type Member } from "./expedition";
+import { dangerOf, fightersOf as fightersFor, type Danger, type Member, type Region } from "./expedition";
 
 /** The most that can be sent to one place. */
 const MAX_PARTY = 4;
@@ -66,6 +66,7 @@ import {
 } from "../game/storage";
 import { CALM, conditionsOf, type Conditions } from "./conditions";
 import { spawnFish, type Fish } from "./fish";
+import { SeaBeast, SHARK_ALARM, spawnSeaBeasts } from "./sea";
 import { NAMES, Villager } from "./people";
 import { searchOutward } from "./search";
 import { boostOf, Settlement, type Building, type Facing4, type Site } from "./settlement";
@@ -134,6 +135,8 @@ export class World {
     /** What the camera is looking at: the wild is brought to life around it. */
     focus: Tile;
     readonly fish: Fish[];
+    /** Whales and sharks in the big water, for the sight of them and the fear of the sharks. */
+    readonly sea: SeaBeast[];
     readonly chaos = new Chaos();
     /** The end the run is coming to. */
     readonly finale = new Finale();
@@ -246,6 +249,9 @@ export class World {
         this.beasts.growths = saved?.growths?.map((growth) => ({ ...growth })) ?? [];
         this.wildlife.remains = saved?.remains?.map((body) => ({ ...body })) ?? [];
         this.fish = spawnFish(this.terrain, this.site, this.rng);
+        this.sea = this.gen.flat
+            ? []
+            : spawnSeaBeasts(this.terrain, this.site, createRng(hashSeed(`${seed}:sea`)));
 
         if (saved?.chaos) {
             this.chaos.restore(this, saved.chaos);
@@ -1248,9 +1254,52 @@ export class World {
             .sort((a, b) => keen(b) - keen(a));
     }
 
+    /** What the country about an old place is like: cold, by the water, or neither; and which way the water lies. */
+    private regions = new Map<string, { region: Region; water: number | null }>();
+
+    private regionAt(place: Place): { region: Region; water: number | null } {
+        let found = this.regions.get(place.id);
+
+        if (found) {
+            return found;
+        }
+
+        let water: number | null = null;
+        let nearest = Infinity;
+
+        for (let step = 0; step < 16; step++) {
+            const angle = (step / 16) * Math.PI * 2;
+
+            for (const away of [3, 5, 7, 9]) {
+                const biome = this.gen.biomeAt(
+                    place.tx + Math.round(Math.cos(angle) * away),
+                    place.ty + Math.round(Math.sin(angle) * away),
+                );
+
+                if (WATERS.includes(biome) && away < nearest) {
+                    nearest = away;
+                    water = angle;
+                }
+            }
+        }
+
+        const here = this.gen.biomeAt(place.tx, place.ty);
+        const region: Region =
+            water !== null
+                ? "coast"
+                : ["tundra", "taiga", "glacier", "ice"].includes(here)
+                  ? "cold"
+                  : "plain";
+
+        found = { region, water };
+        this.regions.set(place.id, found);
+
+        return found;
+    }
+
     /** What waits at an old place, as the people there expect it. */
     dangerAt(site: Place): Danger {
-        return dangerOf(this.seed, site, this.site, this.era);
+        return dangerOf(this.seed, site, this.site, this.era, this.regionAt(site).region);
     }
 
     /** Where each of a party stands. */
@@ -1383,7 +1432,11 @@ export class World {
             meeting = { left: WARNING, at: -1, danger: this.dangerAt(place), fighting: false };
             this.meetings.set(id, meeting);
 
-            const away = Math.atan2(place.ty - this.site.ty, place.tx - this.site.tx);
+            // Whatever comes from the sea comes from the water; the rest come from beyond.
+            const away =
+                meeting.danger.region === "coast" && this.regionAt(place).water !== null
+                    ? this.regionAt(place).water!
+                    : Math.atan2(place.ty - this.site.ty, place.tx - this.site.tx);
 
             this.skirmishes.set(
                 id,
@@ -1442,6 +1495,11 @@ export class World {
         }
 
         if (!outcome.down.length && !outcome.hurt.length) {
+            // A party that came through unhurt finds more.
+            for (const member of party) {
+                member.errand!.flawless = true;
+            }
+
             this.log(`The party got past ${danger.name} at the ${where} unharmed.`, "good");
 
             return;
@@ -1482,7 +1540,12 @@ export class World {
         }
 
         const company = this.partyAt(place.id).length;
-        const share = (1 + 0.25 * (company - 1)) * (this.has("cartography") ? 1.5 : 1);
+        // The worse the danger, the more a place pays; and more again for a party that came through unhurt.
+        const worth = REWARD.base + REWARD.perLevel * this.dangerAt(place).level;
+        const flawless = this.partyAt(place.id).some((member) => member.errand?.flawless)
+            ? REWARD.flawless
+            : 1;
+        const share = (1 + 0.25 * (company - 1)) * (this.has("cartography") ? 1.5 : 1) * worth * flawless;
         const haul = haulOf(this.seed, place);
 
         for (const [what, amount] of Object.entries(haul.goods) as [Resource, number][]) {
@@ -2024,7 +2087,20 @@ export class World {
         this.beasts.update(this, delta);
     }
 
+    /** Whether a shark is near enough to a place on the shore to keep people off the water there. */
+    sharkNear(tile: Tile): boolean {
+        const { x, y } = tileCenter(tile.tx, tile.ty);
+
+        return this.sea.some(
+            (beast) => beast.kind === "shark" && Math.hypot(beast.x - x, beast.y - y) < SHARK_ALARM * TILE,
+        );
+    }
+
     private updateFish(delta: number) {
+        for (const beast of this.sea) {
+            beast.update(this.terrain, delta);
+        }
+
         // At most a couple of fish are ever out of the water at once.
         let airborne = this.fish.filter((fish) => fish.leap !== null).length;
 

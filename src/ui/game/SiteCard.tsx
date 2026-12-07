@@ -90,6 +90,10 @@ export function SiteCard({ world }: { world: World }) {
             ) : (
                 <>
                     <span className="grace">{site.promise}</span>
+                    <span className="dim">
+                        The danger raises what it pays: about {site.danger.pays.toFixed(1)} times the usual
+                        haul, and a quarter more if the party comes through unhurt.
+                    </span>
 
                     <span className={`danger ${site.danger.threat}`}>
                         Danger: {site.danger.word}. Expect {site.danger.name}

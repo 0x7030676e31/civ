@@ -18,6 +18,8 @@ export interface Errand {
     guard?: boolean;
     /** Whether the party has already met what waits at the place. */
     faced?: boolean;
+    /** Came through the meeting unhurt, and so finds more. */
+    flawless?: boolean;
 }
 
 /** The longest leg planned in one go, in tiles. */

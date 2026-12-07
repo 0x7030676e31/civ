@@ -1063,6 +1063,70 @@ function addFish(scene: Scene, fish: Fish, time: number) {
     });
 }
 
+/** Whales and sharks: shapes under the water, and now and then a spout or a fin. */
+function addSeaBeasts(scene: Scene, world: World, time: number) {
+    for (const beast of world.sea) {
+        const beat = Math.floor(time * 5 + beast.phase);
+
+        for (const { x, y, age } of beast.disturbances) {
+            scene.water.push({
+                image: progressFrame("ripple", age / 1.4),
+                x,
+                footY: y + 5,
+                opacity: 0.55 * (1 - age / 1.4),
+                scale: beast.kind === "whale" ? 1.6 : 1,
+            });
+        }
+
+        const flip = beast.velocity.x < 0;
+
+        if (!world.fog.knows(Math.floor(beast.x / TILE), Math.floor(beast.y / TILE))) {
+            continue;
+        }
+
+        if (beast.kind === "whale") {
+            if (beast.surfacing !== null) {
+                const frames = animationFrames("whale", "surface");
+
+                scene.water.push({
+                    image: frames[Math.min(frames.length - 1, Math.floor(beast.surfacing * frames.length))]!,
+                    x: beast.x,
+                    footY: beast.y + 12,
+                    flip,
+                });
+            } else {
+                const frames = animationFrames("whale", "swim");
+
+                scene.water.push({
+                    image: frames[beat % frames.length]!,
+                    x: beast.x,
+                    footY: beast.y + 12,
+                    flip,
+                    opacity: 0.3,
+                });
+            }
+
+            continue;
+        }
+
+        if (beast.finned) {
+            const frames = animationFrames("shark", "fin");
+
+            scene.water.push({ image: frames[beat % frames.length]!, x: beast.x, footY: beast.y + 8, flip });
+        } else {
+            const frames = animationFrames("shark", "swim");
+
+            scene.water.push({
+                image: frames[beat % frames.length]!,
+                x: beast.x,
+                footY: beast.y + 8,
+                flip,
+                opacity: 0.32,
+            });
+        }
+    }
+}
+
 function addFlyers(scene: Scene, world: World, time: number, season: Season) {
     const centerX = world.site.tx * TILE;
     const centerY = world.site.ty * TILE;
@@ -1360,6 +1424,7 @@ export function buildScene(world: World, time: number, selected: number | null, 
         }
     }
 
+    addSeaBeasts(scene, world, time);
     addFlyers(scene, world, time, world.season);
     addSleepers(scene, world, time);
     addFires(scene, world, time);

@@ -101,6 +101,42 @@ export const SPECIES: Record<string, Species> = {
         meat: 30,
         years: 40,
     },
+    reindeer: {
+        speed: 20,
+        size: "small",
+        herd: [3, 6],
+        habitat: ["tundra", "taiga"],
+        roam: 8,
+        keeps: 3,
+        shy: 5,
+        sleeps: "night",
+        meat: 12,
+        years: 20,
+    },
+    snowfox: {
+        speed: 26,
+        size: "small",
+        herd: [1, 2],
+        habitat: ["tundra", "taiga", "glacier"],
+        roam: 8,
+        keeps: 2,
+        shy: 9,
+        sleeps: "day",
+        meat: 3,
+        years: 8,
+    },
+    polarbear: {
+        speed: 14,
+        size: "large",
+        herd: [1, 1],
+        habitat: ["tundra", "glacier"],
+        roam: 6,
+        keeps: 1,
+        shy: 0,
+        sleeps: "night",
+        meat: 24,
+        years: 30,
+    },
     chicken: {
         speed: 12,
         size: "small",
@@ -117,16 +153,17 @@ export const SPECIES: Record<string, Species> = {
 
 const BY_BIOME: Partial<Record<BiomeId, string[]>> = {
     forest: ["deer", "boar", "hare", "deer", "wolf"],
-    taiga: ["wolf", "deer", "hare", "mammoth"],
+    taiga: ["wolf", "deer", "hare", "mammoth", "reindeer", "reindeer", "snowfox"],
     grassland: ["deer", "hare", "sheep", "hare"],
     savanna: ["deer", "boar"],
     steppe: ["hare", "sheep"],
     hills: ["hare", "boar", "sheep"],
-    tundra: ["mammoth", "wolf"],
+    tundra: ["mammoth", "wolf", "reindeer", "reindeer", "snowfox", "polarbear"],
+    glacier: ["polarbear", "snowfox"],
 };
 
 /** Wild animals worth hunting. */
-const GAME = ["deer", "boar", "hare", "mammoth"];
+const GAME = ["deer", "boar", "hare", "mammoth", "reindeer"];
 
 /** Marked animals that go for people; the rest trample and linger. */
 export const SAVAGE = ["wolf", "boar", "mammoth"];

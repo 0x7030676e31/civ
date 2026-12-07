@@ -309,6 +309,19 @@ was run, and it earned about 2 Flux a day.
 - **Seeing reach:** looking at such a building, or placing one, draws its reach (and that of its kind); **Show reach** in the build
   panel draws all of them, and the card says what is covered now.
 
+### 3.13k The frontier: risk pays, far places, cold lands and the sea (decided and built)
+
+- **Risk pays.** A place's haul is multiplied by `0.5 + 0.7 × its danger` (about 1.2 at Low, 2.6 at High, 3.6 at Deadly), and by a quarter
+  more for a party that came through the meeting unhurt (`src/balance/expedition.ts`, `REWARD`). The site card says so.
+- **Far places.** Beyond about 85 tiles the country holds **great places**: the **buried city** (stone, wood, knowledge, two
+  artifacts) and the **sealed vault** (Flux, knowledge, two artifacts). Every world is promised one of each (at about 90 and 110 tiles);
+  more appear in the far ring. Their danger is higher still (+0.9 and +1.0).
+- **Region decides the beasts** of an old place: cold lands (tundra, taiga, glacier) have **polar bears**; places by water have **giant
+  crabs and a sea serpent** that comes up out of the water; elsewhere boars, wolves and bears as before. A danger names what to expect.
+- **Cold-land animals** live in the wild: **reindeer** (game for hunters), **snow foxes**, **polar bears**.
+- **The sea.** Whales (which come up to blow now and then) and sharks (a fin above the water) cruise in the big water about the camp.
+  A shark keeps fishers away from the shore it is near ("Waiting out a shark"). They are only drawn, not saved.
+
 ### 3.14 The founding camp (decided and built)
 - Laid out to suit its land (`src/settlement/village.ts`): homes about the hearth, the camp open towards water,
   stores to the woods, fields to the open side, and only a short way out between two lamps (a long road to the

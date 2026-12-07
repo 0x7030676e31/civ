@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.29.0: Frontier
+
+- **Risk pays.** What an old place gives now grows with its danger (about 1.2 times the usual at Low, 2.6 at High, 3.6 at Deadly), and a
+  quarter more if the party comes through unhurt. The site card says what it pays.
+- **Far places.** Beyond about 85 tiles lie the **buried city** and the **sealed vault**: much richer, much more dangerous, and two
+  artifacts each. Every world has one of each within reach (at about 90 and 110 tiles), and more in the far ring.
+- **Beasts by country.** Cold lands bring **polar bears**; places by the water bring **giant crabs** and, at the worst, a **sea serpent**.
+  The danger names which to expect.
+- **New wild animals:** reindeer (game for hunters), snow foxes and polar bears in the cold lands.
+- **The sea has life:** whales come up to blow, and **sharks** cruise with a fin above the water. A shark keeps your fishers away from
+  the shore where it swims ("Waiting out a shark").
+- The crabs, serpents and white bears fight like the other foes, with health bars.
+
+Saves from v0.28.0 still load.
+
 ## v0.28.0: Districts
 
 - **Place matters.** The lantern, shrine and temple now calm chaos in proportion to how much of the settlement they reach; the signpost

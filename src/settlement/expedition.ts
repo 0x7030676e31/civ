@@ -5,8 +5,12 @@ import type { Job } from "../game/jobs";
 import type { Site, SiteKind } from "./sites";
 
 /** What waits at an old place: the kind of trouble, how much of it, and what to call it. */
+export type Region = "plain" | "cold" | "coast";
+
 export interface Danger {
     threat: Threat;
+    /** What the country is like, which decides which beasts it is: cold lands have white bears, coasts crabs and serpents. */
+    region?: Region;
     level: number;
     /** What the people expect to meet. */
     name: string;
@@ -18,18 +22,32 @@ const USUAL: Record<SiteKind, Threat> = {
     camp: "beasts",
     stones: "exposure",
     grove: "chaos",
+    city: "beasts",
+    vault: "chaos",
 };
 
 const THREATS: Threat[] = ["beasts", "exposure", "chaos"];
 
+const BEASTS: Record<Region, string[]> = {
+    plain: ["a boar", "a pack of wolves", "something large that hunts"],
+    cold: ["a lone wolf", "a pack of wolves", "a great white bear"],
+    coast: ["a giant crab", "a scuttling pack of crabs", "a sea serpent"],
+};
+
 const NAMES: Record<Threat, string[]> = {
-    beasts: ["a boar", "a pack of wolves", "something large that hunts"],
+    beasts: BEASTS.plain,
     exposure: ["a hard night in the open", "bitter weather", "a long hungry march"],
     chaos: ["restless shapes", "twisted things", "something that should not be"],
 };
 
 /** How dangerous a place is. It is always the same for the same place, so that it can be shown first. */
-export function dangerOf(seed: string, site: Site, camp: { tx: number; ty: number }, era: number): Danger {
+export function dangerOf(
+    seed: string,
+    site: Site,
+    camp: { tx: number; ty: number },
+    era: number,
+    region: Region = "plain",
+): Danger {
     const own = createRng(hashSeed(`${seed}:danger:${site.id}`));
     const away = Math.hypot(site.tx - camp.tx, site.ty - camp.ty);
     const level = Math.min(
@@ -44,9 +62,9 @@ export function dangerOf(seed: string, site: Site, camp: { tx: number; ty: numbe
     );
     // Now and then a place is not troubled in the usual way.
     const threat = own.chance(0.3) ? own.pick(THREATS) : USUAL[site.kind];
-    const names = NAMES[threat];
+    const names = threat === "beasts" ? BEASTS[region] : NAMES[threat];
 
-    return { threat, level, name: names[Math.min(names.length - 1, Math.floor(level / 1.5))]! };
+    return { threat, level, region, name: names[Math.min(names.length - 1, Math.floor(level / 1.5))]! };
 }
 
 /** The word for a level of danger. */

@@ -9,7 +9,7 @@ export const DANGER = {
     /** Added for each age past the first. */
     perAge: 0.25,
     /** Added for the kind of place. */
-    kind: { ruin: 0.3, barrow: 0.6, camp: 0, stones: 0.1, grove: -0.2 },
+    kind: { ruin: 0.3, barrow: 0.6, camp: 0, stones: 0.1, grove: -0.2, city: 0.9, vault: 1 },
     /** How much the dice move it, either way, when the party meets it. */
     swing: [0.85, 1.2] as [number, number],
 };
@@ -40,3 +40,6 @@ export const SCOUT_EASE = 0.12;
 export const SCOUT_LIMIT = 0.36;
 /** A party with no guardian moves this much faster. */
 export const HASTE = 1.2;
+
+/** What a place pays, by its danger: the base haul is multiplied by this, and by a bonus for a party that came through unhurt. */
+export const REWARD = { base: 0.5, perLevel: 0.7, flawless: 1.25 };

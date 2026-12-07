@@ -2,6 +2,7 @@ import { BREEDS, type BreedId } from "../../game/greatBeasts";
 import * as animals from "../../render/art/animals";
 import { citizenAnimations } from "../../render/art/citizens";
 import { breedAnimations } from "../../render/art/greatBeasts";
+import { crabAnimations, serpentAnimations, sharkAnimations, whaleAnimations } from "../../render/art/sea";
 import { shadeAnimations } from "../../render/art/shade";
 import type { SpriteDef } from "./types";
 
@@ -34,9 +35,16 @@ export const ANIMAL_SPRITES: SpriteDef[] = [
     quadruped("boar", "Boar"),
     quadruped("direwolf", "Dire wolf", 12),
     quadruped("bear", "Bear", 8),
+    quadruped("reindeer", "Reindeer"),
+    quadruped("snowfox", "Snow fox", 12),
+    quadruped("polarbear", "Polar bear", 8),
     quadruped("sheep", "Sheep", 8),
     quadruped("mammoth", "Mammoth", 7),
     quadruped("hare", "Hare", 12),
+    { id: "whale", name: "Whale", kind: "animal", fps: 5, build: whaleAnimations },
+    { id: "shark", name: "Shark", kind: "animal", fps: 6, build: sharkAnimations },
+    { id: "crab", name: "Giant crab", kind: "animal", fps: 8, build: crabAnimations },
+    { id: "serpent", name: "Sea serpent", kind: "animal", fps: 8, build: serpentAnimations },
     { id: "shade", name: "Shade", kind: "animal", fps: 8, build: shadeAnimations },
     { id: "chicken", name: "Chicken", kind: "animal", fps: 8, build: animals.chickenAnimations },
     { id: "bird", name: "Bird", kind: "animal", fps: 10, build: animals.birdAnimations },

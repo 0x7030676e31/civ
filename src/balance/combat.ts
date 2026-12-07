@@ -22,6 +22,9 @@ export const COMBAT = {
         direwolf: { health: 20, strike: 3.6 },
         bear: { health: 38, strike: 5.5 },
         shade: { health: 15, strike: 3.2 },
+        polarbear: { health: 38, strike: 5.5 },
+        crab: { health: 12, strike: 2.8 },
+        serpent: { health: 42, strike: 5.5 },
         /** The cold, the hunger, the long road: not drawn, only felt. */
         weather: { health: 24, strike: 2.8 },
     } as Record<string, { health: number; strike: number }>,

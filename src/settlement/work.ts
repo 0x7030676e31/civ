@@ -441,6 +441,11 @@ function fish(world: World, villager: Villager, home: Tile): Decision {
     const lucky = world.conditions.twilight || world.sky.now.rain > 0.3;
     const spot = world.rng.pick(open.slice(0, 12));
 
+    // Nobody fishes where a shark is cruising.
+    if (world.sharkNear(spot.water)) {
+        return "Waiting out a shark";
+    }
+
     return {
         ...simple("Fishing", spot.land, 9, () => {
             const extra = (lucky ? 1 : 0) + (world.has("baskets") ? 1 : 0);

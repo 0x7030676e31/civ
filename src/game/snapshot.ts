@@ -2,6 +2,7 @@ import { BREEDS } from "./greatBeasts";
 import { Beasts } from "../settlement/beasts";
 import { ACTIONS, type ChaosAction } from "../chaos/chaos";
 import { CLIMES, DEEDS, menaceOf, TRIALS, type Deed, type StageId, type TrialId } from "../chaos/finale";
+import { REWARD } from "../balance/expedition";
 import { STAGES } from "../balance/finale";
 import { progressOf, TITLES } from "../balance/levels";
 import { CALL_WORTH } from "../balance/score";
@@ -33,7 +34,7 @@ export interface SiteInfo {
     salvage: string;
     party: string[];
     /** What waits there: the word for it, what it is, which trouble, and how likely it is to be held. */
-    danger: { word: string; name: string; threat: string; level: number };
+    danger: { word: string; name: string; threat: string; level: number; pays: number };
     /** What a party at the place is waiting on, if it is. */
     meeting: string | null;
 }
@@ -323,6 +324,7 @@ function dangerInfo(world: World, site: Site): SiteInfo["danger"] {
         name: danger.name,
         threat: danger.threat,
         level: danger.level,
+        pays: REWARD.base + REWARD.perLevel * danger.level,
     };
 }
 

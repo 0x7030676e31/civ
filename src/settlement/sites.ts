@@ -5,7 +5,7 @@ import type { Tile } from "./tiles";
 import type { World } from "./world";
 
 /** Places out in the wild worth walking to. */
-export type SiteKind = "ruin" | "barrow" | "camp" | "stones" | "grove";
+export type SiteKind = "ruin" | "barrow" | "camp" | "stones" | "grove" | "city" | "vault";
 
 export interface Site {
     id: string;
@@ -40,6 +40,16 @@ export const SITES: Record<SiteKind, { name: string; about: string; promise: str
         about: "Beds gone wild, with things growing that nobody planted for years.",
         promise: "Seed of a crop you do not grow",
     },
+    city: {
+        name: "Buried city",
+        about: "Streets of dressed stone going down into the earth, far bigger than any hall.",
+        promise: "Much stone, wood and knowledge, and two artifacts",
+    },
+    vault: {
+        name: "Sealed vault",
+        about: "A door of metal nobody here could make, shut and humming faintly.",
+        promise: "Raw Flux, knowledge and two artifacts",
+    },
 };
 
 /** How far from camp an emptied place can be cleared away, and the work it takes. */
@@ -53,6 +63,8 @@ export const SALVAGE: Record<SiteKind, { resource: "wood" | "stone"; amount: num
     stones: { resource: "stone", amount: 12 },
     camp: { resource: "wood", amount: 10 },
     grove: { resource: "wood", amount: 6 },
+    city: { resource: "stone", amount: 30 },
+    vault: { resource: "stone", amount: 12 },
 };
 
 export interface Haul {
@@ -81,6 +93,14 @@ export function haulOf(seed: string, site: Site): Haul {
             return { goods: { knowledge: rng.int(10, 18) }, artifacts: 0, seed: false };
         case "grove":
             return { goods: { berries: rng.int(14, 24) }, artifacts: 0, seed: true };
+        case "city":
+            return {
+                goods: { stone: rng.int(40, 70), wood: rng.int(20, 40), knowledge: rng.int(14, 24) },
+                artifacts: 2,
+                seed: false,
+            };
+        case "vault":
+            return { goods: { flux: rng.int(6, 12), knowledge: rng.int(10, 16) }, artifacts: 2, seed: false };
     }
 }
 
@@ -91,7 +111,12 @@ const PROMISED: [SiteKind, number][] = [
     ["barrow", 58],
     ["grove", 52],
     ["ruin", 72],
+    ["city", 90],
+    ["vault", 110],
 ];
+
+/** The places only found far out. */
+const GREAT: SiteKind[] = ["city", "city", "vault"];
 
 /** Side of the country that may hold one more place, in tiles, and how far out they are scattered. */
 const SPREAD = 36;
@@ -151,6 +176,9 @@ export function scatterSites(world: World): Site[] {
                 continue;
             }
 
+            // The farthest country holds the great places.
+            const great = Math.hypot(column, row) >= 2.4 && own.chance(0.35);
+
             const tile = {
                 tx: world.site.tx + column * SPREAD + own.int(-12, 12),
                 ty: world.site.ty + row * SPREAD + own.int(-12, 12),
@@ -158,7 +186,11 @@ export function scatterSites(world: World): Site[] {
 
             // Only what lies on open ground: whether it can be reached shows when somebody tries.
             if (standable(world, tile)) {
-                sites.push({ id: `${column},${row}`, kind: own.pick(kinds), ...tile });
+                sites.push({
+                    id: `${column},${row}`,
+                    kind: great ? own.pick(GREAT) : own.pick(kinds),
+                    ...tile,
+                });
             }
         }
     }

@@ -553,6 +553,43 @@ export function siteGrid(kind: SiteKind): KeyGrid {
             painter.set(x, y - 2, "U");
             painter.set(x, y + 1, "i");
         }
+    } else if (kind === "city") {
+        // Walls and towers going down into the ground, with a broken gate.
+        painter.rect(2, 20, 44, 16, "g");
+        painter.rect(2, 20, 44, 3, "w");
+        painter.rect(2, 23, 44, 1, "G");
+
+        for (const [x, height] of [
+            [4, 12],
+            [16, 17],
+            [29, 14],
+            [40, 10],
+        ] as const) {
+            painter.rect(x, 22 - height, 6, height, "w");
+            painter.rect(x + 4, 22 - height, 2, height, "G");
+            painter.rect(x - 1, 20 - height, 8, 2, "c");
+            painter.rect(x + 2, 26 - height, 2, 3, "k");
+        }
+
+        painter.rect(20, 26, 8, 10, "k");
+        painter.rect(19, 25, 10, 2, "w");
+        painter.ball(11, 36, 4, 2.5, ["g", "G", "w"]);
+        painter.ball(37, 36, 5, 2.5, ["F", "v", "V"]);
+    } else if (kind === "vault") {
+        painter.ball(24, 32, 21, 9, ["f", "F", "v", "V"]);
+        painter.rect(12, 14, 24, 21, "K");
+        painter.rect(12, 14, 24, 2, "G");
+        painter.rect(12, 16, 2, 19, "g");
+        painter.rect(34, 16, 2, 19, "g");
+        painter.rect(17, 20, 14, 15, "g");
+        painter.rect(23, 20, 2, 15, "k");
+
+        for (const x of [19, 28]) {
+            painter.rect(x, 26, 1, 4, "M");
+            painter.set(x, 25, "m");
+        }
+
+        painter.ball(24, 15, 3, 2, ["P", "m", "M"]);
     } else {
         for (let i = 0; i < 6; i++) {
             const x = 7 + i * 7;

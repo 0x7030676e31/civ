@@ -271,7 +271,12 @@ was run, and it earned about 2 Flux a day.
   held, or the one in front is hurt (and, if badly short, a second), and a party that fell far short turns back
   with nothing. People usually come home hurt; each one struck has a small chance of not living. The first days of a
   run are quiet.
-- No new creature pictures yet: the trouble is named and told, not drawn. Creatures for it are the next piece.
+- **The fight is shown** (`src/settlement/skirmish.ts`, numbers in `src/balance/skirmish.ts`). The warning is the
+  foes coming: a boar for a small danger, a wolf pack (with a **dire wolf** at its head once the danger is high),
+  a **bear** for the worst, **shades** for chaos; exposure has no creature. Then five seconds of blows: fighters
+  (the guardian, and anyone whose trade answers the trouble, such as wardens and hunters) strike, the rest stand
+  back, and the foes lunge at the guardian first. What the rules decided is what the picture ends on: driven off
+  (some fall) or the party turning back. Pictures only: nothing in them is saved or decides anything.
 
 ### 3.14 The founding camp (decided and built)
 - Laid out to suit its land (`src/settlement/village.ts`): homes about the hearth, the camp open towards water,

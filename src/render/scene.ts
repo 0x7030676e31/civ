@@ -416,15 +416,18 @@ function addPeople(scene: Scene, world: World, time: number, selected: number | 
         // Somebody sat on a log is sorted in front of it, and lifted back to where they sit.
         const sorted = villager.sitting ? Math.max(footY, villager.seatOver) : footY;
 
+        // In a fight somebody leans in towards what they are striking.
+        const stance = world.stanceOf(villager.id);
+
         scene.ground.push({
             // Walking frames follow the walker's own gait, which slows among the trees without skipping.
             image: frameAt("citizen", moving ? walker.gait : time, {
                 variant: villager.look,
                 animation,
                 phase,
-                speed: moving ? 1 : working ? 0.7 : 0.3,
+                speed: moving ? 1 : working ? (stance ? 1.8 : 0.7) : 0.3,
             }),
-            x: walker.x,
+            x: walker.x + (stance?.dx ?? 0),
             footY: sorted,
             flip: walker.flip,
             altitude: villager.sitting ? villager.seatLift + sorted - footY : 0,
@@ -518,6 +521,50 @@ function addRemains(scene: Scene, world: World) {
             flat: true,
             opacity: Math.max(0, Math.min(1, left / (LIES.bones * 0.4))),
         });
+    }
+}
+
+/** The things that have come for a party at an old place, while they come, fight and go. */
+function addFoes(scene: Scene, world: World, time: number) {
+    for (const skirmish of world.skirmishes.values()) {
+        for (const foe of skirmish.foes) {
+            if (foe.opacity <= 0.02) {
+                continue;
+            }
+
+            if (foe.fallen) {
+                scene.ground.push({
+                    image: animationFrames(foe.species, "dead")[0]!,
+                    x: foe.x,
+                    footY: foe.y + 3,
+                    flip: foe.flip,
+                    flat: true,
+                    opacity: foe.opacity,
+                });
+                continue;
+            }
+
+            const image = foe.moving
+                ? frameAt(foe.species, foe.gait, { animation: "walk" })
+                : frameAt(foe.species, time, { animation: "idle", phase: foe.phase, speed: 0.6 });
+
+            scene.ground.push({ image, x: foe.x, footY: foe.y + 3, flip: foe.flip, opacity: foe.opacity });
+
+            // A mark over each, so that nobody has to look for them among the trees.
+            if (skirmish.stage !== "after") {
+                scene.air.push({
+                    image: frameAt("icon-foe", 0),
+                    x: foe.x,
+                    footY: foe.y + 3,
+                    altitude: 24 + Math.sin(time * 6 + foe.phase) * 2,
+                    opacity: foe.opacity,
+                });
+            }
+        }
+
+        for (const clash of skirmish.clashes) {
+            scene.air.push({ image: frameAt("icon-clash", 0), x: clash.x, footY: clash.y + 3, altitude: 8 });
+        }
     }
 }
 
@@ -1255,6 +1302,7 @@ export function buildScene(world: World, time: number, selected: number | null, 
     addBuildings(scene, world, time, signs);
     addPeople(scene, world, time, selected);
     addCreatures(scene, world, time);
+    addFoes(scene, world, time);
     addGrowths(scene, world);
     addRemains(scene, world);
     addOutbreaks(scene, world, time);

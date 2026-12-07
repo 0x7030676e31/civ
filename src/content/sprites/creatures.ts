@@ -2,6 +2,7 @@ import { BREEDS, type BreedId } from "../../game/greatBeasts";
 import * as animals from "../../render/art/animals";
 import { citizenAnimations } from "../../render/art/citizens";
 import { breedAnimations } from "../../render/art/greatBeasts";
+import { shadeAnimations } from "../../render/art/shade";
 import type { SpriteDef } from "./types";
 
 export const UNIT_SPRITES: SpriteDef[] = [
@@ -31,9 +32,12 @@ export const ANIMAL_SPRITES: SpriteDef[] = [
     quadruped("deer", "Deer"),
     quadruped("wolf", "Wolf", 12),
     quadruped("boar", "Boar"),
+    quadruped("direwolf", "Dire wolf", 12),
+    quadruped("bear", "Bear", 8),
     quadruped("sheep", "Sheep", 8),
     quadruped("mammoth", "Mammoth", 7),
     quadruped("hare", "Hare", 12),
+    { id: "shade", name: "Shade", kind: "animal", fps: 8, build: shadeAnimations },
     { id: "chicken", name: "Chicken", kind: "animal", fps: 8, build: animals.chickenAnimations },
     { id: "bird", name: "Bird", kind: "animal", fps: 10, build: animals.birdAnimations },
     { id: "butterfly", name: "Butterfly", kind: "animal", fps: 12, build: animals.butterflyAnimations },

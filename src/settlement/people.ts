@@ -346,7 +346,7 @@ export class Villager {
                 const waiting = world.facing(this, delta);
 
                 if (waiting) {
-                    this.working = false;
+                    this.working = !!world.stanceOf(this.id)?.strike;
                     this.activity = waiting;
 
                     return true;

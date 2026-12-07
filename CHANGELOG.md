@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.25.0: Packs
+
+- **The fight is shown.** When a party meets what waits at an old place, you see it: the foes come (marked, so they can
+  be found among the trees), take their places, and for five seconds the blows fall. Fighters (the guardian, and
+  wardens, hunters and anyone whose trade answers the trouble) strike back and lean in, the rest stand back. The
+  rules decide the outcome as before, and the picture ends on it: the foes driven off (some of them fall), or
+  the party turning back.
+- **New creatures:** wolf packs led by a **dire wolf**, a **bear** for the worst dangers, a lone boar for small ones, and
+  **shades** (hooded figures of chaos) at barrows and groves. Exposure has no creature.
+- **The party list** is a tidy roster: a tick, the name and what they are on each row, and a Guard button in
+  a column of its own, so nothing jumps about as you choose.
+
+Saves from v0.24.0 still load.
+
 ## v0.24.0: Parties
 
 - **Expeditions are parties.** Pick up to four people by name for an old place, and if you like, one of them as the

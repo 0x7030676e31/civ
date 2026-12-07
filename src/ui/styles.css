@@ -2269,8 +2269,44 @@ button.discovery {
     overflow: hidden auto;
     padding-right: 12px;
 }
-.roster .person .btn .dim {
-    margin-left: 4px;
+.member {
+    display: grid;
+    grid-template-columns: 1fr 88px;
+    gap: 6px;
+    align-items: center;
+}
+.member .pick {
+    display: grid;
+    grid-template-columns: 20px 1fr auto;
+    gap: 8px;
+    align-items: center;
+    padding: 5px 9px;
+    border: 0;
+    background: var(--ink);
+    box-shadow: 0 0 0 2px var(--stone-dark);
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.member .pick:hover {
+    background: var(--panel-hi);
+}
+.member.going .pick {
+    box-shadow: 0 0 0 2px var(--amber);
+}
+.member .tick {
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    background: var(--stone-dark);
+    color: var(--amber);
+    font-size: 13px;
+    line-height: 1;
+}
+.member .guard {
+    justify-content: center;
 }
 .cover.well {
     color: var(--leaf, #8fcf7a);

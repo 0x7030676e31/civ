@@ -3,6 +3,7 @@ import { createRng } from "../src/core/rng";
 import { DAY_SECONDS } from "../src/atmosphere/sky";
 import { cover, dangerOf, meet, roleOf, type Danger, type Member } from "../src/settlement/expedition";
 import type { Job } from "../src/game/jobs";
+import { foesFor, Skirmish } from "../src/settlement/skirmish";
 import { World } from "../src/settlement/world";
 
 const member = (id: number, job: Job, guard = false): Member => ({ id, job, guard });
@@ -167,5 +168,77 @@ describe("a party in the world", () => {
 
         expect(world.looted.has(place.id)).toBe(false);
         expect(world.partyAt(place.id).length).toBe(0);
+    });
+});
+
+describe("the fight, as it is shown", () => {
+    const centre = { x: 100, y: 100 };
+
+    test("what comes depends on the trouble and how bad it is", () => {
+        const of = (threat: "beasts" | "exposure" | "chaos", level: number) =>
+            foesFor({ threat, level, name: "x" }).map((foe) => foe.species);
+
+        expect(of("beasts", 1)).toEqual(["boar"]);
+        expect(of("beasts", 2).every((kind) => kind === "wolf")).toBe(true);
+        expect(of("beasts", 2).length).toBeGreaterThanOrEqual(2);
+        expect(of("beasts", 2.8)[0]).toBe("direwolf");
+        expect(of("beasts", 3.2)[0]).toBe("bear");
+        expect(of("chaos", 2).every((kind) => kind === "shade")).toBe(true);
+        expect(of("exposure", 3)).toEqual([]);
+    });
+
+    test("they come, the blows fall, and what is left goes", () => {
+        const skirmish = new Skirmish("seed", centre, { threat: "beasts", level: 2, name: "wolves" }, 0);
+        const party = [
+            { id: 1, x: 100, y: 100, fighter: true },
+            { id: 2, x: 108, y: 100, fighter: false },
+        ];
+        const start = skirmish.foes.map((foe) => Math.hypot(foe.x - centre.x, foe.y - centre.y));
+
+        for (let t = 0; t < 8; t += 0.1) {
+            skirmish.update(0.1, party);
+        }
+
+        skirmish.foes.forEach((foe, index) => {
+            expect(Math.hypot(foe.x - centre.x, foe.y - centre.y)).toBeLessThan(start[index]!);
+        });
+
+        skirmish.fight(party, 1);
+        skirmish.update(0.1, party);
+        expect(skirmish.stage).toBe("fighting");
+        expect(skirmish.stances.get(1)!.strike).toBe(true);
+        expect(skirmish.stances.get(2)!.strike).toBe(false);
+
+        skirmish.end(true);
+
+        for (let t = 0; t < 6 && !skirmish.done; t += 0.1) {
+            skirmish.update(0.1, party);
+        }
+
+        expect(skirmish.done).toBe(true);
+        expect(skirmish.foes.every((foe) => foe.opacity < 0.05)).toBe(true);
+    });
+
+    test("in the world a party at a place has a fight to show, which is cleared away afterwards", () => {
+        const world = new World("civ");
+        const place = world.sites.find((entry) => entry.kind === "camp")!;
+
+        world.elapsed = DAY_SECONDS * 6;
+        world.fog.reveal(place.tx, place.ty, 12);
+        world.expedition(
+            place.id,
+            world.travellers.slice(0, 2).map((villager) => villager.id),
+            null,
+        );
+
+        let shown = false;
+
+        for (let t = 0; t < DAY_SECONDS * 4; t += 0.2) {
+            world.update(0.2);
+            shown ||= world.skirmishes.has(place.id);
+        }
+
+        expect(shown).toBe(true);
+        expect(world.skirmishes.size).toBe(0);
     });
 });

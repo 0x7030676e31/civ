@@ -42,7 +42,9 @@ import { WorldGen } from "../world/worldgen";
 import { CROP_KINDS, CROPS, suitability, type CropKind, type CropKnowledge } from "../game/crops";
 import { buildReach, gapBetween } from "../game/reach";
 import { HEALING_DAYS } from "../balance/hardship";
-import { WARNING } from "../balance/expedition";
+import { APTITUDE, WARNING } from "../balance/expedition";
+import { SKIRMISH } from "../balance/skirmish";
+import { Skirmish, type Stance, type Stand } from "./skirmish";
 import { dangerOf, meet, type Danger, type Member } from "./expedition";
 
 /** The most that can be sent to one place. */
@@ -64,7 +66,7 @@ import { NAMES, Villager } from "./people";
 import { searchOutward } from "./search";
 import { boostOf, Settlement, type Building, type Facing4, type Site } from "./settlement";
 import { TerrainMap } from "./terrainMap";
-import { tileKey, type Tile, type TileArea } from "./tiles";
+import { tileCenter, tileKey, type Tile, type TileArea } from "./tiles";
 import { note, seenIn } from "../game/codex";
 import { eat, growCrops, hazards, spoil, upkeepOf, wear } from "./daily";
 import { addHome, findSite, foundVillage, siteClearing } from "./village";
@@ -155,7 +157,13 @@ export class World {
     sites: Place[] = [];
     readonly looted = new Set<string>();
     /** Parties that have come to a place and are waiting on what is there. Not saved: they meet it again. */
-    readonly meetings = new Map<string, { left: number; at: number; danger: Danger }>();
+    readonly meetings = new Map<
+        string,
+        { left: number; at: number; danger: Danger; fighting: number | null }
+    >();
+
+    /** What is shown of a meeting: the foes, coming, fighting and going. Not saved either. */
+    readonly skirmishes = new Map<string, Skirmish>();
     /** Emptied places ordered cleared away, with how far builders have got, and those gone. */
     readonly clearingSites = new Map<string, number>();
     readonly razedSites = new Set<string>();
@@ -1200,6 +1208,33 @@ export class World {
         return dangerOf(this.seed, site, this.site, this.era);
     }
 
+    /** Where each of a party stands, and whether they strike back at what has come. */
+    private standsOf(id: string, danger: Danger): Stand[] {
+        return this.partyAt(id).map((villager) => ({
+            id: villager.id,
+            x: villager.walker.x,
+            y: villager.walker.y,
+            fighter: !!villager.errand?.guard || APTITUDE[villager.job][danger.threat] >= 0.8,
+        }));
+    }
+
+    private guardianOf(id: string): number | null {
+        return this.partyAt(id).find((villager) => villager.errand?.guard)?.id ?? null;
+    }
+
+    /** How somebody is to be drawn while a fight goes on around them. */
+    stanceOf(villager: number): Stance | null {
+        for (const skirmish of this.skirmishes.values()) {
+            const stance = skirmish.stances.get(villager);
+
+            if (stance) {
+                return stance;
+            }
+        }
+
+        return null;
+    }
+
     /** The members of a party, as the rules see them. */
     private membersOf(id: string): Member[] {
         return this.partyAt(id).map((villager) => ({
@@ -1267,6 +1302,7 @@ export class World {
         }
 
         this.meetings.delete(id);
+        this.skirmishes.get(id)?.end(false);
         this.log(
             `${party.map((villager) => villager.name).join(" and ")} turned back from the ${SITES[this.sites.find((entry) => entry.id === id)!.kind].name.toLowerCase()}.`,
         );
@@ -1298,8 +1334,21 @@ export class World {
         let meeting = this.meetings.get(id);
 
         if (!meeting) {
-            meeting = { left: WARNING, at: -1, danger: this.dangerAt(place) };
+            meeting = { left: WARNING, at: -1, danger: this.dangerAt(place), fighting: null };
             this.meetings.set(id, meeting);
+
+            const away = Math.atan2(place.ty - this.site.ty, place.tx - this.site.tx);
+            const skirmish = new Skirmish(
+                `${this.seed}:${id}`,
+                tileCenter(place.tx, place.ty),
+                meeting.danger,
+                away,
+            );
+
+            if (skirmish.foes.length) {
+                this.skirmishes.set(id, skirmish);
+            }
+
             this.log(
                 `${meeting.danger.name[0]!.toUpperCase()}${meeting.danger.name.slice(1)} is near the ${SITES[place.kind].name.toLowerCase()}.`,
                 "bad",
@@ -1309,11 +1358,25 @@ export class World {
         // Several are waiting, but the time passes once.
         if (meeting.at !== this.elapsed) {
             meeting.at = this.elapsed;
-            meeting.left -= delta;
+
+            if (meeting.fighting === null) {
+                meeting.left -= delta;
+            } else {
+                meeting.fighting -= delta;
+            }
         }
 
-        if (meeting.left > 0) {
-            return `Waiting on ${meeting.danger.name}`;
+        if (meeting.fighting === null) {
+            if (meeting.left > 0) {
+                return `Waiting on ${meeting.danger.name}`;
+            }
+
+            meeting.fighting = SKIRMISH.fight;
+            this.skirmishes.get(id)?.fight(this.standsOf(id, meeting.danger), this.guardianOf(id));
+        }
+
+        if (meeting.fighting > 0) {
+            return `Fighting ${meeting.danger.name}`;
         }
 
         this.resolve(id, place, meeting.danger);
@@ -1328,6 +1391,7 @@ export class World {
         const where = SITES[place.kind].name.toLowerCase();
 
         this.meetings.delete(id);
+        this.skirmishes.get(id)?.end(!outcome.routed);
 
         for (const member of party) {
             member.errand!.faced = true;
@@ -1818,6 +1882,19 @@ export class World {
 
     // ───────────── the passing of time ─────────────
 
+    private updateSkirmishes(delta: number) {
+        for (const [id, skirmish] of this.skirmishes) {
+            const place = this.sites.find((entry) => entry.id === id);
+            const danger = this.meetings.get(id)?.danger;
+
+            skirmish.update(delta, place ? this.standsOf(id, danger ?? this.dangerAt(place)) : []);
+
+            if (skirmish.done || !place) {
+                this.skirmishes.delete(id);
+            }
+        }
+    }
+
     update(delta: number) {
         // The gallery stands still: only its light can be changed.
         if (this.gen.flat) {
@@ -1846,6 +1923,7 @@ export class World {
             villager.update(this, delta);
         }
 
+        this.updateSkirmishes(delta);
         this.updateWildlife(delta);
         this.updateFish(delta);
         this.chaos.update(this, delta);

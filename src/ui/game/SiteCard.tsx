@@ -117,33 +117,32 @@ export function SiteCard({ world }: { world: World }) {
                                 front and takes the first blow. Without one the party moves faster but is more
                                 exposed.
                             </span>
+                            <div className="row spread">
+                                <b>Party</b>
+                                <span className="dim">
+                                    {picked.length} of {MAX}
+                                </span>
+                            </div>
                             <div className="roster">
                                 {travellers.length ? (
                                     travellers.map((person) => {
                                         const going = picked.includes(person.id);
+                                        const leads = guard === person.id;
 
                                         return (
-                                            <div
-                                                key={person.id}
-                                                className={`row spread person ${going ? "going" : ""}`}
-                                            >
-                                                <button
-                                                    className={`btn sm ${going ? "active" : "ghost"}`}
-                                                    onClick={() => toggle(person.id)}
-                                                >
-                                                    {person.name}
+                                            <div key={person.id} className={`member ${going ? "going" : ""}`}>
+                                                <button className="pick" onClick={() => toggle(person.id)}>
+                                                    <span className="tick">{going ? "✓" : ""}</span>
+                                                    <span className="who">{person.name}</span>
                                                     <span className="dim">{person.role}</span>
                                                 </button>
-                                                {going ? (
-                                                    <button
-                                                        className={`btn sm ${guard === person.id ? "primary" : "ghost"}`}
-                                                        onClick={() =>
-                                                            setGuard(guard === person.id ? null : person.id)
-                                                        }
-                                                    >
-                                                        {guard === person.id ? "Guardian" : "Make guardian"}
-                                                    </button>
-                                                ) : null}
+                                                <button
+                                                    className={`btn sm guard ${leads ? "primary" : ""}`}
+                                                    style={{ visibility: going ? "visible" : "hidden" }}
+                                                    onClick={() => setGuard(leads ? null : person.id)}
+                                                >
+                                                    {leads ? "Guardian" : "Guard"}
+                                                </button>
                                             </div>
                                         );
                                     })

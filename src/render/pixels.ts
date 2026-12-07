@@ -1,4 +1,5 @@
 import { hexToRgb, PALETTE, SHADOW_KEY, SHADOW_RGBA, type PaletteKey } from "../content/palette";
+import { DRAWN_COLOURS } from "../content/placesDrawn";
 
 /**
  * A KeyGrid is an image whose pixels are palette keys (stored as char codes,
@@ -36,7 +37,7 @@ export function parseGrid(rows: readonly string[], name = "sprite"): KeyGrid {
                 continue;
             }
 
-            if (!(char in PALETTE)) {
+            if (!(char in PALETTE) && !(char in DRAWN_COLOURS) && char !== SHADOW_KEY) {
                 throw new Error(`${name}: unknown palette key "${char}" at ${x},${y}`);
             }
 
@@ -55,6 +56,11 @@ export function buildLookup(remap?: Remap): Uint8Array {
         const target = remap?.[key] ?? key;
 
         lookup.set([...hexToRgb(PALETTE[target]), 255], key.charCodeAt(0) * 4);
+    }
+
+    // The redrawn pictures bring colours of their own, which nothing else is painted with.
+    for (const [key, hex] of Object.entries(DRAWN_COLOURS)) {
+        lookup.set([...hexToRgb(hex), 255], key.charCodeAt(0) * 4);
     }
 
     lookup.set(SHADOW_RGBA, SHADOW_KEY.charCodeAt(0) * 4);

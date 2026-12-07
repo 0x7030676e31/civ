@@ -15,11 +15,18 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from pixelate import ROOT, foreground, oklab, palette, pixelate
+from pixelate import ROOT, cut_out, oklab, palette, pixelate
 
 ART = Path(os.environ["CIV_ARTGEN"])
 # Palette keys that are free for the colours of old places.
 SPARE = "aAdCDIJLQSTxXZ90!#$%&*+=?@^~|:;<"
+
+
+def open_pair(picture):
+    """A chosen picture, and its twin on magenta where there is one."""
+    key = ART / "work/keyed" / picture.name
+
+    return Image.open(picture), Image.open(key) if key.exists() else None
 
 
 def gather(pictures, known, count=len(SPARE), seed=1):
@@ -28,8 +35,8 @@ def gather(pictures, known, count=len(SPARE), seed=1):
     samples = []
 
     for picture in pictures:
-        pixels, mask = foreground(Image.open(picture).convert("RGB").resize((192, 192), Image.LANCZOS))
-        samples.append(pixels[mask])
+        pixels, mask = cut_out(*open_pair(picture))
+        samples.append(pixels[::4, ::4][mask[::4, ::4]])
 
     samples = np.concatenate(samples)
     samples = samples[rng.choice(len(samples), min(len(samples), 20000), replace=False)]
@@ -86,7 +93,11 @@ def main():
     known = {key: colour for key, colour in palette().items() if key not in SPARE}
     extra = {} if options.plain else gather(list(choices.values()), known)
     colours = {**known, **{k: tuple(int(v[i : i + 2], 16) for i in (0, 2, 4)) for k, v in extra.items()}}
-    sprites = {name: pixelate(Image.open(path), colours) for name, path in choices.items()}
+    sprites = {}
+
+    for name, path in choices.items():
+        image, key = open_pair(path)
+        sprites[name] = pixelate(image, colours, key=key)
     offered = {name.split(":")[0]: rows for name, rows in sprites.items() if name.endswith(":temperate")}
 
     (ART / "work/offered.json").write_text(json.dumps({"extra": extra, "sprites": offered}))

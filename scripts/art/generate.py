@@ -95,10 +95,39 @@ def main():
     parser.add_argument("--seeds", default="1")
     parser.add_argument("--out", default="raw")
     parser.add_argument("--looks", help="a JSON file of chosen temperate pictures, to be redone for other country")
+    parser.add_argument("--key", help="a folder of pictures, to have their background made magenta for cutting out")
+    parser.add_argument("--bare", help="a JSON file of chosen pictures, to have the ground under them taken away")
     options = parser.parse_args()
     folder = ART / "work" / options.out
 
     folder.mkdir(parents=True, exist_ok=True)
+
+    if options.key:
+        for picture in sorted((ART / options.key).glob("*.png")):
+            if not options.kinds or picture.stem in options.kinds:
+                prompt = (
+                    "Change only the background of image 1 to a solid, perfectly flat, pure magenta colour, "
+                    "with no shadow, glow or halo on it. Change nothing about the object."
+                )
+
+                run([picture], prompt, int(options.seeds.split(",")[0]), folder / picture.name)
+
+        return
+
+    if options.bare:
+        for name, picture in json.loads(Path(options.bare).read_text()).items():
+            out = folder / f"{name.replace(':', '-')}.png"
+
+            if not options.kinds or out.stem in options.kinds:
+                prompt = (
+                    "Remove the ground patch, the loose pebbles, flecks and any shadow under the object in image 1, "
+                    "so that only the object and the bushes against it remain on the plain flat light grey "
+                    "background. Change nothing else."
+                )
+
+                run([ART / picture], prompt, int(options.seeds.split(",")[0]), out)
+
+        return
 
     if options.looks:
         chosen = json.loads(Path(options.looks).read_text())

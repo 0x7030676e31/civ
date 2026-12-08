@@ -123,6 +123,10 @@ pub(crate) fn fish(context: &mut Context<'_>) -> Result<Task, &'static str> {
         });
     };
 
+    if context.sea.shark_near(water) {
+        return Err("Waiting out a shark");
+    }
+
     Ok(Task {
         look: Some(middle_of(water)),
         ..task(Work::Cast, land, CASTING, "Fishing")

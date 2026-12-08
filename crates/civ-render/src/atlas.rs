@@ -3,7 +3,7 @@
 use crate::picture::Image;
 
 /// Width of the atlas. Its height is whatever the pictures need.
-pub(crate) const ATLAS_WIDTH: u32 = 1024;
+pub(crate) const ATLAS_WIDTH: u32 = 2048;
 
 /// Lays pictures out in shelves, the tallest first. Returns the atlas and where each picture went, in the
 /// order they were given.

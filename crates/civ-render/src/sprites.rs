@@ -76,6 +76,8 @@ pub enum Sprite {
     /// The same for one chaos has marked, and for one of the great beasts.
     Marked(Species, Gait, bool),
     Great(Breed, Gait, bool),
+    /// Life in the water and a bird, turned to the left or the right.
+    Wild(Creature, bool),
     /// Something a great beast left, in one of its looks.
     Growth(GrowthKind, u8),
     /// What somebody is carrying.
@@ -168,67 +170,94 @@ impl Gait {
     ];
 }
 
-/// How the frames of a sheet of an animal follow one another, in one row facing right: walking, grazing, six
-/// of sleep, the body and the bones, and for those painted in the round, walking down the screen and up it.
-#[derive(Clone, Copy)]
-struct Strip {
-    walk: u32,
-    graze: u32,
-    turns: bool,
+/// What swims and flies, and what each is doing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Creature {
+    FishLeap,
+    SharkSwim,
+    SharkFin,
+    WhaleSwim,
+    WhaleBlow,
+    Bird,
 }
 
-/// The web game's sheets of beasts on four legs, and of its chicken, as `animals.ts` lays them out.
-const FOUR_LEGS: Strip = Strip {
-    walk: 8,
-    graze: 8,
-    turns: false,
-};
-const FOWL: Strip = Strip {
-    walk: 4,
-    graze: 6,
-    turns: false,
-};
-/// The sheets of `animals3d/paint.py`.
-const ROUND: Strip = Strip {
-    walk: 12,
-    graze: 8,
-    turns: true,
-};
+impl Creature {
+    pub const ALL: [Self; 6] = [
+        Self::FishLeap,
+        Self::SharkSwim,
+        Self::SharkFin,
+        Self::WhaleSwim,
+        Self::WhaleBlow,
+        Self::Bird,
+    ];
 
-fn strip_art(png: &'static [u8], cell: (u32, u32), strip: Strip, gait: Gait, left: bool) -> Art {
-    let Strip { walk, graze, turns } = strip;
-    let after = walk + graze + 8;
-    let (first, frames) = match gait {
-        Gait::Graze => (walk, graze),
-        Gait::Sleep => (walk + graze, 6),
-        Gait::Body => (walk + graze + 6, 1),
-        Gait::Bones => (walk + graze + 7, 1),
-        Gait::Coming if turns => (after, walk),
-        Gait::Going if turns => (after + walk, walk),
-        Gait::Walk | Gait::Coming | Gait::Going => (0, walk),
+    /// How many frames it has.
+    pub const fn frames(self) -> u32 {
+        match self {
+            Self::FishLeap | Self::Bird => 12,
+            Self::SharkSwim | Self::SharkFin | Self::WhaleSwim => 16,
+            Self::WhaleBlow => 20,
+        }
+    }
+}
+
+/// A picture from a sheet of `animals3d/paint.py`, anchored on the waterline, or on a bird's body.
+fn wild(creature: Creature, left: bool) -> Art {
+    let (png, cell, ground, first): (&'static [u8], (u32, u32), u32, u32) = match creature {
+        Creature::FishLeap => (file!("animals/fish.png"), (20, 18), 10, 0),
+        Creature::SharkSwim => (file!("animals/shark.png"), (52, 30), 18, 0),
+        Creature::SharkFin => (file!("animals/shark.png"), (52, 30), 18, 16),
+        Creature::WhaleSwim => (file!("animals/whale.png"), (92, 52), 34, 0),
+        Creature::WhaleBlow => (file!("animals/whale.png"), (92, 52), 34, 16),
+        Creature::Bird => (file!("animals/bird.png"), (20, 20), 11, 0),
     };
-    // The web game's stand on the foot of their cells; the round ones leave room there for a shadow.
-    let foot = if turns { cell.1 - 2 } else { cell.1 };
+
+    Art {
+        frames: creature.frames(),
+        cell: Some((cell, 0, first)),
+        mirrored: left,
+        ..still(png, (i64::from(cell.0 / 2), i64::from(ground)))
+    }
+}
+
+/// A picture from a sheet of an animal, as `animals3d/paint.py` lays it out: one row facing right of walking,
+/// grazing, sleeping, the body, the bones, and walking down the screen and up it.
+fn strip_art(png: &'static [u8], cell: (u32, u32), gait: Gait, left: bool) -> Art {
+    const WALK: u32 = 24;
+    const GRAZE: u32 = 16;
+    const SLEEP: u32 = 12;
+    const DEAD: u32 = WALK + GRAZE + SLEEP;
+
+    let (first, frames) = match gait {
+        Gait::Walk => (0, WALK),
+        Gait::Graze => (WALK, GRAZE),
+        Gait::Sleep => (WALK + GRAZE, SLEEP),
+        Gait::Body => (DEAD, 1),
+        Gait::Bones => (DEAD + 1, 1),
+        Gait::Coming => (DEAD + 2, WALK),
+        Gait::Going => (DEAD + 2 + WALK, WALK),
+    };
 
     Art {
         frames,
         cell: Some((cell, 0, first)),
         mirrored: left,
-        ..still(png, (i64::from(cell.0 / 2), i64::from(foot)))
+        // Room is left under the hooves for a shadow.
+        ..still(png, (i64::from(cell.0 / 2), i64::from(cell.1 - 2)))
     }
 }
 
 fn great(breed: Breed, gait: Gait, left: bool) -> Art {
     let (png, cell): (&'static [u8], (u32, u32)) = match breed {
-        Breed::Mossback => (file!("animals/mossback.png"), (84, 84)),
-        Breed::PineRidge => (file!("animals/pineridge.png"), (84, 84)),
-        Breed::OldOak => (file!("animals/oldoak.png"), (84, 84)),
-        Breed::BurningStag => (file!("animals/burntip.png"), (78, 62)),
-        Breed::WispStag => (file!("animals/wisp.png"), (78, 62)),
-        Breed::LanternStag => (file!("animals/lanternfruit.png"), (78, 62)),
+        Breed::Mossback => (file!("animals/mossback.png"), (92, 76)),
+        Breed::PineRidge => (file!("animals/pineridge.png"), (92, 84)),
+        Breed::OldOak => (file!("animals/oldoak.png"), (92, 92)),
+        Breed::BurningStag => (file!("animals/burntip.png"), (68, 70)),
+        Breed::WispStag => (file!("animals/wisp.png"), (68, 70)),
+        Breed::LanternStag => (file!("animals/lanternfruit.png"), (68, 70)),
     };
 
-    strip_art(png, cell, FOUR_LEGS, gait, left)
+    strip_art(png, cell, gait, left)
 }
 
 fn animal(species: Species, marked: bool, gait: Gait, left: bool) -> Art {
@@ -244,21 +273,21 @@ fn animal(species: Species, marked: bool, gait: Gait, left: bool) -> Art {
         };
     }
 
-    let (png, cell, strip): (&'static [u8], (u32, u32), Strip) = match species {
-        S::Deer => (coats!("deer.png"), (60, 56), ROUND),
-        S::Sheep => (coats!("sheep.png"), (48, 38), ROUND),
-        S::Boar => (coats!("boar.png"), (52, 36), ROUND),
-        S::Wolf => (coats!("wolf.png"), (56, 42), ROUND),
-        S::Reindeer => (coats!("reindeer.png"), (62, 58), ROUND),
-        S::Hare => (coats!("hare.png"), (34, 25), FOUR_LEGS),
-        S::Mammoth => (coats!("mammoth.png"), (68, 54), FOUR_LEGS),
-        S::SnowFox => (coats!("snowfox.png"), (44, 28), FOUR_LEGS),
-        S::PolarBear => (coats!("polarbear.png"), (60, 44), FOUR_LEGS),
+    let (png, cell): (&'static [u8], (u32, u32)) = match species {
+        S::Deer => (coats!("deer.png"), (60, 56)),
+        S::Sheep => (coats!("sheep.png"), (48, 38)),
+        S::Boar => (coats!("boar.png"), (52, 36)),
+        S::Wolf => (coats!("wolf.png"), (56, 42)),
+        S::Hare => (coats!("hare.png"), (40, 34)),
+        S::Mammoth => (coats!("mammoth.png"), (92, 66)),
+        S::Reindeer => (coats!("reindeer.png"), (62, 58)),
+        S::SnowFox => (coats!("snowfox.png"), (48, 34)),
+        S::PolarBear => (coats!("polarbear.png"), (66, 48)),
         // Chaos leaves chickens be.
-        S::Chicken => (file!("animals/chicken.png"), (22, 19), FOWL),
+        S::Chicken => (file!("animals/chicken.png"), (26, 24)),
     };
 
-    strip_art(png, cell, strip, gait, left)
+    strip_art(png, cell, gait, left)
 }
 
 /// How many frames of walking a second keep an animal's feet still on the ground at its own pace.
@@ -267,14 +296,17 @@ pub fn walk_rate(species: Species) -> f64 {
     let stride = match species {
         Species::Deer => 18.0,
         Species::Reindeer | Species::Wolf => 17.0,
+        Species::Mammoth => 16.0,
+        Species::PolarBear => 15.0,
+        Species::SnowFox => 12.0,
         Species::Boar => 11.0,
         Species::Sheep => 9.0,
-        Species::Hare | Species::Mammoth | Species::SnowFox | Species::PolarBear | Species::Chicken => {
-            return 10.0;
-        }
+        Species::Chicken => 6.0,
+        // A hare's bound keeps time with the rules, which move it in leaps.
+        Species::Hare => return 36.0,
     };
 
-    species.def().speed * 12.0 / stride
+    species.def().speed * 24.0 / stride
 }
 
 fn building(kind: BuildingKind, facing: Facing) -> Art {
@@ -343,6 +375,7 @@ fn art(sprite: Sprite) -> Art {
         Sprite::Animal(species, gait, left) => animal(species, false, gait, left),
         Sprite::Marked(species, gait, left) => animal(species, true, gait, left),
         Sprite::Great(breed, gait, left) => great(breed, gait, left),
+        Sprite::Wild(creature, left) => wild(creature, left),
         Sprite::Growth(kind, look) => Art {
             cell: Some(((22, 31), kind as u32, u32::from(look))),
             ..still(file!("animals/growths.png"), (11, 31))
@@ -460,6 +493,11 @@ fn every_sprite() -> impl Iterator<Item = Sprite> {
         .chain(animals)
         .chain(great)
         .chain(growths)
+        .chain(
+            Creature::ALL
+                .into_iter()
+                .flat_map(|creature| [false, true].map(|left| Sprite::Wild(creature, left))),
+        )
         .chain(people)
         .chain(carried)
         .chain(plants)
@@ -529,6 +567,11 @@ pub struct Sprites {
     sheets: BTreeMap<Sprite, Sheet>,
 }
 
+/// A frame of a file: the file, the row and the column.
+type Cell = (*const u8, u32, u32);
+/// Where in its cell what shows of a frame begins, and which picture of the atlas it is.
+type Packed = ((u32, u32), usize);
+
 /// The whole frames of a sprite, as its file holds them.
 fn frames_of(art: &Art, file: &Image) -> Vec<Image> {
     let (width, height, row, column) = match art.cell {
@@ -545,6 +588,8 @@ impl Default for Sprites {
     fn default() -> Self {
         // Several sprites share a file, which is unpacked once.
         let mut files: BTreeMap<*const u8, Image> = BTreeMap::new();
+        // A frame turned both ways is packed once and drawn mirrored.
+        let mut packed: BTreeMap<Cell, Packed> = BTreeMap::new();
         let mut images = Vec::new();
         let mut waiting = Vec::new();
 
@@ -553,16 +598,26 @@ impl Default for Sprites {
             let file = files.entry(art.png.as_ptr()).or_insert_with(|| decode(art.png));
             let mut frames = Vec::new();
 
-            for whole in frames_of(&art, file) {
-                let ((left, top), cut) = whole.trimmed();
+            let (row, column) = art.cell.map_or((0, 0), |(_, row, column)| (row, column));
+
+            for (step, whole) in frames_of(&art, file).into_iter().enumerate() {
+                let key = (art.png.as_ptr(), row, column + step as u32);
+                let (left, index) = packed.entry(key).or_insert_with(|| {
+                    let (corner, cut) = whole.trimmed();
+
+                    images.push(cut);
+
+                    (corner, images.len() - 1)
+                });
+                let ((left, top), index) = (*left, *index);
+                let cut = &images[index];
                 let across = if art.mirrored {
                     art.anchor.0 - i64::from(whole.width) + i64::from(whole.width - left - cut.width)
                 } else {
                     i64::from(left) - art.anchor.0
                 };
 
-                frames.push(((across, i64::from(top) - art.anchor.1), images.len()));
-                images.push(cut);
+                frames.push(((across, i64::from(top) - art.anchor.1), index));
             }
 
             waiting.push((sprite, art, frames));

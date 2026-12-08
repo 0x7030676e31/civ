@@ -23,6 +23,7 @@ use crate::{
     path::{find_path, walk_cost},
     people::{Text, Villager, resumed},
     rifts::Rift,
+    sea::Sea,
     sky::Sky,
     terrain::Terrain,
     tiles::Tile,
@@ -228,6 +229,7 @@ pub(crate) struct Context<'a> {
     pub(crate) animals: &'a mut Vec<Animal>,
     pub(crate) growths: &'a mut Vec<Growth>,
     pub(crate) happened: &'a mut Vec<Happened>,
+    pub(crate) sea: &'a Sea,
     /// The chaos level, and how much of it work has drawn off this step.
     pub(crate) chaos: f64,
     pub(crate) eased: &'a mut f64,

@@ -28,7 +28,12 @@ SPOT = (0xEE, 0xD5, 0xAA, 255)
 # What chaos does to an animal: a lit eye and dark veins.
 LIT = (0xFF, 0x7A, 0xC8, 255)
 VEIN = (0x6B, 0x2F, 0x6E, 255)
-HALF = {"deer": 15, "reindeer": 15, "wolf": 14, "boar": 14, "sheep": 11}
+HALF = {
+    "deer": 15, "reindeer": 15, "wolf": 14, "boar": 14, "sheep": 11, "hare": 8, "snowfox": 11, "polarbear": 18,
+    "mammoth": 22, "chicken": 6, "mossback": 22, "pineridge": 22, "oldoak": 22, "burntip": 15, "wisp": 15,
+    "lanternfruit": 15, "fish": 0, "shark": 0, "whale": 0, "bird": 0,
+}
+WISP = ((0xBE, 0xF0, 0xFF, 255), (0x6E, 0xB4, 0xE6, 255))
 
 
 def solid(image, x, y):
@@ -57,7 +62,7 @@ def face(image, marks, species, marked):
         return
 
     # From behind nothing of the face shows; coming, both eyes do.
-    eyes = {0: marks["eyes"][:1], 90: marks["eyes"], -90: []}[azimuth]
+    eyes = {0: marks.get("eyes", [])[:1], 90: marks.get("eyes", []), -90: []}[azimuth]
 
     for x, y in eyes:
         x, y = int(x), int(y)
@@ -69,14 +74,14 @@ def face(image, marks, species, marked):
             dab(image, x, y, LIT if marked else EYE)
             dab(image, x, y + 1, EYE)
 
-            if not marked:
+            if not marked and not SPECIES[species].get("water"):
                 dab(image, x, y - 1, GLINT if species != "sheep" else (0xCF, 0xC2, 0xBA, 255))
 
-    if azimuth != -90:
+    if azimuth != -90 and "nose" in marks:
         x, y = (int(v) for v in marks["nose"])
 
         # The nose tip sticks out past the shape: step back onto it.
-        while x > 0 and not solid(image, x, y) and azimuth == 0:
+        while x > 0 and not solid(image, x, min(y, image.height - 1)) and azimuth == 0:
             x -= 1
 
         dab(image, x, y, NOSE)
@@ -85,7 +90,7 @@ def face(image, marks, species, marked):
         if azimuth == 90:
             dab(image, x - 1, y, NOSE)
 
-    if azimuth == 0 and not shut and species != "boar":
+    if azimuth == 0 and not shut and species not in ("boar", "chicken", "mammoth") and "ear" in marks:
         dab(image, *(int(v) for v in marks["ear"]), INNER)
 
 
@@ -107,6 +112,34 @@ def veins(image, seed):
             dab(image, x + step, y + ((h >> (17 + step)) & 1), VEIN)
 
 
+def wisps(image, marks):
+    """Cold loose lights, drawn over the outline: they are no part of the beast."""
+    for x, y in marks.get("wisps", []):
+        x, y = int(x), int(y)
+
+        for dx, dy, tone in ((0, 0, 0), (1, 0, 1), (-1, 0, 1), (0, 1, 1), (0, -1, 1)):
+            if 0 < x + dx < image.width - 1 and 0 < y + dy < image.height - 1:
+                image.putpixel((x + dx, y + dy), WISP[tone])
+
+
+def sunk(image, marks, ground):
+    """What is under the surface is not seen: everything below the waterline goes, before the outline is drawn."""
+    if marks["pose"] in ("blow", "fin"):
+        for y in range(ground + 1, image.height):
+            for x in range(image.width):
+                image.putpixel((x, y), (0, 0, 0, 0))
+
+
+def foam(image, marks):
+    """White water along the line, drawn over the outline."""
+    for i, (x, y) in enumerate(marks.get("foam", [])):
+        x, y = int(x), int(y)
+
+        for dx in (0, 1):
+            if 0 < x + dx < image.width - 1 and 0 <= y < image.height:
+                image.putpixel((x + dx, y), (0xE8, 0xF6, 0xF8, 230 if i % 2 else 170))
+
+
 def outlined(image):
     out = image.copy()
 
@@ -125,12 +158,19 @@ def frame(folder, species, index, marks, marked):
     if marked and marks["pose"] != "bones":
         veins(image, sum(species.encode()))
 
-    face(image, marks, species, marked)
+    sunk(image, marks, SPECIES[species]["ground"])
+    face(image, marks, species, marked or SPECIES[species].get("great", False))
     image = outlined(image)
+    wisps(image, marks)
+    foam(image, marks)
     ground = SPECIES[species]["ground"]
     half = HALF[species] if marks["azimuth"] == 0 else HALF[species] * 0.6
     under = Image.new("RGBA", image.size)
-    ImageDraw.Draw(under).ellipse((image.width / 2 - half, ground - 1.5, image.width / 2 + half, ground + 2.5), fill=SHADOW)
+
+    if half:
+        box = (image.width / 2 - half, ground - 1.5, image.width / 2 + half, ground + 2.5)
+        ImageDraw.Draw(under).ellipse(box, fill=SHADOW)
+
     under.alpha_composite(image)
 
     return under
@@ -154,7 +194,13 @@ def main():
         poses = json.loads((folder / f"{species}.json").read_text())
         width, height = SPECIES[species]["size"]
 
-        for marked, file in ((False, f"{species}.png"), (True, f"marked_{species}.png")):
+        files = [(False, f"{species}.png")]
+
+        # Chaos leaves chickens be, and the great beasts are what it has already made of an animal.
+        if species != "chicken" and not SPECIES[species].get("great") and not SPECIES[species].get("water"):
+            files.append((True, f"marked_{species}.png"))
+
+        for marked, file in files:
             sheet = Image.new("RGBA", (width * len(poses), height))
 
             for index, marks in enumerate(poses):

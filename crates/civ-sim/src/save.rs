@@ -66,6 +66,10 @@ impl Sim {
             state.warm_districts();
         }
 
+        if state.sea.life.is_empty() {
+            state.settle_sea();
+        }
+
         // Nor were there animals once.
         if state.wild.animals.is_empty() {
             state.settle_animals();

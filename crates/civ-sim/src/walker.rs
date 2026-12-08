@@ -70,6 +70,9 @@ pub struct Walker {
     heading: (f64, f64),
     /// The share of its pace that hunger or hurt allows.
     pub footing: f64,
+    /// How far it went in the last step, for drawing it between steps.
+    #[serde(skip)]
+    moved: (f64, f64),
 }
 
 /// The point to walk through on a tile: between the trunks if trees stand on it.
@@ -115,12 +118,26 @@ impl Walker {
             path: Vec::new(),
             heading: (0.0, 1.0),
             footing: 1.0,
+            moved: (0.0, 0.0),
         }
     }
 
     /// Whether it is turned more to the left than the right, for pictures that only face the two ways.
     pub fn leftward(&self) -> bool {
         self.heading.0 < 0.0
+    }
+
+    /// Where it is to be drawn when the screen has got so far, from 0 to 1, between the last step and this
+    /// one.
+    pub fn shown(&self, between: f64) -> (f64, f64) {
+        let behind = 1.0 - between;
+
+        (self.x - self.moved.0 * behind, self.y - self.moved.1 * behind)
+    }
+
+    /// Forgets how far it went, as a new step begins.
+    pub(crate) fn settle(&mut self) {
+        self.moved = (0.0, 0.0);
     }
 
     pub fn tile(&self) -> Tile {
@@ -242,8 +259,9 @@ impl Walker {
             return;
         }
 
-        self.x += dx / distance * step;
-        self.y += dy / distance * step;
+        self.moved = (dx / distance * step, dy / distance * step);
+        self.x += self.moved.0;
+        self.y += self.moved.1;
         self.face(dx / distance, dy / distance, seconds);
     }
 

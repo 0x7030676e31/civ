@@ -11,7 +11,7 @@ use civ_render::{
     paving::{Patch, Paving},
     scene,
     sprites::{Placed, Sprites},
-    village::{Village, village},
+    village::{Moment, Village, village},
 };
 use civ_sim::Sim;
 use civ_world::{TILE, vegetation::Clearing};
@@ -76,6 +76,8 @@ fn take(shot: &Shot<'_>) -> Result<(), String> {
         shot.hidden,
     ));
 
+    quads.extend(shot.village.air.iter().map(flat));
+
     let pixels = gpu.render(&view, &quads);
 
     picture::save(Path::new(shot.out), SIZE, &pixels)
@@ -118,7 +120,7 @@ pub(crate) fn camp(arguments: &[String]) -> Result<(), String> {
         zoom: parsed(arguments, 2, 3)?,
         season: season(arguments, 3)?,
         clearings: sim.clearings(),
-        village: village(&sim),
+        village: village(&sim, Moment::NOW),
         sim: Some(&sim),
         hidden: &|kind: PlantKind, x, y| sim.grid.is_plant_removed(kind, x, y),
     })?;

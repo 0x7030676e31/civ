@@ -11,7 +11,7 @@ Update this in the same commit as the work. Newest entries first in the log.
 | 2 Look | under way: land, plants, sprites and the interface are in; most art to do |
 | 3 Village | **done** but for the gaps listed below; runs on a real Windows PC |
 | 4 Chaos | **done** but for what waits on beasts, research and later ages |
-| 5 Wild | under way: parts 1 to 3 of 6 |
+| 5 Wild | under way: parts 1 to 4 of 6 |
 | 6 to 8 | not started |
 
 ## What exists
@@ -36,8 +36,8 @@ bun scripts/art/people.ts                                 # export the villagers
 bun scripts/art/plants.ts                                 # export vegetation, a sheet a season
 bun scripts/art/ui.ts                                     # export interface icons and building pictures
 bun scripts/art/rifts.ts                                  # export the art of chaos broken out
-bun scripts/art/animals.ts                                # export the animals not yet repainted
-python3 -I scripts/art/animals3d/paint.py                 # paint the animals in the round (Blender)
+bun scripts/art/animals.ts                                # export what the great beasts leave
+python3 -I scripts/art/animals3d/paint.py [name ...]      # paint the animals in the round (Blender)
 python3 scripts/art/fonts.py                              # unpack the interface fonts
 ```
 
@@ -48,7 +48,7 @@ python3 scripts/art/fonts.py                              # unpack the interface
 - [x] Part 1: animals: herds by country, the camp's chickens and sheep, wandering, sleeping, fleeing, dying of age
 - [x] Part 2: hunting and carcasses, with the owner's rules (below): body, bones, gone; meat as a food
 - [x] Part 3: marked and great beasts, their cards, wolf raids and maulings
-- [ ] Part 4: fish and sharks
+- [x] Part 4: fish, sharks and whales; birds and butterflies
 - [ ] Part 5: fog and old places
 - [ ] Part 6: expeditions and fights (a party gathers before it strikes, see Decided)
 
@@ -213,6 +213,8 @@ Windows' own DLLs.
 
 ## Log
 
+- **2026-12-09** Every animal and great beast painted in the round, with twice the frames; water life, birds and
+  butterflies. Movement is drawn between the rules' steps, at the screen's own rate.
 - **2026-12-08** Deer, reindeer, wolf, boar and sheep repainted in the round, with new walks, also towards and away.
 - **2026-12-08** Milestone 5 part 3: marked and great beasts, wolf raids and maulings.
 - **2026-12-08** Milestone 5 parts 1 and 2: animals, hunting, bodies and bones.

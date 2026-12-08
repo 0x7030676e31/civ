@@ -14,7 +14,7 @@ use civ_sim::Sim;
 use eframe::{egui, egui_wgpu, wgpu};
 /// Points of smooth scrolling that count as one notch of a wheel.
 const NOTCH: f32 = 50.0;
-/// How often the picture is drawn again while something in it moves.
+/// How often the picture is drawn again while time stands still and fires still flicker.
 const MOVING_FRAME: Duration = Duration::from_millis(33);
 
 /// What stands on the ground this frame.
@@ -26,12 +26,16 @@ pub(crate) struct Things<'a> {
     /// What lies flat on the ground, drawn in the order given.
     pub(crate) ground: &'a [Placed],
     pub(crate) standing: &'a [Placed],
+    /// What is on the wing, drawn over what stands.
+    pub(crate) air: &'a [Placed],
     /// What is to be outlined, over everything and unlit, each in its tint.
     pub(crate) outlines: &'a [Placed],
     /// Which plants are not to be drawn.
     pub(crate) hidden: scene::Hidden<'a>,
     /// Whether the main button draws with a tool, leaving the others to move the view.
     pub(crate) paints: bool,
+    /// Whether time is passing, when the picture is drawn afresh every time the screen is.
+    pub(crate) running: bool,
     /// The colour of the light on everything.
     pub(crate) light: [u8; 3],
 }
@@ -140,6 +144,13 @@ impl Controls {
             things.hidden,
         ));
 
+        over.extend(
+            things
+                .air
+                .iter()
+                .map(|&thing| things.sprites.quad(thing, seconds, 0.0)),
+        );
+
         let moves = !over.is_empty();
         let rims = things
             .outlines
@@ -172,7 +183,7 @@ impl Controls {
         ui.painter()
             .add(egui_wgpu::Callback::new_paint_callback(rect, callback));
 
-        if moving || coming {
+        if moving || coming || things.running {
             ui.ctx().request_repaint();
         } else if moves {
             ui.ctx().request_repaint_after(MOVING_FRAME);

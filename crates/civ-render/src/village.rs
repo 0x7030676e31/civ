@@ -1,12 +1,12 @@
 //! The village as things to draw: what lies on the ground, and what stands on it.
 
-use civ_content::{building::BuildingKind, facing::Facing, job::Job};
+use civ_content::{animal::Species, building::BuildingKind, facing::Facing, job::Job, season::Season};
 use civ_core::{
     math::{lerp, smoothstep},
     rng::hash3,
 };
 use civ_sim::{
-    Area, Sim, Tile,
+    Area, STEP_SECONDS, Sim, Tile,
     beasts::GrowthKind,
     districts::{centre, reach, serving},
     flux::WARD_REACH,
@@ -14,11 +14,15 @@ use civ_sim::{
     heat::DISTRICT,
     people::Villager,
     rifts::Rift,
+    sea::{RING_SECONDS, Swimmer, Swimming},
     wildlife::{Animal, Life},
 };
-use civ_world::{TILE, land::mountain_lift};
+use civ_world::{TILE, generator::COLD, land::mountain_lift};
 
-use crate::sprites::{GROWTH_LOOKS, Gait, Placed, Pose, STAIN_RADII, Sprite, Sprites, walk_rate};
+use crate::{
+    PLAIN,
+    sprites::{Creature, GROWTH_LOOKS, Gait, Placed, Pose, STAIN_RADII, Sprite, Sprites, walk_rate},
+};
 
 /// How far above the foot of its plot a building's picture stands.
 const FOOT_RISE: i64 = 2;
@@ -36,6 +40,8 @@ const BUILT_UP: f64 = 150.0;
 pub struct Village {
     pub ground: Vec<Placed>,
     pub standing: Vec<Placed>,
+    /// What is on the wing, over everything.
+    pub air: Vec<Placed>,
 }
 
 /// Where a building on an area stands, in art pixels.
@@ -150,7 +156,7 @@ pub fn daylight(hour: f64, (rise, set): (f64, f64), cloud: f64) -> [u8; 3] {
 }
 
 /// Everything built.
-pub fn village(sim: &Sim) -> Village {
+pub fn village(sim: &Sim, moment: Moment) -> Village {
     let mut village = Village::default();
 
     add_orders(&mut village, sim);
@@ -161,14 +167,16 @@ pub fn village(sim: &Sim) -> Village {
     }
 
     for villager in sim.people.iter().filter(|villager| villager.indoors.is_none()) {
-        add_person(&mut village, sim, villager);
+        add_person(&mut village, sim, villager, moment);
     }
 
     for animal in &sim.wild.animals {
-        add_animal(&mut village, sim, animal);
+        add_animal(&mut village, sim, animal, moment);
     }
 
     add_growths(&mut village, sim);
+    add_sea(&mut village, sim);
+    add_flyers(&mut village, sim, moment);
 
     village
 }
@@ -208,7 +216,24 @@ fn lift_at(sim: &Sim, x: f64, y: f64) -> i64 {
     mountain_lift(sim.terrain.world.fields(x, y).elevation)
 }
 
-fn person_picture(sim: &Sim, villager: &Villager) -> Placed {
+/// The moment the screen shows: part of the way, from 0 to 1, between the last step of the rules and this
+/// one.
+#[derive(Debug, Clone, Copy)]
+pub struct Moment {
+    pub between: f64,
+}
+
+impl Moment {
+    /// The step as it stands.
+    pub const NOW: Self = Self { between: 1.0 };
+
+    /// The game's clock at this moment, for frames of animation.
+    fn clock(self, sim: &Sim) -> f64 {
+        sim.elapsed - (1.0 - self.between) * STEP_SECONDS
+    }
+}
+
+fn person_picture(sim: &Sim, villager: &Villager, moment: Moment) -> Placed {
     let walker = &villager.walker;
     let (pose, rate) = if walker.is_moving() {
         (Pose::Walk, 9.0)
@@ -217,18 +242,19 @@ fn person_picture(sim: &Sim, villager: &Villager) -> Placed {
     } else {
         (Pose::Stand, 3.0)
     };
-    let (x, y) = (walker.x.floor() as i64, walker.y.floor() as i64 + FEET);
+    let (at_x, at_y) = walker.shown(moment.between);
+    let (x, y) = (at_x.floor() as i64, at_y.floor() as i64 + FEET);
     let mut person = Placed::new(Sprite::Person(villager.job, pose, walker.facing), x, y);
 
     // Frames follow the game's clock, so that everyone stops when it does.
-    person.variant = (sim.elapsed * rate) as u32 + villager.id;
+    person.variant = (moment.clock(sim) * rate) as u32 + villager.id;
     person.lift = lift_at(sim, walker.x / TILE as f64, walker.y / TILE as f64);
 
     person
 }
 
-fn add_person(village: &mut Village, sim: &Sim, villager: &Villager) {
-    let person = person_picture(sim, villager);
+fn add_person(village: &mut Village, sim: &Sim, villager: &Villager, moment: Moment) {
+    let person = person_picture(sim, villager, moment);
 
     village.standing.push(person);
 
@@ -242,7 +268,7 @@ fn add_person(village: &mut Village, sim: &Sim, villager: &Villager) {
 }
 
 /// An animal, alive or dead. What lies dead lies flat on the ground.
-fn animal_picture(sim: &Sim, animal: &Animal) -> Option<Placed> {
+fn animal_picture(sim: &Sim, animal: &Animal, moment: Moment) -> Option<Placed> {
     let walker = &animal.walker;
     // Frames follow the game's clock: walking at the pace of the legs, grazing and sleeping slowly.
     let (gait, rate) = match animal.life {
@@ -250,19 +276,18 @@ fn animal_picture(sim: &Sim, animal: &Animal) -> Option<Placed> {
         Life::Body { .. } => (Gait::Body, 0.0),
         Life::Bones { .. } => (Gait::Bones, 0.0),
         Life::Alive if walker.is_moving() => {
-            let great = animal.mark.is_some_and(|mark| mark.breed.is_some());
             let gait = match walker.facing {
-                Facing::South if !great => Gait::Coming,
-                Facing::North if !great => Gait::Going,
-                _ => Gait::Walk,
+                Facing::South => Gait::Coming,
+                Facing::North => Gait::Going,
+                Facing::West | Facing::East => Gait::Walk,
             };
 
             (gait, walk_rate(animal.species))
         }
         // Marked ones are utterly still when not striding: no breathing, no grazing.
         Life::Alive if animal.mark.is_some() => (Gait::Graze, 0.0),
-        Life::Alive if animal.resting => (Gait::Sleep, 1.5),
-        Life::Alive => (Gait::Graze, 3.0),
+        Life::Alive if animal.resting => (Gait::Sleep, 3.0),
+        Life::Alive => (Gait::Graze, 6.0),
     };
     // Seen from before or behind there is no left or right.
     let left = walker.leftward() && !matches!(gait, Gait::Coming | Gait::Going);
@@ -274,23 +299,29 @@ fn animal_picture(sim: &Sim, animal: &Animal) -> Option<Placed> {
             }),
         None => Sprite::Animal(animal.species, gait, left),
     };
-    let (x, y) = (walker.x.floor() as i64, walker.y.floor() as i64 + HOOVES);
+    let (at_x, at_y) = walker.shown(moment.between);
+    let (x, y) = (at_x.floor() as i64, at_y.floor() as i64 + HOOVES);
     let mut placed = Placed::new(sprite, x, y);
 
     let still = animal.mark.is_some() && rate <= 0.0;
 
+    // A hare's leaps are counted from its own moment, as the rules count them.
+    let hopping = animal.species == Species::Hare && matches!(gait, Gait::Walk | Gait::Coming | Gait::Going);
+
     placed.variant = if still {
         0
+    } else if hopping {
+        ((moment.clock(sim) + animal.phase) * rate) as u32
     } else {
-        (sim.elapsed * rate + animal.phase) as u32
+        (moment.clock(sim) * rate + animal.phase * 3.0) as u32
     };
     placed.lift = lift_at(sim, walker.x / TILE as f64, walker.y / TILE as f64);
 
     Some(placed)
 }
 
-fn add_animal(village: &mut Village, sim: &Sim, animal: &Animal) {
-    let Some(placed) = animal_picture(sim, animal) else {
+fn add_animal(village: &mut Village, sim: &Sim, animal: &Animal, moment: Moment) {
+    let Some(placed) = animal_picture(sim, animal, moment) else {
         return;
     };
 
@@ -298,6 +329,120 @@ fn add_animal(village: &mut Village, sim: &Sim, animal: &Animal) {
         village.standing.push(placed);
     } else {
         village.ground.push(placed);
+    }
+}
+
+/// Rings spreading on the water where something broke it.
+fn ripples(sim: &Sim, swimmer: &Swimming) -> Vec<Placed> {
+    swimmer
+        .rings
+        .iter()
+        .flat_map(|&(x, y, age)| {
+            let part = age / RING_SECONDS;
+            let wide = if swimmer.kind == Swimmer::Whale { 1.8 } else { 1.0 };
+            let alpha = (150.0 * (1.0 - part)) as u8;
+
+            ring(
+                sim,
+                (x as i64, y as i64),
+                (3.0 + part * 9.0) * wide,
+                (0.5, false),
+                [220, 244, 250, alpha],
+            )
+        })
+        .collect()
+}
+
+/// Fish, whales and sharks: soft shapes under the water, and now and then a leap, a spout or a fin.
+fn add_sea(village: &mut Village, sim: &Sim) {
+    // What shows through the water.
+    const SUNK: [u8; 4] = [60, 90, 130, 105];
+
+    for swimmer in &sim.sea.life {
+        let (x, y) = (swimmer.x as i64, swimmer.y as i64);
+        let left = swimmer.leftward();
+        let temperature = sim
+            .terrain
+            .world
+            .fields(swimmer.x / TILE as f64, swimmer.y / TILE as f64)
+            .temperature;
+
+        village.ground.extend(ripples(sim, swimmer));
+
+        // Under ice nothing shows.
+        if sim.season() == Season::Winter && temperature < COLD {
+            continue;
+        }
+
+        let stroke = (swimmer.travelled * 0.9) as u32;
+        let frame_of = |part: f64, creature: Creature| (part * f64::from(creature.frames())) as u32;
+        let (creature, variant, tint) = match (swimmer.kind, swimmer.up) {
+            (Swimmer::Fish, Some(up)) => (Creature::FishLeap, frame_of(up, Creature::FishLeap), PLAIN),
+            (Swimmer::Fish, None) => (Creature::FishLeap, 6, SUNK),
+            (Swimmer::Whale, Some(up)) => (Creature::WhaleBlow, frame_of(up, Creature::WhaleBlow), PLAIN),
+            (Swimmer::Whale, None) => (Creature::WhaleSwim, stroke / 2, SUNK),
+            (Swimmer::Shark, _) if swimmer.finned => (Creature::SharkFin, stroke, PLAIN),
+            (Swimmer::Shark, _) => (Creature::SharkSwim, stroke, SUNK),
+        };
+        let mut placed = Placed::new(Sprite::Wild(creature, left), x, y);
+
+        placed.variant = variant.min(if swimmer.up.is_some() {
+            creature.frames() - 1
+        } else {
+            u32::MAX
+        });
+        placed.tint = tint;
+
+        if swimmer.kind == Swimmer::Fish
+            && let Some(up) = swimmer.up
+        {
+            placed.lift = (libm::sin(up * std::f64::consts::PI) * 15.0) as i64;
+        }
+
+        village.ground.push(placed);
+    }
+}
+
+/// Birds crossing the sky by day, and butterflies about the camp in the warm seasons. They are only a sight.
+fn add_flyers(village: &mut Village, sim: &Sim, moment: Moment) {
+    if sim.is_night() || sim.sky.is_storm() {
+        return;
+    }
+
+    let time = moment.clock(sim);
+    let (centre_x, centre_y) = (sim.site.x * TILE, sim.site.y * TILE);
+
+    for i in 0..5_u32 {
+        let along = (time * f64::from(14 + i * 2) + f64::from(i * 260)) % 1100.0 - 550.0;
+        let x = centre_x + along as i64 + i64::from(i % 2 * 24);
+        let y = centre_y - 150 + i64::from(i * 62) + (libm::sin(time + f64::from(i)) * 8.0) as i64;
+        let mut bird = Placed::new(Sprite::Wild(Creature::Bird, false), x, y);
+
+        bird.variant = (time * 16.0) as u32 + i * 5;
+        bird.lift = 46;
+        village.air.push(bird);
+    }
+
+    if sim.season() == Season::Winter || sim.sky.is_wet() {
+        return;
+    }
+
+    for i in 0..6_u32 {
+        let turn = f64::from(i);
+        let x = centre_x - 120 + i64::from(i * 52) + (libm::sin(time * 0.7 + turn * 2.0) * 22.0) as i64;
+        let y = centre_y + 90 + (libm::cos(time * 0.9 + turn) * 20.0) as i64 - i64::from(i % 3 * 60);
+        let lift = 8 + (libm::sin(time * 3.0 + turn) * 4.0) as i64;
+        // Two wings that open and close about the body.
+        let spread = 1 + i64::from((time * 9.0 + turn) as i64 % 2 == 0);
+        let colour = [[250, 190, 90, 255], [240, 240, 250, 255], [230, 130, 190, 255]][i as usize % 3];
+
+        for (dx, tint) in [(-spread, colour), (spread, colour), (0, [60, 36, 50, 255])] {
+            let mut wing = Placed::new(Sprite::Dot, x + dx, y);
+
+            wing.lift = lift;
+            wing.tint = tint;
+            village.air.push(wing);
+        }
     }
 }
 
@@ -351,7 +496,7 @@ fn rift_pictures(sim: &Sim, rift: &Rift) -> Vec<Placed> {
 }
 
 /// The pictures that are a subject, for drawing its outline. Somebody indoors is shown by where they are.
-pub fn pictures(sim: &Sim, subject: Subject) -> Vec<Placed> {
+pub fn pictures(sim: &Sim, subject: Subject, moment: Moment) -> Vec<Placed> {
     let building = |id: u32| sim.grid.buildings.get(&id).map(building_picture);
 
     match subject {
@@ -361,13 +506,13 @@ pub fn pictures(sim: &Sim, subject: Subject) -> Vec<Placed> {
             .find(|villager| villager.id == id)
             .and_then(|villager| match villager.indoors {
                 Some(home) => building(home),
-                None => Some(person_picture(sim, villager)),
+                None => Some(person_picture(sim, villager, moment)),
             })
             .into_iter()
             .collect(),
         Subject::Beast(id) => sim
             .beast(id)
-            .and_then(|(animal, _)| animal_picture(sim, animal))
+            .and_then(|(animal, _)| animal_picture(sim, animal, moment))
             .into_iter()
             .collect(),
         Subject::Building(id) => building(id).into_iter().collect(),
@@ -383,7 +528,7 @@ pub fn pictures(sim: &Sim, subject: Subject) -> Vec<Placed> {
 pub fn subject_at(sim: &Sim, sprites: &Sprites, at: (f64, f64), seconds: f64) -> Option<Subject> {
     // The depth of the front of what is under the spot, if anything of the subject is.
     let hit = |subject: Subject| {
-        pictures(sim, subject)
+        pictures(sim, subject, Moment::NOW)
             .into_iter()
             .filter(|&picture| sprites.covers(picture, seconds, at))
             .map(|picture| picture.y)
@@ -705,7 +850,7 @@ pub fn ghost(kind: BuildingKind, area: Area, facing: Facing, fits: bool) -> Vill
             .tiles()
             .map(|tile| square(tile, [colour[0], colour[1], colour[2], 200]))
             .collect(),
-        standing: Vec::new(),
+        ..Village::default()
     };
 
     if kind.door().is_some() {

@@ -1,7 +1,9 @@
 """The measurements and colours of each animal painted in the round. Pixels: x forward, y down."""
 
 DUTY = 0.64
-WALK = 12
+WALK = 24
+GRAZE = 16
+SLEEP = 12
 # A lateral sequence walk: near hind, near fore, far hind, far fore, a quarter apart.
 OFFSET = {"nh": 0.0, "nf": 0.25, "fh": 0.5, "ff": 0.75}
 
@@ -54,3 +56,83 @@ SPECIES = {
         shank=("2c1b24", "493540", "6a525a", "7e6468"), spots=[],
     ),
 }
+
+SPECIES.update(
+    {
+        "hare": dict(
+            size=(40, 34), ground=29, hip=(14, 23), shoulder=(25, 24), hind=(4.4, 5.2), fore=(2.8, 3.2), stride=14, lift=2.2,
+            # A bound: the hind pair together, then the fore pair, with the body in the air between.
+            offsets={"nh": 0.0, "fh": 0.05, "nf": 0.5, "ff": 0.55}, duty=0.3, hop=5.0,
+            legs=(2.8, 1.5, 0.9, 0.8), body=[(18, 22, 5.6, 5.0, 4.2), (23, 22.5, 5.0, 3.8, 3.4)], belly=(20.5, 25, 4.0, 1.8, 3.0),
+            neck=(2.6, 2.0), head=(28, 18, 3.0, 2.9), muzzle=(3.2, 1.4, 1.8, 1.1), chin=CREAM, ear=(-3.6, -8.4, 1.3),
+            tail=(1.6, -1.0, 1.9, True), coat=("6f5348", "9c7a66", "bd9c80", "d6b896"), spots=[],
+        ),
+        "snowfox": dict(
+            size=(48, 34), ground=29, hip=(17, 21), shoulder=(28, 21), hind=(4.2, 4.8), fore=(4.0, 4.6), stride=12, lift=2.4,
+            legs=(2.4, 1.8, 1.0, 0.95), body=[(22, 20.5, 7.4, 3.8, 3.4), (17.5, 20.5, 3.8, 4.0, 3.6), (27.5, 20, 4.4, 4.4, 3.8)],
+            neck=(3.0, 2.2), head=(35, 17, 3.4, 3.0), muzzle=(4.8, 2.0, 1.8, 0.9), chin=("c4c4d0", "e0e0e8", "f6f6fa", "ffffff"),
+            ear=(-0.8, -5.2, 1.5), tail=(10.0, 1.0, 3.2, False), bib=True,
+            coat=("a4a6ba", "c9cbd9", "e6e7ef", "fafaff"), pale=("c4c4d0", "e0e0e8", "f6f6fa", "ffffff"), spots=[],
+        ),
+        "polarbear": dict(
+            size=(66, 48), ground=43, hip=(21, 31), shoulder=(39, 31), hind=(5.8, 6.4), fore=(5.8, 6.6), stride=15, lift=2.6,
+            legs=(5.0, 4.4, 2.8, 2.7), body=[(29, 27, 13.0, 8.6, 7.6), (21, 29, 7.8, 8.4, 7.6), (38, 28, 8.0, 8.2, 7.2)],
+            neck=(5.6, 3.6), head=(51, 27, 4.8, 4.4), muzzle=(6.8, 2.2, 2.8, 1.8), chin=("b8b0a8", "d8d0c4", "efe8da", "fdf8ec"),
+            ear=(-2.4, -5.2, 1.7), tail=(2.0, 1.0, 1.8, False),
+            coat=("a89c98", "d0c6ba", "ece4d4", "fcf6e8"), spots=[],
+        ),
+        "mammoth": dict(
+            size=(92, 66), ground=61, hip=(26, 45), shoulder=(48, 43), hind=(7.4, 8.2), fore=(8.4, 8.8), stride=16, lift=2.6,
+            legs=(5.0, 4.8, 3.0, 3.0), body=[(35, 38, 15.0, 11.0, 10.0), (26.5, 41, 9.0, 9.5, 9.0), (46, 34, 11.0, 13.0, 10.0)],
+            neck=(9.0, 8.0), head=(58, 31, 8.0, 9.0), muzzle=None, ear=(-6.0, 0.0, 3.4), tail=(4.0, 8.0, 1.4, False),
+            tusks=2.4, trunk=True, shaggy=True, coat=("45282a", "6e4236", "8f5a43", "ad7453"), spots=[],
+        ),
+        "chicken": dict(
+            size=(26, 24), ground=20, fowl=True, stride=6, hip=(12, 15), shoulder=(14, 15), body=[(12, 13, 5.0, 4.0, 3.8)],
+            coat=("b8a8a4", "dcd0c8", "f4ede2", "fffaf0"), spots=[],
+        ),
+    }
+)
+
+# The great beasts: a mammoth or a deer, with what chaos has grown on it.
+for name, base, growth, size, extra in (
+    ("mossback", "mammoth", "moss", (92, 76), {}),
+    ("pineridge", "mammoth", "pines", (92, 84), {}),
+    ("oldoak", "mammoth", "oak", (92, 92), {"coat": ("3c2a2c", "5e4238", "7a5844", "947056")}),
+    ("burntip", "deer", "flames", (68, 70), {"coat": ("4a2a30", "6e3c38", "8c5042", "a6664e"), "antlers": 1.45}),
+    ("wisp", "deer", "wisps", (68, 70), {"coat": ("4a4656", "6e6a7c", "9490a0", "b8b4c0"), "antlers": 1.45, "spots": []}),
+    ("lanternfruit", "deer", "pods", (68, 70), {"antlers": 1.45}),
+):
+    made = dict(SPECIES[base])
+    lower = size[1] - SPECIES[base]["size"][1]
+    across = (size[0] - SPECIES[base]["size"][0]) // 2
+    made.update(extra)
+    made.update(size=size, ground=made["ground"] + lower, growth=growth, great=True)
+
+    # Everything moves down and in with the ground of the larger picture.
+    for key in ("hip", "shoulder"):
+        made[key] = (made[key][0] + across, made[key][1] + lower)
+
+    made["body"] = [(x + across, y + lower, rx, rz, ry) for x, y, rx, rz, ry in made["body"]]
+
+    for key in ("belly", "rump"):
+        if made.get(key):
+            x, y, rx, rz, ry = made[key]
+            made[key] = (x + across, y + lower, rx, rz, ry)
+
+    x, y, rx, rz = made["head"]
+    made["head"] = (x + across, y + lower, rx, rz)
+    SPECIES[name] = made
+
+# What swims and flies. `poses` lists the sheet: each kind of frame and how many. `ground` is the row the middle of the
+# creature is anchored on: the waterline, or for a bird its body.
+SPECIES.update(
+    {
+        "fish": dict(size=(20, 18), ground=10, water=True, poses=[("leap", 12)], coat=("2f5470", "4f7e9c", "7cb0c4", "c4e8ee")),
+        "shark": dict(size=(52, 30), ground=18, water=True, poses=[("swim", 16), ("fin", 16)],
+                      coat=("3a4556", "566478", "74849a", "9cacbc")),
+        "whale": dict(size=(92, 52), ground=34, water=True, poses=[("swim", 16), ("blow", 20)],
+                      coat=("22344e", "344a68", "4c6484", "6c84a0")),
+        "bird": dict(size=(20, 20), ground=11, water=True, poses=[("fly", 12)], coat=("33242e", "524048", "6e5a60", "8c767a")),
+    }
+)

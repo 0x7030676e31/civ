@@ -9,7 +9,7 @@ use civ_render::{
     ground::Ground,
     paving::Paving,
     sprites::{Placed, Sprite, Sprites},
-    village::{self, Village},
+    village::{self, Moment, Village},
 };
 use civ_sim::{
     Command, STEP_SECONDS, Sim, Tile,
@@ -209,6 +209,13 @@ impl App {
         self.in_menu = in_menu;
     }
 
+    /// How far the screen has got towards the next step.
+    fn moment(&self) -> Moment {
+        Moment {
+            between: (self.owed / STEP_SECONDS).clamp(0.0, 1.0),
+        }
+    }
+
     /// Lets time pass at the speed chosen. The menu holds it still.
     fn advance(&mut self, seconds: f64) {
         let speed = if self.interface.state.panel == Some(Panel::Menu) {
@@ -256,7 +263,7 @@ impl App {
                 .people
                 .iter()
                 .find(|villager| villager.id == id)
-                .map(|villager| (villager.walker.x, villager.walker.y)),
+                .map(|villager| villager.walker.shown(self.moment().between)),
             Subject::Building(id) => self.sim.grid.buildings.get(&id).map(|building| {
                 middle(Tile::new(
                     building.area.x + building.area.width / 2,
@@ -267,7 +274,7 @@ impl App {
             Subject::Beast(id) => self
                 .sim
                 .beast(id)
-                .map(|(animal, _)| (animal.walker.x, animal.walker.y)),
+                .map(|(animal, _)| animal.walker.shown(self.moment().between)),
         }
     }
 
@@ -319,7 +326,10 @@ impl App {
         let mut hovered = false;
 
         if let Some(subject) = look {
-            outlines.extend(rimmed(village::pictures(&self.sim, subject), CHOSEN));
+            outlines.extend(rimmed(
+                village::pictures(&self.sim, subject, self.moment()),
+                CHOSEN,
+            ));
         }
 
         match self.interface.state.tool {
@@ -332,7 +342,10 @@ impl App {
                     hovered = true;
 
                     if look != Some(subject) {
-                        outlines.extend(rimmed(village::pictures(&self.sim, subject), HOVERED));
+                        outlines.extend(rimmed(
+                            village::pictures(&self.sim, subject, self.moment()),
+                            HOVERED,
+                        ));
                     }
                 }
             }
@@ -342,7 +355,8 @@ impl App {
                     .and_then(|tile| self.sim.grid.building_at(tile));
 
                 if let Some(building) = doomed {
-                    let pictures = village::pictures(&self.sim, Subject::Building(building.id));
+                    let pictures =
+                        village::pictures(&self.sim, Subject::Building(building.id), self.moment());
 
                     outlines.extend(rimmed(pictures, TAKEN));
                 }
@@ -395,7 +409,7 @@ impl App {
         };
         let on = |tiles: Vec<Placed>| Village {
             ground: tiles,
-            standing: Vec::new(),
+            ..Village::default()
         };
 
         if let (Some(route), Some(Tool::Lay(_))) = (&self.route, self.interface.state.tool) {
@@ -545,7 +559,7 @@ impl App {
         let mut drawn = if self.bare {
             Village::default()
         } else {
-            village::village(&self.sim)
+            village::village(&self.sim, self.moment())
         };
         let hand = self.in_hand();
 
@@ -580,9 +594,11 @@ impl App {
             sprites: &self.sprites,
             ground: &drawn.ground,
             standing: &drawn.standing,
+            air: &drawn.air,
             outlines: &outlines,
             hidden: &hidden,
             paints,
+            running: self.interface.state.speed > 0 && self.interface.state.panel != Some(Panel::Menu),
             light,
         };
 

@@ -19,6 +19,7 @@ pub mod path;
 pub mod people;
 pub mod rifts;
 pub mod save;
+pub mod sea;
 pub mod sky;
 pub mod terrain;
 pub mod tiles;
@@ -238,6 +239,8 @@ pub struct Sim {
     pub wild: wildlife::Wildlife,
     #[serde(default)]
     pub beasts: beasts::Beasts,
+    #[serde(default)]
+    pub sea: sea::Sea,
     /// What work has brought about this step, for the settlement as a whole to take in.
     #[serde(skip)]
     happened: Vec<work::Happened>,
@@ -281,6 +284,7 @@ impl Sim {
             heat: heat::Heat::default(),
             wild: wildlife::Wildlife::default(),
             beasts: beasts::Beasts::default(),
+            sea: sea::Sea::default(),
             happened: Vec::new(),
             people,
             claims: BTreeMap::new(),
@@ -306,6 +310,7 @@ impl Sim {
         };
 
         sim.settle_animals();
+        sim.settle_sea();
         sim.settle_chaos();
         sim.tell(
             "Your people make camp. For 3 days nobody will starve or leave.".to_owned(),
@@ -351,6 +356,7 @@ impl Sim {
             animals: &mut self.wild.animals,
             growths: &mut self.beasts.growths,
             happened: &mut self.happened,
+            sea: &self.sea,
             chaos: self.chaos.level,
             eased: &mut self.chaos.eased,
         };
@@ -426,6 +432,12 @@ impl Sim {
         self.elapsed += STEP_SECONDS;
         self.sky.update(self.season(), STEP_SECONDS);
 
+        let people = self.people.iter_mut().map(|villager| &mut villager.walker);
+
+        for walker in people.chain(self.wild.animals.iter_mut().map(|animal| &mut animal.walker)) {
+            walker.settle();
+        }
+
         let (mut context, people) = self.split();
 
         for villager in people {
@@ -435,6 +447,7 @@ impl Sim {
         self.take_in();
         self.run_wild(STEP_SECONDS);
         self.run_beasts(STEP_SECONDS);
+        self.run_sea(STEP_SECONDS);
         self.live(before);
         self.brew(STEP_SECONDS);
         self.tend_flux(STEP_SECONDS);

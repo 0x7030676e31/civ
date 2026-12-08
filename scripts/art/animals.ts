@@ -1,31 +1,15 @@
-// The web game's animals for the Rust game: a sheet for each species with one row of frames (walk, idle, sleep,
-// the body and the bones), all facing right, standing on the foot of the cell. The same for each species as chaos
-// marks it and for each of the great beasts, and the things the great beasts leave behind.
+// What the great beasts leave behind them, from the web game. The animals themselves are painted by
+// `animals3d/paint.py`.
 // Usage: bun scripts/art/animals.ts
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { BREEDS, BREED_IDS, type GrowthKind } from "../../src/game/greatBeasts";
+import type { GrowthKind } from "../../src/game/greatBeasts";
 import { growthGrid } from "../../src/render/art/greatBeasts";
 import { buildLookup, gridToRgba, type KeyGrid } from "../../src/render/pixels";
-import { getSpriteDef } from "../../src/render/sprites";
 import { encodePng } from "../png";
 
 const OUT = join(import.meta.dirname, "../../assets/sprites/animals");
-/** In the order `civ-render` reads them. */
-const ANIMATIONS = ["walk", "idle", "sleep", "dead", "bones"];
-const SPECIES = [
-    "deer",
-    "sheep",
-    "boar",
-    "wolf",
-    "hare",
-    "mammoth",
-    "reindeer",
-    "snowfox",
-    "polarbear",
-    "chicken",
-];
 
 function write(file: string, rows: KeyGrid[][]) {
     const { width, height } = rows[0]![0]!;
@@ -46,28 +30,6 @@ function write(file: string, rows: KeyGrid[][]) {
 
     writeFileSync(join(OUT, `${file}.png`), encodePng(sheet, across, height * rows.length));
     console.log(`${file}: ${width}x${height}, ${rows[0]!.length} across`);
-}
-
-function animal(file: string, species: string, variant?: string) {
-    const animations = getSpriteDef(species).build(variant);
-
-    write(file, [ANIMATIONS.flatMap((name) => animations[name]!)]);
-}
-
-/** These are painted in the round by `animals3d/paint.py` instead. */
-const ROUND = ["deer", "reindeer", "wolf", "boar", "sheep"];
-
-for (const species of SPECIES.filter((species) => !ROUND.includes(species))) {
-    animal(species, species);
-
-    // Chaos leaves the camp's chickens be.
-    if (species !== "chicken") {
-        animal(`marked_${species}`, species, "marked");
-    }
-}
-
-for (const breed of BREED_IDS) {
-    animal(breed, BREEDS[breed].species, breed);
 }
 
 /** In the order `civ-render` reads them: a row a kind, six looks of each. */

@@ -22,8 +22,7 @@ The rules that keep it on screen are in [04](04-architecture.md#pixels).
 | Buildings and props | A local image model designs, painting code redraws it (see below) |
 | Old places | Local image model, from the painted sprite and a style picture (done in the web game: 7 in 4 countries) |
 | People | Painting code (TypeScript), exported to PNG |
-| Deer, reindeer, wolf, boar, sheep | Solid shapes rendered by Blender, faces and markings painted on (see below) |
-| Other animals and the great beasts | Painting code (TypeScript), exported to PNG |
+| Animals, great beasts, fish, sharks, whales, birds | Solid shapes rendered by Blender, faces and markings painted on (see below) |
 | Trees and plants | To do |
 | Ground, water, roads, weather, light | Code in the game, per pixel |
 
@@ -37,8 +36,11 @@ balls and capsules, walks it (a four beat walk, hooves planted) and renders ever
 tones, and `paint.py` runs that and puts on eyes, noses, ears and spots, the outline, the shadow, and the lit eye and
 veins of a marked one. It needs Blender and Pillow; the sheets it writes are committed.
 
-A sheet is one row: walking (12), grazing (8), sleeping (6), the body, the bones, then walking down the screen and up
-it (12 each). `civ-render::sprites` knows the cell sizes and the ground each walk covers.
+A sheet is one row: walking (24), grazing (16), sleeping (12), the body, the bones, then walking down the screen
+and up it (24 each). What swims and flies has sheets of its own. `civ-render::sprites` knows the cell sizes and the
+ground each walk covers. Growths on the great beasts must root in the body and follow its shape (owner: trees like
+lollipops were rejected). The things the great beasts leave on the ground are still the web game's
+(`scripts/art/animals.ts`).
 
 ## Structures
 

@@ -1,0 +1,306 @@
+//! The chaos level: what stirs it and what calms it, how it drifts, and what it teaches. Troubles, fire,
+//! rifts and Flux are to come.
+
+use civ_content::{
+    band::Band,
+    building::{BuildingKind, Placement},
+    job::Job,
+    season::Season,
+};
+use civ_core::math::smooth;
+use serde::{Deserialize, Serialize};
+
+use crate::{Blocked, Sim, calendar::DAY_SECONDS, grid::Building};
+
+/// The level moves towards its target at this rate a second: about half the way in half a day. What was
+/// stirred up or soothed wears off over about a day.
+const DRIFT: f64 = 0.69 / (DAY_SECONDS * 0.5);
+const FADE: f64 = 0.69 / DAY_SECONDS;
+/// How often the forces are added up again, in seconds.
+const LOOK_EVERY: f64 = 2.0;
+/// How much of the clock to the Grand Chaos passes in a day, calm and wild.
+const CLOCK_BASE: f64 = 3.5;
+const CLOCK_WILD: f64 = 5.0;
+/// The share of a calming building's worth it keeps however little it reaches.
+const REACHES_LITTLE: f64 = 0.25;
+/// Food a deed costs.
+const DEED_FOOD: f64 = 15.0;
+
+/// A thing done once a day to move the level on purpose.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Deed {
+    /// Songs by the fire settle people.
+    Gathering,
+    /// Things are stirred up, and the Flux that comes off is caught.
+    Misrule,
+}
+
+impl Deed {
+    pub const ALL: [Deed; 2] = [Deed::Gathering, Deed::Misrule];
+
+    pub const fn name(self) -> &'static str {
+        match self {
+            Deed::Gathering => "Hold a gathering",
+            Deed::Misrule => "Night of misrule",
+        }
+    }
+
+    pub const fn effect(self) -> &'static str {
+        match self {
+            Deed::Gathering => "15 food: songs by the fire, 12% less chaos",
+            Deed::Misrule => "15 food: 16% more chaos, and 3 Flux",
+        }
+    }
+}
+
+/// One thing pushing the level up or holding it down.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Force {
+    pub name: &'static str,
+    pub value: f64,
+}
+
+/// What is pushing and what is holding, and where that leaves the level drifting.
+#[derive(Debug, Clone, Default)]
+pub struct Pressure {
+    pub sources: Vec<Force>,
+    pub sinks: Vec<Force>,
+    pub target: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct Chaos {
+    /// From 0 to 100.
+    pub level: f64,
+    /// Where the level is drifting, without what has been stirred.
+    pub target: f64,
+    push: f64,
+    /// How far along the way to the Grand Chaos, from 0 to 100.
+    pub clock: f64,
+    look_in: f64,
+    /// The day each deed was last done, by its place in `Deed::ALL`.
+    done: [u32; 2],
+}
+
+/// Knowledge one person comes upon in a day, by how restless things are.
+fn insight(band: Band) -> f64 {
+    match band {
+        Band::Stagnation | Band::Collapse => 0.0,
+        Band::Flow => 0.6,
+        Band::Turmoil => 0.25,
+    }
+}
+
+/// How much each calming building holds chaos down, how many of a kind still count, and how far it reaches if
+/// it serves only what is near.
+fn calming(kind: BuildingKind) -> Option<(f64, usize, Option<f64>)> {
+    use BuildingKind as Kind;
+
+    match kind {
+        Kind::Campfire => Some((3.0, 2, None)),
+        Kind::Totem => Some((4.0, 2, None)),
+        Kind::Lantern => Some((1.1, 8, Some(14.0))),
+        Kind::Well => Some((2.0, 3, None)),
+        Kind::Shrine => Some((7.0, 5, Some(12.0))),
+        Kind::Temple => Some((13.0, 2, Some(20.0))),
+        Kind::Cairn => Some((6.0, 1, None)),
+        Kind::GreatHall => Some((10.0, 1, None)),
+        _ => None,
+    }
+}
+
+/// Benches and pots add nothing to the weight of chaos.
+fn is_scenery(kind: BuildingKind) -> bool {
+    matches!(kind, BuildingKind::LogSeat | BuildingKind::CookPot)
+}
+
+fn centre(building: &Building) -> (f64, f64) {
+    let area = building.area;
+
+    (
+        area.x as f64 + area.width as f64 / 2.0,
+        area.y as f64 + area.height as f64 / 2.0,
+    )
+}
+
+impl Sim {
+    /// Everything pushing the level up or holding it down, as things stand.
+    pub fn pressure(&self) -> Pressure {
+        let built: Vec<&Building> = self
+            .grid
+            .buildings
+            .values()
+            .filter(|building| building.site.is_none() && building.razing.is_none())
+            .collect();
+        let weighty: Vec<&&Building> = built.iter().filter(|b| !is_scenery(b.kind)).collect();
+        // A good foundation keeps what stands on it in order.
+        let bulk: f64 = weighty
+            .iter()
+            .map(|building| {
+                let floor = if building.kind.placement() == Placement::Foundation {
+                    building
+                        .area
+                        .tiles()
+                        .map(|tile| self.grid.floors.get(&tile).copied().unwrap_or(0))
+                        .min()
+                        .unwrap_or(0)
+                } else {
+                    0
+                };
+
+                1.0 - [0.0, 0.0, 0.25, 0.5][usize::from(floor.min(3))]
+            })
+            .sum();
+        let mut kinds: Vec<BuildingKind> = weighty.iter().map(|building| building.kind).collect();
+
+        kinds.sort_unstable();
+        kinds.dedup();
+
+        let paved: f64 = self
+            .grid
+            .roads
+            .values()
+            .map(|&grade| if grade == 3 { 0.5 } else { 1.0 })
+            .sum::<f64>()
+            + self.grid.floors.len() as f64;
+        let stripped = self
+            .grid
+            .felled
+            .values()
+            .filter(|&&until| until < f64::MAX)
+            .count();
+        let people = self.people.len();
+        let crowded = people.saturating_sub(self.beds() as usize);
+        let cold = self.season() == Season::Winter && self.stock.wood < 1.0;
+
+        let sources = [
+            ("The world itself", 5.0),
+            ("People", people as f64),
+            ("Buildings", bulk * 0.8),
+            ("Variety", kinds.len() as f64 * 1.1),
+            ("Roads and paving", paved * 0.045),
+            ("Stripped land", stripped as f64 * 0.3),
+            (
+                "Hunger",
+                self.hunger.min(1.0) * 24.0 + if self.hunger > 0.08 { 6.0 } else { 0.0 },
+            ),
+            ("Crowding", crowded as f64 * 3.0),
+            ("No firewood in winter", if cold { 10.0 } else { 0.0 }),
+            ("Storm", if self.sky.is_storm() { 8.0 } else { 0.0 }),
+        ];
+        let mut sinks: Vec<(&'static str, f64)> = Vec::new();
+
+        for kind in BuildingKind::ALL {
+            let Some((each, most, reach)) = calming(kind) else {
+                continue;
+            };
+            let mut worths: Vec<f64> = built
+                .iter()
+                .filter(|building| building.kind == kind)
+                .map(|building| {
+                    // One that serves what is near counts for as much of the settlement as it reaches.
+                    reach.map_or(1.0, |reach| {
+                        let (x, y) = centre(building);
+                        let near = weighty
+                            .iter()
+                            .filter(|other| {
+                                let (ox, oy) = centre(other);
+
+                                libm::hypot(ox - x, oy - y) <= reach
+                            })
+                            .count();
+
+                        (near as f64 / weighty.len().max(1) as f64).max(REACHES_LITTLE)
+                    })
+                })
+                .collect();
+
+            worths.sort_by(|a, b| b.total_cmp(a));
+            sinks.push((kind.def().name, worths.iter().take(most).sum::<f64>() * each));
+        }
+
+        let holding = |job| self.people.iter().filter(|villager| villager.job == job).count() as f64;
+
+        sinks.push(("Wardens", holding(Job::Warden) * 4.5));
+        sinks.push(("Priests", holding(Job::Priest) * 2.5));
+
+        let total: f64 = sources.iter().map(|(_, value)| value).sum::<f64>()
+            - sinks.iter().map(|(_, value)| value).sum::<f64>();
+        let shown = |forces: &[(&'static str, f64)]| {
+            forces
+                .iter()
+                .filter(|&&(_, value)| value > 0.05)
+                .map(|&(name, value)| Force { name, value })
+                .collect()
+        };
+
+        Pressure {
+            sources: shown(&sources),
+            sinks: shown(&sinks),
+            target: total.clamp(0.0, 100.0),
+        }
+    }
+
+    pub fn band(&self) -> Band {
+        Band::at(self.chaos.level as f32)
+    }
+
+    /// Sets the level where things stand, with no drift: at a founding, and for saves from before chaos.
+    pub(crate) fn settle_chaos(&mut self) {
+        let target = self.pressure().target;
+
+        self.chaos.target = target;
+        self.chaos.level = target;
+    }
+
+    /// Pushes chaos up or down for a while.
+    fn stir(&mut self, amount: f64) {
+        self.chaos.push += amount;
+        self.chaos.level = (self.chaos.level + amount * 0.6).clamp(0.0, 100.0);
+    }
+
+    pub(crate) fn brew(&mut self, seconds: f64) {
+        self.chaos.look_in -= seconds;
+
+        if self.chaos.look_in <= 0.0 {
+            self.chaos.look_in += LOOK_EVERY;
+            self.chaos.target = self.pressure().target;
+        }
+
+        let days = seconds / DAY_SECONDS;
+        let towards = (self.chaos.target + self.chaos.push).clamp(0.0, 100.0);
+
+        self.chaos.push = smooth(self.chaos.push, 0.0, FADE, seconds);
+        self.chaos.level = smooth(self.chaos.level, towards, DRIFT, seconds);
+        self.stock.knowledge += self.people.len() as f64 * insight(self.band()) * days;
+        self.chaos.clock =
+            (self.chaos.clock + (CLOCK_BASE + self.chaos.level / 100.0 * CLOCK_WILD) * days).min(100.0);
+    }
+
+    pub(crate) fn check_deed(&self, deed: Deed) -> Result<(), Blocked> {
+        if self.chaos.done[deed as usize] == crate::calendar::day_number(self.elapsed) {
+            Err(Blocked::DoneToday)
+        } else if self.stock.food() < DEED_FOOD {
+            Err(Blocked::CannotAfford)
+        } else {
+            Ok(())
+        }
+    }
+
+    pub(crate) fn do_deed(&mut self, deed: Deed) {
+        self.chaos.done[deed as usize] = crate::calendar::day_number(self.elapsed);
+        self.stock.lose_food(DEED_FOOD);
+
+        match deed {
+            Deed::Gathering => {
+                self.stir(-12.0);
+                self.tell("Songs by the fire. Everyone breathes easier.".to_owned(), false);
+            }
+            Deed::Misrule => {
+                self.stir(16.0);
+                self.stock.flux += 3.0;
+                self.tell("A night of misrule. The air hums with Flux.".to_owned(), false);
+            }
+        }
+    }
+}

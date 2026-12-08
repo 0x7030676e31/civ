@@ -23,6 +23,7 @@ use civ_content::{
     job::Job,
 };
 use civ_render::sprites::Sprites;
+use civ_sim::chaos::Deed;
 use eframe::egui::{self, Align2, Area, Id, Key, Modifiers, Order, Rect, vec2};
 
 pub(crate) use self::model::Model;
@@ -155,6 +156,7 @@ pub(crate) enum Request {
         job: Job,
         into: bool,
     },
+    Deed(Deed),
     /// A camp is to be founded in the world of the seed typed.
     NewCamp,
     Quit,
@@ -310,7 +312,7 @@ impl Interface {
                         Panel::People => people::show(ui, &context, &mut requests),
                         Panel::Stores => info::stores(ui, &context),
                         Panel::Research => info::research(ui, &context),
-                        Panel::Chaos => info::chaos(ui, &context),
+                        Panel::Chaos => info::chaos(ui, &context, state.speed == 0, &mut requests),
                         Panel::Menu => {}
                     });
                 })

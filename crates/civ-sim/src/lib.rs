@@ -2,6 +2,7 @@
 //! graphics, files or clocks: the same seed and commands always give the same village.
 
 pub mod calendar;
+pub mod chaos;
 mod founding;
 mod gather;
 pub mod goods;
@@ -83,6 +84,8 @@ pub enum Command {
     Mark { tile: Tile },
     /// Moves one person from the unassigned into a job, or out of it to them.
     Reassign { job: Job, into: bool },
+    /// Holds a gathering or a night of misrule.
+    Deed(chaos::Deed),
 }
 
 /// Why a command cannot be carried out.
@@ -98,6 +101,7 @@ pub enum Blocked {
     NothingThere,
     /// Nobody is free to take the job, or nobody holds it.
     Nobody,
+    DoneToday,
 }
 
 impl Blocked {
@@ -112,6 +116,7 @@ impl Blocked {
             Blocked::Hearth => "The campfire cannot be removed",
             Blocked::NothingThere => "There is nothing there",
             Blocked::Nobody => "Nobody to move",
+            Blocked::DoneToday => "Once a day is enough",
         }
     }
 }
@@ -146,6 +151,8 @@ pub struct Sim {
     next_person: u32,
     pub news: Vec<News>,
     pub sky: sky::Sky,
+    #[serde(default)]
+    pub chaos: chaos::Chaos,
 }
 
 /// How far, in tiles, from something already standing a new building may go.
@@ -182,6 +189,7 @@ impl Sim {
             next_person,
             news: Vec::new(),
             sky: sky::Sky::new(hash),
+            chaos: chaos::Chaos::default(),
             people,
             claims: BTreeMap::new(),
             fruitless: BTreeMap::new(),
@@ -197,12 +205,14 @@ impl Sim {
                 fish: 0.0,
                 grain: 40.0,
                 flux: 0.0,
+                knowledge: 0.0,
             },
             age: Age::Embers,
             site,
             elapsed: 0.0,
         };
 
+        sim.settle_chaos();
         sim.tell(
             "Your people make camp. For 3 days nobody will starve or leave.".to_owned(),
             false,
@@ -304,6 +314,7 @@ impl Sim {
         }
 
         self.live(before);
+        self.brew(STEP_SECONDS);
         self.news.retain(|news| news.at + NEWS_SECONDS > self.elapsed);
         self.growth_in -= STEP_SECONDS;
 
@@ -473,6 +484,7 @@ impl Sim {
                     Err(Blocked::NothingThere)
                 }
             }
+            Command::Deed(deed) => self.check_deed(deed),
             Command::Reassign { job, into } => {
                 let from = if into { Job::Idle } else { job };
 
@@ -533,6 +545,7 @@ impl Sim {
 
                 self.grid.refresh_orders(&self.terrain);
             }
+            Command::Deed(deed) => self.do_deed(deed),
             Command::Reassign { job, into } => {
                 let (from, to) = if into { (Job::Idle, job) } else { (job, Job::Idle) };
                 let (mut context, people) = self.split();

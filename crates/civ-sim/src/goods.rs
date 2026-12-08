@@ -56,6 +56,9 @@ pub struct Stock {
     pub fish: f64,
     pub grain: f64,
     pub flux: f64,
+    /// Needs no room.
+    #[serde(default)]
+    pub knowledge: f64,
 }
 
 impl Stock {

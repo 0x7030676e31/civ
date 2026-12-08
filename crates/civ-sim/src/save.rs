@@ -59,6 +59,11 @@ impl Sim {
         state.terrain = Terrain::new(WorldGen::new(&state.seed));
         state.terrain.clear(site_clearing(state.site));
 
+        // A save from before there was chaos starts where its village stands.
+        if state.chaos == crate::chaos::Chaos::default() {
+            state.settle_chaos();
+        }
+
         Ok(state)
     }
 }

@@ -422,6 +422,10 @@ impl eframe::App for App {
                     let _ = self.sim.apply(Command::Reassign { job, into });
                 }
                 Request::NewCamp => self.found_camp(),
+                Request::Deed(deed) => {
+                    // The button is greyed out when it cannot be done.
+                    let _ = self.sim.apply(Command::Deed(deed));
+                }
                 Request::Quit => ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close),
             }
 

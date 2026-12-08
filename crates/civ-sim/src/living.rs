@@ -233,7 +233,8 @@ impl Sim {
         }
 
         for _ in 0..NEWCOMERS {
-            let plenty = self.stock.food() > self.appetite() * 2.0;
+            // Nobody comes to a place that is falling apart.
+            let plenty = self.stock.food() > self.appetite() * 2.0 && self.chaos.level < 85.0;
 
             if self.people.is_empty() || self.people.len() >= self.beds() as usize || !plenty {
                 return;

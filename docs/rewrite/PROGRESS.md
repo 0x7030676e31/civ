@@ -10,7 +10,8 @@ Update this in the same commit as the work. Newest entries first in the log.
 | 1 Land | **done** |
 | 2 Look | under way: land, plants, sprites and the interface are in; most art to do |
 | 3 Village | **done** but for the gaps listed below; not yet tried on a real Windows PC |
-| 4 to 8 | not started |
+| 4 Chaos | under way: slice 1 of 4, the level |
+| 5 to 8 | not started |
 
 ## What exists
 
@@ -38,7 +39,17 @@ python3 scripts/art/fonts.py                              # unpack the interface
 
 `CIV_SHOTS=<folder> cargo test -p civ-app` also saves pictures of the window.
 
-## Now: milestone 3, the village
+## Now: milestone 4, chaos
+
+- [x] Slice 1: the level, what stirs and calms it, knowledge, the clock, the two deeds
+- [ ] Slice 2: heat by district, troubles, fire, surges, wolf raids
+- [ ] Slice 3: rifts, and sending people to them
+- [ ] Slice 4: Flux (vessels, wards, infusion) and what districts' buildings serve
+
+Not in the level yet, for want of what causes them: loose and anchored Flux, rifts, fires, marked beasts, the
+later ages' demands.
+
+## Milestone 3, the village (done)
 
 - [x] Slice 1, the camp and building: calendar and seasons, the founded camp, placing, turning, calling off and
   marking for removal; the app plays it
@@ -146,6 +157,7 @@ Windows' own DLLs. **Not yet tried on real Windows.**
 
 ## Log
 
+- **2026-12-08** Milestone 4 slice 1: the chaos level. Windows build handed to the owner to try.
 - **2026-12-08** Milestone 3 slice 4: weather and saves. The village milestone is playable.
 - **2026-12-08** Milestone 3 slice 3: food, eating, storage, crops, winter, sleep and newcomers.
 - **2026-12-08** Milestone 3 slice 2: people walk, build, fell, break stone and lay paths.

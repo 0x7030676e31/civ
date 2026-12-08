@@ -1,6 +1,8 @@
 //! Places on the grid, in tiles.
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, serde::Serialize, serde::Deserialize,
+)]
 pub struct Tile {
     pub x: i64,
     pub y: i64,
@@ -18,7 +20,7 @@ impl Tile {
 }
 
 /// A rectangle of tiles.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Area {
     pub x: i64,
     pub y: i64,

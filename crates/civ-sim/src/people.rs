@@ -27,14 +27,33 @@ const NAMES: [&str; 36] = [
     "Nils", "Orla", "Perrin", "Quin", "Rhea", "Soren", "Tamsin", "Ulf", "Vera", "Wren", "Yara",
 ];
 
+/// Words of the game's own, which a save does not carry. (An alias, so that nothing tries to borrow them out
+/// of the text of a save.)
+pub type Text = &'static str;
+
+/// What somebody is said to be doing when a save is opened.
+pub(crate) fn resumed() -> Text {
+    "Getting back to work"
+}
+
+fn known_name<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Text, D::Error> {
+    let name = <String as serde::Deserialize>::deserialize(deserializer)?;
+
+    Ok(NAMES
+        .into_iter()
+        .find(|&known| known == name)
+        .unwrap_or("Stranger"))
+}
+
 /// The search budget for a walk to work, and for a stroll.
 const FAR: usize = 7000;
 const NEAR: usize = 600;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Villager {
     pub id: u32,
-    pub name: &'static str,
+    #[serde(deserialize_with = "known_name")]
+    pub name: Text,
     pub job: Job,
     pub walker: Walker,
     pub load: Option<Load>,
@@ -48,7 +67,8 @@ pub struct Villager {
     /// Seconds spent working at the present trade.
     pub experience: f64,
     /// What they are up to, in words.
-    pub activity: &'static str,
+    #[serde(skip, default = "resumed")]
+    pub activity: Text,
     /// The building they are asleep or sheltering in, out of sight.
     pub indoors: Option<u32>,
     /// Seconds of rest still needed to get over an injury.
@@ -141,7 +161,7 @@ impl Villager {
     pub(crate) fn update(&mut self, context: &mut Context<'_>, seconds: f64) {
         self.hurt = (self.hurt - seconds).max(0.0);
 
-        if self.hurt > 0.0 || context.night {
+        if self.hurt > 0.0 || context.night || context.sky.is_storm() {
             self.take_cover(context, seconds);
 
             return;
@@ -152,7 +172,7 @@ impl Villager {
             self.pause = context.rng.range(0.0, 6.0);
         }
 
-        self.walker.footing = context.vigour;
+        self.walker.footing = context.footing(self.walker.tile());
         self.walker.update(context.grid, context.terrain, seconds);
 
         if self.task.is_some() {
@@ -284,7 +304,11 @@ impl Villager {
             "Turning in for the night"
         };
         // The hurt limp home.
-        self.walker.footing = if hurt { 0.6 } else { context.vigour };
+        self.walker.footing = if hurt {
+            0.6
+        } else {
+            context.footing(self.walker.tile())
+        };
         self.walker.update(context.grid, context.terrain, seconds);
 
         if self.walker.is_moving() {

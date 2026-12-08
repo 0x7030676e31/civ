@@ -175,8 +175,9 @@ fn an_ordered_path_gets_laid() {
             .expect("it was checked");
     }
 
-    // Trees along the way are felled first, one stretch at a time.
-    run(&mut sim, 600, |_| {});
+    // Trees along the way are felled first, one stretch at a time, between nights and bad weather. The days
+    // of grace keep storms from washing anything out.
+    run(&mut sim, 840, |_| {});
 
     assert!(tiles.iter().all(|tile| sim.grid.roads.contains_key(tile)));
     assert!(sim.grid.plans.is_empty());

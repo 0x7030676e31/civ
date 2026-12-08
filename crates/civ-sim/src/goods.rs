@@ -3,7 +3,7 @@
 use crate::grid::Material;
 
 /// A sort of goods that needs somewhere to be kept. The other crops come with the later ages.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub enum Good {
     Wood,
     Stone,
@@ -48,7 +48,7 @@ impl From<Material> for Good {
 }
 
 /// How much of everything there is. Eating and spoiling take fractions.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct Stock {
     pub wood: f64,
     pub stone: f64,

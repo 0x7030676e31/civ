@@ -39,6 +39,8 @@ pub(crate) fn show(ui: &mut Ui, context: &Facts<'_>, state: &mut State, places: 
             ),
         );
 
+        widgets::dim(ui, &model.daylight);
+
         if model.grace_days > 0 {
             let text = format!("Grace: {} days left", model.grace_days);
             let response = ui.label(RichText::new(text).color(MEADOW));

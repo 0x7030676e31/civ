@@ -214,8 +214,7 @@ impl Grid {
     pub(crate) fn fell(&mut self, terrain: &Terrain, plant: (i64, i64), until: f64) {
         let ordered = self.orders.contains_key(&plant);
 
-        self.felled
-            .insert(plant, if ordered { f64::INFINITY } else { until });
+        self.felled.insert(plant, if ordered { f64::MAX } else { until });
         self.forget();
 
         if ordered {

@@ -1,5 +1,4 @@
-//! What the interface shows of a game. The village, its people, time and stock come from the rules; the sky
-//! and chaos are still made up, until the rules have them.
+//! What the interface shows of a game, taken from the rules. Chaos is still made up, until the rules have it.
 
 use std::collections::BTreeMap;
 
@@ -7,6 +6,7 @@ use civ_content::{age::Age, job::Job, season::Season};
 use civ_sim::{
     Good, Sim,
     calendar::{self, DAYS_PER_SEASON},
+    sky,
 };
 
 #[derive(Debug, Clone)]
@@ -31,6 +31,7 @@ pub(crate) struct Model {
     pub(crate) day: u32,
     pub(crate) clock: String,
     pub(crate) weather: &'static str,
+    pub(crate) daylight: String,
     pub(crate) season_day: (u32, u32),
     pub(crate) grace_days: u32,
     pub(crate) sky: (&'static str, &'static str),
@@ -61,9 +62,10 @@ impl Model {
             day: 1,
             clock: String::new(),
             weather: "clear",
+            daylight: String::new(),
             season_day: (1, DAYS_PER_SEASON),
             grace_days: 0,
-            sky: ("Fair weather", "The weather comes later"),
+            sky: ("", ""),
             messages: Vec::new(),
             beds: 0,
             food: 0,
@@ -87,6 +89,13 @@ impl Model {
 
         self.age = sim.age;
         self.season = sim.season();
+        self.weather = sim.sky.weather.name();
+        self.sky = sim.sky.title(sim.is_night());
+
+        let (rise, set) = sky::sun(sim.season());
+        let clock = |hour: f64| format!("{:02}:{:02}", hour as u32, (hour.fract() * 60.0) as u32);
+
+        self.daylight = format!("Sunrise {}, sunset {}", clock(rise), clock(set));
         self.day = calendar::day_number(sim.elapsed);
         // The clock moves in tens of minutes.
         self.clock = format!("{:02}:{:02}", hour as u32, minutes / 10 * 10);

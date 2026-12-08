@@ -14,3 +14,5 @@ civ-content.workspace = true
 civ-core.workspace = true
 civ-world.workspace = true
 libm.workspace = true
+serde.workspace = true
+serde_json.workspace = true

@@ -27,7 +27,7 @@ const fn cost(wood: u16, stone: u16, flux: u16) -> Cost {
 }
 
 /// One kind of building or prop.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub enum BuildingKind {
     HideTent,
     RoundHut,
@@ -338,7 +338,7 @@ impl BuildingKind {
 }
 
 /// A road or a foundation, laid a tile at a time.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub enum Surface {
     TroddenPath,
     GravelRoad,

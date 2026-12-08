@@ -22,7 +22,7 @@ fn window((width, height): (f32, f32), scaling: f32, bare: bool) -> Harness<'sta
         .with_size(egui::vec2(width, height))
         .with_pixels_per_point(scaling)
         .wgpu()
-        .build_eframe(|context| App::new(context).expect("a graphics adapter"));
+        .build_eframe(|context| App::new(context, None).expect("a graphics adapter"));
 
     if bare {
         // Nothing over or on the ground, for tests that compare the window with it.

@@ -4,6 +4,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
+mod saves;
 mod ui;
 mod world_view;
 
@@ -20,6 +21,6 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "CiV",
         options,
-        Box::new(|context| Ok(Box::new(app::App::new(context)?))),
+        Box::new(|context| Ok(Box::new(app::App::new(context, saves::Saves::usual())?))),
     )
 }

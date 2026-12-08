@@ -110,15 +110,18 @@ fn add_building(village: &mut Village, building: &Building) {
     }
 }
 
-/// The colour of the light at an hour: white by day, dim and blue by night, easing between at dawn and dusk.
-pub fn daylight(hour: f64) -> [u8; 3] {
+/// The colour of the light at an hour: white by day, dim and blue by night, easing between about sunrise and
+/// sunset, and greyer under cloud.
+pub fn daylight(hour: f64, (rise, set): (f64, f64), cloud: f64) -> [u8; 3] {
     let day = if hour < 12.0 {
-        smoothstep(5.0, 7.0, hour)
+        smoothstep(rise - 1.0, rise + 0.8, hour)
     } else {
-        1.0 - smoothstep(19.0, 21.0, hour)
+        1.0 - smoothstep(set - 0.8, set + 1.0, hour)
     };
+    let overcast = 1.0 - cloud * 0.18;
 
-    [(110.0, 255.0), (125.0, 255.0), (185.0, 255.0)].map(|(night, noon)| lerp(night, noon, day) as u8)
+    [(110.0, 255.0), (125.0, 255.0), (185.0, 255.0)]
+        .map(|(night, noon)| (lerp(night, noon, day) * overcast) as u8)
 }
 
 /// Everything built.

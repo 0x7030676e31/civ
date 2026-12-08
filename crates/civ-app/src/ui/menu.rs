@@ -85,7 +85,10 @@ fn contents(ui: &mut Ui, state: &mut State, seed: &mut String, requests: &mut Ve
             requests.push(Request::NewCamp);
         }
     });
-    widgets::dim(ui, "The camp you have now is not kept: saves come later.");
+    widgets::dim(
+        ui,
+        "The game saves itself. The camp you leave is set aside as save.left.json.",
+    );
 
     ui.separator();
     widgets::heading(ui, "Keys");

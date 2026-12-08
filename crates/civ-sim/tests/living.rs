@@ -1,9 +1,11 @@
 //! Food, storage, crops, nights and newcomers.
 
-use civ_content::{job::Job, season::Season};
+use civ_content::{building::Surface, job::Job, season::Season};
 use civ_sim::{
-    Good, Sim,
+    Command, Good, Sim,
     calendar::{self, DAY_SECONDS},
+    save::LoadError,
+    sky::Weather,
 };
 
 fn run_until(sim: &mut Sim, seconds: f64) {
@@ -123,4 +125,55 @@ fn a_camp_left_alone_gets_through_its_first_year() {
         assert_eq!(calendar::season_at(sim.elapsed), Season::Spring);
         assert!(sim.people.len() >= 4, "{seed}: only {} left", sim.people.len());
     }
+}
+
+#[test]
+fn a_saved_run_goes_on_exactly_as_if_it_had_never_stopped() {
+    let mut sim = Sim::new("civ");
+
+    // Far enough for sites, loads, claims, felled trees and news to exist.
+    let surface = Surface::TroddenPath;
+
+    for dx in -8..8 {
+        let tile = sim.site.moved(dx, 9);
+        let _ = sim.apply(Command::Pave { surface, tile });
+    }
+
+    run_until(&mut sim, 130.0);
+
+    let saved = sim.save();
+    let mut loaded = Sim::load(&saved).expect("a fresh save");
+
+    assert_eq!(loaded.save(), saved);
+
+    run_until(&mut sim, 500.0);
+    run_until(&mut loaded, 500.0);
+
+    assert!(loaded.save() == sim.save(), "the two runs parted ways");
+}
+
+#[test]
+fn a_damaged_or_foreign_save_is_refused() {
+    assert_eq!(Sim::load("not a save").err(), Some(LoadError::Damaged));
+    assert_eq!(Sim::load("{\"version\":99}").err(), Some(LoadError::OtherVersion));
+}
+
+#[test]
+fn the_weather_changes_with_the_seasons_and_snow_waits_for_winter() {
+    let mut sim = Sim::new("civ");
+    let mut seen = Vec::new();
+
+    for _ in 0..12 * 6000 {
+        sim.step();
+
+        let snowing = sim.sky.weather == Weather::Snow;
+
+        assert!(!snowing || sim.season() == Season::Winter);
+
+        if !seen.contains(&sim.sky.weather.name()) {
+            seen.push(sim.sky.weather.name());
+        }
+    }
+
+    assert!(seen.len() >= 5, "only {seen:?}");
 }

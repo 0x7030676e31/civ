@@ -14,7 +14,8 @@ use crate::{
     goods::{Good, Stock},
     grid::{Building, Grid, Material, Plan, PlantAt, Site, doorstep},
     path::{find_path, walk_cost},
-    people::Villager,
+    people::{Text, Villager, resumed},
+    sky::Sky,
     terrain::Terrain,
     tiles::Tile,
     walker::{middle_of, search_outward, tile_of},
@@ -48,8 +49,15 @@ const STAGES: u8 = 3;
 /// The search budget when asking whether somewhere can be reached.
 const FAR: usize = 2500;
 
+/// What is searched the land for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+pub(crate) enum Sought {
+    Tree,
+    Boulder,
+}
+
 /// Something only one person should set out for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub enum Claim {
     Plant(PlantAt),
     Paving(Tile),
@@ -59,21 +67,21 @@ pub enum Claim {
 }
 
 /// Where a load is going.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Goal {
     Site(u32),
     Paving,
     Store,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Load {
     pub good: Good,
     pub amount: u32,
     pub goal: Goal,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Work {
     Fell(PlantAt),
     Break(PlantAt),
@@ -113,7 +121,7 @@ impl Work {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Task {
     pub work: Work,
     /// Where to stand while doing it.
@@ -123,7 +131,8 @@ pub struct Task {
     pub look: Option<(f64, f64)>,
     /// Real work, rather than picking something up or putting it down.
     pub busy: bool,
-    pub label: &'static str,
+    #[serde(skip, default = "resumed")]
+    pub label: Text,
 }
 
 /// Everything a villager's turn can touch, apart from the villager.
@@ -134,12 +143,13 @@ pub(crate) struct Context<'a> {
     pub(crate) stock: &'a mut Stock,
     pub(crate) claims: &'a mut BTreeMap<Claim, f64>,
     /// Searches that found nothing lately, by what was looked for.
-    pub(crate) fruitless: &'a mut BTreeMap<&'static str, f64>,
+    pub(crate) fruitless: &'a mut BTreeMap<Sought, f64>,
     pub(crate) rng: &'a mut Rng,
     pub(crate) now: f64,
     pub(crate) site: Tile,
     pub(crate) stonecutters: usize,
     pub(crate) season: Season,
+    pub(crate) sky: &'a Sky,
     pub(crate) night: bool,
     /// The share of their pace people have, as fed as they are.
     pub(crate) vigour: f64,
@@ -257,6 +267,13 @@ impl Context<'_> {
         let building = shelters.get(who as usize % shelters.len().max(1))?;
 
         Some((building.id, self.stand_by(building, self.site)))
+    }
+
+    /// The share of their pace people have on a tile: what hunger and the weather leave them.
+    pub(crate) fn footing(&self, tile: Tile) -> f64 {
+        let (open, paved) = self.sky.pace(self.night);
+
+        self.vigour * if self.grid.is_paved(tile) { paved } else { open }
     }
 
     fn in_store(&self, material: Material) -> u32 {
@@ -379,12 +396,12 @@ fn way_through(context: &Context<'_>, villager: &Villager, goal: PlantAt) -> Opt
 /// The nearest plant of a sort about the camp that nobody else is after.
 fn find_plant(
     context: &mut Context<'_>,
-    sort: &'static str,
+    sort: Sought,
     wanted: impl Fn(&Planting) -> bool,
 ) -> Option<(PlantAt, Tile)> {
     if context
         .fruitless
-        .get(sort)
+        .get(&sort)
         .is_some_and(|&until| until > context.now)
     {
         return None;
@@ -421,7 +438,7 @@ fn cut_wood(context: &mut Context<'_>, villager: &Villager) -> Result<Task, &'st
         return Ok(take_down(plant, true, stand, "Cutting a way through"));
     }
 
-    find_plant(context, "tree", |plant| plant.kind.is_tree())
+    find_plant(context, Sought::Tree, |plant| plant.kind.is_tree())
         .map(|(plant, stand)| take_down(plant, true, stand, "Felling a tree"))
         .ok_or("No trees within reach")
 }
@@ -431,7 +448,7 @@ fn cut_stone(context: &mut Context<'_>, villager: &Villager) -> Result<Task, &'s
         return Ok(take_down(plant, false, stand, "Clearing a boulder"));
     }
 
-    if let Some((plant, stand)) = find_plant(context, "boulder", |plant| !plant.kind.is_tree()) {
+    if let Some((plant, stand)) = find_plant(context, Sought::Boulder, |plant| !plant.kind.is_tree()) {
         return Ok(take_down(plant, false, stand, "Breaking a boulder"));
     }
 
@@ -739,7 +756,10 @@ pub(crate) fn finish(context: &mut Context<'_>, villager: &mut Villager, work: W
                 .insert(Claim::Picked(bush), context.now + DAY_SECONDS);
             villager.load = brought(Good::Berries, YIELD);
         }
-        Work::Cast => villager.load = brought(Good::Fish, FISH),
+        Work::Cast => {
+            // Fish bite better in the rain.
+            villager.load = brought(Good::Fish, FISH + u32::from(context.sky.is_wet()));
+        }
         Work::Harvest(id) => {
             if let Some(field) = context.grid.buildings.get(&id)
                 && field.crop.is_some_and(|crop| crop.loads > 0)

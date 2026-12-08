@@ -14,12 +14,13 @@ use civ_content::{
 use civ_world::TILE;
 
 use crate::{
+    pairs,
     terrain::Terrain,
     tiles::{Area, Tile},
 };
 
 /// What builders carry.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub enum Material {
     Wood,
     Stone,
@@ -38,14 +39,14 @@ impl Material {
 }
 
 /// A field's crop: how far along it is, from 0 to 1, and the loads waiting once ripe.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct Crop {
     pub growth: f64,
     pub loads: u8,
 }
 
 /// Work still to be done on a building.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct Site {
     /// Wood and stone that have arrived, and what is being carried there.
     pub delivered: [u32; 2],
@@ -73,7 +74,7 @@ impl Site {
 }
 
 /// Something ordered for a tile of ground.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Plan {
     Lay(Surface),
     /// Whatever paving is there is to be taken up.
@@ -81,7 +82,7 @@ pub enum Plan {
 }
 
 /// A tree or boulder that stands in the way of something ordered.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Order {
     pub tree: bool,
 }
@@ -89,7 +90,7 @@ pub struct Order {
 /// Where a plant stands, in pixels, which names it.
 pub type PlantAt = (i64, i64);
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Building {
     pub id: u32,
     pub kind: BuildingKind,
@@ -144,25 +145,33 @@ pub fn doorstep(kind: BuildingKind, area: Area, facing: Facing) -> Tile {
     }
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct Grid {
     pub buildings: BTreeMap<u32, Building>,
     /// Which building fills a tile, and which street item stands on one.
+    #[serde(with = "pairs")]
     solid: BTreeMap<Tile, u32>,
+    #[serde(with = "pairs")]
     street: BTreeMap<Tile, u32>,
     /// Roads and floors by tile, with their grade.
+    #[serde(with = "pairs")]
     pub roads: BTreeMap<Tile, u8>,
+    #[serde(with = "pairs")]
     pub floors: BTreeMap<Tile, u8>,
     /// Tiles whose vegetation has been removed.
     pub cleared: BTreeSet<Tile>,
     /// Paving ordered, and tiles the player wants cleared.
+    #[serde(with = "pairs")]
     pub plans: BTreeMap<Tile, Plan>,
     pub marked: BTreeSet<Tile>,
     /// The trees and boulders that stand in the way of ordered work.
+    #[serde(with = "pairs")]
     pub orders: BTreeMap<PlantAt, Order>,
     /// Single plants felled or broken up, and when each grows back.
+    #[serde(with = "pairs")]
     pub felled: BTreeMap<PlantAt, f64>,
     /// How many trees stand on a tile, remembered until anything changes: walking asks very often.
+    #[serde(skip)]
     trees: RefCell<BTreeMap<Tile, u8>>,
     next_id: u32,
 }

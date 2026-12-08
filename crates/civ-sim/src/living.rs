@@ -30,6 +30,10 @@ const COLD_BITE: f64 = 0.16;
 /// Growth of a field in a day of each season, and the loads of a ripe one.
 const GROWTH: [f64; 4] = [0.5, 0.65, 0.4, 0.0];
 const LOADS: u8 = 4;
+/// How much rain speeds growth, how fast a storm sets it back, and how often one washes a road, in seconds.
+const RAINED: f64 = 1.5;
+const BATTERED: f64 = 0.4;
+const WASHOUT_EVERY: f64 = 100.0;
 /// Newcomers turn up at these hours, at most this many.
 const ARRIVAL_HOURS: [f64; 2] = [6.0, 13.0];
 const NEWCOMERS: usize = 2;
@@ -172,8 +176,35 @@ impl Sim {
         }
     }
 
+    /// Storms wash out paths: gravel holds half the time, stone always.
+    fn wash_roads(&mut self, seconds: f64) {
+        if !self.sky.is_storm() || self.in_grace() || self.grid.roads.is_empty() {
+            return;
+        }
+
+        if !self.rng.chance(seconds / WASHOUT_EVERY) {
+            return;
+        }
+
+        let index = self.rng.int(0, self.grid.roads.len() as i64 - 1) as usize;
+
+        if let Some((&tile, &grade)) = self.grid.roads.iter().nth(index)
+            && grade < 3
+            && (grade == 1 || !self.rng.chance(0.5))
+        {
+            self.grid.roads.remove(&tile);
+            self.grid.forget();
+            self.tell("The storm washed out a stretch of road.".to_owned(), true);
+        }
+    }
+
     fn grow_crops(&mut self, days: f64) {
-        let rate = GROWTH[self.season() as usize];
+        let rate = if self.sky.is_storm() && !self.in_grace() {
+            // A storm batters what stands in the fields.
+            -BATTERED
+        } else {
+            GROWTH[self.season() as usize] * if self.sky.is_wet() { RAINED } else { 1.0 }
+        };
 
         for building in self.grid.buildings.values_mut() {
             if building.site.is_some() {
@@ -183,7 +214,7 @@ impl Sim {
             if let Some(crop) = &mut building.crop
                 && crop.loads == 0
             {
-                crop.growth += rate * days;
+                crop.growth = (crop.growth + rate * days).max(0.0);
 
                 if crop.growth >= 1.0 {
                     crop.growth = 0.0;
@@ -225,6 +256,7 @@ impl Sim {
         self.eat(days);
         self.warm(days);
         self.grow_crops(days);
+        self.wash_roads(self.elapsed - before);
         self.spoil(days);
         self.welcome(before);
     }

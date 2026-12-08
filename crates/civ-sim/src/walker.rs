@@ -55,7 +55,7 @@ pub fn search_outward<T>(centre: Tile, radius: i64, mut visit: impl FnMut(Tile) 
     None
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Walker {
     pub x: f64,
     pub y: f64,

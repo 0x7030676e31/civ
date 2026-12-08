@@ -18,12 +18,15 @@ use civ_world::TILE;
 use eframe::egui;
 
 use crate::{
+    saves::{Found, Saves},
     ui::{Interface, Model, Panel, Request, Tool},
     world_view,
 };
 
 const FIRST_SEED: &str = "civ";
 const FIRST_ZOOM: u32 = 3;
+/// How often the game saves itself, in seconds of real time.
+const SAVE_EVERY: f64 = 30.0;
 /// The most steps one frame will catch up, so that a stall does not become a longer one.
 const MOST_STEPS: u32 = 40;
 
@@ -43,6 +46,14 @@ pub(crate) struct App {
     owed: f64,
     /// Only the untouched ground is drawn, with no interface. For the tests of the picture.
     bare: bool,
+    /// Where the run is kept; none in tests.
+    saves: Option<Saves>,
+    /// Seconds of real time since the last save.
+    unsaved: f64,
+    /// Whether the menu was open last frame, so that opening it saves.
+    in_menu: bool,
+    /// Something wrong with saving, to be told.
+    trouble: Option<&'static str>,
 }
 
 /// The camera over a camp.
@@ -52,7 +63,10 @@ fn over(sim: &Sim, zoom: u32) -> Camera {
 }
 
 impl App {
-    pub(crate) fn new(context: &eframe::CreationContext<'_>) -> Result<Self, &'static str> {
+    pub(crate) fn new(
+        context: &eframe::CreationContext<'_>,
+        saves: Option<Saves>,
+    ) -> Result<Self, &'static str> {
         let graphics = context
             .wgpu_render_state
             .as_ref()
@@ -61,15 +75,29 @@ impl App {
 
         graphics.renderer.write().callback_resources.insert(renderer);
 
-        let sim = Sim::new(FIRST_SEED);
+        let mut trouble = None;
+        let sim = match saves.as_ref().map_or(Found::Nothing, Saves::load) {
+            Found::Run(sim) => *sim,
+            Found::Backup(sim) => {
+                trouble = Some("The last save was damaged. This is the one before it.");
+
+                *sim
+            }
+            Found::Unreadable => {
+                trouble = Some("The save could not be read. It was kept aside, and a new camp founded.");
+
+                Sim::new(FIRST_SEED)
+            }
+            Found::Nothing => Sim::new(FIRST_SEED),
+        };
         let sprites = Arc::new(Sprites::default());
         let mut interface = Interface::new(&context.egui_ctx, &sprites);
 
-        FIRST_SEED.clone_into(&mut interface.seed);
+        sim.seed.clone_into(&mut interface.seed);
 
         Ok(Self {
             camera: over(&sim, FIRST_ZOOM),
-            ground: Ground::new(FIRST_SEED, sim.season()),
+            ground: Ground::new(&sim.seed, sim.season()),
             controls: world_view::Controls::default(),
             interface,
             model: Model::new(),
@@ -79,6 +107,10 @@ impl App {
             stroke: None,
             owed: 0.0,
             bare: false,
+            saves,
+            unsaved: 0.0,
+            in_menu: false,
+            trouble,
         })
     }
 
@@ -86,12 +118,45 @@ impl App {
         let seed = self.interface.seed.trim();
 
         if !seed.is_empty() {
+            if let Some(saves) = &self.saves
+                && saves.leave(&self.sim).is_err()
+            {
+                self.trouble = Some("The camp could not be set aside, so it was not left.");
+
+                return;
+            }
+
             self.sim = Sim::new(seed);
+            self.trouble = None;
             self.camera = over(&self.sim, self.camera.zoom());
             self.model = Model::new();
             self.interface.state.panel = None;
             self.interface.state.tool = None;
         }
+    }
+
+    fn save(&mut self) {
+        let Some(saves) = &self.saves else { return };
+
+        self.unsaved = 0.0;
+
+        match saves.write(&self.sim) {
+            Ok(()) => {}
+            Err(_) => self.trouble = Some("The game cannot be saved. Is the disk full?"),
+        }
+    }
+
+    /// Saves now and then, and whenever the menu is opened.
+    fn keep(&mut self, seconds: f64) {
+        let in_menu = self.interface.state.panel == Some(Panel::Menu);
+
+        self.unsaved += seconds;
+
+        if self.unsaved >= SAVE_EVERY || (in_menu && !self.in_menu) {
+            self.save();
+        }
+
+        self.in_menu = in_menu;
     }
 
     /// Lets time pass at the speed chosen. The menu holds it still.
@@ -252,7 +317,11 @@ impl App {
         let light = if self.bare {
             [255; 3]
         } else {
-            village::daylight(civ_sim::calendar::hour(self.sim.elapsed))
+            village::daylight(
+                civ_sim::calendar::hour(self.sim.elapsed),
+                civ_sim::sky::sun(self.sim.season()),
+                self.sim.sky.cloud(),
+            )
         };
         let grid = &self.sim.grid;
         let hidden = move |kind: PlantKind, x, y| bare || grid.is_plant_removed(kind, x, y);
@@ -280,10 +349,15 @@ impl App {
 }
 
 impl eframe::App for App {
+    fn on_exit(&mut self) {
+        self.save();
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let seconds = f64::from(ui.input(|input| input.stable_dt)).min(0.25);
 
         self.advance(seconds);
+        self.keep(seconds);
         self.ground
             .change(&self.sim.seed, self.sim.season(), self.sim.clearings());
 
@@ -294,6 +368,11 @@ impl eframe::App for App {
         }
 
         self.model.follow(&self.sim);
+
+        if let Some(trouble) = self.trouble {
+            self.model.messages.push((trouble.to_owned(), true));
+        }
+
         self.interface.top(ui, &self.model);
 
         let (area, pointer) = self.world(ui);

@@ -9,7 +9,7 @@ Update this in the same commit as the work. Newest entries first in the log.
 | 0 Skeleton | **done**. CI passes on Windows and Linux |
 | 1 Land | **done** |
 | 2 Look | under way: land, plants, sprites and the interface are in; most art to do |
-| 3 Village | under way: slices 1 to 3 of 4; weather and saves to do |
+| 3 Village | **done** but for the gaps listed below; not yet tried on a real Windows PC |
 | 4 to 8 | not started |
 
 ## What exists
@@ -46,7 +46,11 @@ python3 scripts/art/fonts.py                              # unpack the interface
   clearing, removal, moving people between jobs
 - [x] Slice 3, living: berries, fish and wheat; eating and hunger; storage room and spoiling; crops; winter
   firewood and cold; sleep; injuries; newcomers and people leaving; news
-- [ ] Slice 4: weather, saves
+- [x] Slice 4: weather (without chaos's), sunrise by season, and saves
+
+The save is `save.json` in `%APPDATA%\CiV` (Linux: `~/.local/share/civ`; or `CIV_DATA`), written every 30 s of
+play, on opening the menu and on leaving, with the one before kept as a backup. Weather has no rain or snow
+drawn yet, only its light (milestone 7).
 
 Not yet as the web game: only wheat (other crops come with learning them); a storehouse's goods cannot be chosen
 (its place is wheat); evenings by the fire; repairs; street items wearing without a path; levels doing anything;
@@ -142,6 +146,7 @@ Windows' own DLLs. **Not yet tried on real Windows.**
 
 ## Log
 
+- **2026-12-08** Milestone 3 slice 4: weather and saves. The village milestone is playable.
 - **2026-12-08** Milestone 3 slice 3: food, eating, storage, crops, winter, sleep and newcomers.
 - **2026-12-08** Milestone 3 slice 2: people walk, build, fell, break stone and lay paths.
 - **2026-12-08** Milestone 3 slice 1: the rules crate, the founded camp, building by pointing and clicking.

@@ -8,8 +8,11 @@ pub mod goods;
 pub mod grid;
 mod living;
 mod orders;
+mod pairs;
 pub mod path;
 pub mod people;
+pub mod save;
+pub mod sky;
 pub mod terrain;
 pub mod tiles;
 pub mod walker;
@@ -32,7 +35,7 @@ use crate::{
     grid::{Grid, Material, Plan, Site},
     people::Villager,
     terrain::Terrain,
-    work::{Claim, Context, Goal},
+    work::{Claim, Context, Goal, Sought},
 };
 pub use crate::{
     goods::{Good, Stock},
@@ -47,7 +50,7 @@ const GROWTH_EVERY: f64 = 2.0;
 const FIRST_GROWTH: f64 = 0.6;
 
 /// Something that happened, to be told to the player.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct News {
     pub text: String,
     pub bad: bool,
@@ -60,9 +63,6 @@ const NEWS_KEPT: usize = 3;
 const NEWS_SECONDS: f64 = 60.0;
 /// Seconds of rest an injury takes.
 const HEALING: f64 = 1.5 * calendar::DAY_SECONDS;
-/// The camp sleeps from dusk to dawn.
-const DAWN: f64 = 6.0;
-const DUSK: f64 = 20.0;
 
 /// Something the player asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -117,9 +117,10 @@ impl Blocked {
 }
 
 /// One run.
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub struct Sim {
     pub seed: String,
+    #[serde(skip, default = "save::unmade")]
     pub terrain: Terrain,
     pub grid: Grid,
     pub stock: Stock,
@@ -129,8 +130,9 @@ pub struct Sim {
     /// Seconds of play since the founding.
     pub elapsed: f64,
     pub people: Vec<Villager>,
+    #[serde(with = "pairs")]
     claims: BTreeMap<Claim, f64>,
-    fruitless: BTreeMap<&'static str, f64>,
+    fruitless: BTreeMap<Sought, f64>,
     rng: Rng,
     /// Seconds until things next grow back.
     growth_in: f64,
@@ -139,9 +141,11 @@ pub struct Sim {
     /// Days without firewood in winter.
     chilled: f64,
     told_hunger: f64,
+    #[serde(skip)]
     shores: Option<Vec<gather::Shore>>,
     next_person: u32,
     pub news: Vec<News>,
+    pub sky: sky::Sky,
 }
 
 /// How far, in tiles, from something already standing a new building may go.
@@ -153,7 +157,8 @@ impl Sim {
     /// Founds a camp in the world a seed makes.
     pub fn new(seed: &str) -> Self {
         let world = WorldGen::new(seed);
-        let mut rng = Rng::new(world.seed() ^ 0x5e77);
+        let hash = world.seed();
+        let mut rng = Rng::new(hash ^ 0x5e77);
         let site = find_site(&world);
         let mut terrain = Terrain::new(world);
         let mut grid = Grid::default();
@@ -176,6 +181,7 @@ impl Sim {
             shores: None,
             next_person,
             news: Vec::new(),
+            sky: sky::Sky::new(hash),
             people,
             claims: BTreeMap::new(),
             fruitless: BTreeMap::new(),
@@ -205,6 +211,13 @@ impl Sim {
         sim
     }
 
+    /// Whether the sun is down, when the camp sleeps.
+    pub fn is_night(&self) -> bool {
+        let (rise, set) = sky::sun(calendar::season_at(self.elapsed));
+
+        !(rise..set).contains(&calendar::hour(self.elapsed))
+    }
+
     /// The parts of the run a villager's turn works on, and the villagers.
     fn split(&mut self) -> (Context<'_>, &mut Vec<Villager>) {
         let stonecutters = self
@@ -212,6 +225,7 @@ impl Sim {
             .iter()
             .filter(|villager| villager.job == Job::Stonecutter)
             .count();
+        let night = self.is_night();
         let context = Context {
             terrain: &self.terrain,
             grid: &mut self.grid,
@@ -223,7 +237,8 @@ impl Sim {
             site: self.site,
             stonecutters,
             season: calendar::season_at(self.elapsed),
-            night: !(DAWN..DUSK).contains(&calendar::hour(self.elapsed)),
+            night,
+            sky: &self.sky,
             vigour: if self.hunger > 0.25 { 0.8 } else { 1.0 },
             shores: &mut self.shores,
         };
@@ -280,6 +295,7 @@ impl Sim {
         let before = self.elapsed;
 
         self.elapsed += STEP_SECONDS;
+        self.sky.update(self.season(), STEP_SECONDS);
 
         let (mut context, people) = self.split();
 

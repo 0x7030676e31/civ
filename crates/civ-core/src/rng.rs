@@ -35,7 +35,7 @@ pub fn hash01(a: i64, b: i64, c: i64) -> f64 {
 }
 
 /// An sfc32 generator.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Rng {
     a: u32,
     b: u32,

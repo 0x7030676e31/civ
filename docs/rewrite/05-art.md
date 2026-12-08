@@ -19,27 +19,45 @@ The rules that keep it on screen are in [04](04-architecture.md#pixels).
 
 | Picture | Source |
 |---|---|
+| Buildings and props | Local image models: `assets/sprites/structures/` (done: 26 structures, every facing) |
+| Old places | Local image model, from the painted sprite and a style picture (done in the web game: 7 in 4 countries) |
 | People, animals, walk cycles | Painting code (TypeScript), exported to PNG. Image models do not keep frames consistent |
-| Old places | A local image model, from the painted sprite and a style picture (done: all 7 in 4 countries) |
-| Buildings, trees, props | Candidates for the same model pipeline; **each batch is approved before it replaces anything** |
+| Trees and plants | To do |
 | Ground, water, roads, weather, light | Code in the game, per pixel |
 
 The painting code is **kept as an offline art tool** that writes PNG files. The game only loads files.
 
-## The image pipeline
+## Structures
 
-`scripts/art/`: `sketches.ts` renders painted sprites, `generate.py` asks the model to redraw them,
-`pixelate.py` and `build.py` turn pictures into sprites on the grid, `scene.ts` and `looks.ts` show them on
-game ground. Setup (about 7 GB, runs on an 8 GB GPU) is described in `generate.py`.
+`assets/sprites/structures.json` lists each sprite: size, **anchor** (the sprite pixel that stands on the middle
+of the footprint's near edge) and, on fronts, **door** (pixels right of the middle, measured on the art; always on
+the same doorstep tile as the web rules). East is the mirror of west.
 
-Learnt from the first run:
+The pipeline, all in `scripts/art/`:
 
-- Give the painted sprite as the first picture (layout) and the style picture as the second.
-- Make variants by editing a chosen picture, so the shape stays.
-- Have the model remove the ground, then add the game's own shadow. Cut shapes from a magenta twin of each
-  picture, but take colours from the original.
-- The game palette alone is too coarse: old places add 32 colours of their own.
-- Always check in the running game, not only on a preview sheet.
+1. `massing.ts` renders the painted bodies, for the size and shape of every view.
+2. `catalogue.py` says what each thing is, what it is made of and where its way in is.
+3. `assets.py` paints large pictures with FLUX.3 Image Klein.
+4. `sprites.py palette` gathers the shared colours (`palette.json`); `make` redraws each painting on the pixel
+   grid with FLUX.2 klein and a pixel-art add-on, cuts it out, outlines it and lays the shadow; `check` verifies
+   views, loose pixels and doorsteps; `review` shows them on ground with footprints and doors.
+
+Setup (about 16 GB, runs on an 8 GB GPU) is in `generate.py`. FLUX.3 is under the FLUX Kommunity License (free
+below 5M USD yearly revenue, not open source); the add-on is CC BY-SA 4.0. The large paintings are not committed.
+
+Learnt:
+
+- FLUX.3 **designs from words** and is far better at it than FLUX.2 klein. Shown a picture, it copies it: no style
+  pictures. Name materials once and use them for front and side, which keeps them one building.
+- It cannot turn a building. Backs are the mirrored front with the way in painted out; sides are painted afresh.
+- "No door" is often ignored on sides: describe what the wall is instead. Look at every view.
+- Words barely control proportions; a narrow canvas does. A side may be squeezed by up to a quarter.
+- Shrinking a painting makes muddy sprites. Redrawing it at 8× with the add-on and taking one colour per cell is
+  crisp. The runtime silently skips more than half of that add-on unless it is renamed (`lora_names.py`).
+- The model's backdrop fades towards the edges: cut by lightness and colourlessness, not by one colour.
+- Always check on game ground, not only on a plain backdrop.
+
+Old places (`sketches.ts`, `generate.py`, `build.py`) still use FLUX.2 klein alone.
 
 ## Every sprite gets
 

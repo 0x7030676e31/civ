@@ -3,11 +3,19 @@
 The model, its runtime and everything it makes live outside the repository, in the folder named by
 CIV_ARTGEN: runtime/ (stable-diffusion.cpp), models/ and work/ (with reference.png and sketches/).
 
-To set that folder up again (about 7 GB, all Apache 2.0 or MIT):
+To set that folder up again (about 16 GB):
     runtime/  the Vulkan build from github.com/leejet/stable-diffusion.cpp/releases
     models/   flux-2-klein-4b-Q8_0.gguf              huggingface.co/leejet/FLUX.2-klein-4B-GGUF
               Qwen3-4B-Q4_K_M.gguf                   huggingface.co/unsloth/Qwen3-4B-GGUF
               full_encoder_small_decoder.safetensors huggingface.co/black-forest-labs/FLUX.2-small-decoder
+              flux3-image-klein-Q8_0.gguf            huggingface.co/leejet/flux-3-image-klein-GGUF
+              Qwen3VL-4B-Instruct-Q4_K_M.gguf and mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf
+                                                     huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF
+              lora/xpixel-bfl.safetensors            flux2_pixel_lora_v8_5_1.safetensors from
+                                                     huggingface.co/rhinoc/xpixel-flux2, through lora_names.py
+              FLUX.3 is under the FLUX Kommunity License, which has to be accepted on its page at
+              huggingface.co/black-forest-labs/flux-3-image-klein. The add-on is CC BY-SA 4.0, the rest
+              Apache 2.0 or MIT.
     work/     reference.png, the style to follow, and sketches/ from sketches.ts
 
 The order of work: sketches.ts, generate.py, choose, build.py --install, looks.ts. The same seeds give
@@ -19,6 +27,7 @@ the same pictures with the same runtime, so the choices can be made again.
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -60,27 +69,67 @@ KEEP = {
 }
 
 
-def run(references, prompt, seed, out, size=(768, 768), steps=4):
+# The model files and how many steps each wants. FLUX.3 designs far better from words, and copies whatever
+# picture it is given. FLUX.2 klein is the one that can turn a building about, and takes the pixel add-on.
+MODELS = {
+    "klein": ("flux-2-klein-4b-Q8_0.gguf", "Qwen3-4B-Q4_K_M.gguf", None, 4),
+    "flux3": ("flux3-image-klein-Q8_0.gguf", "Qwen3VL-4B-Instruct-Q4_K_M.gguf", "mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf", 16),
+}
+# Loading a model once ran the machine out of memory and took the editor down with it.
+LIMIT, NEEDED_GIB = "11G", 5
+
+
+def guarded(command):
+    """The command boxed in: refused when memory is short, held to a limit of its own, first to be killed."""
+    meminfo = Path("/proc/meminfo")
+
+    if meminfo.exists():
+        available = next(int(line.split()[1]) for line in meminfo.read_text().splitlines() if line.startswith("MemAvailable"))
+
+        if available < NEEDED_GIB * 1024 * 1024:
+            raise SystemExit(f"only {available / 1024 / 1024:.1f} GiB of memory free, {NEEDED_GIB} needed: close something first")
+
+    prefix = []
+
+    if shutil.which("systemd-run"):
+        prefix += ["systemd-run", "--user", "--scope", "--quiet", "-p", f"MemoryMax={LIMIT}", "--"]
+
+    if shutil.which("choom"):
+        prefix += ["choom", "-n", "1000", "--"]
+
+    return prefix + command
+
+
+def run(references, prompt, seed, out, size=(768, 768), model="klein", lora=None):
+    weights, reader, eyes, steps = MODELS[model]
+    models = ART / "models"
     command = [
         str(ART / "runtime/sd-cli"),
-        "--diffusion-model", str(ART / "models/flux-2-klein-4b-Q8_0.gguf"),
-        "--llm", str(ART / "models/Qwen3-4B-Q4_K_M.gguf"),
-        "--vae", str(ART / "models/full_encoder_small_decoder.safetensors"),
+        "--diffusion-model", str(models / weights),
+        "--llm", str(models / reader),
+        "--vae", str(models / "full_encoder_small_decoder.safetensors"),
         "--offload-to-cpu",
+        "--mmap",
         "--cfg-scale", "1.0",
         "--steps", str(steps),
         "-W", str(size[0]),
         "-H", str(size[1]),
         "-s", str(seed),
-        "-p", prompt,
+        "-p", f"{prompt}<lora:{lora}:1.15>" if lora else prompt,
         "-o", str(out),
     ]
+
+    if eyes:
+        command += ["--llm_vision", str(models / eyes), "--sampling-method", "euler"]
+
+    if lora:
+        command += ["--lora-model-dir", str(models / "lora")]
 
     for reference in references:
         command += ["-r", str(reference)]
 
     began = time.time()
-    done = subprocess.run(command, capture_output=True, text=True)
+    done = subprocess.run(guarded(command), capture_output=True, text=True)
 
     if done.returncode or not out.exists():
         print(done.stdout[-3000:], done.stderr[-3000:], sep="\n", file=sys.stderr)

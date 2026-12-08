@@ -8,7 +8,7 @@ Update this in the same commit as the work. Newest entries first in the log.
 |---|---|
 | 0 Skeleton | **done**. CI passes on Windows and Linux |
 | 1 Land | **done** |
-| 2 Look | waiting for the owner on resolution and art (see below) |
+| 2 Look | started: building and prop sprites made, waiting for the owner's review |
 | 3 to 8 | not started |
 
 ## What exists
@@ -32,13 +32,23 @@ cargo run -p civ-tools -- shot out.png civ 100 -20 3      # picture of the land:
 
 ## Next: milestone 2
 
-- [ ] Art export from the TypeScript painters to PNG sheets with manifests (`assets/`), every facing, job,
-      breed, mark, season and look; people also in layers. The painters stay as the offline art tool.
+Art ([05](05-art.md)), 16 px tiles:
+
+- [x] Buildings and props, every facing: `assets/sprites/structures/` (65 sprites)
+- [ ] Owner's review of them
+- [ ] States: great work stages, flux jar and vault fill, ward lit and dark, crop kinds and growth
+- [ ] Movement: windmill sails, fires, lanterns, the altar's crystal. The sprites are still pictures
+- [ ] Trees and plants, each in four seasons with one shape
+- [ ] People and animals exported from the painters, every job, breed, mark and look; people also in layers
+
+Code:
+
 - [ ] `civ-content`: sprite names as enums, so a missing picture is a compile or test error
-- [ ] Renderer: sprite atlas, sorting by foot line, soft shadows, mountains hiding what stands behind them
+- [ ] Load `structures.json`; take door positions from it, footprints from the rules
+- [ ] Run `sprites.py check`'s tests in `civ-tools check` once the game loads the sprites
+- [ ] Renderer: sprite atlas, sorting by foot line, mountains hiding what stands behind them
 - [ ] Plants on the terrain, with wind sway by whole pixel rows
 - [ ] Theme module and one real panel; screenshot it for the owner **before building other panels**
-- [ ] Agree which sprites to redraw with the image model, and show each batch before using it
 
 Later, noted so they are not forgotten:
 
@@ -50,25 +60,21 @@ Later, noted so they are not forgotten:
 
 ## Open questions for the owner
 
-1. **Resolution: keep 16 px tiles or move to 32 px?** Asked with comparison pictures on 2026-12-07. Richer
-   building art is muddy at 16 px and clear at 32 px. At 32 px every sprite must be drawn again, people and animals
-   in painting code (the model does not keep walk frames consistent), and the zoom steps get coarser. **Decide
-   before any sprite is ported.**
-2. **Which buildings keep the revamp** and which the painted version.
-3. **Fights:** wait for the whole party before the first blow? (Changes play. Needed in milestone 5.)
+1. **Fights:** wait for the whole party before the first blow? (Changes play. Needed in milestone 5.)
 
-## Art trial of 2026-12-07
+## Decided
 
-`scripts/art/batch.ts`, `batch.py`, `village.py` redraw samples and make comparisons; nothing is in the game.
+- **16 px tiles** with the richer designs (2026-12-07).
+- **FLUX.3 Image Klein** paints the structures; the owner accepted its license (2026-12-07).
+- A turned building shows no entrance; the mark at its entrance end says which way it faces. Nothing stands in
+  front of a door.
 
-- Telling the model to keep shapes exactly gives little change. A freer instruction revamps, but only large chunky
-  detail survives at 16 px.
-- It invents doors and fires if the instruction or style picture mentions them, and copies things out of the style
-  picture.
-- Side views need their own instruction ("flat straight on, narrow gable"), with the redrawn front as the style.
-  Yard things get lost on sides: **draw them as separate sprites**, shared by all facings.
-- Cutting out with a magenta background destroys pink things (Flux): cut those from the grey picture.
-- Walk cycles drift between frames: people and animals stay painted.
+## Art notes
+
+- Mirrored backs and east facings are lit from the upper right.
+- Weakest views, if redone: the field from the front (reads as hay), the signpost from the side (much like the
+  front), the tent from the side (a flat sheet of hides).
+- Image generation once ran the machine out of memory. `generate.py` now caps it and refuses when memory is short.
 
 ## Notes
 
@@ -93,6 +99,7 @@ Windows' own DLLs. **Not yet tried on real Windows.**
 
 ## Log
 
+- **2026-12-08** 65 building and prop sprites made with FLUX.3 and a pixel-art pass, replacing the sample scripts.
 - **2026-12-07** Branch pushed. CI failed on Windows over line endings, fixed with `.gitattributes`; now green.
   Sample redraws of all buildings and props sent for a decision.
 - **2026-12-07** Milestones 0 and 1. World generation ported and matching exactly; renderer on one pixel grid;

@@ -136,7 +136,16 @@ fn tabs(ui: &mut Ui, context: &Facts<'_>, state: &mut State, width: Width) {
         let response = widgets::named(response, panel.name());
         let key = format!("Key: {}", panel.key().name());
 
-        if widgets::tip(response, panel.name(), &[&key]).clicked() {
+        let about = match panel {
+            Panel::Build => "Homes, food, works and paving",
+            Panel::People => "Who does what",
+            Panel::Stores => "What is held, and how long the food lasts",
+            Panel::Research => "The ages",
+            Panel::Chaos => "What stirs it, what calms it, and where it gathers",
+            Panel::Menu => "Size, a new camp, keys and leaving",
+        };
+
+        if widgets::tip(response, panel.name(), &[about, &key]).clicked() {
             state.toggle(panel);
         }
     }
@@ -144,7 +153,10 @@ fn tabs(ui: &mut Ui, context: &Facts<'_>, state: &mut State, width: Width) {
     ui.spacing_mut().item_spacing.x = theme::GAP;
 }
 
-fn resources(ui: &mut Ui, context: &Facts<'_>) {
+/// One of the counts along the bar: its picture and number, and what hovering over it tells.
+type Count = (Icon, String, &'static str, Vec<String>, bool);
+
+fn counts(context: &Facts<'_>) -> [Count; 7] {
     let model = context.model;
     let people = model.villagers.len() as u32;
     let days = model.food as f32 / model.appetite.max(1) as f32;
@@ -156,32 +168,98 @@ fn resources(ui: &mut Ui, context: &Facts<'_>) {
         }
     };
     let flux = held(model.flux);
-    let mut entries = [
+    let crowding = if people > model.beds {
+        "Crowding stirs up chaos: build homes"
+    } else {
+        "Everyone has a bed"
+    };
+    let mut larder: Vec<String> = model
+        .larder
+        .iter()
+        .filter(|(_, held)| held.amount > 0)
+        .map(|(name, held)| format!("{name}: {}", held.amount))
+        .collect();
+
+    larder.push(format!(
+        "{} food eaten a day, so it lasts {days:.1} days",
+        model.appetite
+    ));
+
+    let free = "Shown: what no building site is waiting for, and the room for it";
+    [
         (
             Icon::People,
             format!("{people}/{}", model.beds),
             "People and beds",
+            vec![
+                format!("{people} people, {} beds", model.beds),
+                crowding.to_owned(),
+            ],
             people > model.beds,
         ),
         (
             Icon::Food,
             format!("{} · {days:.1}d", model.food),
-            "Food, and the days it lasts",
+            "Food",
+            larder,
             days < 1.0,
         ),
-        (Icon::Wood, held(model.wood), "Wood", false),
-        (Icon::Stone, held(model.stone), "Stone", false),
-        (Icon::Knowledge, model.knowledge.to_string(), "Knowledge", false),
-        (Icon::Artifact, model.artifacts.to_string(), "Artifacts", false),
-        (Icon::Flux, flux, "Flux", false),
-    ];
+        (
+            Icon::Wood,
+            held(model.wood),
+            "Wood",
+            vec!["From woodcutters".to_owned(), free.to_owned()],
+            false,
+        ),
+        (
+            Icon::Stone,
+            held(model.stone),
+            "Stone",
+            vec!["From stonecutters".to_owned(), free.to_owned()],
+            false,
+        ),
+        (
+            Icon::Knowledge,
+            model.knowledge.to_string(),
+            "Knowledge",
+            vec![
+                format!("People come upon {:.1} a day as things stand", model.insight),
+                "It buys research and new ages".to_owned(),
+            ],
+            false,
+        ),
+        (
+            Icon::Artifact,
+            model.artifacts.to_string(),
+            "Artifacts",
+            vec![
+                "Brought back from old places in the wild".to_owned(),
+                "Later ages ask for them. They are kept, not spent".to_owned(),
+            ],
+            false,
+        ),
+        (
+            Icon::Flux,
+            flux,
+            "Flux",
+            vec![
+                "Drawn at altars and from chaos itself".to_owned(),
+                "Later buildings and ages ask for it".to_owned(),
+            ],
+            false,
+        ),
+    ]
+}
+
+fn resources(ui: &mut Ui, context: &Facts<'_>) {
+    let mut entries = counts(context);
 
     // A right to left row is filled from its end.
     if ui.layout().prefer_right_to_left() {
         entries.reverse();
     }
 
-    for (icon, value, name, warn) in entries {
+    for (icon, value, name, lines, warn) in entries {
         let picture = context.art.icon(icon);
         let size = widgets::pixels(ui, picture, 2.0);
         let colour = if warn { EMBER } else { BONE };
@@ -199,7 +277,9 @@ fn resources(ui: &mut Ui, context: &Facts<'_>) {
             text,
             colour,
         );
-        widgets::tip(response, name, &[]);
+        let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+
+        widgets::tip(response, name, &lines);
     }
 }
 
@@ -259,7 +339,18 @@ fn gauge(ui: &mut Ui, context: &Facts<'_>, state: &mut State, width: f32) {
         .response
         .interact(Sense::click());
 
-    if widgets::tip(response, band.name, &[band.summary]).clicked() {
+    let drift = format!("Drifting towards {target:.0}%");
+    let bands: Vec<String> = Band::ALL
+        .into_iter()
+        .map(|band| format!("{} from {:.0}%", band.def().name, band.def().from))
+        .collect();
+    let mut lines = vec![band.summary, drift.as_str()];
+
+    lines.extend(bands.iter().map(String::as_str));
+
+    let title = format!("Chaos {level:.0}%: {}", band.name);
+
+    if widgets::tip(response, &title, &lines).clicked() {
         state.toggle(Panel::Chaos);
     }
 }

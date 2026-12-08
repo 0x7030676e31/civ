@@ -1,8 +1,8 @@
 //! The panels that only tell: stores, the ages and chaos.
 
 use civ_content::{age::Age, band::Band};
-use civ_sim::chaos::Deed;
-use eframe::egui::{Align, Label, Layout, RichText, Ui};
+use civ_sim::chaos::{Deed, Force};
+use eframe::egui::{Align, Label, Layout, RichText, Sense, Ui};
 
 use super::{
     Facts, Request,
@@ -24,23 +24,26 @@ fn row(ui: &mut Ui, context: &Facts<'_>, icon: Icon, name: &str, value: &str) {
 }
 
 /// A list of forces, the strongest first.
-fn forces(ui: &mut Ui, heading: &str, forces: &[(&'static str, f64)], colour: eframe::egui::Color32) {
+fn forces(ui: &mut Ui, heading: &str, forces: &[Force], colour: eframe::egui::Color32) {
     let mut ordered = forces.to_vec();
 
-    ordered.sort_by(|a, b| b.1.total_cmp(&a.1));
+    ordered.sort_by(|a, b| b.value.total_cmp(&a.value));
     ui.spacing_mut().item_spacing.y = 1.0;
     widgets::heading(ui, heading);
 
-    for (name, value) in ordered {
-        ui.horizontal(|ui| {
+    for Force { name, value, hint } in ordered {
+        let row = ui.horizontal(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.label(RichText::new(format!("{value:.1}")).color(colour));
                 // A long name is cut short rather than taking a second line.
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.add(Label::new(RichText::new(name).font(theme::body(theme::SMALL))).truncate());
+                    ui.add(Label::new(name).truncate());
                 });
             });
         });
+        let row = row.response.interact(Sense::hover());
+
+        widgets::tip(row, name, &[hint]);
     }
 }
 
@@ -164,8 +167,11 @@ pub(crate) fn chaos(ui: &mut Ui, context: &Facts<'_>, paused: bool, requests: &m
             }
             ui.add_enabled_ui(blocked.is_none(), |ui| {
                 let response = widgets::button(ui, deed.name(), false);
+                let mut lines = vec![deed.effect(), "Once a day"];
 
-                if widgets::tip(response, deed.name(), &[deed.effect()]).clicked() {
+                lines.extend(blocked);
+
+                if widgets::tip(response, deed.name(), &lines).clicked() {
                     requests.push(Request::Deed(deed));
                 }
             });
@@ -176,8 +182,20 @@ pub(crate) fn chaos(ui: &mut Ui, context: &Facts<'_>, paused: bool, requests: &m
         widgets::dim(ui, &why);
     }
 
-    widgets::dim(
-        ui,
-        &format!("The Grand Chaos draws nearer: {:.0}%", context.model.doom),
+    let clock = ui.label(
+        RichText::new(format!(
+            "The Grand Chaos draws nearer: {:.0}%",
+            context.model.doom
+        ))
+        .color(DIM),
+    );
+
+    widgets::tip(
+        clock,
+        "The Grand Chaos",
+        &[
+            "The clock runs faster the wilder things are.",
+            "When it fills, a day of omens begins, then three trials that end the run.",
+        ],
     );
 }

@@ -193,16 +193,19 @@ pub(crate) fn meter(ui: &mut Ui, width: f32, fraction: f32, colour: Color32) {
     ui.painter().rect_filled(filled, CornerRadius::ZERO, colour);
 }
 
-/// A tooltip: a heading and lines under it.
+/// A tooltip: a heading and lines under it. It shows over what is greyed out as well, which is when it is
+/// wanted most.
 pub(crate) fn tip(response: Response, heading: &str, lines: &[&str]) -> Response {
-    response.on_hover_ui(|ui| {
+    let says = |ui: &mut Ui| {
         ui.set_max_width(280.0);
         ui.label(egui::RichText::new(heading).font(theme::bold(theme::BODY)));
 
         for line in lines {
             ui.label(egui::RichText::new(*line).font(theme::body(theme::SMALL)));
         }
-    })
+    };
+
+    response.on_hover_ui(says).on_disabled_hover_ui(says)
 }
 
 pub(crate) fn heading(ui: &mut Ui, text: &str) {

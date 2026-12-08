@@ -55,6 +55,8 @@ impl Deed {
 pub struct Force {
     pub name: &'static str,
     pub value: f64,
+    /// Why it counts.
+    pub hint: &'static str,
 }
 
 /// What is pushing and what is holding, and where that leaves the level drifting.
@@ -132,6 +134,22 @@ fn calming(kind: BuildingKind) -> Option<(f64, usize, Option<f64>)> {
     }
 }
 
+fn calm_hint(kind: BuildingKind) -> &'static str {
+    use BuildingKind as Kind;
+
+    match kind {
+        Kind::Campfire => "3 each, up to 2",
+        Kind::Totem => "4 each, up to 2",
+        Kind::Lantern => "Up to 1.1 each, by how much it reaches; up to 8",
+        Kind::Well => "2 each, up to 3",
+        Kind::Shrine => "Up to 7 each, by how much it reaches; up to 5",
+        Kind::Temple => "Up to 13 each, by how much it reaches; up to 2",
+        Kind::Cairn => "6, and only one counts",
+        Kind::GreatHall => "10, and only one counts",
+        _ => "",
+    }
+}
+
 /// Benches and pots add nothing to the weight of chaos.
 fn is_scenery(kind: BuildingKind) -> bool {
     matches!(kind, BuildingKind::LogSeat | BuildingKind::CookPot)
@@ -147,6 +165,55 @@ fn centre(building: &Building) -> (f64, f64) {
 }
 
 impl Sim {
+    /// What holds the level down: calming buildings, and people who keep order.
+    fn holding_down(
+        &self,
+        built: &[&Building],
+        weighty: &[&&Building],
+    ) -> Vec<(&'static str, &'static str, f64)> {
+        let mut sinks: Vec<(&'static str, &'static str, f64)> = Vec::new();
+
+        for kind in BuildingKind::ALL {
+            let Some((each, most, reach)) = calming(kind) else {
+                continue;
+            };
+            let mut worths: Vec<f64> = built
+                .iter()
+                .filter(|building| building.kind == kind)
+                .map(|building| {
+                    // One that serves what is near counts for as much of the settlement as it reaches.
+                    reach.map_or(1.0, |reach| {
+                        let (x, y) = centre(building);
+                        let near = weighty
+                            .iter()
+                            .filter(|other| {
+                                let (ox, oy) = centre(other);
+
+                                libm::hypot(ox - x, oy - y) <= reach
+                            })
+                            .count();
+
+                        (near as f64 / weighty.len().max(1) as f64).max(REACHES_LITTLE)
+                    })
+                })
+                .collect();
+
+            worths.sort_by(|a, b| b.total_cmp(a));
+            sinks.push((
+                kind.def().name,
+                calm_hint(kind),
+                worths.iter().take(most).sum::<f64>() * each,
+            ));
+        }
+
+        let holding = |job| self.people.iter().filter(|villager| villager.job == job).count() as f64;
+
+        sinks.push(("Wardens", "People keeping order", holding(Job::Warden) * 4.5));
+        sinks.push(("Priests", "Counsel and ritual", holding(Job::Priest) * 2.5));
+
+        sinks
+    }
+
     /// Everything pushing the level up or holding it down, as things stand.
     pub fn pressure(&self) -> Pressure {
         let built: Vec<&Building> = self
@@ -184,64 +251,46 @@ impl Sim {
         let cold = self.season() == Season::Winter && self.stock.wood < 1.0;
 
         let sources = [
-            ("The world itself", 5.0),
-            ("People", people as f64),
-            ("Buildings", bulk * 0.8),
-            ("Variety", kinds.len() as f64 * 1.1),
-            ("Roads and paving", paved * 0.045),
-            ("Stripped land", stripped as f64 * 0.3),
+            ("The world itself", "There is always some chaos", 5.0),
+            ("People", "Every mind adds its own", people as f64),
+            ("Buildings", "More to run, more to go wrong", bulk * 0.8),
+            (
+                "Variety",
+                "Each new kind of thing complicates life",
+                kinds.len() as f64 * 1.1,
+            ),
+            ("Roads and paving", "Connections carry trouble", paved * 0.045),
+            (
+                "Stripped land",
+                "Felled woods and broken rock, until they recover",
+                stripped as f64 * 0.3,
+            ),
             (
                 "Hunger",
+                "Empty bellies",
                 self.hunger.min(1.0) * 24.0 + if self.hunger > 0.08 { 6.0 } else { 0.0 },
             ),
-            ("Crowding", crowded as f64 * 3.0),
-            ("No firewood in winter", if cold { 10.0 } else { 0.0 }),
-            ("Storm", if self.sky.is_storm() { 8.0 } else { 0.0 }),
-            ("Fires", self.burning().count() as f64 * 7.0),
+            ("Crowding", "People without a bed", crowded as f64 * 3.0),
+            (
+                "No firewood in winter",
+                "Everyone is cold",
+                if cold { 10.0 } else { 0.0 },
+            ),
+            (
+                "Storm",
+                "Wild weather",
+                if self.sky.is_storm() { 8.0 } else { 0.0 },
+            ),
+            ("Fires", "Buildings ablaze", self.burning().count() as f64 * 7.0),
         ];
-        let mut sinks: Vec<(&'static str, f64)> = Vec::new();
-
-        for kind in BuildingKind::ALL {
-            let Some((each, most, reach)) = calming(kind) else {
-                continue;
-            };
-            let mut worths: Vec<f64> = built
-                .iter()
-                .filter(|building| building.kind == kind)
-                .map(|building| {
-                    // One that serves what is near counts for as much of the settlement as it reaches.
-                    reach.map_or(1.0, |reach| {
-                        let (x, y) = centre(building);
-                        let near = weighty
-                            .iter()
-                            .filter(|other| {
-                                let (ox, oy) = centre(other);
-
-                                libm::hypot(ox - x, oy - y) <= reach
-                            })
-                            .count();
-
-                        (near as f64 / weighty.len().max(1) as f64).max(REACHES_LITTLE)
-                    })
-                })
-                .collect();
-
-            worths.sort_by(|a, b| b.total_cmp(a));
-            sinks.push((kind.def().name, worths.iter().take(most).sum::<f64>() * each));
-        }
-
-        let holding = |job| self.people.iter().filter(|villager| villager.job == job).count() as f64;
-
-        sinks.push(("Wardens", holding(Job::Warden) * 4.5));
-        sinks.push(("Priests", holding(Job::Priest) * 2.5));
-
-        let total: f64 = sources.iter().map(|(_, value)| value).sum::<f64>()
-            - sinks.iter().map(|(_, value)| value).sum::<f64>();
-        let shown = |forces: &[(&'static str, f64)]| {
+        let sinks = self.holding_down(&built, &weighty);
+        let total: f64 = sources.iter().map(|(_, _, value)| value).sum::<f64>()
+            - sinks.iter().map(|(_, _, value)| value).sum::<f64>();
+        let shown = |forces: &[(&'static str, &'static str, f64)]| {
             forces
                 .iter()
-                .filter(|&&(_, value)| value > 0.05)
-                .map(|&(name, value)| Force { name, value })
+                .filter(|&&(_, _, value)| value > 0.05)
+                .map(|&(name, hint, value)| Force { name, value, hint })
                 .collect()
         };
 
@@ -250,6 +299,11 @@ impl Sim {
             sinks: shown(&sinks),
             target: total.clamp(0.0, 100.0),
         }
+    }
+
+    /// Knowledge the camp comes upon in a day as things stand.
+    pub fn insight(&self) -> f64 {
+        self.people.len() as f64 * insight(self.band())
     }
 
     pub fn band(&self) -> Band {
@@ -287,7 +341,7 @@ impl Sim {
 
         self.chaos.push = smooth(self.chaos.push, 0.0, FADE, seconds);
         self.chaos.level = smooth(self.chaos.level, towards, DRIFT, seconds);
-        self.stock.knowledge += self.people.len() as f64 * insight(self.band()) * days;
+        self.stock.knowledge += self.insight() * days;
         self.chaos.clock =
             (self.chaos.clock + (CLOCK_BASE + self.chaos.level / 100.0 * CLOCK_WILD) * days).min(100.0);
         self.burn(seconds);

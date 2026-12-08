@@ -6,7 +6,7 @@ use civ_content::{age::Age, job::Job, season::Season};
 use civ_sim::{
     Blocked, Command, Good, Sim,
     calendar::{self, DAYS_PER_SEASON},
-    chaos::Deed,
+    chaos::{Deed, Force},
     sky,
 };
 
@@ -54,8 +54,10 @@ pub(crate) struct Model {
     /// The level of chaos and where it is drifting, in percent.
     pub(crate) chaos: (f32, f32),
     /// What pushes it up and what holds it down.
-    pub(crate) sources: Vec<(&'static str, f64)>,
-    pub(crate) sinks: Vec<(&'static str, f64)>,
+    pub(crate) sources: Vec<Force>,
+    pub(crate) sinks: Vec<Force>,
+    /// Knowledge come upon in a day.
+    pub(crate) insight: f64,
     /// How far towards the Grand Chaos, in percent.
     pub(crate) doom: f32,
     /// Why each deed cannot be done now, if it cannot.
@@ -90,6 +92,7 @@ impl Model {
             chaos: (0.0, 0.0),
             sources: Vec::new(),
             sinks: Vec::new(),
+            insight: 0.0,
             doom: 0.0,
             deeds: [None, None],
             villagers: Vec::new(),
@@ -144,16 +147,10 @@ impl Model {
             })
             .collect();
         let pressure = sim.pressure();
-        let listed = |forces: Vec<civ_sim::chaos::Force>| {
-            forces
-                .into_iter()
-                .map(|force| (force.name, force.value))
-                .collect()
-        };
-
         self.chaos = (sim.chaos.level as f32, pressure.target as f32);
-        self.sources = listed(pressure.sources);
-        self.sinks = listed(pressure.sinks);
+        self.sources = pressure.sources;
+        self.sinks = pressure.sinks;
+        self.insight = sim.insight();
         self.doom = sim.chaos.clock as f32;
         self.deeds = Deed::ALL.map(|deed| sim.check(&Command::Deed(deed)).err().map(Blocked::reason));
         self.knowledge = sim.stock.knowledge as u32;

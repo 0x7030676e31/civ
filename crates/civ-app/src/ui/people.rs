@@ -69,7 +69,19 @@ fn jobs(ui: &mut Ui, context: &Facts<'_>, requests: &mut Vec<Request>) {
                 ui.add_enabled_ui(!locked && idle > 0, |ui| {
                     let more = widgets::button(ui, "+", false);
 
-                    if more.on_hover_text(format!("One more {}", def.name)).clicked() {
+                    let why = if locked {
+                        later.as_str()
+                    } else {
+                        "Nobody is unassigned"
+                    };
+                    let title = format!("One more {}", def.name);
+                    let note = if !locked && idle > 0 {
+                        "Takes somebody unassigned"
+                    } else {
+                        why
+                    };
+
+                    if widgets::tip(more, &title, &[note]).clicked() {
                         requests.push(Request::Reassign { job, into: true });
                     }
                 });
@@ -80,7 +92,14 @@ fn jobs(ui: &mut Ui, context: &Facts<'_>, requests: &mut Vec<Request>) {
                 ui.add_enabled_ui(count > 0, |ui| {
                     let fewer = widgets::button(ui, "−", false);
 
-                    if fewer.on_hover_text(format!("One fewer {}", def.name)).clicked() {
+                    let title = format!("One fewer {}", def.name);
+                    let note = if count > 0 {
+                        "The least practised goes back to the unassigned"
+                    } else {
+                        "Nobody holds this job"
+                    };
+
+                    if widgets::tip(fewer, &title, &[note]).clicked() {
                         requests.push(Request::Reassign { job, into: false });
                     }
                 });

@@ -215,7 +215,7 @@ fn group(ui: &mut Ui, context: &Facts<'_>, state: &mut State, (age, own): (Age, 
 
 fn mystery(ui: &mut Ui) {
     ui.add_enabled_ui(false, |ui| {
-        widgets::press(ui, CARD, false, |painter, rect, _| {
+        let card = widgets::press(ui, CARD, false, |painter, rect, _| {
             painter.text(
                 rect.center() - vec2(0.0, 16.0),
                 Align2::CENTER_CENTER,
@@ -231,6 +231,12 @@ fn mystery(ui: &mut Ui) {
                 DIM,
             );
         });
+
+        widgets::tip(
+            card,
+            "Unknown",
+            &["What lies this far ahead is not yet imagined."],
+        );
     });
 }
 

@@ -103,9 +103,8 @@ Code:
 - [ ] Later: the ages get a screen of their own, not a list inside research (the owner)
 
 The interface (`crates/civ-app/src/ui/`) reads `ui::model::Model` and hands back requests; it changes nothing
-else. The village, time and stock in the model come from `civ-sim`; people, sky and chaos are still made up. Layout is decided in `ui/layout.rs`. Not built yet, each waiting for the
-rules behind it: home screen, ages screen (its list is in the research panel for now), research tree, chaos forces
-and deeds, what the side cards still lack (below), beast and place cards, alerts, finale, chronicle, ending, key rebinding,
+else. Everything in the model comes from `civ-sim`. Layout is decided in `ui/layout.rs`. Not built yet, each waiting for the
+rules behind it: home screen, ages screen (its list is in the research panel for now), research tree, what the side cards still lack (below), beast and place cards, alerts, finale, chronicle, ending, key rebinding,
 graphics settings, "show reach", the return-to-village button.
 
 Cards open at the right side for people, buildings and rifts, as in the web game (the owner, 2026-12-08). Still
@@ -169,6 +168,7 @@ Windows' own DLLs. **Not yet tried on real Windows.**
 
 ## Log
 
+- **2026-12-08** Job picker and people list redrawn.
 - **2026-12-08** Side cards laid out afresh: picture and state at the head, a cross in the corner, short sections.
 - **2026-12-08** Side cards for people, buildings and rifts.
 - **2026-12-08** Milestone 4 slice 3: rifts. Hover hints filled in.

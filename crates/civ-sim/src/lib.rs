@@ -88,6 +88,8 @@ pub enum Command {
     Mark { tile: Tile },
     /// Moves one person from the unassigned into a job, or out of it to them.
     Reassign { job: Job, into: bool },
+    /// Gives one person a job.
+    Assign { who: u32, job: Job },
     /// Holds a gathering or a night of misrule.
     Deed(chaos::Deed),
     /// Does something about what has broken out.
@@ -508,6 +510,15 @@ impl Sim {
                     Err(Blocked::NothingThere)
                 }
             }
+            Command::Assign { who, job } => {
+                if job.def().age > self.age {
+                    Err(Blocked::NotKnownYet)
+                } else if self.people.iter().any(|villager| villager.id == who) {
+                    Ok(())
+                } else {
+                    Err(Blocked::Nobody)
+                }
+            }
             Command::Deed(deed) => self.check_deed(deed),
             Command::Rift { id, dealing } => match dealing {
                 Dealing::Send => self.check_send(id),
@@ -576,6 +587,13 @@ impl Sim {
                 }
 
                 self.grid.refresh_orders(&self.terrain);
+            }
+            Command::Assign { who, job } => {
+                let (mut context, people) = self.split();
+
+                if let Some(villager) = people.iter_mut().find(|villager| villager.id == who) {
+                    villager.assign(job, &mut context);
+                }
             }
             Command::Deed(deed) => self.do_deed(deed),
             Command::Rift { id, dealing } => match dealing {

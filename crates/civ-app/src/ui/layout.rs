@@ -8,7 +8,7 @@ use super::theme::MARGIN;
 const MEDIUM: f32 = 760.0;
 const WIDE: f32 = 1180.0;
 /// A panel needs this much to stand beside the day panel; otherwise it takes its place.
-const BESIDE: f32 = 440.0;
+pub(crate) const BESIDE: f32 = 440.0;
 /// Room kept at the foot for the speed buttons, their margin and a gap; and for the line about the tool in
 /// hand, which sits above them where the two would meet.
 pub(crate) const FOOT: f32 = 76.0;

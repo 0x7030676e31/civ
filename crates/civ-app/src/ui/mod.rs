@@ -7,13 +7,13 @@
 
 mod art;
 mod build;
+mod card;
 mod day;
 mod info;
 mod layout;
 mod menu;
 mod model;
 mod people;
-mod rift;
 mod theme;
 mod top_bar;
 mod widgets;
@@ -27,7 +27,7 @@ use civ_render::sprites::Sprites;
 use civ_sim::{Dealing, chaos::Deed};
 use eframe::egui::{self, Align2, Area, Id, Key, Modifiers, Order, Rect, vec2};
 
-pub(crate) use self::model::Model;
+pub(crate) use self::model::{Model, Subject};
 use self::{art::Art, layout::Layout};
 
 /// The panels the top bar opens.
@@ -109,8 +109,10 @@ pub(crate) const SPEEDS: [u8; 4] = [0, 1, 2, 4];
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct State {
     pub(crate) panel: Option<Panel>,
-    /// What has broken out whose card is open, in the place of a panel.
-    pub(crate) rift: Option<u32>,
+    /// What has been clicked, whose card is open at the side.
+    pub(crate) look: Option<Subject>,
+    /// Whether the view goes with the person looked at.
+    pub(crate) follow: bool,
     pub(crate) shelf: Shelf,
     pub(crate) tool: Option<Tool>,
     /// Which way what is being placed will face.
@@ -127,7 +129,8 @@ impl Default for State {
     fn default() -> Self {
         Self {
             panel: None,
-            rift: None,
+            look: None,
+            follow: false,
             shelf: Shelf::Of(Category::Homes),
             tool: None,
             facing: Facing::South,
@@ -142,7 +145,6 @@ impl Default for State {
 impl State {
     pub(crate) fn toggle(&mut self, panel: Panel) {
         self.panel = (self.panel != Some(panel)).then_some(panel);
-        self.rift = None;
     }
 
     fn set_speed(&mut self, speed: u8) {
@@ -162,12 +164,17 @@ pub(crate) enum Request {
         into: bool,
     },
     Deed(Deed),
+    Assign {
+        who: u32,
+        job: Job,
+    },
+    Remove(u32),
     Rift {
         id: u32,
         dealing: Dealing,
     },
-    /// Something broken out is to be looked at.
-    Look(u32),
+    /// Something is to be brought into view, with its card.
+    Look(Subject),
     /// A camp is to be founded in the world of the seed typed.
     NewCamp,
     Quit,
@@ -229,8 +236,8 @@ impl Interface {
         if pressed(Key::Escape) {
             if state.tool.is_some() {
                 state.tool = None;
-            } else if state.rift.is_some() {
-                state.rift = None;
+            } else if state.look.is_some() {
+                state.look = None;
             } else {
                 state.panel = None;
             }
@@ -303,7 +310,7 @@ impl Interface {
         let mut requests = Vec::new();
         let mut drawn = Vec::new();
 
-        if (open.is_none() && state.rift.is_none()) || places.beside {
+        if open.is_none() || places.beside {
             let rect = Area::new(Id::unique("day"))
                 .order(Order::Middle)
                 .fixed_pos(world.min + vec2(theme::MARGIN, theme::MARGIN))
@@ -314,22 +321,30 @@ impl Interface {
             drawn.push(("day", rect));
         }
 
-        if open.is_none() && state.rift.is_some() {
-            let rect = Area::new(Id::unique("rift"))
+        // The card stands at the right. Panels make room for it, or where there is none, go over its place.
+        let beside_card = places.panel.width() - card::WIDTH - theme::MARGIN >= layout::BESIDE;
+
+        if state.look.is_some() && (open.is_none() || beside_card) {
+            let corner = egui::pos2(world.max.x - theme::MARGIN, places.panel.min.y);
+            let width = card::WIDTH.min(world.width() - 2.0 * theme::MARGIN);
+            let rect = Area::new(Id::unique("card"))
                 .order(Order::Middle)
-                .fixed_pos(places.panel.min)
+                .pivot(Align2::RIGHT_TOP)
+                .fixed_pos(corner)
                 .constrain_to(world)
                 .show(egui, |ui| {
-                    let width = rift::WIDTH.min(places.panel.width());
-
-                    card(ui, width, places, |ui| {
-                        rift::show(ui, &context, state, &mut requests);
+                    panel_of(ui, width, places, |ui| {
+                        card::show(ui, &context, state, &mut requests);
                     });
                 })
                 .response
                 .rect;
 
-            drawn.push(("rift", rect));
+            drawn.push(("card", rect));
+
+            if beside_card {
+                places.panel.max.x -= card::WIDTH + theme::MARGIN;
+            }
         }
 
         if let Some(panel) = open {
@@ -399,11 +414,11 @@ impl Interface {
 
 /// A panel under the top bar, no larger than the room there is, scrolling what does not fit.
 fn drop_panel(ui: &mut egui::Ui, panel: Panel, places: Layout, add: impl FnOnce(&mut egui::Ui)) {
-    card(ui, panel.width().min(places.panel.width()), places, add);
+    panel_of(ui, panel.width().min(places.panel.width()), places, add);
 }
 
 /// The same for anything, given its width.
-fn card(ui: &mut egui::Ui, width: f32, places: Layout, add: impl FnOnce(&mut egui::Ui)) {
+fn panel_of(ui: &mut egui::Ui, width: f32, places: Layout, add: impl FnOnce(&mut egui::Ui)) {
     let inside = 2.0 * (theme::MARGIN + theme::LINE);
 
     // A floating area starts at a size of egui's choosing, which would cut tall panels short.

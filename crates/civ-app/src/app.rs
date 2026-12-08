@@ -19,7 +19,7 @@ use eframe::egui;
 
 use crate::{
     saves::{Found, Saves},
-    ui::{Interface, Model, Panel, Request, Tool},
+    ui::{Interface, Model, Panel, Request, Subject, Tool},
     world_view,
 };
 
@@ -131,7 +131,7 @@ impl App {
             self.camera = over(&self.sim, self.camera.zoom());
             self.model = Model::new();
             self.interface.state.panel = None;
-            self.interface.state.rift = None;
+            self.interface.state.look = None;
             self.interface.state.tool = None;
         }
     }
@@ -192,26 +192,101 @@ impl App {
         ))
     }
 
-    /// What has broken out with its heart on or just under a tile, which is drawn standing above it.
-    fn rift_at(&self, tile: Tile) -> Option<u32> {
-        self.sim
-            .chaos
-            .rifts
-            .list
-            .iter()
-            .find(|rift| (tile.x - rift.tile.x).abs() <= 1 && (-2..=1).contains(&(tile.y - rift.tile.y)))
-            .map(|rift| rift.id)
+    /// What a click at a spot of the world, in art pixels, is on: somebody out of doors, something broken
+    /// out, or a building, in that order.
+    fn subject_at(&self, (x, y): (f64, f64), tile: Tile) -> Option<Subject> {
+        // A person is drawn from a little below the middle of their tile up to their head.
+        let person = self.sim.people.iter().find(|villager| {
+            villager.indoors.is_none()
+                && (x - villager.walker.x).abs() <= 8.0
+                && (-22.0..=6.0).contains(&(y - villager.walker.y))
+        });
+        let rift =
+            || {
+                self.sim.chaos.rifts.list.iter().find(|rift| {
+                    (tile.x - rift.tile.x).abs() <= 1 && (-2..=1).contains(&(tile.y - rift.tile.y))
+                })
+            };
+        // A roof stands over the tile behind its building.
+        let building = || {
+            self.sim
+                .grid
+                .building_at(tile)
+                .or_else(|| self.sim.grid.building_at(tile.moved(0, 1)))
+        };
+
+        person
+            .map(|villager| Subject::Person(villager.id))
+            .or_else(|| rift().map(|rift| Subject::Rift(rift.id)))
+            .or_else(|| building().map(|building| Subject::Building(building.id)))
     }
 
-    fn look_at_rift(&mut self, id: u32) {
-        let Some(tile) = self.sim.rift(id).map(|rift| rift.tile) else {
+    /// Where what is looked at is, in art pixels.
+    fn place_of(&self, subject: Subject) -> Option<(f64, f64)> {
+        let middle = |tile: Tile| {
+            (
+                (tile.x * TILE + TILE / 2) as f64,
+                (tile.y * TILE + TILE / 2) as f64,
+            )
+        };
+
+        match subject {
+            Subject::Person(id) => self
+                .sim
+                .people
+                .iter()
+                .find(|villager| villager.id == id)
+                .map(|villager| (villager.walker.x, villager.walker.y)),
+            Subject::Building(id) => self.sim.grid.buildings.get(&id).map(|building| {
+                middle(Tile::new(
+                    building.area.x + building.area.width / 2,
+                    building.area.y + building.area.height / 2,
+                ))
+            }),
+            Subject::Rift(id) => self.sim.rift(id).map(|rift| middle(rift.tile)),
+        }
+    }
+
+    fn look_at(&mut self, subject: Subject) {
+        let Some(at) = self.place_of(subject) else {
             return;
         };
 
-        self.camera.x = (tile.x * TILE + TILE / 2) as f64;
-        self.camera.y = (tile.y * TILE + TILE / 2) as f64;
+        (self.camera.x, self.camera.y) = at;
         self.interface.state.panel = None;
-        self.interface.state.rift = Some(id);
+        self.interface.state.look = Some(subject);
+        self.interface.state.follow = false;
+    }
+
+    /// The squares under what is looked at, so that it can be told from its neighbours.
+    fn chosen(&self) -> Vec<Placed> {
+        let tiles: Vec<Tile> = match self.interface.state.look {
+            Some(Subject::Building(id)) => self
+                .sim
+                .grid
+                .buildings
+                .get(&id)
+                .map_or_else(Vec::new, |building| building.area.tiles().collect()),
+            Some(Subject::Person(id)) => self
+                .sim
+                .people
+                .iter()
+                .find(|villager| villager.id == id && villager.indoors.is_none())
+                .map_or_else(Vec::new, |villager| vec![villager.walker.tile()]),
+            Some(Subject::Rift(id)) => self.sim.rift(id).map_or_else(Vec::new, |rift| vec![rift.tile]),
+            None => Vec::new(),
+        };
+
+        tiles
+            .into_iter()
+            .map(|tile| {
+                let mut square = Placed::new(Sprite::Marker, tile.x * TILE, tile.y * TILE);
+
+                square.tint = [255, 235, 150, 150];
+
+                square
+            })
+            .collect()
     }
 
     /// What the tool in hand would do on a tile: the command, if it has one there.
@@ -337,6 +412,7 @@ impl App {
             drawn.ground.extend(village::heat(&self.sim));
         }
 
+        drawn.ground.extend(self.chosen());
         drawn.ground.extend(hand.ground);
         drawn.standing.extend(hand.standing);
 
@@ -397,6 +473,23 @@ impl eframe::App for App {
 
         self.model.follow(&self.sim);
 
+        if !self.model.inspect(&self.sim, self.interface.state.look) {
+            // It is gone while being looked at.
+            self.interface.state.look = None;
+        }
+
+        // The view goes with whoever is being followed.
+        if self.interface.state.follow {
+            match self.interface.state.look {
+                Some(subject @ Subject::Person(_)) => {
+                    if let Some(at) = self.place_of(subject) {
+                        (self.camera.x, self.camera.y) = at;
+                    }
+                }
+                _ => self.interface.state.follow = false,
+            }
+        }
+
         if let Some(trouble) = self.trouble {
             self.model.messages.push((trouble.to_owned(), true));
         }
@@ -424,12 +517,13 @@ impl eframe::App for App {
                     ui.ctx().request_repaint();
                 }
             }
-            // With nothing in hand, a click on what has broken out opens its card.
+            // With nothing in hand, a click opens the card of what is there, or closes the one open.
             Some(tile) if pointer.clicked => {
-                if let Some(id) = self.rift_at(tile) {
-                    self.interface.state.panel = None;
-                    self.interface.state.rift = Some(id);
-                }
+                let found = self.pointed.and_then(|at| self.subject_at(at, tile));
+
+                self.interface.state.look = found;
+                self.interface.state.follow = false;
+                ui.ctx().request_repaint();
             }
             _ => {}
         }
@@ -461,7 +555,14 @@ impl eframe::App for App {
                     // The buttons are greyed out when it cannot be done.
                     let _ = self.sim.apply(Command::Rift { id, dealing });
                 }
-                Request::Look(id) => self.look_at_rift(id),
+                Request::Look(subject) => self.look_at(subject),
+                Request::Assign { who, job } => {
+                    // Jobs not yet known cannot be picked.
+                    let _ = self.sim.apply(Command::Assign { who, job });
+                }
+                Request::Remove(id) => {
+                    let _ = self.sim.apply(Command::Remove { id });
+                }
                 Request::Deed(deed) => {
                     // The button is greyed out when it cannot be done.
                     let _ = self.sim.apply(Command::Deed(deed));

@@ -450,6 +450,44 @@ impl Sprites {
         self.atlas.part(frame.source, frame.size)
     }
 
+    /// Every frame of a sprite as pictures of one size, each placed as it would be in the world, for showing
+    /// it moving outside the world.
+    pub fn images(&self, sprite: Sprite) -> Vec<Image> {
+        let frames = &self.sheets[&sprite].frames;
+        let left = frames.iter().map(|frame| frame.offset.0).min().unwrap_or(0);
+        let top = frames.iter().map(|frame| frame.offset.1).min().unwrap_or(0);
+        let right = frames
+            .iter()
+            .map(|frame| frame.offset.0 + i64::from(frame.size.0))
+            .max()
+            .unwrap_or(1);
+        let bottom = frames
+            .iter()
+            .map(|frame| frame.offset.1 + i64::from(frame.size.1))
+            .max()
+            .unwrap_or(1);
+        let (width, height) = ((right - left) as u32, (bottom - top) as u32);
+
+        frames
+            .iter()
+            .map(|frame| {
+                let cut = self.atlas.part(frame.source, frame.size);
+                let (x, y) = ((frame.offset.0 - left) as u32, (frame.offset.1 - top) as u32);
+                let mut rgba = vec![0; (width * height) as usize * 4];
+
+                for row in 0..cut.height {
+                    let from = (row * cut.width) as usize * 4;
+                    let to = ((y + row) * width + x) as usize * 4;
+                    let length = cut.width as usize * 4;
+
+                    rgba[to..to + length].copy_from_slice(&cut.rgba[from..from + length]);
+                }
+
+                Image { width, height, rgba }
+            })
+            .collect()
+    }
+
     /// How to draw one thing at a moment. `gust` is how hard the wind pushes it just now, as the fraction of
     /// its height an oak's top would move.
     pub fn quad(&self, thing: Placed, seconds: f64, gust: f32) -> Quad {

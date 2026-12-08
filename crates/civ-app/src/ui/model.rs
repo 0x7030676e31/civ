@@ -2,18 +2,65 @@
 
 use std::collections::BTreeMap;
 
-use civ_content::{age::Age, job::Job, season::Season};
+use civ_content::{
+    age::Age,
+    building::{BuildingKind, Surface},
+    job::Job,
+    season::Season,
+};
 use civ_sim::{
     Blocked, Command, Dealing, Good, Sim,
     calendar::{self, DAYS_PER_SEASON},
     chaos::{Deed, Force},
+    rifts::RiftKind,
     sky,
 };
+
+/// What has been clicked on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Subject {
+    Person(u32),
+    Building(u32),
+    Rift(u32),
+}
+
+/// What the card at the side tells.
+#[derive(Debug, Clone)]
+pub(crate) enum Card {
+    Person(Person),
+    Building(House),
+    Rift(Broken),
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct Person {
+    pub(crate) id: u32,
+    pub(crate) name: &'static str,
+    pub(crate) job: Job,
+    pub(crate) doing: &'static str,
+    pub(crate) carrying: String,
+    pub(crate) inside: Option<&'static str>,
+    pub(crate) hurt: bool,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct House {
+    pub(crate) id: u32,
+    pub(crate) kind: BuildingKind,
+    pub(crate) age: &'static str,
+    pub(crate) warnings: Vec<&'static str>,
+    /// How far an unfinished one is, and what has arrived for it.
+    pub(crate) site: Option<(f64, String)>,
+    pub(crate) facts: Vec<(&'static str, String)>,
+    pub(crate) razing: bool,
+    pub(crate) hearth: bool,
+}
 
 /// Something broken out, as its card tells it.
 #[derive(Debug, Clone)]
 pub(crate) struct Broken {
     pub(crate) id: u32,
+    pub(crate) kind: RiftKind,
     pub(crate) name: &'static str,
     pub(crate) whereabouts: String,
     pub(crate) text: &'static str,
@@ -31,6 +78,7 @@ pub(crate) struct Broken {
 
 #[derive(Debug, Clone)]
 pub(crate) struct Villager {
+    pub(crate) id: u32,
     pub(crate) name: &'static str,
     pub(crate) job: Job,
     pub(crate) level: u8,
@@ -83,6 +131,8 @@ pub(crate) struct Model {
     pub(crate) deeds: [Option<&'static str>; 2],
     pub(crate) villagers: Vec<Villager>,
     pub(crate) rifts: Vec<Broken>,
+    /// About what has been clicked.
+    pub(crate) card: Option<Card>,
 }
 
 fn broken(sim: &Sim) -> Vec<Broken> {
@@ -107,6 +157,7 @@ fn broken(sim: &Sim) -> Vec<Broken> {
 
             Broken {
                 id: rift.id,
+                kind: rift.kind,
                 name: def.name,
                 whereabouts: sim.whereabouts(rift.tile),
                 text: def.text,
@@ -122,6 +173,109 @@ fn broken(sim: &Sim) -> Vec<Broken> {
             }
         })
         .collect()
+}
+
+fn person(sim: &Sim, id: u32) -> Option<Person> {
+    let villager = sim.people.iter().find(|villager| villager.id == id)?;
+
+    Some(Person {
+        id,
+        name: villager.name,
+        job: villager.job,
+        doing: villager.activity,
+        carrying: villager.load.map_or_else(
+            || "Nothing".to_owned(),
+            |load| format!("{} {}", load.amount, load.good.name().to_lowercase()),
+        ),
+        inside: villager
+            .indoors
+            .and_then(|home| sim.grid.buildings.get(&home))
+            .map(|home| home.kind.def().name),
+        hurt: villager.hurt > 0.0,
+    })
+}
+
+fn house(sim: &Sim, id: u32) -> Option<House> {
+    let building = sim.grid.buildings.get(&id)?;
+    let def = building.kind.def();
+    let mut warnings = Vec::new();
+
+    if building.fire.is_some() {
+        warnings.push("On fire! Wardens, builders and idle hands fight it");
+    }
+
+    if building.stilled > sim.elapsed {
+        warnings.push("Out of use for a while");
+    }
+
+    if building.razing.is_some() {
+        warnings.push("Marked to be taken down");
+    }
+
+    let site = building.site.map(|site| {
+        let arrived: Vec<String> = [(0, def.cost.wood, "wood"), (1, def.cost.stone, "stone")]
+            .into_iter()
+            .filter(|&(_, need, _)| need > 0)
+            .map(|(at, need, name)| format!("{name} {} of {need}", site.delivered[at]))
+            .collect();
+
+        (site.progress, format!("Delivered: {}", arrived.join(", ")))
+    });
+    let mut facts = Vec::new();
+    let floor = sim.grid.floor_under(building);
+
+    if building.kind.beds() > 0 && building.site.is_none() {
+        let inside: Vec<&str> = sim
+            .people
+            .iter()
+            .filter(|villager| villager.indoors == Some(id))
+            .map(|villager| villager.name)
+            .collect();
+
+        facts.push((
+            "Beds",
+            (u32::from(building.kind.beds()) + u32::from(floor.saturating_sub(1))).to_string(),
+        ));
+        facts.push((
+            "Inside",
+            if inside.is_empty() {
+                "nobody".to_owned()
+            } else {
+                inside.join(", ")
+            },
+        ));
+    }
+
+    if let Some(crop) = building.crop.filter(|_| building.site.is_none()) {
+        facts.push((
+            "Crop",
+            if crop.loads > 0 {
+                format!("Wheat, ripe: {} loads to bring in", crop.loads)
+            } else {
+                format!("Wheat, {:.0}% grown", crop.growth * 100.0)
+            },
+        ));
+    }
+
+    if let Some(surface) = Surface::ALL
+        .into_iter()
+        .find(|surface| !surface.is_road() && surface.grade() == floor)
+    {
+        facts.push(("Floor", surface.def().name.to_owned()));
+    }
+
+    facts.push(("Size", format!("{} × {} tiles", def.footprint.0, def.footprint.1)));
+
+    Some(House {
+        id,
+        kind: building.kind,
+        age: def.age.def().name,
+        warnings,
+        site,
+        facts,
+        razing: building.razing.is_some(),
+        hearth: building.kind == BuildingKind::Campfire,
+    })
 }
 
 impl Model {
@@ -156,7 +310,24 @@ impl Model {
             deeds: [None, None],
             villagers: Vec::new(),
             rifts: Vec::new(),
+            card: None,
         }
+    }
+
+    /// Fills the card about what has been clicked. It says whether that is still there.
+    pub(crate) fn inspect(&mut self, sim: &Sim, subject: Option<Subject>) -> bool {
+        self.card = subject.and_then(|subject| match subject {
+            Subject::Person(id) => person(sim, id).map(Card::Person),
+            Subject::Building(id) => house(sim, id).map(Card::Building),
+            Subject::Rift(id) => self
+                .rifts
+                .iter()
+                .find(|broken| broken.id == id)
+                .cloned()
+                .map(Card::Rift),
+        });
+
+        self.card.is_some() || subject.is_none()
     }
 
     /// Takes in what the rules know.
@@ -224,6 +395,7 @@ impl Model {
             .people
             .iter()
             .map(|villager| Villager {
+                id: villager.id,
                 name: villager.name,
                 job: villager.job,
                 level: 1,

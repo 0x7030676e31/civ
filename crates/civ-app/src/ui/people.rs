@@ -4,7 +4,7 @@ use civ_content::job::Job;
 use eframe::egui::{self, Align, Layout, RichText, Ui, vec2};
 
 use super::{
-    Facts, Request,
+    Facts, Request, Subject,
     art::Icon,
     theme::{self, DIM},
     widgets,
@@ -24,12 +24,12 @@ pub(crate) fn show(ui: &mut Ui, context: &Facts<'_>, requests: &mut Vec<Request>
                 jobs(ui, context, requests);
             });
             ui.add_space(theme::MARGIN);
-            ui.vertical(|ui| villagers(ui, context));
+            ui.vertical(|ui| villagers(ui, context, requests));
         });
     } else {
         jobs(ui, context, requests);
         ui.separator();
-        villagers(ui, context);
+        villagers(ui, context, requests);
     }
 }
 
@@ -108,13 +108,13 @@ fn jobs(ui: &mut Ui, context: &Facts<'_>, requests: &mut Vec<Request>) {
     }
 }
 
-fn villagers(ui: &mut Ui, context: &Facts<'_>) {
+fn villagers(ui: &mut Ui, context: &Facts<'_>, requests: &mut Vec<Request>) {
     widgets::heading(ui, "People");
 
     for villager in &context.model.villagers {
         let job = villager.job.def().name;
 
-        ui.horizontal(|ui| {
+        let row = ui.horizontal(|ui| {
             widgets::picture(ui, context.art.icon(Icon::People), 2.0);
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
@@ -125,5 +125,13 @@ fn villagers(ui: &mut Ui, context: &Facts<'_>) {
                 widgets::dim(ui, villager.doing);
             });
         });
+        let row = row
+            .response
+            .interact(egui::Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+
+        if widgets::tip(row, villager.name, &["Click to find them"]).clicked() {
+            requests.push(Request::Look(Subject::Person(villager.id)));
+        }
     }
 }

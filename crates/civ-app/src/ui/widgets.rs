@@ -156,6 +156,15 @@ pub(crate) fn fitted(ui: &Ui, picture: &TextureHandle, room: Vec2) -> Vec2 {
     size * (whole / per_point)
 }
 
+/// The size at which a picture best fills a box, still a whole number of screen pixels to each of its own.
+pub(crate) fn enlarged(ui: &Ui, picture: &TextureHandle, room: Vec2) -> Vec2 {
+    let per_point = ui.ctx().pixels_per_point();
+    let size = picture.resolution_vec2();
+    let most = (room.x * per_point / size.x).min(room.y * per_point / size.y);
+
+    size * (most.floor().max(1.0) / per_point)
+}
+
 pub(crate) fn draw(painter: &Painter, picture: &TextureHandle, rect: Rect, tint: Color32) {
     let whole = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
     let per_point = painter.ctx().pixels_per_point();

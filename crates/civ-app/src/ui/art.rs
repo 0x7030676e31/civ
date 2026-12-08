@@ -4,11 +4,13 @@ use civ_content::{
     age::Age,
     building::{BuildingKind, Category, Surface},
     facing::Facing,
+    job::Job,
 };
 use civ_render::{
     picture::{Image, decode},
-    sprites::{Sprite, Sprites},
+    sprites::{Pose, Sprite, Sprites},
 };
+use civ_sim::rifts::RiftKind;
 use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions};
 
 /// The small pictures, in the order of the sheet `scripts/art/ui.ts` makes.
@@ -65,6 +67,9 @@ pub(crate) struct Art {
     icons: Vec<TextureHandle>,
     buildings: Vec<TextureHandle>,
     surfaces: Vec<TextureHandle>,
+    /// People walking, a list of frames for each job; and the hearts of rifts, one for each kind.
+    people: Vec<Vec<TextureHandle>>,
+    hearts: Vec<Vec<TextureHandle>>,
 }
 
 fn texture(context: &egui::Context, name: &str, image: &Image) -> TextureHandle {
@@ -115,10 +120,28 @@ impl Art {
             buildings[kind as usize] = texture(context, "building", &image);
         }
 
+        let moving = |sprite| -> Vec<TextureHandle> {
+            sprites
+                .images(sprite)
+                .iter()
+                .map(|image| texture(context, "moving", image))
+                .collect()
+        };
+        let people = Job::ALL
+            .into_iter()
+            .map(|job| moving(Sprite::Person(job, Pose::Walk, Facing::South)))
+            .collect();
+        let hearts = RiftKind::BREAKS
+            .into_iter()
+            .map(|kind| moving(Sprite::Heart(kind)))
+            .collect();
+
         Self {
             icons,
             buildings,
             surfaces,
+            people,
+            hearts,
         }
     }
 
@@ -128,6 +151,20 @@ impl Art {
 
     pub(crate) fn building(&self, kind: BuildingKind) -> &TextureHandle {
         &self.buildings[kind as usize]
+    }
+
+    pub(crate) fn person(&self, job: Job, frame: usize) -> &TextureHandle {
+        let frames = &self.people[job as usize];
+
+        &frames[frame % frames.len()]
+    }
+
+    /// What has broken out. Strangers are people waiting.
+    pub(crate) fn broken(&self, kind: RiftKind, frame: usize) -> &TextureHandle {
+        match self.hearts.get(kind as usize) {
+            Some(frames) => &frames[frame % frames.len()],
+            None => self.person(Job::Idle, frame),
+        }
     }
 
     pub(crate) fn surface(&self, surface: Surface) -> &TextureHandle {

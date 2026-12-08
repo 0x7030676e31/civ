@@ -105,8 +105,12 @@ Code:
 The interface (`crates/civ-app/src/ui/`) reads `ui::model::Model` and hands back requests; it changes nothing
 else. The village, time and stock in the model come from `civ-sim`; people, sky and chaos are still made up. Layout is decided in `ui/layout.rs`. Not built yet, each waiting for the
 rules behind it: home screen, ages screen (its list is in the research panel for now), research tree, chaos forces
-and deeds, the cards (person, building, rift, beast, place), alerts, finale, chronicle, ending, key rebinding,
+and deeds, what the side cards still lack (below), beast and place cards, alerts, finale, chronicle, ending, key rebinding,
 graphics settings, "show reach", the return-to-village button.
+
+Cards open at the right side for people, buildings and rifts, as in the web game (the owner, 2026-12-08). Still
+missing from them: choosing a storehouse's goods and a field's crop, "build first", levels, reach, Flux. The
+storehouse's description already promises the first.
 
 Later, noted so they are not forgotten:
 
@@ -165,6 +169,7 @@ Windows' own DLLs. **Not yet tried on real Windows.**
 
 ## Log
 
+- **2026-12-08** Side cards for people, buildings and rifts.
 - **2026-12-08** Milestone 4 slice 3: rifts. Hover hints filled in.
 - **2026-12-08** Volcanic ground repainted.
 - **2026-12-08** Milestone 4 slice 2: troubles, fire, surges and district heat.

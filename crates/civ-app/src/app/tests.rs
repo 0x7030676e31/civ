@@ -14,7 +14,7 @@ use civ_world::{TILE, chunk::CHUNK_PX};
 use egui_kittest::{Harness, kittest::Queryable};
 
 use super::*;
-use crate::ui::{Panel, Tool};
+use crate::ui::{Panel, Subject, Tool};
 
 /// The whole program in a window that is never shown, at a display scaling such as Windows uses.
 fn window((width, height): (f32, f32), scaling: f32, bare: bool) -> Harness<'static, App> {
@@ -416,9 +416,76 @@ fn a_rift_is_looked_into_from_the_chaos_panel_and_somebody_sent() {
     keep(&mut harness, "rift-listed");
     harness.get_by_label_contains("Flux leak ·").click();
     harness.run_steps(4);
-    assert_eq!(harness.state().interface.state.rift, Some(id));
+    assert_eq!(harness.state().interface.state.look, Some(Subject::Rift(id)));
     harness.get_by_label("Send one").click();
     harness.run_steps(4);
     assert_eq!(harness.state().sim.sent_to(id), 1);
     keep(&mut harness, "rift-card");
+}
+
+#[test]
+fn clicking_a_building_or_a_person_opens_their_card_at_the_right() {
+    if no_graphics() {
+        return;
+    }
+
+    let _alone = one_at_a_time();
+    let mut harness = window((1600.0, 900.0), 1.0, false);
+
+    harness.state_mut().interface.state.speed = 0;
+    harness.run_steps(3);
+
+    let click = |harness: &mut Harness<'static, App>, (x, y): (f64, f64)| {
+        let drawn = harness.state().controls.drawn().expect("something was drawn");
+        let view = drawn.view;
+        let screen = |art: f64, first: i64, shift: u32, origin: i32| {
+            ((art - first as f64) * f64::from(view.zoom) - f64::from(shift) + f64::from(origin)) as f32
+        };
+        let at = egui::pos2(
+            screen(x, view.left, view.shift.0, drawn.origin.0),
+            screen(y, view.top, view.shift.1, drawn.origin.1),
+        );
+
+        harness.hover_at(at);
+        harness.run_steps(1);
+        harness.drag_at(at);
+        harness.run_steps(1);
+        harness.drop_at(at);
+        harness.run_steps(3);
+    };
+    let storehouse = harness
+        .state()
+        .sim
+        .grid
+        .buildings
+        .values()
+        .find(|building| building.kind == BuildingKind::Storehouse)
+        .map(|building| (building.id, building.area))
+        .expect("the camp has one");
+    let middle = |tile: i64| (tile * TILE + TILE / 2) as f64;
+
+    click(&mut harness, (middle(storehouse.1.x + 1), middle(storehouse.1.y)));
+    assert_eq!(
+        harness.state().interface.state.look,
+        Some(Subject::Building(storehouse.0))
+    );
+    keep(&mut harness, "card-building");
+
+    // Someone standing where no card or panel covers them.
+    let (id, x, y) = harness
+        .state()
+        .sim
+        .people
+        .iter()
+        .find(|villager| villager.indoors.is_none())
+        .map(|villager| (villager.id, villager.walker.x, villager.walker.y))
+        .expect("somebody is about");
+
+    click(&mut harness, (x, y - 8.0));
+    assert_eq!(harness.state().interface.state.look, Some(Subject::Person(id)));
+    keep(&mut harness, "card-person");
+
+    harness.key_press(egui::Key::Escape);
+    harness.run_steps(2);
+    assert_eq!(harness.state().interface.state.look, None);
 }

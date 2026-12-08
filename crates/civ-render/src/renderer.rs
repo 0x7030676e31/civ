@@ -34,7 +34,12 @@ pub struct Quad {
     pub flip: bool,
     /// How many pixels the top row is moved to the right; rows below move less, the bottom hardly at all.
     pub lean: f32,
+    /// What the picture's colours are multiplied by: [`PLAIN`] leaves them as they are.
+    pub tint: [u8; 4],
 }
+
+/// The tint that changes nothing.
+pub const PLAIN: [u8; 4] = [255; 4];
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -44,6 +49,7 @@ struct Instance {
     source: [u32; 2],
     flip: u32,
     lean: f32,
+    tint: [u8; 4],
 }
 
 #[repr(C)]
@@ -160,7 +166,7 @@ impl Renderer {
     /// A renderer that shows its picture on targets of the given format.
     pub fn new(device: &wgpu::Device, target: wgpu::TextureFormat) -> Self {
         let attributes = wgpu::vertex_attr_array![
-            0 => Sint32x2, 1 => Uint32x2, 2 => Uint32x2, 3 => Uint32, 4 => Float32
+            0 => Sint32x2, 1 => Uint32x2, 2 => Uint32x2, 3 => Uint32, 4 => Float32, 5 => Unorm8x4
         ];
         let layout = wgpu::VertexBufferLayout {
             array_stride: size_of::<Instance>() as u64,
@@ -363,6 +369,7 @@ impl Renderer {
                 source: [quad.source.0, quad.source.1],
                 flip: u32::from(quad.flip),
                 lean: quad.lean,
+                tint: quad.tint,
             })
             .collect();
         let bytes = bytemuck::cast_slice(&instances);

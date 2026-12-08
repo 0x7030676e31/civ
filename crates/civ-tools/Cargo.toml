@@ -13,4 +13,5 @@ workspace = true
 civ-content.workspace = true
 civ-world.workspace = true
 civ-render.workspace = true
+civ-sim.workspace = true
 png.workspace = true

@@ -13,6 +13,7 @@ civ-core = { path = "crates/civ-core" }
 civ-content = { path = "crates/civ-content" }
 civ-world = { path = "crates/civ-world" }
 civ-render = { path = "crates/civ-render" }
+civ-sim = { path = "crates/civ-sim" }
 
 bytemuck = { version = "1", features = ["derive"] }
 eframe = { version = "0.38", default-features = false, features = ["default_fonts", "wayland", "wgpu", "x11"] }

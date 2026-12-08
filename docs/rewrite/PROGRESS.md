@@ -9,7 +9,8 @@ Update this in the same commit as the work. Newest entries first in the log.
 | 0 Skeleton | **done**. CI passes on Windows and Linux |
 | 1 Land | **done** |
 | 2 Look | under way: land, plants, sprites and the interface are in; most art to do |
-| 3 to 8 | not started |
+| 3 Village | under way: slice 1 of 4, the camp and building |
+| 4 to 8 | not started |
 
 ## What exists
 
@@ -17,16 +18,17 @@ Update this in the same commit as the work. Newest entries first in the log.
 |---|---|---|
 | `civ-core` | JavaScript-compatible arithmetic, hashes, random streams, small maths | unit tests, fixtures |
 | `civ-content` | seasons, biomes and their plants, ground colours, plant kinds | through the world fixtures |
+| `civ-sim` | calendar, grid, paths, the founding, placing and removing | `tests/village.rs` |
 | `civ-world` | noise, lakes, water, terrain fields, biomes, plant placing, ground chunks | `tests/fixtures.rs`: three whole chunks match the TypeScript byte for byte |
 | `civ-render` | pixel exact scene, camera, chunk streaming, sprite atlas, plants and wind, mountains that hide, headless drawing | `tests/pixels.rs`, camera, sprite and slice tests |
 | `civ-app` | the window, pan and zoom, and the interface (`src/ui/`) | headless: scaling, keys, tools, jobs, every panel at four window sizes |
 | `civ-tools` | `check`, `shot`, `preview`, `art` (painting code) | painted files match the painters |
 
 ```
-cargo run -p civ-app                                      # play with the land
+cargo run -p civ-app                                      # play
 cargo run -p civ-tools -- check                           # before every commit
 cargo run -p civ-tools -- shot out.png civ 100 -20 3      # picture of the land: seed, tile x, tile y, zoom
-cargo run -p civ-tools -- preview out.png 3 3             # the redrawn buildings and a walker: seconds, zoom
+cargo run -p civ-tools -- camp out.png civ 3              # the camp a seed founds: seed, zoom, season
 cargo run -p civ-tools -- art                             # repaint building sprites
 bun scripts/art/people.ts                                 # export walk cycles from the web game
 bun scripts/art/plants.ts                                 # export vegetation, a sheet a season
@@ -36,7 +38,19 @@ python3 scripts/art/fonts.py                              # unpack the interface
 
 `CIV_SHOTS=<folder> cargo test -p civ-app` also saves pictures of the window.
 
-## Next: milestone 2
+## Now: milestone 3, the village
+
+- [x] Slice 1, the camp and building: calendar and seasons, the founded camp, placing, turning, calling off and
+  marking for removal; the app plays it
+- [ ] Slice 2, people: walking, building sites, felling and hauling, ordered roads and floors
+- [ ] Slice 3, living: jobs, storage, food, eating, crops, what seasons change
+- [ ] Slice 4: weather, saves
+
+Not yet as the web game: a site is blocked only by what is rooted on it, not by crowns hanging over it; no
+orders to clear what blocks it; upgrades and great work stages; arrivals. Paths are found with the same costs
+but ties break by order of discovery, so a seed's paths can differ slightly from the web's.
+
+## Left of milestone 2
 
 Art ([05](05-art.md)), 16 px tiles:
 
@@ -58,14 +72,14 @@ Code:
 - [x] Sprite names as an enum (`civ-render::sprites`), so a missing picture is a compile error
 - [ ] Door positions beside each sprite's anchor; footprints from the rules
 - [x] Renderer: sprite atlas, runs of one texture in one call, mountains hiding what stands behind them
-- [ ] Delete the preview (`civ-render::preview`) when building arrives
+- [x] The preview scene is gone: the game draws the village
 - [x] Plants on the terrain, with wind sway by whole pixel rows (a fixed wind until there is weather)
 - [x] Theme module, top bar, day panel, speed, build panel and menu; people, stores, ages and chaos panels
 - [x] Owner's approval of the interface (2026-12-08)
 - [ ] Later: the ages get a screen of their own, not a list inside research (the owner)
 
-The interface (`crates/civ-app/src/ui/`) reads `ui::model::Model`, **made up** until `civ-sim` exists, and hands
-back requests; it changes nothing else. Layout is decided in `ui/layout.rs`. Not built yet, each waiting for the
+The interface (`crates/civ-app/src/ui/`) reads `ui::model::Model` and hands back requests; it changes nothing
+else. The village, time and stock in the model come from `civ-sim`; people, sky and chaos are still made up. Layout is decided in `ui/layout.rs`. Not built yet, each waiting for the
 rules behind it: home screen, ages screen (its list is in the research panel for now), research tree, chaos forces
 and deeds, the cards (person, building, rift, beast, place), alerts, finale, chronicle, ending, key rebinding,
 graphics settings, "show reach", the return-to-village button.
@@ -73,7 +87,6 @@ graphics settings, "show reach", the return-to-village button.
 Later, noted so they are not forgotten:
 
 - [ ] Rift strength, lift and glints are generated but not drawn yet
-- [ ] The chunk's `clearings` (camp lawn) are not passed by the app until founding exists (milestone 3)
 - [ ] The showcase's flat world (used by the Codex) is not ported yet (milestone 6)
 - [ ] A low resolution first pass for chunks, only if panning shows it is needed
 - [ ] Tree shadows that move with the sun, and the ground fading in (milestone 7)
@@ -125,6 +138,7 @@ Windows' own DLLs. **Not yet tried on real Windows.**
 
 ## Log
 
+- **2026-12-08** Milestone 3 slice 1: the rules crate, the founded camp, building by pointing and clicking.
 - **2026-12-08** Campfire, storehouse and woodpile redrawn. The hidden third age no longer shows in the ages list.
 - **2026-12-08** The interface: web look, laid out for windows from 1600 points wide down to the smallest.
 - **2026-12-08** Plants with wind, one sprite atlas, and mountains that hide what is behind them.

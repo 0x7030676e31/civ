@@ -1,10 +1,10 @@
 //! Everything that stands on the ground in one frame, farthest first: plants, raised ground, and whatever
 //! else the game has there.
 
-use civ_content::season::Season;
+use civ_content::{plant::PlantKind, season::Season};
 
 use crate::{
-    Quad,
+    PLAIN, Quad,
     camera::View,
     ground::Land,
     sprites::{Placed, Sprite, Sprites},
@@ -24,10 +24,10 @@ fn gust(x: i64, y: i64, seconds: f64) -> f32 {
     ((wave + WIND * 0.8) * (0.006 + WIND * 0.03)) as f32
 }
 
-/// What to leave out of a frame.
-pub type Hidden<'a> = &'a dyn Fn(i64, i64) -> bool;
+/// Which plants to leave out of a frame, told each one's kind and spot.
+pub type Hidden<'a> = &'a dyn Fn(PlantKind, i64, i64) -> bool;
 
-/// The quads for everything on the ground of the chunks in view. Plants whose spot is `hidden` are left out.
+/// The quads for everything on the ground of the chunks in view. Plants that are `hidden` are left out.
 pub fn standing(
     sprites: &Sprites,
     land: &[Land],
@@ -47,7 +47,8 @@ pub fn standing(
         for plant in &piece.chunk.plants {
             let shown_at = plant.y - plant.lift;
 
-            if !across.contains(&plant.x) || !down.contains(&shown_at) || hidden(plant.x, plant.y) {
+            if !across.contains(&plant.x) || !down.contains(&shown_at) || hidden(plant.kind, plant.x, plant.y)
+            {
                 continue;
             }
 
@@ -57,6 +58,7 @@ pub fn standing(
                 y: plant.y,
                 lift: plant.lift,
                 variant: plant.variant,
+                tint: PLAIN,
             };
             let quad = sprites.quad(placed, seconds, gust(plant.x, plant.y, seconds));
 

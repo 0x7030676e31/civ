@@ -49,6 +49,7 @@ fn art_pixels_are_whole_squares_and_mirroring_is_exact() {
                 height,
                 flip,
                 lean: 0.0,
+                tint: civ_render::PLAIN,
             };
             let screen = gpu.render(&view, &[quad]);
 
@@ -99,6 +100,7 @@ fn a_leaning_picture_moves_whole_rows_and_a_part_of_a_picture_can_be_drawn() {
         height: 10,
         flip: false,
         lean: 3.0,
+        tint: civ_render::PLAIN,
     };
     let view = Camera::new(8.0, 5.0, 1).view(16, 10);
     let shown = gpu.render(&view, &[quad]);

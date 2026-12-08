@@ -5,13 +5,14 @@
 use std::collections::BTreeMap;
 
 use civ_content::{
+    building::BuildingKind,
     facing::Facing,
     plant::{PLANT_VARIANTS, PlantKind},
     season::Season,
 };
 
 use crate::{
-    Quad, TextureKey, atlas,
+    PLAIN, Quad, TextureKey, atlas,
     picture::{Image, decode},
 };
 
@@ -22,24 +23,38 @@ const PLANT_FOOT: (i64, i64) = (21, 37);
 /// Everything there is a picture of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Sprite {
-    HideTent(Facing),
-    Storehouse(Facing),
-    Woodpile(Facing),
-    /// The camp's hearth, which looks the same from every side.
-    Campfire,
+    Building(BuildingKind, Facing),
+    /// A tile of trodden path, and of the packed earth under buildings. The number says which neighbours it
+    /// joins: 1 north, 2 east, 4 south, 8 west. [`PATH_LINK`] is the patch joining two paths at a corner.
+    Path(u8),
+    Floor(u8),
+    /// A corner post of a building site.
+    Stake,
+    /// A square of one tile showing where something is being put.
+    Marker,
     /// A forager walking.
     Forager(Facing),
     /// Each variant of the plant is a frame, which stays put.
     Plant(PlantKind, Season),
 }
 
+/// Side of a cell of the sheet of buildings not yet redrawn, and where a thing stands in it: as
+/// `placeholders.ts` lays them out.
+const STAND_IN_CELL: u32 = 120;
+const STAND_IN_FOOT: (i64, i64) = (60, 117);
+/// Side of a tile of ground.
+const TILE_SIDE: u32 = 16;
+/// The path picture that joins two tiles meeting only at a corner.
+pub const PATH_LINK: u8 = 16;
+
 /// What is known of a picture file.
 struct Art {
     png: &'static [u8],
     /// Frames side by side in a row of the file.
     frames: u32,
-    /// The size of a frame and the row it is on, for files of many rows. Otherwise the frames fill the file.
-    cell: Option<(u32, u32)>,
+    /// For files of many rows: the side of a cell, and the row and column the first frame is at. Otherwise
+    /// the frames fill the file.
+    cell: Option<(u32, u32, u32)>,
     /// The pixel of a frame that stands on the thing's spot: the middle of a footprint's near edge, the
     /// ground between somebody's feet, or a plant's root.
     anchor: (i64, i64),
@@ -55,17 +70,9 @@ macro_rules! file {
     };
 }
 
-fn art(sprite: Sprite) -> Art {
-    let tent = |png: &'static [u8], frames, anchor_x| Art {
-        png,
-        frames,
-        cell: None,
-        anchor: (anchor_x, 54),
-        frames_a_second: 7.0,
-        mirrored: false,
-        sway: 0.0,
-    };
-    let still = |png: &'static [u8], anchor| Art {
+/// A picture that does not move, filling its file.
+fn still(png: &'static [u8], anchor: (i64, i64)) -> Art {
+    Art {
         png,
         frames: 1,
         cell: None,
@@ -73,78 +80,128 @@ fn art(sprite: Sprite) -> Art {
         frames_a_second: 0.0,
         mirrored: false,
         sway: 0.0,
+    }
+}
+
+/// A picture whose frames follow one another.
+fn moving(png: &'static [u8], frames: u32, anchor: (i64, i64), frames_a_second: f64) -> Art {
+    Art {
+        frames,
+        frames_a_second,
+        ..still(png, anchor)
+    }
+}
+
+fn building(kind: BuildingKind, facing: Facing) -> Art {
+    use BuildingKind as Kind;
+
+    let tent = |png, anchor_x| moving(png, 4, (anchor_x, 54), 7.0);
+
+    match (kind, facing) {
+        (Kind::HideTent, Facing::South) => tent(file!("buildings/hide_tent_s.png"), 32),
+        (Kind::HideTent, Facing::North) => still(file!("buildings/hide_tent_n.png"), (32, 54)),
+        (Kind::HideTent, Facing::West) => tent(file!("buildings/hide_tent_w.png"), 40),
+        (Kind::HideTent, Facing::East) => tent(file!("buildings/hide_tent_e.png"), 34),
+        (Kind::Storehouse, Facing::South) => still(file!("buildings/storehouse_s.png"), (31, 56)),
+        (Kind::Storehouse, Facing::North) => still(file!("buildings/storehouse_n.png"), (31, 56)),
+        (Kind::Storehouse, Facing::West) => still(file!("buildings/storehouse_w.png"), (40, 56)),
+        (Kind::Storehouse, Facing::East) => still(file!("buildings/storehouse_e.png"), (34, 56)),
+        // Turned about, a woodpile shows its ends again.
+        (Kind::Woodpile, Facing::South | Facing::North) => still(file!("buildings/woodpile_s.png"), (21, 35)),
+        (Kind::Woodpile, Facing::West) => still(file!("buildings/woodpile_w.png"), (13, 36)),
+        (Kind::Woodpile, Facing::East) => still(file!("buildings/woodpile_e.png"), (13, 36)),
+        // The hearth looks the same from every side.
+        (Kind::Campfire, _) => moving(file!("buildings/campfire.png"), 4, (27, 53), 7.0),
+        (
+            Kind::RoundHut
+            | Kind::Cottage
+            | Kind::CropPlot
+            | Kind::Granary
+            | Kind::Windmill
+            | Kind::Smithy
+            | Kind::Workshop
+            | Kind::Cairn
+            | Kind::GreatHall
+            | Kind::FluxJar
+            | Kind::FluxVault
+            | Kind::WardStone
+            | Kind::LogSeat
+            | Kind::CookPot
+            | Kind::Totem
+            | Kind::Lantern
+            | Kind::Well
+            | Kind::Shrine
+            | Kind::Temple
+            | Kind::FluxAltar
+            | Kind::Signpost
+            | Kind::MarketStall,
+            _,
+        ) => Art {
+            cell: Some((STAND_IN_CELL, kind as u32, facing as u32)),
+            ..still(file!("buildings/placeholders.png"), STAND_IN_FOOT)
+        },
+    }
+}
+
+fn art(sprite: Sprite) -> Art {
+    let tile = |png, joined: u8| Art {
+        cell: Some((TILE_SIDE, 0, u32::from(joined))),
+        ..still(png, (0, 0))
     };
-    let forager = |png: &'static [u8], mirrored| Art {
-        png,
-        frames: 6,
-        cell: None,
-        anchor: (18, 34),
-        frames_a_second: 9.0,
+    let forager = |png, mirrored| Art {
         mirrored,
-        sway: 0.0,
+        ..moving(png, 6, (18, 34), 9.0)
     };
 
     match sprite {
-        Sprite::HideTent(Facing::South) => tent(file!("buildings/hide_tent_s.png"), 4, 32),
-        Sprite::HideTent(Facing::North) => tent(file!("buildings/hide_tent_n.png"), 1, 32),
-        Sprite::HideTent(Facing::West) => tent(file!("buildings/hide_tent_w.png"), 4, 40),
-        Sprite::HideTent(Facing::East) => tent(file!("buildings/hide_tent_e.png"), 4, 34),
-        Sprite::Storehouse(Facing::South) => still(file!("buildings/storehouse_s.png"), (31, 56)),
-        Sprite::Storehouse(Facing::North) => still(file!("buildings/storehouse_n.png"), (31, 56)),
-        Sprite::Storehouse(Facing::West) => still(file!("buildings/storehouse_w.png"), (40, 56)),
-        Sprite::Storehouse(Facing::East) => still(file!("buildings/storehouse_e.png"), (34, 56)),
-        // Turned about, a woodpile shows its ends again.
-        Sprite::Woodpile(Facing::South | Facing::North) => still(file!("buildings/woodpile_s.png"), (21, 35)),
-        Sprite::Woodpile(Facing::West) => still(file!("buildings/woodpile_w.png"), (13, 36)),
-        Sprite::Woodpile(Facing::East) => still(file!("buildings/woodpile_e.png"), (13, 36)),
-        Sprite::Campfire => Art {
-            png: file!("buildings/campfire.png"),
-            frames: 4,
-            cell: None,
-            anchor: (27, 53),
-            frames_a_second: 7.0,
-            mirrored: false,
-            sway: 0.0,
+        Sprite::Building(kind, facing) => building(kind, facing),
+        Sprite::Path(PATH_LINK) => Art {
+            anchor: (8, 8),
+            ..tile(file!("buildings/paths.png"), PATH_LINK)
         },
+        Sprite::Path(joined) => tile(file!("buildings/paths.png"), joined),
+        Sprite::Floor(joined) => tile(file!("buildings/floors.png"), joined),
+        Sprite::Stake => still(file!("buildings/stake.png"), (3, 10)),
+        Sprite::Marker => still(file!("buildings/marker.png"), (0, 0)),
         Sprite::Forager(Facing::South) => forager(file!("people/forager_walk_down.png"), false),
         Sprite::Forager(Facing::North) => forager(file!("people/forager_walk_up.png"), false),
         Sprite::Forager(Facing::East) => forager(file!("people/forager_walk_side.png"), false),
         Sprite::Forager(Facing::West) => forager(file!("people/forager_walk_side.png"), true),
         Sprite::Plant(kind, season) => Art {
-            png: match season {
-                Season::Spring => file!("plants/spring.png"),
-                Season::Summer => file!("plants/summer.png"),
-                Season::Autumn => file!("plants/autumn.png"),
-                Season::Winter => file!("plants/winter.png"),
-            },
             frames: PLANT_VARIANTS,
-            cell: Some((PLANT_CELL, kind as u32)),
-            anchor: PLANT_FOOT,
-            frames_a_second: 0.0,
-            mirrored: false,
+            cell: Some((PLANT_CELL, kind as u32, 0)),
             sway: kind.sway(),
+            ..still(
+                match season {
+                    Season::Spring => file!("plants/spring.png"),
+                    Season::Summer => file!("plants/summer.png"),
+                    Season::Autumn => file!("plants/autumn.png"),
+                    Season::Winter => file!("plants/winter.png"),
+                },
+                PLANT_FOOT,
+            )
         },
     }
 }
 
 /// Every sprite, for loading.
 fn every_sprite() -> impl Iterator<Item = Sprite> {
-    let facings = Facing::ALL
+    let buildings = BuildingKind::ALL
         .into_iter()
-        .flat_map(|facing| {
-            [
-                Sprite::HideTent(facing),
-                Sprite::Storehouse(facing),
-                Sprite::Woodpile(facing),
-                Sprite::Forager(facing),
-            ]
-        })
-        .chain([Sprite::Campfire]);
+        .flat_map(|kind| Facing::ALL.map(|facing| Sprite::Building(kind, facing)));
+    let ground = (0..16)
+        .flat_map(|joined| [Sprite::Path(joined), Sprite::Floor(joined)])
+        .chain([Sprite::Path(PATH_LINK)]);
+    let walkers = Facing::ALL.into_iter().map(Sprite::Forager);
     let plants = Season::ALL
         .into_iter()
         .flat_map(|season| PlantKind::ALL.map(|kind| Sprite::Plant(kind, season)));
 
-    facings.chain(plants)
+    buildings
+        .chain(ground)
+        .chain(walkers)
+        .chain(plants)
+        .chain([Sprite::Stake, Sprite::Marker])
 }
 
 /// Something standing on a spot of the world, in art pixels.
@@ -157,6 +214,7 @@ pub struct Placed {
     pub lift: i64,
     /// Which frame to start from: the variant of a plant.
     pub variant: u32,
+    pub tint: [u8; 4],
 }
 
 impl Placed {
@@ -168,6 +226,7 @@ impl Placed {
             y,
             lift: 0,
             variant: 0,
+            tint: PLAIN,
         }
     }
 }
@@ -198,13 +257,13 @@ pub struct Sprites {
 
 /// The whole frames of a sprite, as its file holds them.
 fn frames_of(art: &Art, file: &Image) -> Vec<Image> {
-    let (width, height, row) = match art.cell {
-        Some((side, row)) => (side, side, row),
-        None => (file.width / art.frames, file.height, 0),
+    let (width, height, row, column) = match art.cell {
+        Some((side, row, column)) => (side, side, row, column),
+        None => (file.width / art.frames, file.height, 0, 0),
     };
 
     (0..art.frames)
-        .map(|frame| file.part((frame * width, row * height), (width, height)))
+        .map(|frame| file.part(((column + frame) * width, row * height), (width, height)))
         .collect()
 }
 
@@ -291,6 +350,7 @@ impl Sprites {
             height: frame.size.1,
             flip: sheet.mirrored,
             lean: gust * sheet.sway * frame.size.1 as f32,
+            tint: thing.tint,
         }
     }
 }
@@ -307,6 +367,11 @@ mod tests {
             for frame in frames_of(&art, &decode(art.png)) {
                 let (width, height) = (frame.width as usize, frame.height as usize);
                 let solid = |x: usize, y: usize| frame.rgba[(y * width + x) * 4 + 3] == u8::MAX;
+
+                // Tiles of ground are meant to meet their neighbours.
+                if matches!(sprite, Sprite::Path(_) | Sprite::Floor(_)) {
+                    continue;
+                }
 
                 assert!((0..width).all(|x| !solid(x, 0)), "{sprite:?} reaches the top");
                 assert!(

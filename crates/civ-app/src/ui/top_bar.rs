@@ -146,12 +146,14 @@ fn resources(ui: &mut Ui, context: &Facts<'_>) {
     let model = context.model;
     let people = model.villagers.len() as u32;
     let days = model.food as f32 / model.appetite.max(1) as f32;
-    let held = |held: super::model::Held| format!("{}/{}", held.amount, held.room);
-    let flux = if model.flux.room == 0 {
-        model.flux.amount.to_string()
-    } else {
-        held(model.flux)
+    let held = |held: super::model::Held| {
+        if held.room == 0 {
+            held.amount.to_string()
+        } else {
+            format!("{}/{}", held.amount, held.room)
+        }
     };
+    let flux = held(model.flux);
     let mut entries = [
         (
             Icon::People,
@@ -165,8 +167,8 @@ fn resources(ui: &mut Ui, context: &Facts<'_>) {
             "Food, and the days it lasts",
             days < 1.0,
         ),
-        (Icon::Wood, held(model.wood), "Wood, and room for it", false),
-        (Icon::Stone, held(model.stone), "Stone, and room for it", false),
+        (Icon::Wood, held(model.wood), "Wood", false),
+        (Icon::Stone, held(model.stone), "Stone", false),
         (Icon::Knowledge, model.knowledge.to_string(), "Knowledge", false),
         (Icon::Artifact, model.artifacts.to_string(), "Artifacts", false),
         (Icon::Flux, flux, "Flux", false),

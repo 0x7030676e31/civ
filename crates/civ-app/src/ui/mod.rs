@@ -19,8 +19,8 @@ mod widgets;
 
 use civ_content::{
     building::{BuildingKind, Category, Surface},
+    facing::Facing,
     job::Job,
-    season::Season,
 };
 use civ_render::sprites::Sprites;
 use eframe::egui::{self, Align2, Area, Id, Key, Modifiers, Order, Rect, vec2};
@@ -109,6 +109,8 @@ pub(crate) struct State {
     pub(crate) panel: Option<Panel>,
     pub(crate) shelf: Shelf,
     pub(crate) tool: Option<Tool>,
+    /// Which way what is being placed will face.
+    pub(crate) facing: Facing,
     pub(crate) speed: u8,
     /// The speed to go back to when unpaused.
     resumes: u8,
@@ -123,6 +125,7 @@ impl Default for State {
             panel: None,
             shelf: Shelf::Of(Category::Homes),
             tool: None,
+            facing: Facing::South,
             speed: 1,
             resumes: 1,
             folded: None,
@@ -145,17 +148,6 @@ impl State {
     }
 }
 
-/// What the menu can change about the world being looked at, while there is no game yet.
-#[derive(Debug, Clone)]
-pub(crate) struct World {
-    /// What is typed in the seed box, which becomes the seed when entered.
-    pub(crate) seed: String,
-    pub(crate) season: Season,
-    pub(crate) plants: bool,
-    /// Whether the tents and the walker are shown.
-    pub(crate) preview: bool,
-}
-
 /// Something the player asked for that is not the interface's to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Request {
@@ -163,8 +155,8 @@ pub(crate) enum Request {
         job: Job,
         into: bool,
     },
-    /// The seed typed is to become the world's.
-    NewSeed,
+    /// A camp is to be founded in the world of the seed typed.
+    NewCamp,
     Quit,
 }
 
@@ -172,12 +164,13 @@ pub(crate) enum Request {
 pub(crate) struct Facts<'a> {
     pub(crate) art: &'a Art,
     pub(crate) model: &'a Model,
-    pub(crate) season: Season,
 }
 
 pub(crate) struct Interface {
     art: Art,
     pub(crate) state: State,
+    /// What is typed in the menu's seed box.
+    pub(crate) seed: String,
     /// Where the parts over the world were last drawn, for the tests.
     #[cfg(test)]
     pub(crate) drawn: Vec<(&'static str, Rect)>,
@@ -199,6 +192,7 @@ impl Interface {
         Self {
             art: Art::load(context, sprites),
             state: State::default(),
+            seed: String::new(),
             #[cfg(test)]
             drawn: Vec::new(),
         }
@@ -237,6 +231,16 @@ impl Interface {
             state.set_speed(SPEEDS[at % (SPEEDS.len() - 1) + 1]);
         }
 
+        if pressed(Key::R) {
+            // A quarter turn at a time.
+            state.facing = match state.facing {
+                Facing::South => Facing::West,
+                Facing::West => Facing::North,
+                Facing::North => Facing::East,
+                Facing::East => Facing::South,
+            };
+        }
+
         if pressed(Key::T) {
             state.tool = Some(Tool::Clear);
         }
@@ -247,7 +251,7 @@ impl Interface {
     }
 
     /// The bar along the top, which takes its room from the world.
-    pub(crate) fn top(&mut self, ui: &mut egui::Ui, model: &Model, season: Season) {
+    pub(crate) fn top(&mut self, ui: &mut egui::Ui, model: &Model) {
         if (ui.ctx().zoom_factor() - self.state.scale).abs() > f32::EPSILON {
             ui.ctx().set_zoom_factor(self.state.scale);
         }
@@ -257,24 +261,22 @@ impl Interface {
         let context = Facts {
             art: &self.art,
             model,
-            season,
         };
 
         top_bar::show(ui, &context, &mut self.state);
     }
 
-    /// Everything that lies over the world, which fills `world`.
+    /// Everything that lies over the world, which fills `world`. `note` is said under the tool in hand.
     pub(crate) fn over(
         &mut self,
         egui: &egui::Context,
         world: Rect,
         model: &Model,
-        settings: &mut World,
+        note: Option<&str>,
     ) -> Vec<Request> {
         let context = Facts {
             art: &self.art,
             model,
-            season: settings.season,
         };
         let state = &mut self.state;
         let mut places = layout::layout(world);
@@ -340,7 +342,7 @@ impl Interface {
                 .order(Order::Middle)
                 .pivot(Align2::CENTER_BOTTOM)
                 .fixed_pos(egui::pos2(world.center().x, corner.y - lift))
-                .show(egui, |ui| build::hint(ui, tool, world.width()))
+                .show(egui, |ui| build::hint(ui, tool, note, world.width()))
                 .response
                 .rect;
 
@@ -348,7 +350,7 @@ impl Interface {
         }
 
         if state.panel == Some(Panel::Menu) {
-            menu::show(egui, state, settings, &mut requests);
+            menu::show(egui, state, &mut self.seed, &mut requests);
         }
 
         #[cfg(test)]

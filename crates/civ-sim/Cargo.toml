@@ -1,0 +1,16 @@
+[package]
+name = "civ-sim"
+description = "The rules: the village, and what the player can do to it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+civ-content.workspace = true
+civ-core.workspace = true
+civ-world.workspace = true
+libm.workspace = true

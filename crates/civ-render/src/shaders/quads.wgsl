@@ -13,6 +13,7 @@ struct Quad {
     @location(2) source: vec2<u32>,
     @location(3) flip: u32,
     @location(4) lean: f32,
+    @location(5) tint: vec4<f32>,
 };
 
 struct Corner {
@@ -23,6 +24,7 @@ struct Corner {
     @location(2) @interpolate(flat) source: vec2<u32>,
     @location(3) @interpolate(flat) flip: u32,
     @location(4) @interpolate(flat) lean: f32,
+    @location(5) @interpolate(flat) tint: vec4<f32>,
 };
 
 @vertex
@@ -35,7 +37,7 @@ fn vertex(@builtin(vertex_index) index: u32, quad: Quad) -> Corner {
     let position = vec2<f32>(quad.at) + local;
     let clip = position / scene.size * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0);
 
-    return Corner(vec4<f32>(clip, 0.0, 1.0), local, size, quad.source, quad.flip, quad.lean);
+    return Corner(vec4<f32>(clip, 0.0, 1.0), local, size, quad.source, quad.flip, quad.lean, quad.tint);
 }
 
 @fragment
@@ -53,5 +55,5 @@ fn fragment(corner: Corner) -> @location(0) vec4<f32> {
         column = corner.size.x - 1.0 - column;
     }
 
-    return textureLoad(image, vec2<i32>(corner.source) + vec2<i32>(i32(column), i32(row)), 0);
+    return textureLoad(image, vec2<i32>(corner.source) + vec2<i32>(i32(column), i32(row)), 0) * corner.tint;
 }

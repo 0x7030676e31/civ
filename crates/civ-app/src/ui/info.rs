@@ -34,8 +34,12 @@ pub(crate) fn stores(ui: &mut Ui, context: &Facts<'_>) {
     ] {
         let Held { amount, room } = held;
 
-        row(ui, context, icon, name, &format!("{amount} of {room}"));
-        widgets::meter(ui, width - 4.0, amount as f32 / room.max(1) as f32, SAND);
+        if room == 0 {
+            row(ui, context, icon, name, &amount.to_string());
+        } else {
+            row(ui, context, icon, name, &format!("{amount} of {room}"));
+            widgets::meter(ui, width - 4.0, amount as f32 / room as f32, SAND);
+        }
     }
 
     ui.separator();

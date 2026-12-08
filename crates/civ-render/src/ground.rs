@@ -11,9 +11,10 @@ use civ_world::{
     chunk::{CHUNK_PX, Chunk, generate_chunk},
     generator::WorldGen,
     land::MAX_LIFT,
+    vegetation::Clearing,
 };
 
-use crate::{Quad, TextureKey, camera::View, rise, rise::Rise};
+use crate::{PLAIN, Quad, TextureKey, camera::View, rise, rise::Rise};
 
 /// How far beyond a view a chunk can stand and still show in it: trees reach up from below and beside, and
 /// raised ground and what grows on it is drawn higher than it lies.
@@ -50,7 +51,7 @@ fn distance((cx, cy): (i64, i64), (x, y): (i64, i64)) -> i64 {
 }
 
 /// Makes one chunk, keeping this thread's world generator between calls.
-pub fn make_chunk(seed: &str, cx: i64, cy: i64, season: Season) -> Chunk {
+pub fn make_chunk(seed: &str, cx: i64, cy: i64, season: Season, clearings: &[Clearing]) -> Chunk {
     thread_local! {
         static WORLD: RefCell<Option<(String, WorldGen)>> = const { RefCell::new(None) };
     }
@@ -62,7 +63,7 @@ pub fn make_chunk(seed: &str, cx: i64, cy: i64, season: Season) -> Chunk {
 
         let (_, world) = held.get_or_insert_with(|| (seed.to_owned(), WorldGen::new(seed)));
 
-        generate_chunk(world, cx, cy, season, &[])
+        generate_chunk(world, cx, cy, season, clearings)
     })
 }
 
@@ -121,6 +122,7 @@ impl Land {
             height: CHUNK_PX as u32,
             flip: false,
             lean: 0.0,
+            tint: PLAIN,
         }
     }
 
@@ -142,6 +144,7 @@ impl Land {
                 height: slice.height,
                 flip: false,
                 lean: 0.0,
+                tint: PLAIN,
             };
 
             (slice.depth, quad)
@@ -154,6 +157,8 @@ impl Land {
 pub struct Ground {
     seed: String,
     season: Season,
+    /// Ground that was never overgrown, such as the camp's meadow.
+    clearings: Vec<Clearing>,
     /// Counts changes of seed or season, so that late answers to old questions are known.
     epoch: u64,
     ready: BTreeMap<(i64, i64), Land>,
@@ -169,6 +174,7 @@ impl Ground {
         Self {
             seed: seed.to_owned(),
             season,
+            clearings: Vec::new(),
             epoch: 0,
             ready: BTreeMap::new(),
             pending: BTreeSet::new(),
@@ -177,12 +183,13 @@ impl Ground {
         }
     }
 
-    /// Starts over for another seed or season.
-    pub fn change(&mut self, seed: &str, season: Season) {
-        if seed == self.seed && season == self.season {
+    /// Starts over for another seed, season or clearing.
+    pub fn change(&mut self, seed: &str, season: Season, clearings: &[Clearing]) {
+        if seed == self.seed && season == self.season && clearings == self.clearings {
             return;
         }
 
+        self.clearings = clearings.to_vec();
         seed.clone_into(&mut self.seed);
         self.season = season;
         self.epoch += 1;
@@ -214,15 +221,15 @@ impl Ground {
         for (cx, cy) in missing {
             let (sender, wake, seed) = (self.sender.clone(), wake.clone(), self.seed.clone());
             let (epoch, season) = (self.epoch, self.season);
+            let clearings = self.clearings.clone();
 
             self.pending.insert((cx, cy));
 
             rayon::spawn(move || {
                 // Nobody is left to tell if the game has closed.
-                if sender
-                    .send(Land::new(make_chunk(&seed, cx, cy, season), epoch))
-                    .is_ok()
-                {
+                let chunk = make_chunk(&seed, cx, cy, season, &clearings);
+
+                if sender.send(Land::new(chunk, epoch)).is_ok() {
                     wake();
                 }
             });

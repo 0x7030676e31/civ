@@ -7,11 +7,11 @@ pub mod camera;
 pub mod ground;
 pub mod headless;
 pub mod picture;
-pub mod preview;
 mod renderer;
 mod rise;
 pub mod scene;
 pub mod sprites;
+pub mod village;
 
 pub use eframe::wgpu;
-pub use renderer::{Quad, Renderer, TextureKey};
+pub use renderer::{PLAIN, Quad, Renderer, TextureKey};

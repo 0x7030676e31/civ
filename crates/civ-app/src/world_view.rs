@@ -23,10 +23,21 @@ const MOVING_FRAME: Duration = Duration::from_millis(33);
 /// What stands on the ground this frame.
 pub(crate) struct Things<'a> {
     pub(crate) sprites: &'a Arc<Sprites>,
+    /// What lies flat on the ground, drawn in the order given.
+    pub(crate) ground: &'a [Placed],
     pub(crate) standing: &'a [Placed],
-    pub(crate) plants: bool,
-    /// Spots of the world where no plant is to be drawn.
+    /// Which plants are not to be drawn.
     pub(crate) hidden: scene::Hidden<'a>,
+}
+
+/// What the pointer did over the world.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Pointer {
+    /// The spot of the world under it, in art pixels.
+    pub(crate) at: Option<(f64, f64)>,
+    pub(crate) clicked: bool,
+    /// A click of the other button, which puts down whatever is in hand.
+    pub(crate) dropped: bool,
 }
 
 #[derive(Debug, Default)]
@@ -72,7 +83,7 @@ impl Controls {
         camera: &mut Camera,
         ground: &mut Ground,
         things: &Things<'_>,
-    ) -> bool {
+    ) -> Pointer {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
         let scale = ui.ctx().pixels_per_point();
         let (origin, size) = pixels(rect, scale);
@@ -97,15 +108,28 @@ impl Controls {
         let coming = ground.update(&view, &move || context.request_repaint());
         let land = ground.visible(&view);
         let seconds = ui.input(|input| input.time);
-        let hidden = |x, y| !things.plants || (things.hidden)(x, y);
-        let standing = scene::standing(things.sprites, &land, things.standing, &view, seconds, &hidden);
-        let moves = !standing.is_empty();
+        let mut over: Vec<Quad> = things
+            .ground
+            .iter()
+            .map(|&thing| things.sprites.quad(thing, seconds, 0.0))
+            .collect();
+
+        over.extend(scene::standing(
+            things.sprites,
+            &land,
+            things.standing,
+            &view,
+            seconds,
+            things.hidden,
+        ));
+
+        let moves = !over.is_empty();
         let callback = WorldView {
             view,
             origin,
             land,
             sprites: Arc::clone(things.sprites),
-            standing,
+            over,
         };
 
         #[cfg(test)]
@@ -126,8 +150,11 @@ impl Controls {
             ui.ctx().request_repaint_after(MOVING_FRAME);
         }
 
-        // A click of the other button puts down whatever is in hand.
-        response.secondary_clicked()
+        Pointer {
+            at: pointer.map(|(x, y)| view.world_at(x, y)),
+            clicked: response.clicked(),
+            dropped: response.secondary_clicked(),
+        }
     }
 
     /// Applies the keyboard and the wheel. Returns whether the view is still gliding.
@@ -202,8 +229,8 @@ struct WorldView {
     origin: (i32, i32),
     land: Vec<Land>,
     sprites: Arc<Sprites>,
-    /// The things on the ground, farthest first.
-    standing: Vec<Quad>,
+    /// What lies on the ground and then what stands on it, farthest first.
+    over: Vec<Quad>,
 }
 
 impl egui_wgpu::CallbackTrait for WorldView {
@@ -232,7 +259,7 @@ impl egui_wgpu::CallbackTrait for WorldView {
 
         let mut quads: Vec<Quad> = self.land.iter().map(Land::quad).collect();
 
-        quads.extend_from_slice(&self.standing);
+        quads.extend_from_slice(&self.over);
         renderer.draw(device, queue, encoder, &self.view, self.origin, &quads);
         // Each chunk has two pictures, and the atlas is one more.
         renderer.trim(2 * KEPT.max(self.land.len()) + 1);

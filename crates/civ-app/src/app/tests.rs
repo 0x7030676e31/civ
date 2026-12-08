@@ -1,8 +1,9 @@
 use std::time::Duration;
 
-use civ_content::{building::BuildingKind, job::Job};
+use civ_content::{building::BuildingKind, facing::Facing, job::Job};
 use civ_render::ground::make_chunk;
-use civ_world::chunk::CHUNK_PX;
+use civ_sim::Command;
+use civ_world::{TILE, chunk::CHUNK_PX};
 use egui_kittest::{Harness, kittest::Queryable};
 
 use super::*;
@@ -18,11 +19,7 @@ fn window((width, height): (f32, f32), scaling: f32, bare: bool) -> Harness<'sta
 
     if bare {
         // Nothing over or on the ground, for tests that compare the window with it.
-        let app = harness.state_mut();
-
-        app.shows_interface = false;
-        app.world.preview = false;
-        app.world.plants = false;
+        harness.state_mut().bare = true;
     }
 
     for _ in 0..600 {
@@ -82,9 +79,10 @@ fn the_window_shows_the_ground_pixel_for_pixel_at_any_display_scaling() {
             let art_x = drawn.view.left + i64::from((x + drawn.view.shift.0) / zoom);
             let art_y = drawn.view.top + i64::from((y + drawn.view.shift.1) / zoom);
             let place = (art_x.div_euclid(CHUNK_PX), art_y.div_euclid(CHUNK_PX));
+            let sim = &harness.state().sim;
             let chunk = chunks
                 .entry(place)
-                .or_insert_with(|| make_chunk(FIRST_SEED, place.0, place.1, Season::Summer));
+                .or_insert_with(|| make_chunk(FIRST_SEED, place.0, place.1, sim.season(), sim.clearings()));
             let index = (art_y.rem_euclid(CHUNK_PX) * CHUNK_PX + art_x.rem_euclid(CHUNK_PX)) as usize * 4;
             let shown = image
                 .get_pixel(x + drawn.origin.0 as u32, y + drawn.origin.1 as u32)
@@ -239,4 +237,92 @@ fn every_panel_fits_the_window_at_every_size() {
             }
         }
     }
+}
+
+#[test]
+fn a_building_is_placed_by_pointing_and_clicking() {
+    if no_graphics() {
+        return;
+    }
+
+    let mut harness = window((1280.0, 720.0), 1.0, false);
+    let sites = |harness: &Harness<'static, App>| {
+        harness
+            .state()
+            .sim
+            .grid
+            .buildings
+            .values()
+            .filter(|building| building.site.is_some())
+            .count()
+    };
+
+    harness.state_mut().interface.state.tool = Some(Tool::Build(BuildingKind::HideTent));
+    harness.run_steps(2);
+
+    let app = harness.state();
+    let drawn = app.controls.drawn().expect("something was drawn");
+    let view = drawn.view;
+    let screen = |world: i64, first: i64, shift: u32, origin: i32| {
+        ((world - first) * i64::from(view.zoom) - i64::from(shift) + i64::from(origin)) as f32
+    };
+    let on_screen = |tile: Tile| {
+        egui::pos2(
+            screen(tile.x * TILE + 8, view.left, view.shift.0, drawn.origin.0),
+            screen(tile.y * TILE + 8, view.top, view.shift.1, drawn.origin.1),
+        )
+    };
+    // Open ground that no panel covers, found by asking the rules.
+    let clear_of_panels = egui::Rect::from_min_max(egui::pos2(340.0, 90.0), egui::pos2(1180.0, 600.0));
+    let kind = BuildingKind::HideTent;
+    let at = (-8..9)
+        .flat_map(|down| (-12..13).map(move |across| (across, down)))
+        .map(|(across, down)| app.sim.site.moved(across, down))
+        .filter(|&tile| clear_of_panels.contains(on_screen(tile)))
+        .find(|&tile| {
+            let area = footprint_at(kind, tile, Facing::South);
+
+            app.sim
+                .check(&Command::Place {
+                    kind,
+                    area,
+                    facing: Facing::South,
+                })
+                .is_ok()
+        })
+        .map(on_screen)
+        .expect("open ground in view");
+
+    harness.hover_at(at);
+    harness.run_steps(2);
+    keep(&mut harness, "ghost");
+    harness.drag_at(at);
+    harness.run_steps(1);
+    harness.drop_at(at);
+    harness.run_steps(3);
+
+    assert_eq!(sites(&harness), 1);
+    keep(&mut harness, "placed");
+}
+
+#[test]
+fn time_passes_unless_paused() {
+    if no_graphics() {
+        return;
+    }
+
+    let mut harness = window((900.0, 600.0), 1.0, false);
+
+    harness.run_steps(10);
+
+    let running = harness.state().sim.elapsed;
+
+    assert!(running > 0.0);
+    harness.key_press(egui::Key::Space);
+    harness.run_steps(3);
+
+    let paused = harness.state().sim.elapsed;
+
+    harness.run_steps(10);
+    assert!((harness.state().sim.elapsed - paused).abs() < f64::EPSILON);
 }

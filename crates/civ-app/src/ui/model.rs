@@ -1,9 +1,16 @@
-//! What the interface shows of a game. Until the rules are written (milestone 3) the numbers are made up
-//! here; then this comes from `civ-sim`, and the interface does not change.
+//! What the interface shows of a game. The village, time and stock come from the rules; the people, the sky
+//! and chaos are still made up, until the rules have them.
 
 use std::collections::BTreeMap;
 
-use civ_content::{age::Age, job::Job};
+use civ_content::{age::Age, job::Job, season::Season};
+use civ_sim::{
+    Sim,
+    calendar::{self, DAYS_PER_SEASON},
+};
+
+/// What everyone is doing until they can walk.
+const WAITING: &str = "Waiting: people do not walk yet";
 
 #[derive(Debug, Clone)]
 pub(crate) struct Villager {
@@ -23,11 +30,11 @@ pub(crate) struct Held {
 #[derive(Debug, Clone)]
 pub(crate) struct Model {
     pub(crate) age: Age,
+    pub(crate) season: Season,
     pub(crate) day: u32,
-    pub(crate) clock: &'static str,
+    pub(crate) clock: String,
     pub(crate) weather: &'static str,
     pub(crate) season_day: (u32, u32),
-    pub(crate) daylight: &'static str,
     pub(crate) grace_days: u32,
     pub(crate) sky: (&'static str, &'static str),
     pub(crate) messages: Vec<&'static str>,
@@ -47,49 +54,71 @@ pub(crate) struct Model {
 }
 
 impl Model {
-    /// The first morning of a camp.
-    pub(crate) fn made_up() -> Self {
-        let villager = |name, job, doing| Villager {
+    /// A newly founded camp. What follows from the sim is filled in by [`Model::follow`].
+    pub(crate) fn new() -> Self {
+        let villager = |name, job| Villager {
             name,
             job,
             level: 1,
-            doing,
+            doing: WAITING,
         };
 
         Self {
             age: Age::Embers,
+            season: Season::Spring,
             day: 1,
-            clock: "07:10",
+            clock: String::new(),
             weather: "clear",
-            season_day: (1, 3),
-            daylight: "Sunrise 06:10, sunset 19:50",
-            grace_days: 3,
-            sky: ("Fair weather", "Everyone is at work"),
+            season_day: (1, DAYS_PER_SEASON),
+            grace_days: 0,
+            sky: ("Fair weather", "The weather comes later"),
             messages: vec![
                 "Your people make camp. For 3 days nobody will starve or leave.",
-                "These numbers are placeholders until the rules are written.",
+                "Nobody walks or works yet, so building sites wait. People come next.",
             ],
-            beds: 9,
-            food: 68,
+            beds: 0,
+            food: 0,
             appetite: 32,
-            larder: vec![("Berries", 40), ("Fish", 18), ("Wheat", 10)],
-            wood: Held { amount: 50, room: 80 },
-            stone: Held { amount: 20, room: 40 },
+            larder: Vec::new(),
+            wood: Held { amount: 0, room: 0 },
+            stone: Held { amount: 0, room: 0 },
             knowledge: 0,
             artifacts: 0,
             flux: Held { amount: 0, room: 0 },
             chaos: (27.0, 27.0),
             villagers: vec![
-                villager("Yara", Job::Woodcutter, "Felling a tree"),
-                villager("Dara", Job::Woodcutter, "Felling a tree"),
-                villager("Vera", Job::Stonecutter, "Breaking a boulder"),
-                villager("Ilse", Job::Forager, "Picking berries"),
-                villager("Wren", Job::Forager, "Picking berries"),
-                villager("Ulf", Job::Farmer, "Tending the wheat"),
-                villager("Cleo", Job::Fisher, "Fishing"),
-                villager("Tamsin", Job::Builder, "Nothing to build"),
+                villager("Yara", Job::Woodcutter),
+                villager("Dara", Job::Woodcutter),
+                villager("Vera", Job::Stonecutter),
+                villager("Ilse", Job::Forager),
+                villager("Wren", Job::Forager),
+                villager("Ulf", Job::Farmer),
+                villager("Cleo", Job::Fisher),
+                villager("Tamsin", Job::Builder),
             ],
         }
+    }
+
+    /// Takes in what the rules know.
+    pub(crate) fn follow(&mut self, sim: &Sim) {
+        let hour = calendar::hour(sim.elapsed);
+        let minutes = (hour.fract() * 60.0) as u32;
+        let (wood, stone) = sim.available();
+
+        self.age = sim.age;
+        self.season = sim.season();
+        self.day = calendar::day_number(sim.elapsed);
+        // The clock moves in tens of minutes.
+        self.clock = format!("{:02}:{:02}", hour as u32, minutes / 10 * 10);
+        self.season_day.0 = calendar::season_day(sim.elapsed);
+        self.grace_days = calendar::grace_days_left(sim.elapsed);
+        self.beds = sim.beds();
+        // What is not yet promised to a building site.
+        self.wood.amount = wood;
+        self.stone.amount = stone;
+        self.flux.amount = sim.stock.flux;
+        self.food = sim.stock.berries + sim.stock.grain;
+        self.larder = vec![("Berries", sim.stock.berries), ("Wheat", sim.stock.grain)];
     }
 
     /// How many hold each job.
@@ -109,11 +138,7 @@ impl Model {
 
         if let Some(villager) = self.villagers.iter_mut().find(|villager| villager.job == from) {
             villager.job = to;
-            villager.doing = if to == Job::Idle {
-                "Strolling about"
-            } else {
-                "Setting to work"
-            };
+            villager.doing = if to == Job::Idle { "Unassigned" } else { WAITING };
         }
     }
 }

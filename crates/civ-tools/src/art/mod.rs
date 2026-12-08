@@ -5,6 +5,7 @@ mod canvas;
 mod hide_tent;
 mod parts;
 mod storehouse;
+mod tiles;
 mod woodpile;
 
 use std::path::{Path, PathBuf};
@@ -67,7 +68,16 @@ fn paintings() -> impl Iterator<Item = (String, Vec<Canvas>)> {
         });
     let campfire = std::iter::once(("campfire.png".to_owned(), campfire::paint()));
 
-    facing.chain(woodpile).chain(campfire)
+    let [roads, floors]: [Vec<Canvas>; 2] = tiles::paths().try_into().expect("paths and floors");
+    // Tiles sit side by side in one row, so they are written as frames are.
+    let ground = [
+        ("paths.png".to_owned(), roads),
+        ("floors.png".to_owned(), floors),
+        ("stake.png".to_owned(), vec![tiles::stake()]),
+        ("marker.png".to_owned(), vec![tiles::marker()]),
+    ];
+
+    facing.chain(woodpile).chain(campfire).chain(ground)
 }
 
 pub(crate) fn run() -> Result<(), String> {

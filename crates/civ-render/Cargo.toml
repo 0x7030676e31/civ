@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 civ-content.workspace = true
+civ-sim.workspace = true
 civ-world.workspace = true
 bytemuck.workspace = true
 eframe.workspace = true

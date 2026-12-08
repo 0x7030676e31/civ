@@ -1,22 +1,22 @@
-//! The menu, over everything else: the interface's size, the world being looked at, and the keys.
+//! The menu, over everything else: the interface's size, founding a new camp, and the keys.
 
-use civ_content::season::Season;
 use eframe::egui::{self, Color32, RichText, Ui};
 
 use super::{
-    Request, State, World,
+    Request, State,
     theme::{self, AMBER},
     widgets,
 };
 
 const SCALES: [(f32, &str); 4] = [(0.9, "Small"), (1.0, "Normal"), (1.15, "Large"), (1.3, "Largest")];
 
-const KEYS: [(&str, &str); 9] = [
+const KEYS: [(&str, &str); 10] = [
     ("WASD, arrows, drag", "Move over the land"),
     ("Q, E, wheel", "Zoom"),
     ("B V I U C M", "Open a panel"),
     ("Space", "Pause and resume"),
     ("Tab", "Change speed"),
+    ("R", "Turn what is being placed"),
     ("T", "Clearing tool"),
     ("X", "Removal tool"),
     ("Right click", "Put the tool down"),
@@ -26,7 +26,7 @@ const KEYS: [(&str, &str); 9] = [
 pub(crate) fn show(
     context: &egui::Context,
     state: &mut State,
-    world: &mut World,
+    seed: &mut String,
     requests: &mut Vec<Request>,
 ) {
     let screen = context.content_rect();
@@ -41,7 +41,7 @@ pub(crate) fn show(
                 egui::ScrollArea::vertical()
                     .max_height(height)
                     .auto_shrink([false, true])
-                    .show(ui, |ui| contents(ui, state, world, requests));
+                    .show(ui, |ui| contents(ui, state, seed, requests));
             });
         });
 
@@ -50,7 +50,7 @@ pub(crate) fn show(
     }
 }
 
-fn contents(ui: &mut Ui, state: &mut State, world: &mut World, requests: &mut Vec<Request>) {
+fn contents(ui: &mut Ui, state: &mut State, seed: &mut String, requests: &mut Vec<Request>) {
     ui.horizontal(|ui| {
         ui.label(
             RichText::new("Menu")
@@ -74,26 +74,18 @@ fn contents(ui: &mut Ui, state: &mut State, world: &mut World, requests: &mut Ve
     });
 
     ui.separator();
-    widgets::heading(ui, "World");
-    widgets::dim(ui, "For looking about while the game is being rebuilt.");
+    widgets::heading(ui, "New camp");
     ui.horizontal(|ui| {
         ui.label("Seed");
 
-        let entry = ui.add(egui::TextEdit::singleline(&mut world.seed).desired_width(160.0));
+        let entry = ui.add(egui::TextEdit::singleline(seed).desired_width(150.0));
+        let entered = entry.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
 
-        if entry.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {
-            requests.push(Request::NewSeed);
+        if widgets::button(ui, "Found", false).clicked() || entered {
+            requests.push(Request::NewCamp);
         }
     });
-    ui.horizontal_wrapped(|ui| {
-        for season in Season::ALL {
-            if widgets::button(ui, season.name(), world.season == season).clicked() {
-                world.season = season;
-            }
-        }
-    });
-    ui.checkbox(&mut world.plants, "Plants");
-    ui.checkbox(&mut world.preview, "Redrawn buildings preview");
+    widgets::dim(ui, "The camp you have now is not kept: saves come later.");
 
     ui.separator();
     widgets::heading(ui, "Keys");

@@ -116,3 +116,43 @@ fn ages_jobs_and_chaos_bands() {
         assert_eq!(Band::at(def.from), band);
     }
 }
+
+#[test]
+fn where_buildings_stand_and_who_sleeps_in_them() {
+    let rules = data("rules.json");
+    let structures = data("structures.json");
+
+    for kind in BuildingKind::ALL {
+        let key = kind.def().key;
+        let entry = &rules["resources"]["BUILDING_RULES"][key];
+        let structure = list(&structures)
+            .iter()
+            .find(|structure| structure["id"] == key)
+            .expect("every building has a structure");
+        let placement = structure["placement"].as_str().unwrap_or("ground");
+        let turned = kind.footprint(true);
+        let expected = structure["sideFootprint"].as_array().map_or_else(
+            || (kind.def().footprint.1, kind.def().footprint.0),
+            |side| (number(&side[0]), number(&side[1])),
+        );
+
+        assert_eq!(
+            format!("{:?}", kind.placement()).to_lowercase(),
+            placement,
+            "{key}"
+        );
+        assert_eq!(structure["door"].as_i64(), kind.door().map(i64::from), "{key}");
+        assert_eq!(turned, expected, "{key}");
+        assert_eq!(
+            entry["beds"].as_u64().unwrap_or(0),
+            u64::from(kind.beds()),
+            "{key}"
+        );
+        assert_eq!(entry["most"].as_u64(), kind.limit().map(u64::from), "{key}");
+        assert_eq!(entry["stages"].as_u64().is_some(), kind.is_great_work(), "{key}");
+    }
+}
+
+fn number(value: &Value) -> u8 {
+    u8::try_from(value.as_u64().expect("a number")).expect("a small one")
+}

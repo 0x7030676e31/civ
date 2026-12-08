@@ -1,0 +1,22 @@
+# This crate is pure: the same inputs give the same answers on every machine.
+allow-unwrap-in-tests = true
+doc-valid-idents = ["CiV", ".."]
+
+disallowed-types = [
+    { path = "std::collections::HashMap", reason = "its order is random: use BTreeMap, or allow it for a cache that is only looked up" },
+    { path = "std::collections::HashSet", reason = "its order is random: use BTreeSet" },
+    { path = "std::time::Instant", reason = "time is handed in, never read" },
+    { path = "std::time::SystemTime", reason = "time is handed in, never read" },
+]
+
+disallowed-methods = [
+    { path = "f64::sin", reason = "differs between systems: use libm" },
+    { path = "f64::cos", reason = "differs between systems: use libm" },
+    { path = "f64::atan2", reason = "differs between systems: use libm" },
+    { path = "f64::exp", reason = "differs between systems: use libm" },
+    { path = "f64::ln", reason = "differs between systems: use libm" },
+    { path = "f64::powf", reason = "differs between systems: use libm" },
+    { path = "f64::powi", reason = "differs between systems: multiply, or use libm" },
+    { path = "f64::hypot", reason = "differs between systems: use libm" },
+    { path = "f64::round", reason = "rounds halves differently from the TypeScript: use civ_core::js::round" },
+]

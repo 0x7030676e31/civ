@@ -28,7 +28,7 @@ pub(crate) fn show(ui: &mut Ui, context: &Facts<'_>, state: &mut State, places: 
 
         ui.separator();
 
-        let season = context.season.name();
+        let season = model.season.name();
 
         widgets::heading(ui, &format!("Day {} · {season}", model.day));
         widgets::dim(
@@ -38,7 +38,6 @@ pub(crate) fn show(ui: &mut Ui, context: &Facts<'_>, state: &mut State, places: 
                 model.clock, model.weather, model.season_day.0, model.season_day.1
             ),
         );
-        widgets::dim(ui, model.daylight);
 
         if model.grace_days > 0 {
             let text = format!("Grace: {} days left", model.grace_days);

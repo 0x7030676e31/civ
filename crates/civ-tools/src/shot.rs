@@ -1,17 +1,19 @@
-//! A picture of the land, drawn by the game's own renderer without a window.
+//! Pictures of the land and the village, drawn by the game's own renderer without a window.
 
 use std::path::Path;
 
-use civ_content::season::Season;
+use civ_content::{plant::PlantKind, season::Season};
 use civ_render::{
     Quad, TextureKey,
     camera::Camera,
     ground::{Land, chunks_in, make_chunk},
     headless::Headless,
-    preview as demo, scene,
+    scene,
     sprites::{Placed, Sprites},
+    village::{Village, village},
 };
-use civ_world::{TILE, generator::WorldGen};
+use civ_sim::Sim;
+use civ_world::{TILE, vegetation::Clearing};
 
 use crate::picture;
 
@@ -25,9 +27,9 @@ struct Shot<'a> {
     middle: (i64, i64),
     zoom: u32,
     season: Season,
-    standing: &'a [Placed],
+    clearings: &'a [Clearing],
+    village: Village,
     hidden: scene::Hidden<'a>,
-    seconds: f64,
 }
 
 fn take(shot: &Shot<'_>) -> Result<(), String> {
@@ -36,7 +38,7 @@ fn take(shot: &Shot<'_>) -> Result<(), String> {
     let view = camera.view(SIZE.0, SIZE.1);
     let land: Vec<Land> = chunks_in(&view)
         .into_iter()
-        .map(|(cx, cy)| Land::new(make_chunk(shot.seed, cx, cy, shot.season), 0))
+        .map(|(cx, cy)| Land::new(make_chunk(shot.seed, cx, cy, shot.season, shot.clearings), 0))
         .collect();
     let sprites = Sprites::default();
     let (size, rgba) = sprites.atlas();
@@ -48,14 +50,16 @@ fn take(shot: &Shot<'_>) -> Result<(), String> {
         gpu.renderer.upload(&gpu.device, &gpu.queue, key, size, rgba);
     }
 
+    let flat = |thing: &Placed| sprites.quad(*thing, 0.0, 0.0);
     let mut quads: Vec<Quad> = land.iter().map(Land::quad).collect();
 
+    quads.extend(shot.village.ground.iter().map(flat));
     quads.extend(scene::standing(
         &sprites,
         &land,
-        shot.standing,
+        &shot.village.standing,
         &view,
-        shot.seconds,
+        0.0,
         shot.hidden,
     ));
 
@@ -64,60 +68,64 @@ fn take(shot: &Shot<'_>) -> Result<(), String> {
     picture::save(Path::new(shot.out), SIZE, &pixels)
 }
 
-/// The preview scene on the first meadow.
-pub(crate) fn preview(arguments: &[String]) -> Result<(), String> {
-    let out = arguments.first().ok_or("preview needs a file to write")?;
-    let seconds: f64 = arguments
-        .get(1)
-        .map_or(Ok(0.0), |text| text.parse())
-        .map_err(|error| format!("seconds: {error}"))?;
-    let zoom: u32 = arguments
-        .get(2)
-        .map_or(Ok(3), |text| text.parse())
-        .map_err(|error| format!("zoom: {error}"))?;
-    let (tile_x, tile_y) = WorldGen::new("civ").first_meadow(demo::ROOM.0, demo::ROOM.1);
-    let middle = (tile_x * TILE, tile_y * TILE);
-
-    take(&Shot {
-        out,
-        seed: "civ",
-        middle: (middle.0, middle.1 - 24),
-        zoom,
-        season: Season::Summer,
-        standing: &demo::placed(middle, seconds),
-        hidden: &|x, y| demo::crowds(middle, x, y),
-        seconds,
+fn parsed<T: std::str::FromStr>(arguments: &[String], index: usize, otherwise: T) -> Result<T, String>
+where
+    T::Err: std::fmt::Display,
+{
+    arguments.get(index).map_or(Ok(otherwise), |text| {
+        text.parse()
+            .map_err(|error| format!("argument {index}, {text}: {error}"))
     })
 }
 
-pub(crate) fn run(arguments: &[String]) -> Result<(), String> {
-    let argument =
-        |index: usize, otherwise: &str| arguments.get(index).map_or(otherwise, String::as_str).to_owned();
-    let out = arguments.first().ok_or("shot needs a file to write")?;
-    let seed = argument(1, "civ");
-    let number = |index: usize, otherwise: &str| {
-        argument(index, otherwise)
-            .parse::<i64>()
-            .map_err(|error| format!("argument {index}: {error}"))
-    };
-    let (tile_x, tile_y, zoom) = (number(2, "0")?, number(3, "0")?, number(4, "3")?);
-    let wanted = argument(5, "summer");
-    let season = Season::ALL
+fn season(arguments: &[String], index: usize) -> Result<Season, String> {
+    let wanted = arguments.get(index).map_or("summer", String::as_str);
+
+    Season::ALL
         .into_iter()
-        .find(|season| season.name().eq_ignore_ascii_case(&wanted))
-        .ok_or_else(|| format!("no season called {wanted}"))?;
+        .find(|season| season.name().eq_ignore_ascii_case(wanted))
+        .ok_or_else(|| format!("no season called {wanted}"))
+}
+
+/// The camp a seed founds.
+pub(crate) fn camp(arguments: &[String]) -> Result<(), String> {
+    let out = arguments.first().ok_or("camp needs a file to write")?;
+    let seed = arguments.get(1).map_or("civ", String::as_str);
+    let sim = Sim::new(seed);
 
     take(&Shot {
         out,
-        seed: &seed,
-        middle: (tile_x * TILE, tile_y * TILE),
-        zoom: zoom.max(1) as u32,
-        season,
-        standing: &[],
-        hidden: &|_, _| false,
-        seconds: 0.0,
+        seed,
+        middle: (sim.site.x * TILE, sim.site.y * TILE),
+        zoom: parsed(arguments, 2, 3)?,
+        season: season(arguments, 3)?,
+        clearings: sim.clearings(),
+        village: village(&sim),
+        hidden: &|kind: PlantKind, x, y| sim.grid.is_plant_removed(kind, x, y),
     })?;
-    println!("{out}: seed {seed}, tile {tile_x},{tile_y}, {zoom}x, {wanted}");
+    println!("{out}: the camp of seed {seed}");
+
+    Ok(())
+}
+
+/// Any spot of the untouched land.
+pub(crate) fn run(arguments: &[String]) -> Result<(), String> {
+    let out = arguments.first().ok_or("shot needs a file to write")?;
+    let seed = arguments.get(1).map_or("civ", String::as_str);
+    let (tile_x, tile_y): (i64, i64) = (parsed(arguments, 2, 0)?, parsed(arguments, 3, 0)?);
+    let zoom = parsed(arguments, 4, 3)?;
+
+    take(&Shot {
+        out,
+        seed,
+        middle: (tile_x * TILE, tile_y * TILE),
+        zoom,
+        season: season(arguments, 5)?,
+        clearings: &[],
+        village: Village::default(),
+        hidden: &|_, _, _| false,
+    })?;
+    println!("{out}: seed {seed}, tile {tile_x},{tile_y}, {zoom}x");
 
     Ok(())
 }

@@ -560,6 +560,7 @@ dependencies = [
  "civ-content",
  "civ-core",
  "civ-render",
+ "civ-sim",
  "civ-world",
  "eframe",
  "egui_kittest",
@@ -585,6 +586,7 @@ version = "0.40.0"
 dependencies = [
  "bytemuck",
  "civ-content",
+ "civ-sim",
  "civ-world",
  "eframe",
  "libm",
@@ -594,11 +596,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "civ-sim"
+version = "0.40.0"
+dependencies = [
+ "civ-content",
+ "civ-core",
+ "civ-world",
+ "libm",
+]
+
+[[package]]
 name = "civ-tools"
 version = "0.40.0"
 dependencies = [
  "civ-content",
  "civ-render",
+ "civ-sim",
  "civ-world",
  "png",
 ]

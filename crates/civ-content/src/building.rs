@@ -420,3 +420,111 @@ impl Surface {
         }
     }
 }
+
+/// What a thing needs beneath it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Placement {
+    /// A floor is laid under it, and it wants a path at its door.
+    Foundation,
+    /// It stands on bare earth.
+    Ground,
+    /// Only on or beside a path, which it does not block.
+    Street,
+}
+
+impl BuildingKind {
+    pub const fn placement(self) -> Placement {
+        match self {
+            Self::HideTent
+            | Self::RoundHut
+            | Self::Cottage
+            | Self::Granary
+            | Self::Windmill
+            | Self::Storehouse
+            | Self::Smithy
+            | Self::Workshop
+            | Self::Well
+            | Self::Shrine
+            | Self::Temple
+            | Self::FluxAltar => Placement::Foundation,
+            Self::CropPlot
+            | Self::Woodpile
+            | Self::Cairn
+            | Self::GreatHall
+            | Self::FluxJar
+            | Self::FluxVault
+            | Self::WardStone
+            | Self::Campfire
+            | Self::LogSeat
+            | Self::CookPot
+            | Self::Totem => Placement::Ground,
+            Self::Lantern | Self::Signpost | Self::MarketStall => Placement::Street,
+        }
+    }
+
+    /// Where the way in is, in pixels right of the middle of the front. None: it can be walked up to from any
+    /// side.
+    pub const fn door(self) -> Option<i8> {
+        match self {
+            Self::RoundHut => Some(-3),
+            Self::Windmill => Some(-2),
+            Self::HideTent
+            | Self::Cottage
+            | Self::Granary
+            | Self::Storehouse
+            | Self::Shrine
+            | Self::Temple
+            | Self::FluxAltar => Some(0),
+            Self::Workshop => Some(2),
+            Self::Smithy => Some(4),
+            _ => None,
+        }
+    }
+
+    /// The ground covered, in tiles, with the front turned `sideways`. Side on a thing is as wide as it was
+    /// deep, unless it has a shape of its own for standing that way.
+    pub const fn footprint(self, sideways: bool) -> (u8, u8) {
+        let (width, depth) = self.def().footprint;
+
+        if !sideways {
+            return (width, depth);
+        }
+
+        match self {
+            Self::HideTent
+            | Self::RoundHut
+            | Self::Cottage
+            | Self::Granary
+            | Self::Storehouse
+            | Self::FluxVault
+            | Self::Campfire
+            | Self::FluxAltar => (3, 2),
+            Self::Windmill | Self::Smithy | Self::Workshop | Self::Temple => (3, 3),
+            _ => (depth, width),
+        }
+    }
+
+    /// How many sleep in it.
+    pub const fn beds(self) -> u8 {
+        match self {
+            Self::HideTent => 3,
+            Self::RoundHut => 4,
+            Self::Cottage => 6,
+            _ => 0,
+        }
+    }
+
+    /// The most there may ever be.
+    pub const fn limit(self) -> Option<u8> {
+        match self {
+            Self::Cairn | Self::GreatHall | Self::Campfire => Some(1),
+            Self::WardStone => Some(6),
+            _ => None,
+        }
+    }
+
+    /// A great work, raised in stages.
+    pub const fn is_great_work(self) -> bool {
+        matches!(self, Self::Cairn | Self::GreatHall)
+    }
+}

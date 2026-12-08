@@ -108,6 +108,16 @@ pub struct Building {
     pub stage: u8,
     #[serde(default)]
     pub fire: Option<Fire>,
+    /// Out of use until this many seconds of play.
+    #[serde(default)]
+    pub stilled: f64,
+}
+
+impl Building {
+    /// Whether it stands and is of use just now.
+    pub fn works(&self, now: f64) -> bool {
+        self.site.is_none() && self.razing.is_none() && self.stilled <= now
+    }
 }
 
 /// Spots from its foot that a tree's picture covers: across, and up, in pixels.
@@ -265,6 +275,7 @@ impl Grid {
                 crop: (kind == BuildingKind::CropPlot).then(Crop::default),
                 stage: 0,
                 fire: None,
+                stilled: 0.0,
             },
         );
 

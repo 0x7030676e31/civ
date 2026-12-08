@@ -4,11 +4,30 @@ use std::collections::BTreeMap;
 
 use civ_content::{age::Age, job::Job, season::Season};
 use civ_sim::{
-    Blocked, Command, Good, Sim,
+    Blocked, Command, Dealing, Good, Sim,
     calendar::{self, DAYS_PER_SEASON},
     chaos::{Deed, Force},
     sky,
 };
+
+/// Something broken out, as its card tells it.
+#[derive(Debug, Clone)]
+pub(crate) struct Broken {
+    pub(crate) id: u32,
+    pub(crate) name: &'static str,
+    pub(crate) whereabouts: String,
+    pub(crate) text: &'static str,
+    pub(crate) threat: &'static str,
+    /// Strangers, who are no rift.
+    pub(crate) visit: bool,
+    pub(crate) strength: f64,
+    pub(crate) contained: f64,
+    pub(crate) sent: usize,
+    pub(crate) pay: &'static str,
+    pub(crate) price: String,
+    pub(crate) no_pay: Option<&'static str>,
+    pub(crate) no_send: Option<&'static str>,
+}
 
 #[derive(Debug, Clone)]
 pub(crate) struct Villager {
@@ -63,6 +82,46 @@ pub(crate) struct Model {
     /// Why each deed cannot be done now, if it cannot.
     pub(crate) deeds: [Option<&'static str>; 2],
     pub(crate) villagers: Vec<Villager>,
+    pub(crate) rifts: Vec<Broken>,
+}
+
+fn broken(sim: &Sim) -> Vec<Broken> {
+    let why = |id, dealing| {
+        sim.check(&Command::Rift { id, dealing })
+            .err()
+            .map(Blocked::reason)
+    };
+
+    sim.chaos
+        .rifts
+        .list
+        .iter()
+        .map(|rift| {
+            let def = rift.kind.def();
+            let (wood, stone, food) = sim.price_of(rift);
+            let price: Vec<String> = [(wood, "wood"), (stone, "stone"), (food, "food")]
+                .into_iter()
+                .filter(|&(amount, _)| amount > 0)
+                .map(|(amount, name)| format!("{amount} {name}"))
+                .collect();
+
+            Broken {
+                id: rift.id,
+                name: def.name,
+                whereabouts: sim.whereabouts(rift.tile),
+                text: def.text,
+                threat: def.threat,
+                visit: rift.kind.is_visit(),
+                strength: rift.strength,
+                contained: rift.contained,
+                sent: sim.sent_to(rift.id),
+                pay: def.pay,
+                price: price.join(", "),
+                no_pay: why(rift.id, Dealing::Pay),
+                no_send: why(rift.id, Dealing::Send),
+            }
+        })
+        .collect()
 }
 
 impl Model {
@@ -96,6 +155,7 @@ impl Model {
             doom: 0.0,
             deeds: [None, None],
             villagers: Vec::new(),
+            rifts: Vec::new(),
         }
     }
 
@@ -154,6 +214,7 @@ impl Model {
         self.doom = sim.chaos.clock as f32;
         self.deeds = Deed::ALL.map(|deed| sim.check(&Command::Deed(deed)).err().map(Blocked::reason));
         self.knowledge = sim.stock.knowledge as u32;
+        self.rifts = broken(sim);
         self.messages = sim
             .news
             .iter()

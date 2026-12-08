@@ -1,5 +1,5 @@
 //! What goes wrong by itself while chaos is high enough: sudden troubles, and the surges that bring several
-//! at once. Outbreaks, and the beasts that come with the wild, are to come.
+//! blows at once. The beasts that come with the wild are to come.
 
 use civ_content::band::Band;
 
@@ -86,6 +86,7 @@ impl Sim {
             return;
         }
 
+        self.brew_rifts(days);
         self.surge();
 
         let Some(every) = trouble_every(self.band()) else {
@@ -129,9 +130,13 @@ impl Sim {
             Band::Turmoil
         };
 
-        // Every other blow is to be an outbreak, once there are any.
-        for _ in 0..=(self.chaos.clock / SWELL) as u32 {
-            self.trouble(worst);
+        // Every other blow breaks something open.
+        for blow in 0..=(self.chaos.clock / SWELL) as u32 {
+            if blow.is_multiple_of(2) {
+                self.break_something_out();
+            } else {
+                self.trouble(worst);
+            }
         }
     }
 

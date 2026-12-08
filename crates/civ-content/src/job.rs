@@ -43,6 +43,16 @@ impl Job {
         Self::Idle,
     ];
 
+    /// How well somebody of the job contains chaos. Those with none cannot be sent.
+    pub const fn containing(self) -> f64 {
+        match self {
+            Self::Warden | Self::FluxWeaver => 1.0,
+            Self::Priest => 1.25,
+            Self::Idle => 0.45,
+            _ => 0.0,
+        }
+    }
+
     pub const fn def(self) -> JobDef {
         let (key, name, age, hint) = match self {
             Self::Woodcutter => (

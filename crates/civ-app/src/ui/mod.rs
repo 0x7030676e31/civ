@@ -13,6 +13,7 @@ mod layout;
 mod menu;
 mod model;
 mod people;
+mod rift;
 mod theme;
 mod top_bar;
 mod widgets;
@@ -23,7 +24,7 @@ use civ_content::{
     job::Job,
 };
 use civ_render::sprites::Sprites;
-use civ_sim::chaos::Deed;
+use civ_sim::{Dealing, chaos::Deed};
 use eframe::egui::{self, Align2, Area, Id, Key, Modifiers, Order, Rect, vec2};
 
 pub(crate) use self::model::Model;
@@ -108,6 +109,8 @@ pub(crate) const SPEEDS: [u8; 4] = [0, 1, 2, 4];
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct State {
     pub(crate) panel: Option<Panel>,
+    /// What has broken out whose card is open, in the place of a panel.
+    pub(crate) rift: Option<u32>,
     pub(crate) shelf: Shelf,
     pub(crate) tool: Option<Tool>,
     /// Which way what is being placed will face.
@@ -124,6 +127,7 @@ impl Default for State {
     fn default() -> Self {
         Self {
             panel: None,
+            rift: None,
             shelf: Shelf::Of(Category::Homes),
             tool: None,
             facing: Facing::South,
@@ -138,6 +142,7 @@ impl Default for State {
 impl State {
     pub(crate) fn toggle(&mut self, panel: Panel) {
         self.panel = (self.panel != Some(panel)).then_some(panel);
+        self.rift = None;
     }
 
     fn set_speed(&mut self, speed: u8) {
@@ -157,6 +162,12 @@ pub(crate) enum Request {
         into: bool,
     },
     Deed(Deed),
+    Rift {
+        id: u32,
+        dealing: Dealing,
+    },
+    /// Something broken out is to be looked at.
+    Look(u32),
     /// A camp is to be founded in the world of the seed typed.
     NewCamp,
     Quit,
@@ -218,6 +229,8 @@ impl Interface {
         if pressed(Key::Escape) {
             if state.tool.is_some() {
                 state.tool = None;
+            } else if state.rift.is_some() {
+                state.rift = None;
             } else {
                 state.panel = None;
             }
@@ -290,7 +303,7 @@ impl Interface {
         let mut requests = Vec::new();
         let mut drawn = Vec::new();
 
-        if open.is_none() || places.beside {
+        if (open.is_none() && state.rift.is_none()) || places.beside {
             let rect = Area::new(Id::unique("day"))
                 .order(Order::Middle)
                 .fixed_pos(world.min + vec2(theme::MARGIN, theme::MARGIN))
@@ -299,6 +312,24 @@ impl Interface {
                 .rect;
 
             drawn.push(("day", rect));
+        }
+
+        if open.is_none() && state.rift.is_some() {
+            let rect = Area::new(Id::unique("rift"))
+                .order(Order::Middle)
+                .fixed_pos(places.panel.min)
+                .constrain_to(world)
+                .show(egui, |ui| {
+                    let width = rift::WIDTH.min(places.panel.width());
+
+                    card(ui, width, places, |ui| {
+                        rift::show(ui, &context, state, &mut requests);
+                    });
+                })
+                .response
+                .rect;
+
+            drawn.push(("rift", rect));
         }
 
         if let Some(panel) = open {
@@ -368,15 +399,18 @@ impl Interface {
 
 /// A panel under the top bar, no larger than the room there is, scrolling what does not fit.
 fn drop_panel(ui: &mut egui::Ui, panel: Panel, places: Layout, add: impl FnOnce(&mut egui::Ui)) {
+    card(ui, panel.width().min(places.panel.width()), places, add);
+}
+
+/// The same for anything, given its width.
+fn card(ui: &mut egui::Ui, width: f32, places: Layout, add: impl FnOnce(&mut egui::Ui)) {
     let inside = 2.0 * (theme::MARGIN + theme::LINE);
-    let width = panel.width().min(places.panel.width()) - inside;
 
     // A floating area starts at a size of egui's choosing, which would cut tall panels short.
     ui.set_max_height(places.panel.height());
     widgets::panel(ui, |ui| {
-        ui.set_width(width);
+        ui.set_width(width - inside);
         egui::ScrollArea::vertical()
-            .id_salt(panel.name())
             .max_height(places.panel.height() - inside)
             .auto_shrink([false, true])
             .show(ui, add);

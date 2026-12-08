@@ -131,6 +131,7 @@ impl App {
             self.camera = over(&self.sim, self.camera.zoom());
             self.model = Model::new();
             self.interface.state.panel = None;
+            self.interface.state.rift = None;
             self.interface.state.tool = None;
         }
     }
@@ -189,6 +190,28 @@ impl App {
             (x / TILE as f64).floor() as i64,
             (y / TILE as f64).floor() as i64,
         ))
+    }
+
+    /// What has broken out with its heart on or just under a tile, which is drawn standing above it.
+    fn rift_at(&self, tile: Tile) -> Option<u32> {
+        self.sim
+            .chaos
+            .rifts
+            .list
+            .iter()
+            .find(|rift| (tile.x - rift.tile.x).abs() <= 1 && (-2..=1).contains(&(tile.y - rift.tile.y)))
+            .map(|rift| rift.id)
+    }
+
+    fn look_at_rift(&mut self, id: u32) {
+        let Some(tile) = self.sim.rift(id).map(|rift| rift.tile) else {
+            return;
+        };
+
+        self.camera.x = (tile.x * TILE + TILE / 2) as f64;
+        self.camera.y = (tile.y * TILE + TILE / 2) as f64;
+        self.interface.state.panel = None;
+        self.interface.state.rift = Some(id);
     }
 
     /// What the tool in hand would do on a tile: the command, if it has one there.
@@ -394,11 +417,18 @@ impl eframe::App for App {
                 self.draw_stroke(tile);
                 ui.ctx().request_repaint();
             }
-            Some(tile) if pointer.clicked => {
+            Some(tile) if pointer.clicked && self.interface.state.tool.is_some() => {
                 if let Some(command) = self.command_at(tile) {
                     // What cannot be done is explained under the tool.
                     let _ = self.sim.apply(command);
                     ui.ctx().request_repaint();
+                }
+            }
+            // With nothing in hand, a click on what has broken out opens its card.
+            Some(tile) if pointer.clicked => {
+                if let Some(id) = self.rift_at(tile) {
+                    self.interface.state.panel = None;
+                    self.interface.state.rift = Some(id);
                 }
             }
             _ => {}
@@ -427,6 +457,11 @@ impl eframe::App for App {
                     let _ = self.sim.apply(Command::Reassign { job, into });
                 }
                 Request::NewCamp => self.found_camp(),
+                Request::Rift { id, dealing } => {
+                    // The buttons are greyed out when it cannot be done.
+                    let _ = self.sim.apply(Command::Rift { id, dealing });
+                }
+                Request::Look(id) => self.look_at_rift(id),
                 Request::Deed(deed) => {
                     // The button is greyed out when it cannot be done.
                     let _ = self.sim.apply(Command::Deed(deed));

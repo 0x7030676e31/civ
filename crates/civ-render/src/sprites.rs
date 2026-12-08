@@ -11,7 +11,7 @@ use civ_content::{
     plant::{PLANT_VARIANTS, PlantKind},
     season::Season,
 };
-use civ_sim::Good;
+use civ_sim::{Good, rifts::RiftKind};
 
 use crate::{
     PLAIN, Quad, TextureKey, atlas,
@@ -54,6 +54,13 @@ pub enum Sprite {
     /// joins: 1 north, 2 east, 4 south, 8 west. [`PATH_LINK`] is the patch joining two paths at a corner.
     Path(u8),
     Floor(u8),
+    /// What has broken out: its moving heart, one of the things sprouting about it, and the ground it has
+    /// stained at one of [`STAIN_RADII`].
+    Heart(RiftKind),
+    Sprout(RiftKind),
+    Stain(RiftKind, u8),
+    /// The mark that floats over what wants seeing to.
+    Alert,
     /// A tongue of fire on something burning.
     Flame,
     /// An even square of one tile, to tint the land with.
@@ -78,6 +85,11 @@ const STAND_IN_CELL: u32 = 120;
 const STAND_IN_FOOT: (i64, i64) = (60, 117);
 /// Side of a tile of ground.
 const TILE_SIDE: u32 = 16;
+/// Cells of the sheets of rifts, as `rifts.ts` lays them out, and the half widths of the stains, in tiles.
+const HEART: (u32, u32) = (36, 37);
+const SPROUT: (u32, u32) = (14, 17);
+const STAIN: (u32, u32) = (226, 182);
+pub const STAIN_RADII: [f64; 3] = [3.0, 5.0, 7.0];
 /// The path picture that joins two tiles meeting only at a corner.
 pub const PATH_LINK: u8 = 16;
 
@@ -177,6 +189,15 @@ fn building(kind: BuildingKind, facing: Facing) -> Art {
     }
 }
 
+/// The row of a kind in the sheets of rifts. The last kind, the visit, borrows the first.
+const fn rift_row(kind: RiftKind) -> u32 {
+    if matches!(kind, RiftKind::Strangers) {
+        0
+    } else {
+        kind as u32
+    }
+}
+
 fn art(sprite: Sprite) -> Art {
     let tile = |png, joined: u8| Art {
         cell: Some(((TILE_SIDE, TILE_SIDE), 0, u32::from(joined))),
@@ -191,6 +212,23 @@ fn art(sprite: Sprite) -> Art {
         },
         Sprite::Path(joined) => tile(file!("buildings/paths.png"), joined),
         Sprite::Floor(joined) => tile(file!("buildings/floors.png"), joined),
+        // Strangers are drawn as people, so they have no row in these sheets.
+        Sprite::Heart(kind) => Art {
+            frames: 8,
+            cell: Some((HEART, rift_row(kind), 0)),
+            frames_a_second: 6.0,
+            ..still(file!("rifts/hearts.png"), (18, 36))
+        },
+        Sprite::Sprout(kind) => Art {
+            frames: 6,
+            cell: Some((SPROUT, rift_row(kind), 0)),
+            ..still(file!("rifts/sprouts.png"), (7, 16))
+        },
+        Sprite::Stain(kind, size) => Art {
+            cell: Some((STAIN, rift_row(kind), u32::from(size))),
+            ..still(file!("rifts/stains.png"), (113, 91))
+        },
+        Sprite::Alert => still(file!("rifts/alert.png"), (5, 10)),
         Sprite::Flame => moving(file!("buildings/flame.png"), 4, (8, 15), 9.0),
         Sprite::Wash => still(file!("buildings/wash.png"), (0, 0)),
         Sprite::Stake => still(file!("buildings/stake.png"), (3, 10)),
@@ -268,7 +306,18 @@ fn every_sprite() -> impl Iterator<Item = Sprite> {
         .chain(people)
         .chain(carried)
         .chain(plants)
-        .chain([Sprite::Flame, Sprite::Wash, Sprite::Stake, Sprite::Marker])
+        .chain(RiftKind::BREAKS.into_iter().flat_map(|kind| {
+            [Sprite::Heart(kind), Sprite::Sprout(kind)]
+                .into_iter()
+                .chain((0..STAIN_RADII.len() as u8).map(move |size| Sprite::Stain(kind, size)))
+        }))
+        .chain([
+            Sprite::Alert,
+            Sprite::Flame,
+            Sprite::Wash,
+            Sprite::Stake,
+            Sprite::Marker,
+        ])
 }
 
 /// Something standing on a spot of the world, in art pixels.

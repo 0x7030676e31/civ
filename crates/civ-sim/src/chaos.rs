@@ -7,7 +7,7 @@ use civ_content::{band::Band, building::BuildingKind, job::Job, season::Season};
 use civ_core::math::smooth;
 use serde::{Deserialize, Serialize};
 
-use crate::{Blocked, Sim, calendar::DAY_SECONDS, grid::Building, heat::District, pairs};
+use crate::{Blocked, Sim, calendar::DAY_SECONDS, grid::Building, heat::District, pairs, rifts::Rifts};
 
 /// The level moves towards its target at this rate a second: about half the way in half a day. What was
 /// stirred up or soothed wears off over about a day.
@@ -88,6 +88,8 @@ pub struct Chaos {
     /// When the next surge breaks, in seconds of play, and whether it has been told of.
     pub(crate) surge_at: Option<f64>,
     pub(crate) surge_told: bool,
+    /// What has broken out, and the marks left.
+    pub rifts: Rifts,
 }
 
 impl Default for Chaos {
@@ -103,6 +105,7 @@ impl Default for Chaos {
             next_trouble: 1.0,
             surge_at: None,
             surge_told: false,
+            rifts: Rifts::default(),
         }
     }
 }
@@ -220,7 +223,7 @@ impl Sim {
             .grid
             .buildings
             .values()
-            .filter(|building| building.site.is_none() && building.razing.is_none())
+            .filter(|building| building.works(self.elapsed))
             .collect();
         let weighty: Vec<&&Building> = built.iter().filter(|b| !is_scenery(b.kind)).collect();
         // A good foundation keeps what stands on it in order.
@@ -282,6 +285,11 @@ impl Sim {
                 if self.sky.is_storm() { 8.0 } else { 0.0 },
             ),
             ("Fires", "Buildings ablaze", self.burning().count() as f64 * 7.0),
+            (
+                "Outbreaks",
+                "Chaos broken loose and not yet contained",
+                self.loose().map(|rift| rift.strength * 4.0).sum(),
+            ),
         ];
         let sinks = self.holding_down(&built, &weighty);
         let total: f64 = sources.iter().map(|(_, _, value)| value).sum::<f64>()
@@ -345,6 +353,7 @@ impl Sim {
         self.chaos.clock =
             (self.chaos.clock + (CLOCK_BASE + self.chaos.level / 100.0 * CLOCK_WILD) * days).min(100.0);
         self.burn(seconds);
+        self.run_rifts(seconds);
         self.brew_trouble(days);
     }
 

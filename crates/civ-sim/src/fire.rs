@@ -98,7 +98,9 @@ impl Sim {
                 })
                 .count();
             let watered = self.grid.buildings.values().any(|well| {
-                well.kind == BuildingKind::Well && well.site.is_none() && apart(well, building) < WELL_REACH
+                well.kind == BuildingKind::Well
+                    && well.works(self.elapsed)
+                    && apart(well, building) < WELL_REACH
             });
             let beaten =
                 fighters as f64 * FOUGHT * if watered { WATERED } else { 1.0 } + self.sky.rain() * RAINED;

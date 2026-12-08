@@ -10,7 +10,7 @@ Update this in the same commit as the work. Newest entries first in the log.
 | 1 Land | **done** |
 | 2 Look | under way: land, plants, sprites and the interface are in; most art to do |
 | 3 Village | **done** but for the gaps listed below; not yet tried on a real Windows PC |
-| 4 Chaos | under way: slices 1 and 2 of 4 |
+| 4 Chaos | under way: slices 1 to 3 of 4 |
 | 5 to 8 | not started |
 
 ## What exists
@@ -34,6 +34,7 @@ cargo run -p civ-tools -- art                             # repaint building spr
 bun scripts/art/people.ts                                 # export the villagers from the web game
 bun scripts/art/plants.ts                                 # export vegetation, a sheet a season
 bun scripts/art/ui.ts                                     # export interface icons and building pictures
+bun scripts/art/rifts.ts                                  # export the art of chaos broken out
 python3 scripts/art/fonts.py                              # unpack the interface fonts
 ```
 
@@ -43,15 +44,15 @@ python3 scripts/art/fonts.py                              # unpack the interface
 
 - [x] Slice 1: the level, what stirs and calms it, knowledge, the clock, the two deeds
 - [x] Slice 2: heat by district, sudden troubles, fire and firefighting, surges, the warden's rounds
-- [ ] Slice 3: rifts, and sending people to them
-- [ ] Slice 4: Flux (vessels, wards, infusion) and what districts' buildings serve
+- [x] Slice 3: rifts and visiting strangers: sending people, paying, their marks on the land, a card for each
+- [ ] Slice 4: Flux (vessels, wards, anchoring rifts, infusion) and what districts' buildings serve
 
-Not in the level yet, for want of what causes them: loose and anchored Flux, rifts, marked beasts, the later
-ages' demands.
+Not in the level yet, for want of what causes them: loose and anchored Flux, marked beasts, the later ages'
+demands.
 
-Until rifts exist, every blow of a surge is a sudden trouble (in the web game every other one is a rift, so the
-first surge is gentler there than its trouble here may be). Wolf raids and maulings wait for animals
-(milestone 5).
+Wolf raids and maulings wait for animals (milestone 5). Rifts are drawn with the web game's hearts, sprouts and
+stains; the time pocket's snow, the hollow's floating stones, the echo's doubles, the pulsing rings and their
+light are for milestone 7. Violet storms, which shake rifts loose, come with the weathers chaos brings.
 
 ## Milestone 3, the village (done)
 
@@ -164,6 +165,7 @@ Windows' own DLLs. **Not yet tried on real Windows.**
 
 ## Log
 
+- **2026-12-08** Milestone 4 slice 3: rifts. Hover hints filled in.
 - **2026-12-08** Volcanic ground repainted.
 - **2026-12-08** Milestone 4 slice 2: troubles, fire, surges and district heat.
 - **2026-12-08** Milestone 4 slice 1: the chaos level. Windows build handed to the owner to try.

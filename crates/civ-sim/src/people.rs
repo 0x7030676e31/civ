@@ -4,6 +4,7 @@ use civ_content::job::Job;
 use civ_core::rng::Rng;
 
 use crate::{
+    rifts::RiftKind,
     tiles::Tile,
     walker::{Walker, middle_of},
     work::{self, Context, Load, Task, Work},
@@ -48,6 +49,8 @@ fn known_name<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Text,
 /// The search budget for a walk to work, and for a stroll.
 const FAR: usize = 7000;
 const NEAR: usize = 600;
+/// And for the way to a rift.
+const ROUND: usize = 9000;
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Villager {
@@ -76,6 +79,9 @@ pub struct Villager {
     /// Seconds for which they will not work, after a quarrel.
     #[serde(default)]
     pub sulking: f64,
+    /// The rift they have been sent to contain.
+    #[serde(default)]
+    pub mission: Option<u32>,
 }
 
 /// The eight who found a camp.
@@ -105,6 +111,7 @@ pub(crate) fn founders(site: Tile, rng: &mut Rng) -> Vec<Villager> {
                 indoors: None,
                 hurt: 0.0,
                 sulking: 0.0,
+                mission: None,
             }
         })
         .collect()
@@ -133,13 +140,16 @@ pub(crate) fn newcomer(id: u32, here: &[Villager], site: Tile, rng: &mut Rng) ->
         indoors: None,
         hurt: 0.0,
         sulking: 0.0,
+        mission: None,
     }
 }
 
 impl Villager {
     /// Whether they are at their work just now, tool in hand.
     pub fn is_working(&self) -> bool {
-        self.remaining.is_some() && self.task.is_some_and(|task| task.busy)
+        let containing = self.mission.is_some() && !self.walker.is_moving();
+
+        containing || self.remaining.is_some() && self.task.is_some_and(|task| task.busy)
     }
 
     /// Abandons the present task, releasing whatever it had reserved.
@@ -170,6 +180,10 @@ impl Villager {
             return;
         }
 
+        if self.tend(context, seconds) {
+            return;
+        }
+
         if self.sulking > 0.0 {
             self.sulking -= seconds;
 
@@ -187,11 +201,30 @@ impl Villager {
             self.pause = context.rng.range(0.0, 6.0);
         }
 
-        self.walker.footing = context.footing(self.walker.tile());
+        let here = self.walker.tile();
+        // Chaos underfoot drags at those who were not sent to face it.
+        let troubled = context
+            .rifts
+            .iter()
+            .find(|rift| !rift.kind.is_visit() && rift.covers(here))
+            .map(|rift| rift.kind);
+        let drag = match troubled {
+            Some(RiftKind::TimePocket) => 0.5,
+            Some(_) => 0.7,
+            None => 1.0,
+        };
+
+        self.walker.footing = context.footing(here) * drag;
         self.walker.update(context.grid, context.terrain, seconds);
 
         if self.task.is_some() {
-            self.carry_out(context, seconds);
+            // Voices and doubles make it hard to keep one's mind on a task.
+            let muddled = matches!(
+                troubled,
+                Some(RiftKind::Whispers | RiftKind::TimePocket | RiftKind::Echo)
+            );
+
+            self.carry_out(context, if muddled { seconds * 0.5 } else { seconds });
         } else if !self.walker.is_moving() {
             self.pause -= seconds;
 
@@ -205,6 +238,72 @@ impl Villager {
         self.drop_task(context);
         self.sulking = seconds;
         self.activity = "Sulking after a quarrel";
+    }
+
+    pub(crate) fn send(&mut self, context: &mut Context<'_>, rift: u32) {
+        self.drop_task(context);
+        self.mission = Some(rift);
+        self.indoors = None;
+        self.sulking = 0.0;
+        self.pause = 0.0;
+    }
+
+    pub(crate) fn recall(&mut self) {
+        self.mission = None;
+        self.walker.stop();
+        self.pause = 0.5;
+    }
+
+    /// Goes to the rift they were sent to and works at its edge.
+    fn tend(&mut self, context: &mut Context<'_>, seconds: f64) -> bool {
+        let Some(id) = self.mission else {
+            return false;
+        };
+        let Some(rift) = context
+            .rifts
+            .iter()
+            .find(|rift| rift.id == id && self.hurt <= 0.0)
+        else {
+            self.recall();
+
+            return false;
+        };
+        let (heart, here) = (rift.tile, self.walker.tile());
+
+        self.walker.footing = context.footing(here);
+
+        if rift.away(here) <= 2.5 && !self.walker.is_moving() {
+            let (x, y) = middle_of(heart);
+
+            self.walker.look_at(x, y);
+            self.activity = "Containing the chaos";
+
+            return true;
+        }
+
+        self.activity = "Heading to the rift";
+
+        if !self.walker.is_moving() {
+            self.pause -= seconds;
+
+            if self.pause <= 0.0 {
+                // Each takes their own side of it.
+                let side = f64::from(self.id) * 2.4;
+                let spot = heart.moved(
+                    libm::floor(libm::cos(side) * 1.6 + 0.5) as i64,
+                    libm::floor(libm::sin(side) * 1.6 + 0.5) as i64,
+                );
+
+                if !self.walker.go_to(context.grid, context.terrain, spot, ROUND) {
+                    self.walker.go_to(context.grid, context.terrain, heart, ROUND);
+                    self.pause = 2.0;
+                }
+            }
+        }
+
+        self.walker.update(context.grid, context.terrain, seconds);
+
+        true
     }
 
     /// Drops everything to fight the nearest fire, if there is one and this is their business.

@@ -14,6 +14,7 @@ mod orders;
 mod pairs;
 pub mod path;
 pub mod people;
+pub mod rifts;
 pub mod save;
 pub mod sky;
 pub mod terrain;
@@ -89,6 +90,20 @@ pub enum Command {
     Reassign { job: Job, into: bool },
     /// Holds a gathering or a night of misrule.
     Deed(chaos::Deed),
+    /// Does something about what has broken out.
+    Rift { id: u32, dealing: Dealing },
+}
+
+/// What can be done about something broken out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Dealing {
+    /// Sends one more to contain it, and calls one back.
+    Send,
+    Recall,
+    /// Ends it at once, for a price. Strangers are taken in this way.
+    Pay,
+    /// Sends strangers on their way.
+    Dismiss,
 }
 
 /// Why a command cannot be carried out.
@@ -259,6 +274,7 @@ impl Sim {
             shores: &mut self.shores,
             hottest: self.heat.hottest(),
             residue: &mut self.chaos.residue,
+            rifts: &self.chaos.rifts.list,
         };
 
         (context, &mut self.people)
@@ -417,9 +433,7 @@ impl Sim {
         self.grid
             .buildings
             .values()
-            .filter(|building| {
-                building.site.is_none() && building.razing.is_none() && building.kind.beds() > 0
-            })
+            .filter(|building| building.works(self.elapsed) && building.kind.beds() > 0)
             .map(|building| {
                 let floor = self.grid.floor_under(building);
 
@@ -495,6 +509,14 @@ impl Sim {
                 }
             }
             Command::Deed(deed) => self.check_deed(deed),
+            Command::Rift { id, dealing } => match dealing {
+                Dealing::Send => self.check_send(id),
+                Dealing::Pay => self.check_pay(id),
+                Dealing::Recall if self.sent_to(id) == 0 => Err(Blocked::Nobody),
+                Dealing::Recall => Ok(()),
+                Dealing::Dismiss if self.rift(id).is_some_and(|rift| rift.kind.is_visit()) => Ok(()),
+                Dealing::Dismiss => Err(Blocked::NothingThere),
+            },
             Command::Reassign { job, into } => {
                 let from = if into { Job::Idle } else { job };
 
@@ -556,6 +578,12 @@ impl Sim {
                 self.grid.refresh_orders(&self.terrain);
             }
             Command::Deed(deed) => self.do_deed(deed),
+            Command::Rift { id, dealing } => match dealing {
+                Dealing::Send => self.send(id),
+                Dealing::Recall => self.recall(id),
+                Dealing::Pay => self.pay(id),
+                Dealing::Dismiss => self.dismiss(id),
+            },
             Command::Reassign { job, into } => {
                 let (from, to) = if into { (Job::Idle, job) } else { (job, Job::Idle) };
                 let (mut context, people) = self.split();

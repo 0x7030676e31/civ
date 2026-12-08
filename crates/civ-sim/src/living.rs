@@ -4,10 +4,11 @@
 use civ_content::{building::BuildingKind, job::Job, season::Season};
 
 use crate::{
-    Sim,
+    Sim, Tile,
     calendar::{self, DAY_SECONDS},
     goods::Good,
     people,
+    rifts::{Rift, RiftKind},
 };
 
 /// Room by the campfire for each sort of goods, in a storehouse's place, and added by woodpiles and
@@ -41,9 +42,10 @@ const NEWCOMERS: usize = 2;
 impl Sim {
     /// Buildings of a kind that stand and are in use.
     fn standing(&self, kind: BuildingKind) -> impl Iterator<Item = &crate::grid::Building> {
-        self.grid.buildings.values().filter(move |building| {
-            building.kind == kind && building.site.is_none() && building.razing.is_none()
-        })
+        self.grid
+            .buildings
+            .values()
+            .filter(move |building| building.kind == kind && building.works(self.elapsed))
     }
 
     /// How much of a good can be kept without spoiling.
@@ -206,14 +208,32 @@ impl Sim {
             GROWTH[self.season() as usize] * if self.sky.is_wet() { RAINED } else { 1.0 }
         };
 
+        let now = self.elapsed;
+        // Rot and frost reach what grows near them.
+        let spoilt: Vec<(Rift, f64)> = self
+            .loose()
+            .filter_map(|rift| match rift.kind {
+                RiftKind::Blight => Some((rift.clone(), -0.4)),
+                RiftKind::TimePocket => Some((rift.clone(), -0.3)),
+                _ => None,
+            })
+            .collect();
+
         for building in self.grid.buildings.values_mut() {
-            if building.site.is_some() {
+            if !building.works(now) {
                 continue;
             }
+
+            let heart = Tile::new(building.area.x + 1, building.area.y);
 
             if let Some(crop) = &mut building.crop
                 && crop.loads == 0
             {
+                let rate = spoilt
+                    .iter()
+                    .find(|(rift, _)| rift.covers(heart))
+                    .map_or(rate, |&(_, spoiling)| spoiling);
+
                 crop.growth = (crop.growth + rate * days).max(0.0);
 
                 if crop.growth >= 1.0 {

@@ -148,6 +148,15 @@ pub(crate) fn chaos(ui: &mut Ui, context: &Facts<'_>, paused: bool, requests: &m
         ui.label(RichText::new(format!("A surge breaks in {surge}.")).color(EMBER));
     }
 
+    for broken in &context.model.rifts {
+        let words = format!("{} · {}", broken.name, broken.whereabouts);
+        let response = widgets::button(ui, &words, false);
+
+        if widgets::tip(response, broken.name, &[broken.threat, "Click to see to it"]).clicked() {
+            requests.push(Request::Look(broken.id));
+        }
+    }
+
     ui.separator();
     ui.columns(2, |columns| {
         forces(&mut columns[0], "Stirring it", &context.model.sources, EMBER);

@@ -9,7 +9,7 @@ use civ_content::{
     job::Job,
 };
 use civ_render::ground::make_chunk;
-use civ_sim::Command;
+use civ_sim::{Command, rifts::RiftKind};
 use civ_world::{TILE, chunk::CHUNK_PX};
 use egui_kittest::{Harness, kittest::Queryable};
 
@@ -386,4 +386,39 @@ fn a_path_is_dragged_out_over_open_ground() {
 
     assert!(plans.len() >= 5, "only {} tiles were ordered", plans.len());
     keep(&mut harness, "dragged");
+}
+
+#[test]
+fn a_rift_is_looked_into_from_the_chaos_panel_and_somebody_sent() {
+    if no_graphics() {
+        return;
+    }
+
+    let _alone = one_at_a_time();
+    let mut harness = window((1600.0, 900.0), 1.0, false);
+    let id = {
+        let sim = &mut harness.state_mut().sim;
+
+        sim.people[0].job = Job::Warden;
+
+        for (kind, at) in [
+            (RiftKind::Leak, sim.site.moved(9, 6)),
+            (RiftKind::Strangers, sim.site.moved(-10, 5)),
+        ] {
+            sim.break_out(kind, Some(at)).expect("it breaks out");
+        }
+
+        sim.chaos.rifts.list[0].id
+    };
+
+    harness.state_mut().interface.state.panel = Some(Panel::Chaos);
+    harness.run_steps(4);
+    keep(&mut harness, "rift-listed");
+    harness.get_by_label_contains("Flux leak ·").click();
+    harness.run_steps(4);
+    assert_eq!(harness.state().interface.state.rift, Some(id));
+    harness.get_by_label("Send one").click();
+    harness.run_steps(4);
+    assert_eq!(harness.state().sim.sent_to(id), 1);
+    keep(&mut harness, "rift-card");
 }

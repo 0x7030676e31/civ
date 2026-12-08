@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use civ_content::{building::BuildingKind, facing::Facing};
+use civ_content::{building::BuildingKind, facing::Facing, job::Job};
 use civ_core::{
     math::{lerp, smoothstep},
     rng::hash3,
@@ -15,7 +15,7 @@ use civ_sim::{
 };
 use civ_world::{TILE, land::mountain_lift};
 
-use crate::sprites::{PATH_LINK, Placed, Pose, Sprite};
+use crate::sprites::{PATH_LINK, Placed, Pose, STAIN_RADII, Sprite};
 
 /// How far above the foot of its plot a building's picture stands.
 const FOOT_RISE: i64 = 2;
@@ -181,6 +181,7 @@ pub fn village(sim: &Sim) -> Village {
     }
 
     add_orders(&mut village, sim);
+    add_rifts(&mut village, sim);
 
     for building in sim.grid.buildings.values() {
         add_building(&mut village, building);
@@ -252,6 +253,113 @@ fn add_person(village: &mut Village, sim: &Sim, villager: &Villager) {
         bundle.lift = lift + HEAD;
         village.standing.push(bundle);
     }
+}
+
+/// The size of stain nearest a reach, in tiles.
+fn stain_for(radius: f64) -> u8 {
+    (0..STAIN_RADII.len())
+        .min_by(|&a, &b| {
+            (STAIN_RADII[a] - radius)
+                .abs()
+                .total_cmp(&(STAIN_RADII[b] - radius).abs())
+        })
+        .unwrap_or(0) as u8
+}
+
+/// The marks of what has broken out: stained ground, things sprouting from it, its heart, and the strangers
+/// waiting.
+fn add_rifts(village: &mut Village, sim: &Sim) {
+    let stain = |kind, tile: Tile, radius, alpha: f64| {
+        let (x, y) = middle(tile);
+        let mut placed = Placed::new(Sprite::Stain(kind, stain_for(radius)), x, y - 3);
+
+        placed.tint = [255, 255, 255, (alpha.clamp(0.0, 1.0) * 255.0) as u8];
+
+        placed
+    };
+
+    for mark in &sim.chaos.rifts.stains {
+        let alpha = mark.left(sim.elapsed) * 0.8;
+
+        village
+            .ground
+            .push(stain(mark.kind, mark.tile, mark.radius, alpha));
+    }
+
+    for rift in &sim.chaos.rifts.list {
+        let (x, y) = middle(rift.tile);
+        let ground = sim
+            .terrain
+            .world
+            .fields(rift.tile.x as f64 + 0.5, rift.tile.y as f64 + 0.5);
+        let lift = mountain_lift(ground.elevation);
+        let (from_ground, from_standing) = (village.ground.len(), village.standing.len());
+        // It bobs, so that it is noticed.
+        let bob = ((sim.elapsed * 3.0) as i64 + i64::from(rift.id)) % 2;
+        let mut alert = Placed::new(Sprite::Alert, x, y + 6);
+
+        alert.lift = 36 + bob * 2;
+        village.standing.push(alert);
+
+        if rift.kind.is_visit() {
+            for (side, job) in [(-1, Job::Idle), (1, Job::Hunter)] {
+                let sprite = Sprite::Person(job, Pose::Stand, Facing::South);
+                let mut stranger = Placed::new(sprite, x + side * 7, y + 5 + side);
+
+                stranger.variant = (sim.elapsed * 3.0) as u32 + (side + 2) as u32;
+                village.standing.push(stranger);
+            }
+
+            raise(&mut village.standing[from_standing..], lift);
+
+            continue;
+        }
+
+        let reach = rift.reach();
+
+        village
+            .ground
+            .push(stain(rift.kind, rift.tile, reach, 0.45 + rift.strength * 0.35));
+
+        // More sprouts the riper it is, each in its own place.
+        for sprout in 0..(rift.strength * 18.0) as i64 {
+            let scatter = hash3(i64::from(rift.id), sprout, 3);
+            // A square, thinned to the circle inside it.
+            let across = f64::from(scatter % 2048) / 1024.0 - 1.0;
+            let down = f64::from((scatter >> 11) % 2048) / 1024.0 - 1.0;
+
+            if across * across + down * down > 1.0 {
+                continue;
+            }
+
+            let mut placed = Placed::new(
+                Sprite::Sprout(rift.kind),
+                x + (across * reach * TILE as f64 * 0.85) as i64,
+                y + (down * reach * TILE as f64 * 0.68) as i64,
+            );
+
+            placed.variant = scatter >> 22;
+            village.standing.push(placed);
+        }
+
+        village
+            .standing
+            .push(Placed::new(Sprite::Heart(rift.kind), x, y + 7));
+        raise(&mut village.ground[from_ground..], lift);
+        raise(&mut village.standing[from_standing..], lift);
+    }
+}
+
+/// Carries things up with the ground they are on.
+fn raise(things: &mut [Placed], lift: i64) {
+    for thing in things {
+        thing.lift += lift;
+    }
+}
+
+/// The middle of a tile, in art pixels.
+fn middle(tile: Tile) -> (i64, i64) {
+    (tile.x * TILE + TILE / 2, tile.y * TILE + TILE / 2)
 }
 
 /// A wash over every district that is warm or soothed: where chaos gathers.

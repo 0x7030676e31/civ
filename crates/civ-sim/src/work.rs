@@ -16,6 +16,7 @@ use crate::{
     heat::{DISTRICT, District, district_of},
     path::{find_path, walk_cost},
     people::{Text, Villager, resumed},
+    rifts::Rift,
     sky::Sky,
     terrain::Terrain,
     tiles::Tile,
@@ -171,6 +172,8 @@ pub(crate) struct Context<'a> {
     /// The district seething most, and the heat left behind by troubles.
     pub(crate) hottest: Option<District>,
     pub(crate) residue: &'a mut BTreeMap<District, f64>,
+    /// What has broken out.
+    pub(crate) rifts: &'a [Rift],
 }
 
 impl Context<'_> {

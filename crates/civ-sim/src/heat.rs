@@ -105,6 +105,10 @@ impl Sim {
             );
         }
 
+        for rift in self.loose() {
+            add(district_of(rift.tile), 0.3 + rift.strength * 0.6);
+        }
+
         for (&district, &amount) in &self.chaos.residue {
             add(district, amount);
         }

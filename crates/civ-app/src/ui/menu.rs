@@ -93,7 +93,7 @@ fn contents(ui: &mut Ui, state: &mut State, world: &mut World, requests: &mut Ve
         }
     });
     ui.checkbox(&mut world.plants, "Plants");
-    ui.checkbox(&mut world.preview, "Tent and walker preview");
+    ui.checkbox(&mut world.preview, "Redrawn buildings preview");
 
     ui.separator();
     widgets::heading(ui, "Keys");

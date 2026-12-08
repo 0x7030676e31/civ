@@ -136,8 +136,13 @@ impl WorldGen {
             (-half_height..=half_height).all(|dy| (-half_width..=half_width).all(|dx| grass(x + dx, y + dy)))
         };
 
-        (0..400)
-            .flat_map(|ring| [(ring * 4, ring * 3), (-ring * 4, ring * 3), (ring * 3, -ring * 4)])
+        // Square rings about the middle, nearest first, a few tiles apart.
+        (0..80_i64)
+            .flat_map(|ring| {
+                (-ring..=ring)
+                    .flat_map(move |along| [(along, -ring), (along, ring), (-ring, along), (ring, along)])
+            })
+            .map(|(x, y)| (x * 6, y * 6))
             .find(open)
             .unwrap_or((0, 0))
     }

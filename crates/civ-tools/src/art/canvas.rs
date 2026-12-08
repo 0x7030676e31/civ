@@ -155,6 +155,18 @@ impl Canvas {
         })
     }
 
+    /// An oval of the layout.
+    pub(super) fn disc(&self, (x, y): (f64, f64), half_width: f64, half_height: f64) -> Mask {
+        let middle = self.x(x);
+
+        Mask::from_fn(self.width, self.height, |column, row| {
+            let across = (f64::from(column) + 0.5 - middle) / half_width;
+            let down = (f64::from(row) + 0.5 - y) / half_height;
+
+            across * across + down * down <= 1.0
+        })
+    }
+
     /// A rectangle of the layout.
     pub(super) fn block(&self, x: f64, y: f64, width: f64, height: f64) -> Mask {
         self.polygon(&[(x, y), (x + width, y), (x + width, y + height), (x, y + height)])

@@ -23,6 +23,10 @@ const PLANT_FOOT: (i64, i64) = (21, 37);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Sprite {
     HideTent(Facing),
+    Storehouse(Facing),
+    Woodpile(Facing),
+    /// The camp's hearth, which looks the same from every side.
+    Campfire,
     /// A forager walking.
     Forager(Facing),
     /// Each variant of the plant is a frame, which stays put.
@@ -61,6 +65,15 @@ fn art(sprite: Sprite) -> Art {
         mirrored: false,
         sway: 0.0,
     };
+    let still = |png: &'static [u8], anchor| Art {
+        png,
+        frames: 1,
+        cell: None,
+        anchor,
+        frames_a_second: 0.0,
+        mirrored: false,
+        sway: 0.0,
+    };
     let forager = |png: &'static [u8], mirrored| Art {
         png,
         frames: 6,
@@ -76,6 +89,23 @@ fn art(sprite: Sprite) -> Art {
         Sprite::HideTent(Facing::North) => tent(file!("buildings/hide_tent_n.png"), 1, 32),
         Sprite::HideTent(Facing::West) => tent(file!("buildings/hide_tent_w.png"), 4, 40),
         Sprite::HideTent(Facing::East) => tent(file!("buildings/hide_tent_e.png"), 4, 34),
+        Sprite::Storehouse(Facing::South) => still(file!("buildings/storehouse_s.png"), (31, 56)),
+        Sprite::Storehouse(Facing::North) => still(file!("buildings/storehouse_n.png"), (31, 56)),
+        Sprite::Storehouse(Facing::West) => still(file!("buildings/storehouse_w.png"), (40, 56)),
+        Sprite::Storehouse(Facing::East) => still(file!("buildings/storehouse_e.png"), (34, 56)),
+        // Turned about, a woodpile shows its ends again.
+        Sprite::Woodpile(Facing::South | Facing::North) => still(file!("buildings/woodpile_s.png"), (21, 35)),
+        Sprite::Woodpile(Facing::West) => still(file!("buildings/woodpile_w.png"), (13, 36)),
+        Sprite::Woodpile(Facing::East) => still(file!("buildings/woodpile_e.png"), (13, 36)),
+        Sprite::Campfire => Art {
+            png: file!("buildings/campfire.png"),
+            frames: 4,
+            cell: None,
+            anchor: (27, 53),
+            frames_a_second: 7.0,
+            mirrored: false,
+            sway: 0.0,
+        },
         Sprite::Forager(Facing::South) => forager(file!("people/forager_walk_down.png"), false),
         Sprite::Forager(Facing::North) => forager(file!("people/forager_walk_up.png"), false),
         Sprite::Forager(Facing::East) => forager(file!("people/forager_walk_side.png"), false),
@@ -101,7 +131,15 @@ fn art(sprite: Sprite) -> Art {
 fn every_sprite() -> impl Iterator<Item = Sprite> {
     let facings = Facing::ALL
         .into_iter()
-        .flat_map(|facing| [Sprite::HideTent(facing), Sprite::Forager(facing)]);
+        .flat_map(|facing| {
+            [
+                Sprite::HideTent(facing),
+                Sprite::Storehouse(facing),
+                Sprite::Woodpile(facing),
+                Sprite::Forager(facing),
+            ]
+        })
+        .chain([Sprite::Campfire]);
     let plants = Season::ALL
         .into_iter()
         .flat_map(|season| PlantKind::ALL.map(|kind| Sprite::Plant(kind, season)));

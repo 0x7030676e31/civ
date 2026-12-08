@@ -81,7 +81,7 @@ pub(crate) fn preview(arguments: &[String]) -> Result<(), String> {
     take(&Shot {
         out,
         seed: "civ",
-        middle: (middle.0, middle.1 - TILE),
+        middle: (middle.0, middle.1 - 24),
         zoom,
         season: Season::Summer,
         standing: &demo::placed(middle, seconds),

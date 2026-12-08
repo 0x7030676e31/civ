@@ -1,8 +1,11 @@
 //! Painting code that writes the sprite files the game loads. `cargo run -p civ-tools -- art` repaints them.
 
+mod campfire;
 mod canvas;
 mod hide_tent;
 mod parts;
+mod storehouse;
+mod woodpile;
 
 use std::path::{Path, PathBuf};
 
@@ -33,18 +36,38 @@ fn strip(frames: &[Canvas]) -> (u32, u32, Vec<u8>) {
     ((width * frames.len()) as u32, height as u32, rgba)
 }
 
+/// The end of a facing's file name.
+fn letter(facing: Facing) -> char {
+    match facing {
+        Facing::South => 's',
+        Facing::North => 'n',
+        Facing::West => 'w',
+        Facing::East => 'e',
+    }
+}
+
 /// The file name and painting of every building sprite.
 fn paintings() -> impl Iterator<Item = (String, Vec<Canvas>)> {
-    Facing::ALL.into_iter().map(|facing| {
-        let letter = match facing {
-            Facing::South => 's',
-            Facing::North => 'n',
-            Facing::West => 'w',
-            Facing::East => 'e',
-        };
+    let facing = Facing::ALL.into_iter().flat_map(|facing| {
+        let letter = letter(facing);
 
-        (format!("hide_tent_{letter}.png"), hide_tent::paint(facing))
-    })
+        [
+            (format!("hide_tent_{letter}.png"), hide_tent::paint(facing)),
+            (format!("storehouse_{letter}.png"), storehouse::paint(facing)),
+        ]
+    });
+    // Turned about, the woodpile shows its ends again: the back needs no file of its own.
+    let woodpile = [Facing::South, Facing::West, Facing::East]
+        .into_iter()
+        .map(|facing| {
+            (
+                format!("woodpile_{}.png", letter(facing)),
+                woodpile::paint(facing),
+            )
+        });
+    let campfire = std::iter::once(("campfire.png".to_owned(), campfire::paint()));
+
+    facing.chain(woodpile).chain(campfire)
 }
 
 pub(crate) fn run() -> Result<(), String> {

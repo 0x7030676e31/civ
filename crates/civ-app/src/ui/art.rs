@@ -104,9 +104,16 @@ impl Art {
         );
 
         // Buildings that have been redrawn show their new picture.
-        let tent = sprites.image(Sprite::HideTent(Facing::South)).trimmed().1;
+        for (kind, sprite) in [
+            (BuildingKind::HideTent, Sprite::HideTent(Facing::South)),
+            (BuildingKind::Storehouse, Sprite::Storehouse(Facing::South)),
+            (BuildingKind::Woodpile, Sprite::Woodpile(Facing::South)),
+            (BuildingKind::Campfire, Sprite::Campfire),
+        ] {
+            let image = sprites.image(sprite).trimmed().1;
 
-        buildings[BuildingKind::HideTent as usize] = texture(context, "building", &tent);
+            buildings[kind as usize] = texture(context, "building", &image);
+        }
 
         Self {
             icons,

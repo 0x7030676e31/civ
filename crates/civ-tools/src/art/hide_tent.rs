@@ -5,7 +5,10 @@ use civ_content::facing::Facing;
 
 use super::{
     canvas::{Canvas, LINE, Mask, Rgb},
-    parts::{CREAM, FUR, RED, TEETH, WOOD, fur, lashing, mark, pole, ragged, relight, rope, stitches, tuft},
+    parts::{
+        CREAM, FIRE, FLAMES, FUR, RED, TEETH, WOOD, fur, lashing, mark, pole, ragged, relight, rope,
+        stitches, tuft,
+    },
 };
 
 /// Frames of the fire inside and of the cloth on the skull pole.
@@ -19,19 +22,7 @@ const FLOOR: f64 = 47.0;
 const MIDDLE: f64 = 31.0;
 
 const HOLLOW: [Rgb; 3] = [[0x2c, 0x12, 0x29], [0x44, 0x1f, 0x35], [0x77, 0x32, 0x38]];
-const FIRE: [(char, Rgb); 4] = [
-    ('r', [0xc9, 0x50, 0x3a]),
-    ('o', [0xf4, 0x88, 0x3f]),
-    ('y', [0xfb, 0xc9, 0x55]),
-    ('w', [0xfd, 0xf0, 0x8c]),
-];
 const HEARTH: [(char, Rgb); 2] = [('h', [0xc1, 0xbb, 0xb6]), ('m', [0x98, 0x97, 0x9a])];
-const FLAMES: [[&str; 6]; FRAMES] = [
-    [".ror.", "rroor", "royoo", "ooyyo", "oyywy", "oywwo"],
-    ["r.ror", "rrroo", "rooyo", "oyyyo", "oyywo", "oywwo"],
-    [".orr.", "roorr", "royor", "ooyyo", "oywyo", "owwyo"],
-    ["r.or.", ".rooo", "rooyo", "oyyyo", "oyywo", "oywwo"],
-];
 
 /// The front, with the way in, or the closed back.
 fn end(door: bool, frame: usize) -> Canvas {

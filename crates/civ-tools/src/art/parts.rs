@@ -211,3 +211,126 @@ const GRASS: [(char, Rgb); 3] = [
 pub(super) fn tuft(canvas: &mut Canvas, x: i32, y: i32) {
     canvas.stamp(&["l...l", "m.l.m", ".mml.", ".dmm."], (x, y), &GRASS, None);
 }
+
+/// The colours of fire, by the letters the flames are drawn in.
+pub(super) const FIRE: [(char, Rgb); 4] = [
+    ('r', [0xc9, 0x50, 0x3a]),
+    ('o', [0xf4, 0x88, 0x3f]),
+    ('y', [0xfb, 0xc9, 0x55]),
+    ('w', [0xfd, 0xf0, 0x8c]),
+];
+/// A small flame, flickering over four frames.
+pub(super) const FLAMES: [[&str; 6]; 4] = [
+    [".ror.", "rroor", "royoo", "ooyyo", "oyywy", "oywwo"],
+    ["r.ror", "rrroo", "rooyo", "oyyyo", "oyywo", "oywwo"],
+    [".orr.", "roorr", "royor", "ooyyo", "oywyo", "owwyo"],
+    ["r.or.", ".rooo", "rooyo", "oyyyo", "oyywo", "oywwo"],
+];
+
+/// Timber of walls, darkest first.
+pub(super) const LOG: [Rgb; 4] = [
+    [0x5e, 0x43, 0x54],
+    [0x87, 0x66, 0x67],
+    [0xae, 0x88, 0x78],
+    [0xca, 0xa7, 0x8a],
+];
+/// The pale cut end of a log, darkest first.
+pub(super) const GRAIN: [Rgb; 3] = [[0xbb, 0x95, 0x7c], [0xe3, 0xc6, 0xa6], [0xf8, 0xe4, 0xc5]];
+/// Split wooden shingles, darkest first.
+pub(super) const SHINGLE: [Rgb; 4] = [
+    [0x5f, 0x3b, 0x40],
+    [0x81, 0x56, 0x48],
+    [0xa1, 0x75, 0x5a],
+    [0xc2, 0x9a, 0x6e],
+];
+
+/// Height of one log of a wall.
+const COURSE: i32 = 4;
+
+/// A wall of round logs lying one on another, counted up from its foot.
+pub(super) fn log_wall(canvas: &mut Canvas, mask: &Mask, foot: i32) {
+    canvas.part(mask, LOG[2], LINE);
+
+    for (x, y) in mask.pixels() {
+        let colour = match (foot - 1 - y).rem_euclid(COURSE) {
+            3 => LOG[3],
+            0 => LOG[0],
+            1 => LOG[1],
+            _ => LOG[2],
+        };
+        let course = (foot - 1 - y).div_euclid(COURSE);
+        // A little grain, so that the logs are not ruled lines.
+        let grain = scatter(x / 3, course, 7).is_multiple_of(11) && colour == LOG[2];
+
+        canvas.dot(x, y, if grain { LOG[1] } else { colour });
+    }
+}
+
+/// The round end of a log, seen from where it was cut.
+pub(super) fn log_end(canvas: &mut Canvas, x: i32, y: i32) {
+    canvas.stamp(
+        &[".bbb.", "bwwpb", "bwrpb", "bpppb", ".bbb."],
+        (x, y),
+        &[('b', LOG[1]), ('w', GRAIN[2]), ('p', GRAIN[1]), ('r', GRAIN[0])],
+        Some(LINE),
+    );
+}
+
+/// Shingles laid in rows along an eave or a gable's edge, `from` to `to`, each row lapping the next further
+/// from that edge. `lit` roofs are a tone paler.
+pub(super) fn shingles(canvas: &mut Canvas, mask: &Mask, from: (f64, f64), to: (f64, f64), lit: bool) {
+    let from = (canvas.x(from.0), from.1);
+    let to = (canvas.x(to.0), to.1);
+    let (run, rise) = (to.0 - from.0, to.1 - from.1);
+    let length = run.hypot(rise).max(f64::MIN_POSITIVE);
+    let along = (run / length, rise / length);
+    let tone = usize::from(lit);
+
+    canvas.part(mask, SHINGLE[1 + tone], LINE);
+
+    for (x, y) in mask.pixels() {
+        let (dx, dy) = (f64::from(x) + 0.5 - from.0, f64::from(y) + 0.5 - from.1);
+        let forward = dx * along.0 + dy * along.1;
+        let across = (dx * along.1 - dy * along.0).abs();
+        let row = (across / 4.0).floor();
+        let within = across - row * 4.0;
+        // Each shingle's lower corners are rounded off, so that a row is not a plank.
+        let along_one = (forward + row * 3.0).rem_euclid(6.0);
+        let gap = along_one < 1.4;
+        let corner = within >= 2.0 && !(1.4..5.0).contains(&along_one);
+        let colour = if gap && within >= 1.0 {
+            SHINGLE[0]
+        } else if within >= 3.0 || corner {
+            SHINGLE[tone]
+        } else if within < 1.0 {
+            SHINGLE[2 + tone]
+        } else {
+            SHINGLE[1 + tone]
+        };
+
+        canvas.dot(x, y, colour);
+    }
+}
+
+/// A small square window in a wooden frame, with firelight behind it or the dark of an empty loft.
+pub(super) fn window(canvas: &mut Canvas, x: i32, y: i32, lit: bool) {
+    let colours = [
+        ('f', LOG[3]),
+        ('s', LOG[1]),
+        ('g', [0xfb, 0xc9, 0x55]),
+        ('h', [0xfd, 0xf0, 0x8c]),
+        ('d', [0x44, 0x1f, 0x35]),
+        ('e', [0x5e, 0x43, 0x54]),
+    ];
+    let rows: [&str; 7] = if lit {
+        [
+            "fffffff", "fhhshgf", "fhgsggf", "fsssssf", "fggsggf", "fggsggf", "sssssss",
+        ]
+    } else {
+        [
+            "fffffff", "fdddddf", "fdddddf", "fddddef", "fdddeef", "fddeeef", "sssssss",
+        ]
+    };
+
+    canvas.stamp(&rows, (x, y), &colours, Some(LINE));
+}

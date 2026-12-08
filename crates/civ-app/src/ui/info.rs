@@ -58,7 +58,11 @@ pub(crate) fn stores(ui: &mut Ui, context: &Facts<'_>) {
 pub(crate) fn research(ui: &mut Ui, context: &Facts<'_>) {
     widgets::heading(ui, "Ages");
 
-    for age in Age::ALL {
+    // What lies more than an age ahead is not yet imagined.
+    for age in Age::ALL
+        .into_iter()
+        .filter(|&age| age as usize <= context.model.age as usize + 1)
+    {
         let def = age.def();
         let reached = age <= context.model.age;
 
@@ -74,6 +78,7 @@ pub(crate) fn research(ui: &mut Ui, context: &Facts<'_>) {
         });
     }
 
+    widgets::dim(ui, "What lies further on is not yet imagined.");
     ui.separator();
     widgets::dim(ui, "Discoveries come with the rules.");
 }

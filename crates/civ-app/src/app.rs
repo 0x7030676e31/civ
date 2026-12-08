@@ -40,7 +40,8 @@ fn meadow(world: &WorldGen) -> (i64, i64) {
 fn starting_camera(world: &WorldGen, zoom: u32) -> Camera {
     let (x, y) = meadow(world);
 
-    Camera::new(x as f64, y as f64, zoom)
+    // A little above the spot, where the tallest things on it stand.
+    Camera::new(x as f64, (y - TILE) as f64, zoom)
 }
 
 impl App {

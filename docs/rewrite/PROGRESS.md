@@ -8,7 +8,7 @@ Update this in the same commit as the work. Newest entries first in the log.
 |---|---|
 | 0 Skeleton | **done**. CI passes on Windows and Linux |
 | 1 Land | **done** |
-| 2 Look | under way: land, plants, sprites and the interface are in; the interface waits for the owner's approval; most art to do |
+| 2 Look | under way: land, plants, sprites and the interface are in; most art to do |
 | 3 to 8 | not started |
 
 ## What exists
@@ -26,7 +26,7 @@ Update this in the same commit as the work. Newest entries first in the log.
 cargo run -p civ-app                                      # play with the land
 cargo run -p civ-tools -- check                           # before every commit
 cargo run -p civ-tools -- shot out.png civ 100 -20 3      # picture of the land: seed, tile x, tile y, zoom
-cargo run -p civ-tools -- preview out.png 3 3             # the tents and walker: seconds, zoom
+cargo run -p civ-tools -- preview out.png 3 3             # the redrawn buildings and a walker: seconds, zoom
 cargo run -p civ-tools -- art                             # repaint building sprites
 bun scripts/art/people.ts                                 # export walk cycles from the web game
 bun scripts/art/plants.ts                                 # export vegetation, a sheet a season
@@ -44,7 +44,9 @@ Art ([05](05-art.md)), 16 px tiles:
 - [x] Tent painter in the repo (`crates/civ-tools/src/art/`), fire and cloth animated
 - [x] Sprites drawn on the land, nearer over farther, with frames; a preview scene in the app
 - [ ] Owner's look at the tent and forager in the game
-- [ ] Redraw the other 25 structures and props that way, replacing the rejected `assets/sprites/structures/`
+- [x] Campfire, storehouse and woodpile, every facing
+- [ ] Owner's look at those three
+- [ ] Redraw the other 22 structures and props that way, replacing the rejected `assets/sprites/structures/`
 - [ ] States: great work stages, flux jar and vault fill, ward lit and dark, crop kinds and growth
 - [ ] Movement: windmill sails, fires, lanterns, the altar's crystal
 - [x] Trees and plants in four seasons: the web game's, exported
@@ -59,7 +61,8 @@ Code:
 - [ ] Delete the preview (`civ-render::preview`) when building arrives
 - [x] Plants on the terrain, with wind sway by whole pixel rows (a fixed wind until there is weather)
 - [x] Theme module, top bar, day panel, speed, build panel and menu; people, stores, ages and chaos panels
-- [ ] Owner's approval of the interface
+- [x] Owner's approval of the interface (2026-12-08)
+- [ ] Later: the ages get a screen of their own, not a list inside research (the owner)
 
 The interface (`crates/civ-app/src/ui/`) reads `ui::model::Model`, **made up** until `civ-sim` exists, and hands
 back requests; it changes nothing else. Layout is decided in `ui/layout.rs`. Not built yet, each waiting for the
@@ -120,6 +123,7 @@ Windows' own DLLs. **Not yet tried on real Windows.**
 
 ## Log
 
+- **2026-12-08** Campfire, storehouse and woodpile redrawn. The hidden third age no longer shows in the ages list.
 - **2026-12-08** The interface: web look, laid out for windows from 1600 points wide down to the smallest.
 - **2026-12-08** Plants with wind, one sprite atlas, and mountains that hide what is behind them.
 - **2026-12-08** Tent painter ported to Rust; sprites drawn and animated on the land; forager walk cycle exported.

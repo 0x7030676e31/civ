@@ -127,6 +127,20 @@ impl WorldGen {
     pub fn biome_at(&self, tile_x: i64, tile_y: i64) -> Biome {
         classify(&self.fields(tile_x as f64 + 0.5, tile_y as f64 + 0.5))
     }
+
+    /// The first stretch of grassland found going out from the middle of the world, `half_width` tiles to
+    /// either side of the tile returned and `half_height` above and below it. Somewhere open to look at.
+    pub fn first_meadow(&self, half_width: i64, half_height: i64) -> (i64, i64) {
+        let grass = |x, y| self.biome_at(x, y) == Biome::Grassland;
+        let open = |&(x, y): &(i64, i64)| {
+            (-half_height..=half_height).all(|dy| (-half_width..=half_width).all(|dx| grass(x + dx, y + dy)))
+        };
+
+        (0..400)
+            .flat_map(|ring| [(ring * 4, ring * 3), (-ring * 4, ring * 3), (ring * 3, -ring * 4)])
+            .find(open)
+            .unwrap_or((0, 0))
+    }
 }
 
 /// The kind of country that some fields add up to.

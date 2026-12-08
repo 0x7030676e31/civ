@@ -14,5 +14,6 @@ civ-content.workspace = true
 civ-world.workspace = true
 bytemuck.workspace = true
 eframe.workspace = true
+png.workspace = true
 pollster.workspace = true
 rayon.workspace = true

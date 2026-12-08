@@ -8,7 +8,7 @@ Update this in the same commit as the work. Newest entries first in the log.
 |---|---|
 | 0 Skeleton | **done**. CI passes on Windows and Linux |
 | 1 Land | **done** |
-| 2 Look | started: building and prop sprites made, waiting for the owner's review |
+| 2 Look | started: sprites draw on the land; the hide tent and one walking forager |
 | 3 to 8 | not started |
 
 ## What exists
@@ -18,14 +18,17 @@ Update this in the same commit as the work. Newest entries first in the log.
 | `civ-core` | JavaScript-compatible arithmetic, hashes, random streams, small maths | unit tests, fixtures |
 | `civ-content` | seasons, biomes and their plants, ground colours, plant kinds | through the world fixtures |
 | `civ-world` | noise, lakes, water, terrain fields, biomes, plant placing, ground chunks | `tests/fixtures.rs`: three whole chunks match the TypeScript byte for byte |
-| `civ-render` | pixel exact scene, camera, chunk streaming, headless drawing | `tests/pixels.rs`, camera tests |
+| `civ-render` | pixel exact scene, camera, chunk streaming, sprites, headless drawing | `tests/pixels.rs`, camera and sprite tests |
 | `civ-app` | the window: seed, season, pan, zoom, what is under the pointer | window drawn headlessly at 100, 125 and 150% scaling |
-| `civ-tools` | `check`, `shot` | |
+| `civ-tools` | `check`, `shot`, `preview`, `art` (painting code) | painted files match the painters |
 
 ```
 cargo run -p civ-app                                      # play with the land
 cargo run -p civ-tools -- check                           # before every commit
 cargo run -p civ-tools -- shot out.png civ 100 -20 3      # picture of the land: seed, tile x, tile y, zoom
+cargo run -p civ-tools -- preview out.png 3 3             # the tents and walker: seconds, zoom
+cargo run -p civ-tools -- art                             # repaint building sprites
+bun scripts/art/people.ts                                 # export walk cycles from the web game
 ```
 
 `CIV_SHOTS=<folder> cargo test -p civ-app` also saves pictures of the window.
@@ -34,19 +37,22 @@ cargo run -p civ-tools -- shot out.png civ 100 -20 3      # picture of the land:
 
 Art ([05](05-art.md)), 16 px tiles:
 
-- [x] Buildings and props, every facing: `assets/sprites/structures/` (65 sprites)
-- [ ] Owner's review of them
+- [x] Agree how structures are made ([05](05-art.md#structures)); prototype: the hide tent, all facings
+- [x] Tent painter in the repo (`crates/civ-tools/src/art/`), fire and cloth animated
+- [x] Sprites drawn on the land, nearer over farther, with frames; a preview scene in the app
+- [ ] Owner's look at the tent and forager in the game
+- [ ] Redraw the other 25 structures and props that way, replacing the rejected `assets/sprites/structures/`
 - [ ] States: great work stages, flux jar and vault fill, ward lit and dark, crop kinds and growth
-- [ ] Movement: windmill sails, fires, lanterns, the altar's crystal. The sprites are still pictures
+- [ ] Movement: windmill sails, fires, lanterns, the altar's crystal
 - [ ] Trees and plants, each in four seasons with one shape
 - [ ] People and animals exported from the painters, every job, breed, mark and look; people also in layers
 
 Code:
 
-- [ ] `civ-content`: sprite names as enums, so a missing picture is a compile or test error
-- [ ] Load `structures.json`; take door positions from it, footprints from the rules
-- [ ] Run `sprites.py check`'s tests in `civ-tools check` once the game loads the sprites
-- [ ] Renderer: sprite atlas, sorting by foot line, mountains hiding what stands behind them
+- [x] Sprite names as an enum (`civ-render::sprites`), so a missing picture is a compile error
+- [ ] Door positions beside each sprite's anchor; footprints from the rules
+- [ ] Renderer: sprite atlas (now one texture a frame), mountains hiding what stands behind them
+- [ ] Delete the preview (`civ-render::preview`) when building arrives
 - [ ] Plants on the terrain, with wind sway by whole pixel rows
 - [ ] Theme module and one real panel; screenshot it for the owner **before building other panels**
 
@@ -65,15 +71,16 @@ Later, noted so they are not forgotten:
 ## Decided
 
 - **16 px tiles** with the richer designs (2026-12-07).
-- **FLUX.3 Image Klein** paints the structures; the owner accepted its license (2026-12-07).
+- **Structures:** an image model designs, painting code redraws the design on the grid (2026-12-08). "For the time
+  being." The sprites an image pipeline produced were rejected.
+- No loose yard things such as the tent's campfire and drying rack. Its skull pole stays.
 - A turned building shows no entrance; the mark at its entrance end says which way it faces. Nothing stands in
   front of a door.
 
 ## Art notes
 
-- Mirrored backs and east facings are lit from the upper right.
-- Weakest views, if redone: the field from the front (reads as hay), the signpost from the side (much like the
-  front), the tent from the side (a flat sheet of hides).
+- Mirror the layout for east, not the pixels, so the light stays upper left.
+- The tent is still 5 to 7 px wider than the web one.
 - Image generation once ran the machine out of memory. `generate.py` now caps it and refuses when memory is short.
 
 ## Notes
@@ -81,7 +88,7 @@ Later, noted so they are not forgotten:
 - The web game fails some test subsets because of a circular import (`render/sprites` and the sprite lists).
   The full suite passes. Not worth fixing there; the Rust design does not allow the cycle.
 - Three bugs in the web game that must not be ported are listed in [01](01-decisions.md#bugs-that-must-not-be-ported).
-- The renderer draws one quad per call. Fine for chunks; batch by atlas when sprites arrive.
+- The renderer draws one quad per call. Fine for a handful of sprites; batch by atlas before a village.
 - Ground chunks are uploaded the frame they are first seen. If that stutters, spread uploads over frames.
 
 ## Windows from Linux
@@ -99,6 +106,9 @@ Windows' own DLLs. **Not yet tried on real Windows.**
 
 ## Log
 
+- **2026-12-08** Tent painter ported to Rust; sprites drawn and animated on the land; forager walk cycle exported.
+- **2026-12-08** The 65 sprites were rejected. Compared image model, 3D (Blender, TRELLIS.2) and painting code on the
+  cottage and tent; agreed on model design redrawn by code.
 - **2026-12-08** 65 building and prop sprites made with FLUX.3 and a pixel-art pass, replacing the sample scripts.
 - **2026-12-07** Branch pushed. CI failed on Windows over line endings, fixed with `.gitattributes`; now green.
   Sample redraws of all buildings and props sent for a decision.

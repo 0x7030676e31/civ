@@ -19,7 +19,7 @@ The rules that keep it on screen are in [04](04-architecture.md#pixels).
 
 | Picture | Source |
 |---|---|
-| Buildings and props | Local image models: `assets/sprites/structures/` (done: 26 structures, every facing) |
+| Buildings and props | A local image model designs, painting code redraws it (see below) |
 | Old places | Local image model, from the painted sprite and a style picture (done in the web game: 7 in 4 countries) |
 | People, animals, walk cycles | Painting code (TypeScript), exported to PNG. Image models do not keep frames consistent |
 | Trees and plants | To do |
@@ -29,11 +29,27 @@ The painting code is **kept as an offline art tool** that writes PNG files. The 
 
 ## Structures
 
+Agreed 2026-12-08, tried on the hide tent:
+
+1. FLUX.2 klein redraws each web view with a style picture and a "cozy" instruction. This is the **design**.
+2. Painting code redraws that design on the 16 px grid. Every facing is built from the same parts, heights and
+   colours (sampled from the design), so rotations cannot drift, and moving things get frames.
+
+The painting code is `crates/civ-tools/src/art/` (shared parts in `parts.rs`). `civ-tools art` writes one strip of
+frames per facing into `assets/sprites/buildings/`; `civ-render::sprites` builds them into the program and holds
+each one's anchor and frame rate. Smoke, sparks and weather are to be drawn by the game, on top.
+
+Walk cycles are the web game's, exported by `scripts/art/people.ts` (so far the forager). Restyling them comes
+after the buildings.
+
+The sprites now in `assets/sprites/structures/` came from the pipeline below. **They were rejected** and are to be
+replaced.
+
 `assets/sprites/structures.json` lists each sprite: size, **anchor** (the sprite pixel that stands on the middle
 of the footprint's near edge) and, on fronts, **door** (pixels right of the middle, measured on the art; always on
 the same doorstep tile as the web rules). East is the mirror of west.
 
-The pipeline, all in `scripts/art/`:
+The rejected pipeline, all in `scripts/art/`:
 
 1. `massing.ts` renders the painted bodies, for the size and shape of every view.
 2. `catalogue.py` says what each thing is, what it is made of and where its way in is.

@@ -5,7 +5,9 @@
 pub mod camera;
 pub mod ground;
 pub mod headless;
+pub mod preview;
 mod renderer;
+pub mod sprites;
 
 pub use eframe::wgpu;
 pub use renderer::{Quad, Renderer, TextureKey};

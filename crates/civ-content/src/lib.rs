@@ -2,6 +2,7 @@
 
 pub mod biome;
 pub mod colour;
+pub mod facing;
 pub mod ground;
 pub mod plant;
 pub mod season;

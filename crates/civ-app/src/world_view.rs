@@ -1,12 +1,13 @@
 //! The part of the window the world is shown in, and how it is steered.
 
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use civ_core::math::smooth;
 use civ_render::{
-    Renderer, TextureKey,
+    Quad, Renderer, TextureKey,
     camera::{Camera, View},
     ground::{self, Ground, KEPT},
+    sprites::{Placed, Sprites},
 };
 use civ_world::chunk::Chunk;
 use eframe::{egui, egui_wgpu, wgpu};
@@ -16,6 +17,14 @@ const KEY_SPEED: f64 = 760.0;
 const KEY_RATE: f64 = 9.0;
 /// Points of smooth scrolling that count as one notch of a wheel.
 const NOTCH: f32 = 50.0;
+/// How often the picture is drawn again while something in it moves.
+const MOVING_FRAME: Duration = Duration::from_millis(33);
+
+/// What stands on the ground this frame.
+pub(crate) struct Things<'a> {
+    pub(crate) sprites: &'a Arc<Sprites>,
+    pub(crate) standing: &'a [Placed],
+}
 
 #[derive(Debug, Default)]
 pub(crate) struct Controls {
@@ -60,7 +69,13 @@ impl Controls {
         self.pointed_at
     }
 
-    pub(crate) fn show(&mut self, ui: &mut egui::Ui, camera: &mut Camera, ground: &mut Ground) {
+    pub(crate) fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        camera: &mut Camera,
+        ground: &mut Ground,
+        things: &Things<'_>,
+    ) {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
         let scale = ui.ctx().pixels_per_point();
         let (origin, size) = pixels(rect, scale);
@@ -89,6 +104,10 @@ impl Controls {
             view,
             origin,
             chunks: ground.visible(&view),
+            sprites: Arc::clone(things.sprites),
+            standing: things
+                .sprites
+                .quads(things.standing, ui.input(|input| input.time)),
         };
 
         #[cfg(test)]
@@ -105,6 +124,8 @@ impl Controls {
 
         if moving || coming {
             ui.ctx().request_repaint();
+        } else if !things.standing.is_empty() {
+            ui.ctx().request_repaint_after(MOVING_FRAME);
         }
     }
 
@@ -179,6 +200,9 @@ struct WorldView {
     view: View,
     origin: (i32, i32),
     chunks: Vec<(TextureKey, Arc<Chunk>)>,
+    sprites: Arc<Sprites>,
+    /// The things on the ground, farthest first.
+    standing: Vec<Quad>,
 }
 
 impl egui_wgpu::CallbackTrait for WorldView {
@@ -193,7 +217,7 @@ impl egui_wgpu::CallbackTrait for WorldView {
         let Some(renderer) = resources.get_mut::<Renderer>() else {
             return Vec::new();
         };
-        let mut quads = Vec::with_capacity(self.chunks.len());
+        let mut quads = Vec::with_capacity(self.chunks.len() + self.standing.len());
 
         for (key, chunk) in &self.chunks {
             let quad = ground::quad(*key, chunk);
@@ -205,8 +229,18 @@ impl egui_wgpu::CallbackTrait for WorldView {
             quads.push(quad);
         }
 
+        for quad in &self.standing {
+            if !renderer.has(quad.texture)
+                && let Some(pixels) = self.sprites.pixels(quad.texture)
+            {
+                renderer.upload(device, queue, quad.texture, (quad.width, quad.height), pixels);
+            }
+
+            quads.push(*quad);
+        }
+
         renderer.draw(device, queue, encoder, &self.view, self.origin, &quads);
-        renderer.trim(KEPT.max(quads.len()));
+        renderer.trim(KEPT.max(self.chunks.len()) + self.sprites.pictures());
 
         Vec::new()
     }

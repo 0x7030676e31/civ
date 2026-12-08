@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use bytemuck::{Pod, Zeroable};
 use eframe::wgpu;
 
-use crate::camera::View;
+use crate::{camera::View, sprites::Sprite};
 
 const SCENE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
@@ -14,6 +14,8 @@ const SCENE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 pub enum TextureKey {
     /// A chunk of ground. The epoch changes with the seed and the season.
     Ground { epoch: u64, cx: i64, cy: i64 },
+    /// One frame of something standing on the land.
+    Sprite { sprite: Sprite, frame: usize },
 }
 
 /// A picture to be drawn with its top left corner on an art pixel. It can be mirrored, and nothing else.

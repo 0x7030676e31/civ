@@ -1,7 +1,9 @@
 //! The window: a bar of controls over the world.
 
+use std::sync::Arc;
+
 use civ_content::season::Season;
-use civ_render::{Renderer, camera::Camera, ground::Ground};
+use civ_render::{Renderer, camera::Camera, ground::Ground, preview, sprites::Sprites};
 use civ_world::{TILE, generator::WorldGen};
 use eframe::egui;
 
@@ -20,16 +22,22 @@ pub(crate) struct App {
     ground: Ground,
     /// For answering what lies under the pointer.
     world: WorldGen,
+    sprites: Arc<Sprites>,
+    /// Whether the tents and the walker are shown.
+    preview: bool,
 }
 
-/// The camera over the first meadow found going out from the middle of the world.
-fn starting_camera(world: &WorldGen, zoom: u32) -> Camera {
-    let open = (0..200)
-        .map(|step| (step * 4, step * 3))
-        .find(|&(x, y)| world.biome_at(x, y) == civ_content::biome::Biome::Grassland)
-        .unwrap_or((0, 0));
+/// The world position of the first meadow, in art pixels.
+fn meadow(world: &WorldGen) -> (i64, i64) {
+    let (x, y) = world.first_meadow(preview::ROOM.0, preview::ROOM.1);
 
-    Camera::new((open.0 * TILE) as f64, (open.1 * TILE) as f64, zoom)
+    (x * TILE, y * TILE)
+}
+
+fn starting_camera(world: &WorldGen, zoom: u32) -> Camera {
+    let (x, y) = meadow(world);
+
+    Camera::new(x as f64, y as f64, zoom)
 }
 
 impl App {
@@ -52,6 +60,8 @@ impl App {
             controls: world_view::Controls::default(),
             ground: Ground::new(FIRST_SEED, Season::Summer),
             world,
+            sprites: Arc::default(),
+            preview: true,
         })
     }
 
@@ -82,6 +92,8 @@ impl App {
             }
 
             ui.separator();
+            ui.checkbox(&mut self.preview, "Preview");
+            ui.separator();
             ui.label(format!("Zoom {}×", self.camera.zoom()));
 
             if let Some((x, y)) = self.controls.pointed_at() {
@@ -102,10 +114,22 @@ impl eframe::App for App {
         egui::Panel::top("bar").show(ui, |ui| self.bar(ui));
         self.ground.change(&self.seed, self.season);
 
+        let standing = if self.preview {
+            preview::placed(meadow(&self.world), ui.input(|input| input.time))
+        } else {
+            Vec::new()
+        };
+
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| {
-                self.controls.show(ui, &mut self.camera, &mut self.ground);
+                let things = world_view::Things {
+                    sprites: &self.sprites,
+                    standing: &standing,
+                };
+
+                self.controls
+                    .show(ui, &mut self.camera, &mut self.ground, &things);
             });
     }
 }
@@ -127,6 +151,9 @@ mod tests {
             .with_pixels_per_point(scaling)
             .wgpu()
             .build_eframe(|context| App::new(context).expect("a graphics adapter"));
+
+        // These tests compare the window with the ground, so nothing stands on it.
+        harness.state_mut().preview = false;
 
         for _ in 0..600 {
             harness.step();

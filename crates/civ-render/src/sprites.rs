@@ -50,10 +50,6 @@ const PERSON_CELL: (u32, u32) = (36, 35);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Sprite {
     Building(BuildingKind, Facing),
-    /// A tile of trodden path, and of the packed earth under buildings. The number says which neighbours it
-    /// joins: 1 north, 2 east, 4 south, 8 west. [`PATH_LINK`] is the patch joining two paths at a corner.
-    Path(u8),
-    Floor(u8),
     /// What has broken out: its moving heart, one of the things sprouting about it, and the ground it has
     /// stained at one of [`STAIN_RADII`].
     Heart(RiftKind),
@@ -85,15 +81,11 @@ pub enum Sprite {
 /// `placeholders.ts` lays them out.
 const STAND_IN_CELL: u32 = 120;
 const STAND_IN_FOOT: (i64, i64) = (60, 117);
-/// Side of a tile of ground.
-const TILE_SIDE: u32 = 16;
 /// Cells of the sheets of rifts, as `rifts.ts` lays them out, and the half widths of the stains, in tiles.
 const HEART: (u32, u32) = (36, 37);
 const SPROUT: (u32, u32) = (14, 17);
 const STAIN: (u32, u32) = (226, 182);
 pub const STAIN_RADII: [f64; 3] = [3.0, 5.0, 7.0];
-/// The path picture that joins two tiles meeting only at a corner.
-pub const PATH_LINK: u8 = 16;
 
 /// What is known of a picture file.
 struct Art {
@@ -201,19 +193,8 @@ const fn rift_row(kind: RiftKind) -> u32 {
 }
 
 fn art(sprite: Sprite) -> Art {
-    let tile = |png, joined: u8| Art {
-        cell: Some(((TILE_SIDE, TILE_SIDE), 0, u32::from(joined))),
-        ..still(png, (0, 0))
-    };
-
     match sprite {
         Sprite::Building(kind, facing) => building(kind, facing),
-        Sprite::Path(PATH_LINK) => Art {
-            anchor: (8, 8),
-            ..tile(file!("buildings/paths.png"), PATH_LINK)
-        },
-        Sprite::Path(joined) => tile(file!("buildings/paths.png"), joined),
-        Sprite::Floor(joined) => tile(file!("buildings/floors.png"), joined),
         // Strangers are drawn as people, so they have no row in these sheets.
         Sprite::Heart(kind) => Art {
             frames: 8,
@@ -289,9 +270,6 @@ fn every_sprite() -> impl Iterator<Item = Sprite> {
     let buildings = BuildingKind::ALL
         .into_iter()
         .flat_map(|kind| Facing::ALL.map(|facing| Sprite::Building(kind, facing)));
-    let ground = (0..16)
-        .flat_map(|joined| [Sprite::Path(joined), Sprite::Floor(joined)])
-        .chain([Sprite::Path(PATH_LINK)]);
     let people = Job::ALL.into_iter().flat_map(|job| {
         Pose::ALL
             .into_iter()
@@ -307,7 +285,6 @@ fn every_sprite() -> impl Iterator<Item = Sprite> {
         .flat_map(|season| PlantKind::ALL.map(|kind| Sprite::Plant(kind, season)));
 
     buildings
-        .chain(ground)
         .chain(people)
         .chain(carried)
         .chain(plants)
@@ -554,10 +531,7 @@ mod tests {
                 let solid = |x: usize, y: usize| frame.rgba[(y * width + x) * 4 + 3] == u8::MAX;
 
                 // Tiles of ground are meant to meet their neighbours.
-                if matches!(
-                    sprite,
-                    Sprite::Path(_) | Sprite::Floor(_) | Sprite::Wash | Sprite::Dot
-                ) {
+                if matches!(sprite, Sprite::Wash | Sprite::Dot) {
                     continue;
                 }
 

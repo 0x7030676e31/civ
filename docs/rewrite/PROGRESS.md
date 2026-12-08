@@ -86,9 +86,9 @@ Art ([05](05-art.md)), 16 px tiles:
 - [x] Agree how structures are made ([05](05-art.md#structures)); prototype: the hide tent, all facings
 - [x] Tent painter in the repo (`crates/civ-tools/src/art/`), fire and cloth animated
 - [x] Sprites drawn on the land, nearer over farther, with frames; a preview scene in the app
-- [ ] Owner's look at the tent and forager in the game
+- [x] Owner's look at the tent and forager in the game (2026-12-08): the style is the baseline
 - [x] Campfire, storehouse and woodpile, every facing
-- [ ] Owner's look at those three
+- [x] Owner's look at those three (2026-12-08): same
 - [ ] Redraw the other 22 structures and props that way, replacing the rejected `assets/sprites/structures/`
 - [ ] States: great work stages, flux jar and vault fill, ward lit and dark, crop kinds and growth
 - [ ] Movement: windmill sails, fires, lanterns, the altar's crystal
@@ -127,9 +127,14 @@ Later, noted so they are not forgotten:
 
 ## Open questions for the owner
 
-1. **Fights:** wait for the whole party before the first blow? (Changes play. Needed in milestone 5.)
+None.
 
 ## Decided
+
+- **Fights** (2026-12-08, for milestone 5): a party that is to slay creatures roaming about its target gathers first
+  and strikes at once. Creatures that fall on a party on the way do not wait for that.
+- **The style** of the tent, forager, campfire, storehouse and woodpile is accepted as the baseline for the other
+  art (2026-12-08).
 
 - **16 px tiles** with the richer designs (2026-12-07).
 - **Structures:** an image model designs, painting code redraws the design on the grid (2026-12-08). "For the time
@@ -139,6 +144,10 @@ Later, noted so they are not forgotten:
   front of a door.
 
 ## Art notes
+
+- Roads and floors are painted by `civ-render::paving`, ported from the web game: the square tile pictures did not
+  join on the diagonal (owner, 2026-12-08). A road is now drawn out as a whole route and ordered on letting go,
+  also as on the web. Paving on raised ground is still hidden under it, as before.
 
 - Volcanic ground is painted differently from the web game: it fades in over scorched earth, with mottled basalt
   and lava in cracks. The web game's flat, hard-edged patch looked like a hole (owner, 2026-12-08). Only the
@@ -180,6 +189,7 @@ Windows' own DLLs.
 
 ## Log
 
+- **2026-12-08** Roads and floors painted as the web game does; roads are drawn out as routes.
 - **2026-12-08** Milestone 4 slice 4: Flux and districts. Reach rings on the land.
 - **2026-12-08** Outlines on hover and selection, as the web game's; clicking hits the picture itself.
 - **2026-12-08** The game runs on the owner's Windows PC.

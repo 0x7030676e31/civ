@@ -7,6 +7,7 @@ use civ_render::{
     Renderer,
     camera::Camera,
     ground::Ground,
+    paving::Paving,
     sprites::{Placed, Sprite, Sprites},
     village::{self, Village},
 };
@@ -17,6 +18,7 @@ use civ_sim::{
 use civ_world::TILE;
 use eframe::egui;
 
+use self::route::Route;
 use crate::{
     report::Report,
     saves::{Found, Saves},
@@ -33,8 +35,13 @@ const HOVERED: [u8; 4] = [248, 242, 230, 230];
 const CHOSEN: [u8; 4] = [251, 217, 117, 255];
 const PUT: [u8; 4] = [190, 240, 150, 255];
 const TAKEN: [u8; 4] = [255, 138, 122, 255];
+/// The squares under a road or floor in hand: where it will go, and where it cannot.
+const LAID: [u8; 4] = [235, 200, 140, 220];
+const REFUSED: [u8; 4] = [240, 100, 90, 200];
 /// The most steps one frame will catch up, so that a stall does not become a longer one.
 const MOST_STEPS: u32 = 40;
+
+mod route;
 
 pub(crate) struct App {
     sim: Sim,
@@ -46,6 +53,10 @@ pub(crate) struct App {
     model: Model,
     /// Where the pointer last was over the world, in art pixels.
     pointed: Option<(f64, f64)>,
+    /// Roads and floors as they are painted over the land.
+    paving: Paving,
+    /// The road being drawn out.
+    route: Option<Route>,
     /// The stroke being drawn with a tool: the last tile it reached, and whether it takes marks away.
     stroke: Option<(Tile, bool)>,
     /// Time owed to the sim that does not yet make a whole step.
@@ -112,6 +123,8 @@ impl App {
             sim,
             sprites,
             pointed: None,
+            paving: Paving::default(),
+            route: None,
             stroke: None,
             owed: 0.0,
             bare: false,
@@ -381,6 +394,17 @@ impl App {
             standing: Vec::new(),
         };
 
+        if let (Some(route), Some(Tool::Lay(_))) = (&self.route, self.interface.state.tool) {
+            let mut squares: Vec<Placed> = route.tiles.iter().map(|&tile| square(tile, LAID)).collect();
+
+            // No way leads to where the pointer is.
+            if route.tiles.last() != Some(&tile) {
+                squares.push(square(tile, REFUSED));
+            }
+
+            return on(squares);
+        }
+
         match self.interface.state.tool {
             Some(Tool::Build(kind)) => {
                 let area = footprint_at(kind, tile, facing);
@@ -391,11 +415,73 @@ impl App {
             // A building to be taken down is outlined instead.
             Some(Tool::Remove) => match self.sim.grid.building_at(tile) {
                 Some(_) => Village::default(),
-                None => on(vec![square(tile, [240, 100, 90, 200])]),
+                None => on(vec![square(tile, REFUSED)]),
             },
-            Some(Tool::Lay(_)) => on(vec![square(tile, [235, 200, 140, 220])]),
+            Some(Tool::Lay(_)) => on(vec![square(tile, LAID)]),
             Some(Tool::Clear) => on(vec![square(tile, [250, 160, 80, 220])]),
             None => Village::default(),
+        }
+    }
+
+    /// Whether a road is in hand, which is drawn out as a route rather than painted tile by tile.
+    fn routes(&self) -> bool {
+        matches!(self.interface.state.tool, Some(Tool::Lay(surface)) if surface.is_road())
+    }
+
+    /// Orders the road drawn out, as far along it as the materials reach.
+    fn order_route(&mut self) {
+        let (Some(route), Some(Tool::Lay(surface))) = (self.route.take(), self.interface.state.tool) else {
+            return;
+        };
+
+        for tile in route.tiles {
+            // What is paved already, or cannot be afforded, is passed over.
+            let _ = self.sim.apply(Command::Pave { surface, tile });
+        }
+    }
+
+    /// What the pointer's doings over the world come to.
+    fn act(&mut self, ui: &egui::Ui, pointer: world_view::Pointer) {
+        if pointer.dropped {
+            self.interface.state.tool = None;
+        }
+
+        match self.tile_pointed_at() {
+            Some(tile) if self.routes() && (pointer.held || pointer.clicked) => {
+                self.route
+                    .get_or_insert_with(|| Route::from(&self.sim, tile))
+                    .lead(&self.sim, tile);
+                ui.ctx().request_repaint();
+            }
+            // A click that comes and goes within a frame is drawn as a stroke of one tile.
+            Some(tile) if self.paints() && (pointer.held || pointer.clicked) => {
+                self.draw_stroke(tile);
+                ui.ctx().request_repaint();
+            }
+            Some(tile) if pointer.clicked && self.interface.state.tool.is_some() => {
+                if let Some(command) = self.command_at(tile) {
+                    // What cannot be done is explained under the tool.
+                    let _ = self.sim.apply(command);
+                    ui.ctx().request_repaint();
+                }
+            }
+            // With nothing in hand, a click opens the card of what is there, or closes the one open.
+            Some(_) if pointer.clicked => {
+                let seconds = ui.input(|input| input.time);
+                let found = self
+                    .pointed
+                    .and_then(|at| village::subject_at(&self.sim, &self.sprites, at, seconds));
+
+                self.interface.state.look = found;
+                self.interface.state.follow = false;
+                ui.ctx().request_repaint();
+            }
+            _ => {}
+        }
+
+        if !pointer.held {
+            self.order_route();
+            self.stroke = None;
         }
     }
 
@@ -484,7 +570,9 @@ impl App {
         };
         let grid = &self.sim.grid;
         let hidden = move |kind: PlantKind, x, y| bare || grid.is_plant_removed(kind, x, y);
-        let things = world_view::Things {
+        let mut things = world_view::Things {
+            paving: &mut self.paving,
+            sim: (!bare).then_some(&self.sim),
             sprites: &self.sprites,
             ground: &drawn.ground,
             standing: &drawn.standing,
@@ -500,7 +588,7 @@ impl App {
                 let area = ui.available_rect_before_wrap();
                 let pointer = self
                     .controls
-                    .show(ui, &mut self.camera, &mut self.ground, &things);
+                    .show(ui, &mut self.camera, &mut self.ground, &mut things);
 
                 if hovered && pointer.at.is_some() {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -562,40 +650,7 @@ impl eframe::App for App {
 
         self.pointed = pointer.at;
 
-        if pointer.dropped {
-            self.interface.state.tool = None;
-        }
-
-        match self.tile_pointed_at() {
-            // A click that comes and goes within a frame is drawn as a stroke of one tile.
-            Some(tile) if self.paints() && (pointer.held || pointer.clicked) => {
-                self.draw_stroke(tile);
-                ui.ctx().request_repaint();
-            }
-            Some(tile) if pointer.clicked && self.interface.state.tool.is_some() => {
-                if let Some(command) = self.command_at(tile) {
-                    // What cannot be done is explained under the tool.
-                    let _ = self.sim.apply(command);
-                    ui.ctx().request_repaint();
-                }
-            }
-            // With nothing in hand, a click opens the card of what is there, or closes the one open.
-            Some(_) if pointer.clicked => {
-                let seconds = ui.input(|input| input.time);
-                let found = self
-                    .pointed
-                    .and_then(|at| village::subject_at(&self.sim, &self.sprites, at, seconds));
-
-                self.interface.state.look = found;
-                self.interface.state.follow = false;
-                ui.ctx().request_repaint();
-            }
-            _ => {}
-        }
-
-        if !pointer.held {
-            self.stroke = None;
-        }
+        self.act(ui, pointer);
 
         // Why the thing in hand cannot go where it is pointed.
         let note = match self.interface.state.tool {

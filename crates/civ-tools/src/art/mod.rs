@@ -69,11 +69,8 @@ fn paintings() -> impl Iterator<Item = (String, Vec<Canvas>)> {
         });
     let campfire = std::iter::once(("campfire.png".to_owned(), campfire::paint()));
 
-    let [roads, floors]: [Vec<Canvas>; 2] = tiles::paths().try_into().expect("paths and floors");
     // Tiles sit side by side in one row, so they are written as frames are.
     let ground = [
-        ("paths.png".to_owned(), roads),
-        ("floors.png".to_owned(), floors),
         ("flame.png".to_owned(), flame::paint()),
         ("wash.png".to_owned(), vec![tiles::wash()]),
         ("dot.png".to_owned(), vec![tiles::dot()]),

@@ -16,6 +16,8 @@ pub enum TextureKey {
     Ground { epoch: u64, cx: i64, cy: i64 },
     /// The raised ground of a chunk, cut into slices that stand among the sprites.
     Rise { epoch: u64, cx: i64, cy: i64 },
+    /// A square of painted roads and floors. The stamp changes with what lies on it.
+    Paving { column: i64, row: i64, stamp: u64 },
     /// Every sprite, packed together.
     Atlas,
 }

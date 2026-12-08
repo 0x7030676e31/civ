@@ -7,9 +7,11 @@ use civ_render::{
     Quad, Renderer, TextureKey,
     camera::{Camera, View},
     ground::{Ground, KEPT, Land},
+    paving::{Patch, Paving},
     scene,
     sprites::{Placed, Sprites},
 };
+use civ_sim::Sim;
 use eframe::{egui, egui_wgpu, wgpu};
 
 /// How fast the keys move the view, in screen pixels a second, and how quickly they get up to it.
@@ -22,6 +24,9 @@ const MOVING_FRAME: Duration = Duration::from_millis(33);
 
 /// What stands on the ground this frame.
 pub(crate) struct Things<'a> {
+    /// The paintwork of roads and floors, and the run it follows; none for the bare land.
+    pub(crate) paving: &'a mut Paving,
+    pub(crate) sim: Option<&'a Sim>,
     pub(crate) sprites: &'a Arc<Sprites>,
     /// What lies flat on the ground, drawn in the order given.
     pub(crate) ground: &'a [Placed],
@@ -90,7 +95,7 @@ impl Controls {
         ui: &mut egui::Ui,
         camera: &mut Camera,
         ground: &mut Ground,
-        things: &Things<'_>,
+        things: &mut Things<'_>,
     ) -> Pointer {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
         let scale = ui.ctx().pixels_per_point();
@@ -123,6 +128,9 @@ impl Controls {
         let coming = ground.update(&view, &move || context.request_repaint());
         let land = ground.visible(&view);
         let seconds = ui.input(|input| input.time);
+        let paving = things
+            .sim
+            .map_or_else(Vec::new, |sim| things.paving.visible(sim, &view));
         let mut over: Vec<Quad> = things
             .ground
             .iter()
@@ -152,6 +160,7 @@ impl Controls {
             origin,
             light: things.light,
             land,
+            paving,
             sprites: Arc::clone(things.sprites),
             over,
             rims,
@@ -254,6 +263,7 @@ struct WorldView {
     view: View,
     origin: (i32, i32),
     land: Vec<Land>,
+    paving: Vec<Patch>,
     sprites: Arc<Sprites>,
     /// What lies on the ground and then what stands on it, farthest first.
     over: Vec<Quad>,
@@ -279,7 +289,9 @@ impl egui_wgpu::CallbackTrait for WorldView {
             renderer.upload(device, queue, TextureKey::Atlas, size, rgba);
         }
 
-        for (key, size, rgba) in self.land.iter().flat_map(Land::pictures) {
+        let pictures = self.land.iter().flat_map(Land::pictures);
+
+        for (key, size, rgba) in pictures.chain(self.paving.iter().map(Patch::picture)) {
             if !renderer.has(key) {
                 renderer.upload(device, queue, key, size, rgba);
             }
@@ -287,6 +299,7 @@ impl egui_wgpu::CallbackTrait for WorldView {
 
         let mut quads: Vec<Quad> = self.land.iter().map(Land::quad).collect();
 
+        quads.extend(self.paving.iter().map(Patch::quad));
         quads.extend_from_slice(&self.over);
 
         for quad in &mut quads {
@@ -297,8 +310,8 @@ impl egui_wgpu::CallbackTrait for WorldView {
 
         quads.extend_from_slice(&self.rims);
         renderer.draw(device, queue, encoder, &self.view, self.origin, &quads);
-        // Each chunk has two pictures, and the atlas is one more.
-        renderer.trim(2 * KEPT.max(self.land.len()) + 1);
+        // Each chunk has two pictures, the paving one a block, and the atlas is one more.
+        renderer.trim(2 * KEPT.max(self.land.len()) + self.paving.len() + 1);
 
         Vec::new()
     }

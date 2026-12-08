@@ -8,6 +8,7 @@ use civ_render::{
     camera::Camera,
     ground::{Land, chunks_in, make_chunk},
     headless::Headless,
+    paving::{Patch, Paving},
     scene,
     sprites::{Placed, Sprites},
     village::{Village, village},
@@ -29,6 +30,8 @@ struct Shot<'a> {
     season: Season,
     clearings: &'a [Clearing],
     village: Village,
+    /// Whose roads and floors are painted, if any.
+    sim: Option<&'a Sim>,
     hidden: scene::Hidden<'a>,
 }
 
@@ -52,6 +55,16 @@ fn take(shot: &Shot<'_>) -> Result<(), String> {
 
     let flat = |thing: &Placed| sprites.quad(*thing, 0.0, 0.0);
     let mut quads: Vec<Quad> = land.iter().map(Land::quad).collect();
+
+    if let Some(sim) = shot.sim {
+        let patches = Paving::default().visible(sim, &view);
+
+        for (key, size, rgba) in patches.iter().map(Patch::picture) {
+            gpu.renderer.upload(&gpu.device, &gpu.queue, key, size, rgba);
+        }
+
+        quads.extend(patches.iter().map(Patch::quad));
+    }
 
     quads.extend(shot.village.ground.iter().map(flat));
     quads.extend(scene::standing(
@@ -106,6 +119,7 @@ pub(crate) fn camp(arguments: &[String]) -> Result<(), String> {
         season: season(arguments, 3)?,
         clearings: sim.clearings(),
         village: village(&sim),
+        sim: Some(&sim),
         hidden: &|kind: PlantKind, x, y| sim.grid.is_plant_removed(kind, x, y),
     })?;
     println!("{out}: the camp of seed {seed}");
@@ -128,6 +142,7 @@ pub(crate) fn run(arguments: &[String]) -> Result<(), String> {
         season: season(arguments, 5)?,
         clearings: &[],
         village: Village::default(),
+        sim: None,
         hidden: &|_, _, _| false,
     })?;
     println!("{out}: seed {seed}, tile {tile_x},{tile_y}, {zoom}x");

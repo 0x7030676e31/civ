@@ -578,3 +578,101 @@ fn a_smithy_card_tells_its_reach_and_offers_to_widen_and_feed_it() {
     assert!(harness.state().sim.grid.buildings[&id].site.is_some());
     keep(&mut harness, "smithy-widening");
 }
+
+#[test]
+fn a_road_shows_its_whole_route_and_is_ordered_when_let_go() {
+    if no_graphics() {
+        return;
+    }
+
+    let _alone = one_at_a_time();
+    let mut harness = window((1280.0, 720.0), 1.0, false);
+
+    harness.state_mut().interface.state.speed = 0;
+    harness.state_mut().interface.state.tool = Some(Tool::Lay(Surface::TroddenPath));
+    harness.run_steps(2);
+
+    // Down and across, clear of the panels.
+    let (from, to) = (egui::pos2(420.0, 130.0), egui::pos2(660.0, 330.0));
+
+    harness.hover_at(from);
+    harness.run_steps(1);
+    harness.drag_at(from);
+    harness.run_steps(1);
+    harness.hover_at(to);
+    harness.run_steps(2);
+    keep(&mut harness, "route");
+
+    let drawn = harness
+        .state()
+        .route
+        .as_ref()
+        .expect("a route is shown")
+        .tiles
+        .clone();
+
+    assert!(drawn.len() >= 4, "only {} tiles", drawn.len());
+    assert!(
+        harness.state().sim.grid.plans.is_empty(),
+        "ordered before letting go"
+    );
+
+    harness.drop_at(to);
+    harness.run_steps(2);
+
+    let app = harness.state();
+
+    assert!(app.route.is_none());
+    // The route follows what is paved already, where nothing new is ordered.
+    let grid = &app.sim.grid;
+
+    assert!(
+        drawn
+            .iter()
+            .all(|tile| grid.plans.contains_key(tile) || grid.is_paved(*tile))
+    );
+    assert!(!grid.plans.is_empty());
+}
+
+#[test]
+fn every_grade_of_road_and_floor_is_painted() {
+    if no_graphics() {
+        return;
+    }
+
+    let _alone = one_at_a_time();
+    let mut harness = window((1280.0, 720.0), 1.0, false);
+    let app = harness.state_mut();
+
+    app.interface.state.speed = 0;
+
+    let site = app.sim.site;
+
+    for grade in 1..=3_u8 {
+        let top = site.y - 12 + i64::from(grade) * 3;
+
+        // A zigzag with a diagonal run and a square, then a patch of floor.
+        for (dx, dy) in [
+            (-10, 0),
+            (-9, 0),
+            (-8, 1),
+            (-7, 2),
+            (-6, 2),
+            (-5, 2),
+            (-5, 1),
+            (-6, 1),
+        ] {
+            app.sim.grid.roads.insert(Tile::new(site.x + dx, top + dy), grade);
+        }
+
+        for (dx, dy) in [(6, 0), (7, 0), (8, 0), (7, 1), (8, 1)] {
+            app.sim
+                .grid
+                .floors
+                .insert(Tile::new(site.x + dx, top + dy), grade);
+        }
+    }
+
+    harness.run_steps(4);
+    keep(&mut harness, "grades");
+}

@@ -94,7 +94,8 @@ fn the_window_shows_the_ground_pixel_for_pixel_at_any_display_scaling() {
         for step in 0..400_u32 {
             let x = (step * 37) % drawn.view.size.0;
             let y = (step * 53) % drawn.view.size.1;
-            let zoom = drawn.view.zoom;
+            // At rest the zoom is a whole number.
+            let zoom = drawn.view.zoom as u32;
             let art_x = drawn.view.left + i64::from((x + drawn.view.shift.0) / zoom);
             let art_y = drawn.view.top + i64::from((y + drawn.view.shift.1) / zoom);
             let place = (art_x.div_euclid(CHUNK_PX), art_y.div_euclid(CHUNK_PX));
@@ -139,6 +140,13 @@ fn keys_zoom_but_not_while_a_seed_is_being_typed() {
     harness.run_steps(2);
     assert_eq!(harness.state().camera.zoom(), FIRST_ZOOM + 1);
     assert_eq!(harness.state().interface.state.panel, Some(Panel::Menu));
+
+    // The picture eases its way there, and comes to rest on a whole number.
+    harness.run_steps(90);
+
+    let drawn = harness.state().controls.drawn().expect("something was drawn");
+
+    assert!((drawn.view.zoom - f64::from(FIRST_ZOOM + 1)).abs() < 1e-12);
 }
 
 #[test]
@@ -293,7 +301,7 @@ fn a_building_is_placed_by_pointing_and_clicking() {
     let drawn = app.controls.drawn().expect("something was drawn");
     let view = drawn.view;
     let screen = |world: i64, first: i64, shift: u32, origin: i32| {
-        ((world - first) * i64::from(view.zoom) - i64::from(shift) + i64::from(origin)) as f32
+        ((world - first) * view.zoom as i64 - i64::from(shift) + i64::from(origin)) as f32
     };
     let on_screen = |tile: Tile| {
         egui::pos2(
@@ -440,7 +448,7 @@ fn clicking_a_building_or_a_person_opens_their_card_at_the_right() {
         let drawn = harness.state().controls.drawn().expect("something was drawn");
         let view = drawn.view;
         let screen = |art: f64, first: i64, shift: u32, origin: i32| {
-            ((art - first as f64) * f64::from(view.zoom) - f64::from(shift) + f64::from(origin)) as f32
+            ((art - first as f64) * view.zoom - f64::from(shift) + f64::from(origin)) as f32
         };
 
         egui::pos2(

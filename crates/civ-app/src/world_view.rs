@@ -2,7 +2,6 @@
 
 use std::{sync::Arc, time::Duration};
 
-use civ_core::math::smooth;
 use civ_render::{
     Quad, Renderer, TextureKey,
     camera::{Camera, View},
@@ -13,10 +12,6 @@ use civ_render::{
 };
 use civ_sim::Sim;
 use eframe::{egui, egui_wgpu, wgpu};
-
-/// How fast the keys move the view, in screen pixels a second, and how quickly they get up to it.
-const KEY_SPEED: f64 = 760.0;
-const KEY_RATE: f64 = 9.0;
 /// Points of smooth scrolling that count as one notch of a wheel.
 const NOTCH: f32 = 50.0;
 /// How often the picture is drawn again while something in it moves.
@@ -55,7 +50,6 @@ pub(crate) struct Pointer {
 
 #[derive(Debug, Default)]
 pub(crate) struct Controls {
-    velocity: (f64, f64),
     scrolled: f32,
     /// What was last drawn, for the tests to check the picture against.
     #[cfg(test)]
@@ -192,7 +186,7 @@ impl Controls {
         }
     }
 
-    /// Applies the keyboard and the wheel. Returns whether the view is still gliding.
+    /// Applies the keyboard and the wheel and lets the camera move. Returns whether it is still moving.
     fn keys(
         &mut self,
         ui: &egui::Ui,
@@ -209,15 +203,6 @@ impl Controls {
             - i32::from(held(egui::Key::A, egui::Key::ArrowLeft));
         let steer_y = i32::from(held(egui::Key::S, egui::Key::ArrowDown))
             - i32::from(held(egui::Key::W, egui::Key::ArrowUp));
-
-        self.velocity.0 = smooth(self.velocity.0, f64::from(steer_x) * KEY_SPEED, KEY_RATE, seconds);
-        self.velocity.1 = smooth(self.velocity.1, f64::from(steer_y) * KEY_SPEED, KEY_RATE, seconds);
-
-        let moving = steer_x != 0 || steer_y != 0 || self.velocity.0.abs().max(self.velocity.1.abs()) > 1.0;
-
-        if moving {
-            camera.drag(-self.velocity.0 * seconds, -self.velocity.1 * seconds);
-        }
 
         let mut notches = 0;
 
@@ -249,12 +234,10 @@ impl Controls {
         }
 
         if notches != 0 {
-            let zoom = camera.zoom().saturating_add_signed(notches);
-
-            camera.zoom_at(zoom, anchor.0, anchor.1, width, height);
+            camera.zoom_at(notches, anchor.0, anchor.1, width, height);
         }
 
-        moving
+        camera.update((f64::from(steer_x), f64::from(steer_y)), seconds)
     }
 }
 

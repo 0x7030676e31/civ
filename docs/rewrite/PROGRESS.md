@@ -131,6 +131,10 @@ None.
 
 ## Decided
 
+- **Carcasses** (owner, 2026-12-08, new beyond the web game; build with hunting, milestone 5): a dead animal stays
+  where it fell. Hunters loot it, carrying off its meat and other drops. Once looted, or after a while unlooted, it
+  becomes a skeleton, and some time later disappears. Hunters also loot animals that died by themselves.
+
 - **Fights** (2026-12-08, for milestone 5): a party that is to slay creatures roaming about its target gathers first
   and strikes at once. Creatures that fall on a party on the way do not wait for that.
 - **The style** of the tent, forager, campfire, storehouse and woodpile is accepted as the baseline for the other
@@ -189,6 +193,7 @@ Windows' own DLLs.
 
 ## Log
 
+- **2026-12-08** The camera eases: dragging, keys, zoom and being sent somewhere, as on the web.
 - **2026-12-08** Roads and floors painted as the web game does; roads are drawn out as routes.
 - **2026-12-08** Milestone 4 slice 4: Flux and districts. Reach rings on the land.
 - **2026-12-08** Outlines on hover and selection, as the web game's; clicking hits the picture itself.

@@ -70,7 +70,7 @@ struct SceneUniform {
 struct CompositeUniform {
     shift: [i32; 2],
     origin: [i32; 2],
-    zoom: i32,
+    zoom: f32,
     linearise: u32,
     padding: [u32; 2],
 }
@@ -355,7 +355,7 @@ impl Renderer {
         let shown = CompositeUniform {
             shift: [view.shift.0 as i32, view.shift.1 as i32],
             origin: [origin.0, origin.1],
-            zoom: view.zoom as i32,
+            zoom: view.zoom as f32,
             linearise: u32::from(self.linearise),
             padding: [0; 2],
         };

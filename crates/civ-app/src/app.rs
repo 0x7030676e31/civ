@@ -272,7 +272,7 @@ impl App {
             return;
         };
 
-        (self.camera.x, self.camera.y) = at;
+        self.camera.go_to(at.0, at.1);
         self.interface.state.panel = None;
         self.interface.state.look = Some(subject);
         self.interface.state.follow = false;
@@ -633,7 +633,7 @@ impl eframe::App for App {
             match self.interface.state.look {
                 Some(subject @ Subject::Person(_)) => {
                     if let Some(at) = self.place_of(subject) {
-                        (self.camera.x, self.camera.y) = at;
+                        self.camera.go_to(at.0, at.1);
                     }
                 }
                 _ => self.interface.state.follow = false,

@@ -1,9 +1,10 @@
-// Shows the scene a whole number of times larger. Each screen pixel reads exactly one texel.
+// Shows the scene enlarged. Each screen pixel reads exactly one texel. At rest the enlargement is a whole number,
+// so that every texel covers the same square of pixels.
 
 struct Composite {
     shift: vec2<i32>,
     origin: vec2<i32>,
-    zoom: i32,
+    zoom: f32,
     linearise: u32,
 };
 
@@ -20,7 +21,7 @@ fn vertex(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
 @fragment
 fn fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     let pixel = vec2<i32>(floor(position.xy)) - composite.origin + composite.shift;
-    var colour = textureLoad(scene, pixel / composite.zoom, 0);
+    var colour = textureLoad(scene, vec2<i32>((vec2<f32>(pixel) + 0.5) / composite.zoom), 0);
 
     // A target that stores sRGB converts on writing, so the conversion is undone beforehand.
     if composite.linearise == 1u {

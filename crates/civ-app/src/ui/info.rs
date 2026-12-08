@@ -2,7 +2,7 @@
 
 use civ_content::{age::Age, band::Band};
 use civ_sim::chaos::Deed;
-use eframe::egui::{Align, Layout, RichText, Ui};
+use eframe::egui::{Align, Label, Layout, RichText, Ui};
 
 use super::{
     Facts, Request,
@@ -28,13 +28,17 @@ fn forces(ui: &mut Ui, heading: &str, forces: &[(&'static str, f64)], colour: ef
     let mut ordered = forces.to_vec();
 
     ordered.sort_by(|a, b| b.1.total_cmp(&a.1));
+    ui.spacing_mut().item_spacing.y = 1.0;
     widgets::heading(ui, heading);
 
     for (name, value) in ordered {
         ui.horizontal(|ui| {
-            ui.label(name);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.label(RichText::new(format!("{value:.1}")).color(colour));
+                // A long name is cut short rather than taking a second line.
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    ui.add(Label::new(RichText::new(name).font(theme::body(theme::SMALL))).truncate());
+                });
             });
         });
     }
@@ -110,68 +114,68 @@ pub(crate) fn chaos(ui: &mut Ui, context: &Facts<'_>, paused: bool, requests: &m
     let (level, target) = context.model.chaos;
     let now = Band::at(level);
 
-    ui.label(
-        RichText::new(format!("{} · {level:.0}%", now.def().name))
-            .font(theme::title(theme::TITLE))
-            .color(AMBER),
-    );
-    band_bar(ui, (level, target), ui.available_width() - 4.0);
-    widgets::dim(ui, &format!("Drifting towards {target:.0}%"));
+    ui.horizontal(|ui| {
+        ui.label(
+            RichText::new(format!("{} · {level:.0}%", now.def().name))
+                .font(theme::title(theme::TITLE))
+                .color(AMBER),
+        );
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            widgets::dim(ui, &format!("towards {target:.0}%"));
+        });
+    });
+
+    let bar = band_bar(ui, (level, target), ui.available_width() - 4.0);
+
+    // The other stretches are told of on the bar.
+    bar.on_hover_ui(|ui| {
+        ui.set_max_width(280.0);
+
+        for band in Band::ALL {
+            let def = band.def();
+            let name = format!("{} from {:.0}%", def.name, def.from);
+
+            ui.label(RichText::new(name).color(band_colour(band)));
+            ui.label(RichText::new(def.summary).font(theme::body(theme::SMALL)));
+        }
+    });
+    widgets::dim(ui, now.def().summary);
 
     if let Some(surge) = &context.model.surge {
         ui.label(RichText::new(format!("A surge breaks in {surge}.")).color(EMBER));
     }
 
-    widgets::dim(ui, "The land is tinted where chaos gathers.");
+    ui.separator();
+    ui.columns(2, |columns| {
+        forces(&mut columns[0], "Stirring it", &context.model.sources, EMBER);
+        forces(&mut columns[1], "Calming it", &context.model.sinks, MEADOW);
+    });
     ui.separator();
 
-    for band in Band::ALL {
-        let def = band.def();
-        let name = format!("{} from {:.0}%", def.name, def.from);
+    let mut held_back = None;
 
-        ui.horizontal_top(|ui| {
-            let (mark, _) =
-                ui.allocate_exact_size(eframe::egui::vec2(6.0, 36.0), eframe::egui::Sense::hover());
+    ui.horizontal_wrapped(|ui| {
+        for (deed, blocked) in Deed::ALL.into_iter().zip(context.model.deeds) {
+            // Nothing is paid for while time stands still.
+            let blocked = blocked.or(paused.then_some("Not while paused"));
 
-            ui.painter()
-                .rect_filled(mark, eframe::egui::CornerRadius::ZERO, band_colour(band));
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-
-                let heading = RichText::new(name);
-
-                ui.label(if band == now {
-                    heading.font(theme::bold(theme::BODY))
-                } else {
-                    heading
-                });
-                widgets::dim(ui, def.summary);
-            });
-        });
-    }
-
-    ui.separator();
-    forces(ui, "Stirring it", &context.model.sources, EMBER);
-    forces(ui, "Calming it", &context.model.sinks, MEADOW);
-    ui.separator();
-    widgets::heading(ui, "Deeds");
-
-    for (deed, blocked) in Deed::ALL.into_iter().zip(context.model.deeds) {
-        // Nothing is paid for while time stands still.
-        let blocked = blocked.or(paused.then_some("Not while paused"));
-
-        ui.add_enabled_ui(blocked.is_none(), |ui| {
-            let response = widgets::button(ui, deed.name(), false);
-
-            if widgets::tip(response, deed.name(), &[deed.effect()]).clicked() {
-                requests.push(Request::Deed(deed));
+            if held_back.is_none() {
+                held_back = blocked.map(|why| format!("{}: {why}", deed.name()));
             }
-        });
+            ui.add_enabled_ui(blocked.is_none(), |ui| {
+                let response = widgets::button(ui, deed.name(), false);
 
-        widgets::dim(ui, blocked.unwrap_or(deed.effect()));
+                if widgets::tip(response, deed.name(), &[deed.effect()]).clicked() {
+                    requests.push(Request::Deed(deed));
+                }
+            });
+        }
+    });
+
+    if let Some(why) = held_back {
+        widgets::dim(ui, &why);
     }
 
-    ui.separator();
     widgets::dim(
         ui,
         &format!("The Grand Chaos draws nearer: {:.0}%", context.model.doom),

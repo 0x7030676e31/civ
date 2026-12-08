@@ -1,7 +1,9 @@
 //! The bar along the top: the name, the panels, what is in store and how restless the land is.
 
 use civ_content::band::Band;
-use eframe::egui::{self, Align, Align2, Color32, CornerRadius, Layout, Rect, Sense, Ui, pos2, vec2};
+use eframe::egui::{
+    self, Align, Align2, Color32, CornerRadius, Layout, Rect, Response, Sense, Ui, pos2, vec2,
+};
 
 use super::{
     Facts, Panel, State,
@@ -212,8 +214,8 @@ pub(crate) fn band_colour(band: Band) -> Color32 {
 }
 
 /// The bar of the four bands, with a mark at the level and a smaller one where it is drifting.
-pub(crate) fn band_bar(ui: &mut Ui, (level, target): (f32, f32), width: f32) {
-    let (rect, _) = ui.allocate_exact_size(vec2(width, 10.0), Sense::hover());
+pub(crate) fn band_bar(ui: &mut Ui, (level, target): (f32, f32), width: f32) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(width, 10.0), Sense::hover());
     let at = |percent: f32| rect.left() + rect.width() * percent / 100.0;
 
     ui.painter()
@@ -234,6 +236,8 @@ pub(crate) fn band_bar(ui: &mut Ui, (level, target): (f32, f32), width: f32) {
     ui.painter()
         .rect_filled(marker.expand(LINE), CornerRadius::ZERO, INK);
     ui.painter().rect_filled(marker, CornerRadius::ZERO, BONE);
+
+    response
 }
 
 fn gauge(ui: &mut Ui, context: &Facts<'_>, state: &mut State, width: f32) {

@@ -10,7 +10,7 @@ Update this in the same commit as the work. Newest entries first in the log.
 | 1 Land | **done** |
 | 2 Look | under way: land, plants, sprites and the interface are in; most art to do |
 | 3 Village | **done** but for the gaps listed below; runs on a real Windows PC |
-| 4 Chaos | under way: slices 1 to 3 of 4 |
+| 4 Chaos | **done** but for what waits on beasts, research and later ages |
 | 5 to 8 | not started |
 
 ## What exists
@@ -19,7 +19,7 @@ Update this in the same commit as the work. Newest entries first in the log.
 |---|---|---|
 | `civ-core` | JavaScript-compatible arithmetic, hashes, random streams, small maths | unit tests, fixtures |
 | `civ-content` | seasons, biomes and their plants, ground colours, plant kinds | through the world fixtures |
-| `civ-sim` | the rules: calendar, grid, paths, the founding, building, jobs, living, weather, saves, chaos, fire and troubles | `tests/` |
+| `civ-sim` | the rules: calendar, grid, paths, the founding, building, jobs, living, weather, saves, chaos, fire and troubles, rifts, Flux, districts | `tests/` |
 | `civ-world` | noise, lakes, water, terrain fields, biomes, plant placing, ground chunks | `tests/fixtures.rs`: three whole chunks match the TypeScript byte for byte |
 | `civ-render` | pixel exact scene, camera, chunk streaming, sprite atlas, plants and wind, mountains that hide, headless drawing | `tests/pixels.rs`, camera, sprite and slice tests |
 | `civ-app` | the window, pan and zoom, and the interface (`src/ui/`) | headless: scaling, keys, tools, jobs, every panel at four window sizes |
@@ -40,15 +40,20 @@ python3 scripts/art/fonts.py                              # unpack the interface
 
 `CIV_SHOTS=<folder> cargo test -p civ-app` also saves pictures of the window.
 
-## Now: milestone 4, chaos
+## Milestone 4, chaos (done)
 
 - [x] Slice 1: the level, what stirs and calms it, knowledge, the clock, the two deeds
 - [x] Slice 2: heat by district, sudden troubles, fire and firefighting, surges, the warden's rounds
 - [x] Slice 3: rifts and visiting strangers: sending people, paying, their marks on the land, a card for each
-- [ ] Slice 4: Flux (vessels, wards, anchoring rifts, infusion) and what districts' buildings serve
+- [x] Slice 4: Flux (vessels, wards, anchoring rifts, infusion) and what districts' buildings serve, widening them
 
-Not in the level yet, for want of what causes them: loose and anchored Flux, marked beasts, the later ages'
-demands.
+Not in the level yet, for want of what causes them: marked beasts and the later ages' demands.
+
+Jars, wards, the altar, feeding and widening need the second or third age, so they cannot be reached in play until
+ages arrive (milestone 6). Rift rewards and the night of misrule do give Flux now, and with nowhere to keep it, it
+stirs chaos. Waiting on later milestones: a woken building turning a beast and lanterns keeping wolves off (5);
+research and boons that add to Flux or reach, such as planning (6); the pictures of dark wards, filling vessels and
+woken buildings, and a "show reach" switch (7).
 
 Wolf raids and maulings wait for animals (milestone 5). Rifts are drawn with the web game's hearts, sprouts and
 stains; the time pocket's snow, the hollow's floating stones, the echo's doubles, the pulsing rings and their
@@ -69,8 +74,8 @@ play, on opening the menu and on leaving, with the one before kept as a backup. 
 drawn yet, only its light (milestone 7).
 
 Not yet as the web game: only wheat (other crops come with learning them); a storehouse's goods cannot be chosen
-(its place is wheat); evenings by the fire; repairs; street items wearing without a path; levels doing anything;
-smithy, signpost, windmill and workshop effects; stumps; urgent sites; upgrades. Night is a plain tint, without
+(its place is wheat); evenings by the fire; repairs; street items wearing without a path; villagers' levels doing
+anything; stumps; urgent sites; storehouse upgrades. Night is a plain tint, without
 the lamps' and fires' light (milestone 7). Paths are found with the same costs but ties break by order of
 discovery, so a seed's paths can differ slightly from the web's.
 
@@ -108,7 +113,7 @@ rules behind it: home screen, ages screen (its list is in the research panel for
 graphics settings, "show reach", the return-to-village button.
 
 Cards open at the right side for people, buildings and rifts, as in the web game (the owner, 2026-12-08). Still
-missing from them: choosing a storehouse's goods and a field's crop, "build first", levels, reach, Flux. The
+missing from them: choosing a storehouse's goods and a field's crop, "build first", villagers' levels. The
 storehouse's description already promises the first.
 
 Later, noted so they are not forgotten:
@@ -175,6 +180,7 @@ Windows' own DLLs.
 
 ## Log
 
+- **2026-12-08** Milestone 4 slice 4: Flux and districts. Reach rings on the land.
 - **2026-12-08** Outlines on hover and selection, as the web game's; clicking hits the picture itself.
 - **2026-12-08** The game runs on the owner's Windows PC.
 - **2026-12-08** A log, and another try at the graphics, after the game closed at once on real Windows.

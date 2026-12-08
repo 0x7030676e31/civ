@@ -6,7 +6,14 @@ use civ_content::{
     job::Job,
 };
 use civ_render::village::Subject;
-use civ_sim::{Sim, Tile, calendar::DAY_SECONDS, grid::Building, rifts::RiftKind};
+use civ_sim::{
+    Blocked, Command, Sim, Tile,
+    calendar::DAY_SECONDS,
+    districts::{LEVELS, reach, reach_at, serving},
+    flux::{self, FEED_COST, FEED_UPKEEP, SETTLE_COST, WARD_REACH, WARD_UPKEEP},
+    grid::Building,
+    rifts::RiftKind,
+};
 
 use super::model::Broken;
 
@@ -39,11 +46,29 @@ pub(crate) struct Section {
     pub(crate) rows: Vec<(&'static str, String)>,
 }
 
+/// Something a building's card offers to do.
+#[derive(Debug, Clone)]
+pub(crate) struct Offer {
+    pub(crate) label: String,
+    pub(crate) tip: String,
+    pub(crate) blocked: Option<&'static str>,
+    pub(crate) command: Command,
+}
+
 /// What can be done from the card.
 #[derive(Debug, Clone)]
 pub(crate) enum Deeds {
-    Person { id: u32, job: Job },
-    Building { id: u32, razing: bool, hearth: bool },
+    Person {
+        id: u32,
+        job: Job,
+    },
+    Building {
+        id: u32,
+        razing: bool,
+        hearth: bool,
+        widening: bool,
+        offers: Vec<Offer>,
+    },
     Rift(Broken),
 }
 
@@ -195,10 +220,38 @@ fn condition(sim: &Sim, building: &Building) -> ((&'static str, Tone), Vec<&'sta
     let mut meters = Vec::new();
     let mut state = ("Standing", Tone::Good);
 
-    if let Some(site) = building.site {
-        state = ("Being built", Tone::Plain);
+    if building.infused {
+        state = ("Fed with Flux", Tone::Good);
+    }
+
+    if building.dark {
+        state = ("Dark", Tone::Bad);
+        warnings.push("There is no Flux for it to burn");
+    }
+
+    if building.woken {
+        state = ("Woken", Tone::Bad);
+        warnings.push("It will not work until it settles");
+    }
+
+    if building.taint > 0.0 {
         meters.push(Meter {
-            label: format!("Built {:.0}%", site.progress * 100.0),
+            label: format!("Stained {:.0}%", building.taint * 100.0),
+            at: building.taint,
+            tone: Tone::Bad,
+        });
+    }
+
+    if let Some(site) = building.site {
+        let (what, done) = if site.widening {
+            (state, "Widening")
+        } else {
+            (("Being built", Tone::Plain), "Built")
+        };
+
+        state = what;
+        meters.push(Meter {
+            label: format!("{done} {:.0}%", site.progress * 100.0),
             at: site.progress,
             tone: Tone::Plain,
         });
@@ -223,7 +276,7 @@ fn condition(sim: &Sim, building: &Building) -> ((&'static str, Tone), Vec<&'sta
         });
     }
 
-    if let Some(crop) = building.crop.filter(|_| building.site.is_none()) {
+    if let Some(crop) = building.crop.filter(|_| building.stands()) {
         let grown = if crop.loads > 0 { 1.0 } else { crop.growth };
         let label = if crop.loads > 0 {
             state = ("Ripe", Tone::Good);
@@ -249,10 +302,9 @@ fn condition(sim: &Sim, building: &Building) -> ((&'static str, Tone), Vec<&'sta
 fn gives(sim: &Sim, building: &Building) -> Vec<(&'static str, String)> {
     let mut rows = Vec::new();
     let kind = building.kind;
-    let floor = sim.grid.floor_under(building);
 
     if kind.beds() > 0 {
-        let beds = u32::from(kind.beds()) + u32::from(floor.saturating_sub(1));
+        let beds = sim.beds_in(building);
         let sleepers = sim
             .people
             .iter()
@@ -264,6 +316,18 @@ fn gives(sim: &Sim, building: &Building) -> Vec<(&'static str, String)> {
 
     if let Some(keeps) = Sim::keeps(kind) {
         rows.push(("Keeps", keeps.to_owned()));
+    }
+
+    if let Some(room) = flux::holds(kind) {
+        rows.push((
+            "Holds",
+            format!("{:.0} of {room:.0} Flux", sim.flux_held(building.id)),
+        ));
+    }
+
+    if kind == BuildingKind::WardStone {
+        rows.push(("Ring", format!("{WARD_REACH:.0} tiles about")));
+        rows.push(("Burns", format!("{WARD_UPKEEP:.0} Flux a day")));
     }
 
     if let Some((each, most)) = Sim::calms(kind) {
@@ -281,6 +345,92 @@ fn gives(sim: &Sim, building: &Building) -> Vec<(&'static str, String)> {
     }
 
     rows
+}
+
+/// How far a building that serves its surroundings reaches, and what that takes in.
+fn districts(sim: &Sim, building: &Building) -> Option<Section> {
+    let (near, all) = sim.covered(building)?;
+    let level = building.level();
+    let among = match building.kind {
+        BuildingKind::Windmill => "fields",
+        BuildingKind::MarketStall => "homes",
+        BuildingKind::Signpost | BuildingKind::Workshop | BuildingKind::Smithy => "people now",
+        _ => "buildings",
+    };
+    let mut rows = vec![
+        ("Level", format!("{level} of {LEVELS}")),
+        ("Reach", format!("{:.0} tiles", reach(building)?)),
+        ("Takes in", format!("{near} of {all} {among}")),
+    ];
+
+    if level < LEVELS {
+        rows.push((
+            "Next level",
+            format!("{:.0} tiles", reach_at(building, level + 1)?),
+        ));
+    }
+
+    Some(Section { title: "Reach", rows })
+}
+
+/// What can be done to a building besides taking it down: widening it, and feeding it with Flux.
+fn offers(sim: &Sim, building: &Building) -> Vec<Offer> {
+    let id = building.id;
+    let blocked = |command: Command| sim.check(&command).err();
+    let offer = |label: String, tip: String, command: Command| Offer {
+        label,
+        tip,
+        blocked: blocked(command).map(Blocked::reason),
+        command,
+    };
+    let mut offers = Vec::new();
+    let widen = Command::Widen { id };
+
+    if serving(building.kind).is_some() && building.stands() && building.level() < LEVELS {
+        let (wood, stone) = Sim::widening_cost(building);
+        let price: Vec<String> = [(wood, "wood"), (stone, "stone")]
+            .into_iter()
+            .filter(|&(amount, _)| amount > 0)
+            .map(|(amount, name)| format!("{amount} {name}"))
+            .collect();
+
+        if blocked(widen) != Some(Blocked::Busy) {
+            offers.push(offer(
+                format!("Widen: {}", price.join(", ")),
+                "Makes it reach farther. Builders do the work".to_owned(),
+                widen,
+            ));
+        }
+    }
+
+    let Some(boon) = flux::boon(building.kind) else {
+        return offers;
+    };
+    let feed = Command::Feed { id };
+
+    if building.woken {
+        offers.push(offer(
+            format!("Settle: {SETTLE_COST:.0} Flux"),
+            "Quiets it at once. Left alone it settles in time".to_owned(),
+            Command::Settle { id },
+        ));
+    } else if building.infused {
+        offers.push(offer(
+            "Stop feeding".to_owned(),
+            "Its stain fades with time".to_owned(),
+            Command::Starve { id },
+        ));
+    } else if building.stands()
+        && !matches!(blocked(feed), Some(Blocked::NotKnownYet | Blocked::NothingThere))
+    {
+        offers.push(offer(
+            format!("Feed: {FEED_COST:.0} Flux"),
+            format!("{boon}. It drinks {FEED_UPKEEP:.0} Flux a day, and stains until it wakes"),
+            feed,
+        ));
+    }
+
+    offers
 }
 
 fn building(sim: &Sim, id: u32) -> Option<Card> {
@@ -306,7 +456,8 @@ fn building(sim: &Sim, id: u32) -> Option<Card> {
     let mut sections = Vec::new();
 
     if let Some(site) = building.site {
-        let arrived = [(0, def.cost.wood, "Wood"), (1, def.cost.stone, "Stone")]
+        let need = building.need();
+        let arrived = [(0, need.wood, "Wood"), (1, need.stone, "Stone")]
             .into_iter()
             .filter(|&(_, need, _)| need > 0)
             .map(|(at, need, name)| (name, format!("{} of {need} brought", site.delivered[at])))
@@ -316,12 +467,16 @@ fn building(sim: &Sim, id: u32) -> Option<Card> {
             title: "Waiting for",
             rows: arrived,
         });
-    } else {
+    }
+
+    if building.stands() {
         let rows = gives(sim, building);
 
         if !rows.is_empty() {
             sections.push(Section { title: "Gives", rows });
         }
+
+        sections.extend(districts(sim, building));
     }
 
     sections.push(Section {
@@ -359,6 +514,8 @@ fn building(sim: &Sim, id: u32) -> Option<Card> {
             id,
             razing: building.razing.is_some(),
             hearth: building.kind == BuildingKind::Campfire,
+            widening: building.site.is_some_and(|site| site.widening),
+            offers: offers(sim, building),
         },
     })
 }
@@ -369,6 +526,8 @@ fn rift(sim: &Sim, broken: &Broken) -> Option<Card> {
     let visit = rift.kind.is_visit();
     let state = if visit {
         ("Waiting", Tone::Plain)
+    } else if rift.anchored {
+        ("Held open", Tone::Good)
     } else if broken.sent > 0 {
         ("Being tended", Tone::Good)
     } else {
@@ -384,7 +543,15 @@ fn rift(sim: &Sim, broken: &Broken) -> Option<Card> {
         ],
     }];
 
-    if !visit {
+    if let Some(gift) = rift.kind.held().filter(|_| rift.anchored) {
+        sections.insert(
+            0,
+            Section {
+                title: "Held open",
+                rows: vec![("Gives", gift.to_owned())],
+            },
+        );
+    } else if !visit {
         meters.push(Meter {
             label: format!("Ripeness {:.0}%", rift.strength * 100.0),
             at: rift.strength,
@@ -426,7 +593,11 @@ fn rift(sim: &Sim, broken: &Broken) -> Option<Card> {
         sort: if visit { "Visitors" } else { "Chaos broken loose" }.to_owned(),
         state,
         about: def.text,
-        warnings: vec![def.threat],
+        warnings: if rift.anchored {
+            vec!["Drinks 1 Flux a day, unless a ward holds it"]
+        } else {
+            vec![def.threat]
+        },
         meters,
         sections,
         deeds: Deeds::Rift(broken.clone()),

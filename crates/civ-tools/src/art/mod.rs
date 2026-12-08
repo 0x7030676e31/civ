@@ -93,6 +93,10 @@ fn paintings() -> impl Iterator<Item = (String, Vec<Canvas>)> {
             "basket_wheat.png".to_owned(),
             vec![tiles::basket([0xe3, 0xb0, 0x4f], [0xfb, 0xd9, 0x75])],
         ),
+        (
+            "basket_flux.png".to_owned(),
+            vec![tiles::basket([0xdf, 0x49, 0x9d], [0xff, 0xc4, 0xec])],
+        ),
     ];
 
     facing.chain(woodpile).chain(campfire).chain(ground)

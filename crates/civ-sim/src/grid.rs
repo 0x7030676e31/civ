@@ -48,6 +48,7 @@ pub struct Crop {
 
 /// Work still to be done on a building.
 #[derive(Debug, Clone, Copy, PartialEq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Site {
     /// Wood and stone that have arrived, and what is being carried there.
     pub delivered: [u32; 2],
@@ -56,6 +57,8 @@ pub struct Site {
     pub progress: f64,
     /// Something growing or lying there must be taken down first.
     pub blocked: bool,
+    /// The building stands and is in use; this work makes it reach farther.
+    pub widening: bool,
 }
 
 impl Site {
@@ -111,12 +114,62 @@ pub struct Building {
     /// Out of use until this many seconds of play.
     #[serde(default)]
     pub stilled: f64,
+    /// How many times it has been made to reach farther.
+    #[serde(default)]
+    pub widened: u8,
+    /// Fed with Flux, which doubles its work and stains it.
+    #[serde(default)]
+    pub infused: bool,
+    /// How stained, from 0 to 1.
+    #[serde(default)]
+    pub taint: f64,
+    /// Stained through, and of no use until it settles.
+    #[serde(default)]
+    pub woken: bool,
+    /// A ward stone with nothing to burn.
+    #[serde(default)]
+    pub dark: bool,
 }
 
 impl Building {
     /// Whether it stands and is of use just now.
     pub fn works(&self, now: f64) -> bool {
-        self.site.is_none() && self.razing.is_none() && self.stilled <= now
+        self.stands() && self.razing.is_none() && self.stilled <= now
+    }
+
+    /// Whether it has been put up, even if it is being widened.
+    pub fn stands(&self) -> bool {
+        self.site.is_none_or(|site| site.widening)
+    }
+
+    /// What its work counts for: twice if fed with Flux, nothing while woken or out of use.
+    pub fn worth(&self, now: f64) -> f64 {
+        match () {
+            () if !self.works(now) || self.woken => 0.0,
+            () if self.infused => 2.0,
+            () => 1.0,
+        }
+    }
+
+    pub fn level(&self) -> u8 {
+        self.widened + 1
+    }
+
+    /// The materials its site asks for.
+    pub fn need(&self) -> Cost {
+        let cost = self.kind.def().cost;
+
+        if self.site.is_some_and(|site| site.widening) {
+            let level = u16::from(self.level());
+
+            Cost {
+                wood: cost.wood * level,
+                stone: cost.stone * level,
+                flux: 0,
+            }
+        } else {
+            cost
+        }
     }
 }
 
@@ -276,6 +329,11 @@ impl Grid {
                 stage: 0,
                 fire: None,
                 stilled: 0.0,
+                widened: 0,
+                infused: false,
+                taint: 0.0,
+                woken: false,
+                dark: false,
             },
         );
 
@@ -325,7 +383,7 @@ impl Grid {
         let of = |wanted: fn(BuildingKind) -> bool| -> Vec<u32> {
             self.buildings
                 .values()
-                .filter(|building| wanted(building.kind) && building.site.is_none())
+                .filter(|building| wanted(building.kind) && building.stands())
                 .map(|building| building.id)
                 .collect()
         };

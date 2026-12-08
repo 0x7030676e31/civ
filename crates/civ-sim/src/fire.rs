@@ -31,7 +31,7 @@ pub struct Fire {
 pub(crate) fn flammable(building: &Building) -> bool {
     use BuildingKind as Kind;
 
-    building.site.is_none()
+    building.stands()
         && building.fire.is_none()
         && !matches!(
             building.kind,
@@ -99,8 +99,7 @@ impl Sim {
                 .count();
             let watered = self.grid.buildings.values().any(|well| {
                 well.kind == BuildingKind::Well
-                    && well.works(self.elapsed)
-                    && apart(well, building) < WELL_REACH
+                    && apart(well, building) < WELL_REACH * well.worth(self.elapsed)
             });
             let beaten =
                 fighters as f64 * FOUGHT * if watered { WATERED } else { 1.0 } + self.sky.rain() * RAINED;

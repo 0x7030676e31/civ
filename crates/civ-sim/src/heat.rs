@@ -114,7 +114,7 @@ impl Sim {
         }
 
         for building in grid.buildings.values() {
-            let in_use = building.site.is_none() && building.razing.is_none();
+            let in_use = building.stands() && building.razing.is_none();
             let Some((strength, reach)) = soothing(building.kind).filter(|_| in_use) else {
                 continue;
             };

@@ -4,7 +4,11 @@
 
 use std::collections::BTreeMap;
 
-use civ_content::{building::BuildingKind, job::Job, season::Season};
+use civ_content::{
+    building::{BuildingKind, Cost},
+    job::Job,
+    season::Season,
+};
 use civ_core::rng::Rng;
 use civ_world::{TILE, vegetation::Planting};
 
@@ -24,10 +28,18 @@ use crate::{
 };
 
 /// How far from the camp's store a gatherer goes looking, and how far for work that was ordered, in tiles.
-const REACH: i64 = 34;
+pub(crate) const REACH: i64 = 34;
+/// How much farther each signpost sends gatherers, in tiles.
+const SIGNPOST_REACH: i64 = 6;
+/// How much faster each workshop in reach makes building.
+const HASTE: f64 = 0.25;
+/// Seconds of drawing Flux, the chaos level from which it gives more, and how much it eases.
+const DRAWING: f64 = 26.0;
+const WILD: f64 = 70.0;
+const EASED: f64 = 1.0;
 const ORDER_REACH: f64 = 70.0;
 /// What one trip brings in, and one cast of a line.
-const YIELD: u32 = 3;
+pub(crate) const YIELD: u32 = 3;
 const FISH: u32 = 2;
 /// How much a spell of tending adds to a crop.
 const TENDED: f64 = 0.04;
@@ -113,6 +125,10 @@ pub enum Work {
     Douse(u32),
     /// A warden's walk through a heated district.
     Patrol(Tile),
+    /// Picking in a bloom held open, which bears the year round.
+    Reap,
+    /// Drawing Flux off at an altar.
+    Draw,
 }
 
 impl Work {
@@ -130,7 +146,9 @@ impl Work {
             | Work::Harvest(_)
             | Work::Tend(_)
             | Work::Douse(_)
-            | Work::Patrol(_) => None,
+            | Work::Patrol(_)
+            | Work::Reap
+            | Work::Draw => None,
         }
     }
 }
@@ -174,6 +192,9 @@ pub(crate) struct Context<'a> {
     pub(crate) residue: &'a mut BTreeMap<District, f64>,
     /// What has broken out.
     pub(crate) rifts: &'a [Rift],
+    /// The chaos level, and how much of it work has drawn off this step.
+    pub(crate) chaos: f64,
+    pub(crate) eased: &'a mut f64,
 }
 
 impl Context<'_> {
@@ -255,13 +276,13 @@ impl Context<'_> {
             self.grid
                 .buildings
                 .values()
-                .filter(|building| building.kind == kind && building.site.is_none())
+                .filter(|building| building.kind == kind && building.stands())
                 .min_by_key(|building| (building.area.x - from.x).pow(2) + (building.area.y - from.y).pow(2))
         };
         let pile = match good {
             Good::Wood => nearest(BuildingKind::Woodpile),
             Good::Wheat => nearest(BuildingKind::Storehouse),
-            Good::Stone | Good::Berries | Good::Fish => None,
+            Good::Stone | Good::Berries | Good::Fish | Good::Flux => None,
         };
 
         pile.or_else(|| nearest(BuildingKind::Campfire))
@@ -303,6 +324,20 @@ impl Context<'_> {
                 "Fighting the fire",
             )
         })
+    }
+
+    /// How much a trip for wood or stone brings in: more with a smithy near enough to fetch tools from.
+    fn haul(&self, at: Tile) -> u32 {
+        YIELD + self.grid.strength_at(BuildingKind::Smithy, at, 1, self.now) as u32
+    }
+
+    /// How far a gatherer goes looking: signposts about the camp send them farther.
+    pub(crate) fn gathering_reach(&self) -> i64 {
+        let posts = self
+            .grid
+            .strength_at(BuildingKind::Signpost, self.site, 2, self.now);
+
+        REACH + SIGNPOST_REACH * posts as i64
     }
 
     fn in_store(&self, material: Material) -> u32 {
@@ -437,7 +472,7 @@ fn find_plant(
     }
 
     let home = context.site;
-    let found = search_outward(home, REACH, |tile| {
+    let found = search_outward(home, context.gathering_reach(), |tile| {
         let plant = context
             .grid
             .standing_on(context.terrain, tile)
@@ -481,7 +516,7 @@ fn cut_stone(context: &mut Context<'_>, villager: &Villager) -> Result<Task, &'s
         return Ok(take_down(plant, false, stand, "Breaking a boulder"));
     }
 
-    let face = search_outward(context.site, REACH, |tile| {
+    let face = search_outward(context.site, context.gathering_reach(), |tile| {
         (context.terrain.at(tile.moved(1, 0)).steep && context.can_stand(tile)).then_some(tile)
     });
 
@@ -599,22 +634,20 @@ fn pave(context: &mut Context<'_>, villager: &Villager) -> Result<Task, &'static
 fn build(context: &mut Context<'_>, villager: &Villager) -> Result<Task, &'static str> {
     let here = villager.walker.tile();
     let mut waiting = None;
-    let sites: Vec<(u32, Site, BuildingKind)> = context
+    let sites: Vec<(u32, Site, Cost)> = context
         .grid
         .buildings
         .values()
         .filter(|building| building.razing.is_none())
-        .filter_map(|building| Some((building.id, building.site?, building.kind)))
+        .filter_map(|building| Some((building.id, building.site?, building.need())))
         .collect();
 
-    for (id, site, kind) in sites {
+    for (id, site, cost) in sites {
         if site.blocked {
             waiting = Some("Waiting for the way to be cleared");
 
             continue;
         }
-
-        let cost = kind.def().cost;
 
         for material in Material::BOTH {
             let missing = site.missing(material, cost);
@@ -701,6 +734,27 @@ fn patrol(context: &mut Context<'_>) -> Result<Task, &'static str> {
     Ok(task(Work::Patrol(target), target, KEEPING, "Keeping order"))
 }
 
+/// A flux-weaver goes to an altar and draws Flux off.
+fn draw(context: &mut Context<'_>, villager: &Villager) -> Result<Task, &'static str> {
+    let altars: Vec<&Building> = context
+        .grid
+        .buildings
+        .values()
+        .filter(|building| building.kind == BuildingKind::FluxAltar && building.works(context.now))
+        .collect();
+    let altar = context.rng.pick(&altars).ok_or("There is no Flux altar")?;
+
+    Ok(Task {
+        look: Some(centre(altar)),
+        ..task(
+            Work::Draw,
+            context.stand_by(altar, villager.walker.tile()),
+            DRAWING,
+            "Drawing Flux",
+        )
+    })
+}
+
 /// What somebody with empty hands does next, or why they have nothing to do.
 pub(crate) fn decide(context: &mut Context<'_>, villager: &Villager) -> Result<Task, &'static str> {
     match villager.job {
@@ -712,9 +766,8 @@ pub(crate) fn decide(context: &mut Context<'_>, villager: &Villager) -> Result<T
         Job::Fisher => gather::fish(context),
         Job::Idle => Err("Waiting for work"),
         Job::Warden => patrol(context),
-        Job::Hunter | Job::Priest | Job::FluxWeaver | Job::Explorer => {
-            Err("This work is not in the game yet")
-        }
+        Job::FluxWeaver => draw(context, villager),
+        Job::Hunter | Job::Priest | Job::Explorer => Err("This work is not in the game yet"),
     }
 }
 
@@ -764,6 +817,7 @@ pub(crate) fn deliver(context: &mut Context<'_>, villager: &mut Villager, load: 
         Good::Berries => "Carrying berries to store",
         Good::Fish => "Carrying fish to store",
         Good::Wheat => "Carrying wheat to store",
+        Good::Flux => "Carrying Flux to store",
     };
 
     Task {
@@ -788,13 +842,13 @@ pub(crate) fn finish(context: &mut Context<'_>, villager: &mut Villager, work: W
         Work::Patrol(tile) => *context.residue.entry(district_of(tile)).or_insert(0.0) -= KEPT,
         Work::Fell(plant) => {
             context.grid.fell(context.terrain, plant, context.now + TREE_BACK);
-            villager.load = brought(Good::Wood, YIELD);
+            villager.load = brought(Good::Wood, context.haul(villager.walker.tile()));
         }
         Work::Break(plant) => {
             context.grid.fell(context.terrain, plant, context.now + ROCK_BACK);
-            villager.load = brought(Good::Stone, YIELD);
+            villager.load = brought(Good::Stone, context.haul(villager.walker.tile()));
         }
-        Work::Quarry => villager.load = brought(Good::Stone, YIELD),
+        Work::Quarry => villager.load = brought(Good::Stone, context.haul(villager.walker.tile())),
         Work::Pick(bush) => {
             context
                 .claims
@@ -823,33 +877,7 @@ pub(crate) fn finish(context: &mut Context<'_>, villager: &mut Villager, work: W
                 crop.growth = (crop.growth + TENDED).min(1.0);
             }
         }
-        Work::Fetch { material, goal, most } => {
-            // The site may have been called off, or supplied by another, on the way here.
-            let wanted =
-                match goal {
-                    Goal::Site(id) => context.grid.buildings.get(&id).and_then(|building| {
-                        Some(building.site?.missing(material, building.kind.def().cost))
-                    }),
-                    Goal::Paving | Goal::Store => Some(most),
-                };
-            let amount = most.min(wanted.unwrap_or(0)).min(context.in_store(material));
-
-            if amount > 0 {
-                *context.stock.of_mut(material.into()) -= f64::from(amount);
-
-                if let Goal::Site(id) = goal
-                    && let Some(site) = context.grid.buildings.get_mut(&id).and_then(|b| b.site.as_mut())
-                {
-                    site.coming[material as usize] += amount;
-                }
-
-                villager.load = Some(Load {
-                    good: material.into(),
-                    amount,
-                    goal,
-                });
-            }
-        }
+        Work::Fetch { material, goal, most } => take(context, villager, (material, goal, most)),
         Work::Supply(id) => {
             if let Some(load) = villager.load
                 && let Some(site) = context.grid.buildings.get_mut(&id).and_then(|b| b.site.as_mut())
@@ -867,6 +895,12 @@ pub(crate) fn finish(context: &mut Context<'_>, villager: &mut Villager, work: W
             }
         }
         Work::Build(id) => raise(context, id),
+        Work::Reap => villager.load = brought(Good::Berries, YIELD),
+        Work::Draw => {
+            // Wilder times give up more Flux, and drawing it off takes some of the edge away.
+            villager.load = brought(Good::Flux, 1 + u32::from(context.chaos >= WILD));
+            *context.eased += EASED;
+        }
         Work::Raze(id) => raze(context, id),
         Work::Lay(tile) => {
             let cost = context.grid.plans.get(&tile).copied().and_then(price);
@@ -884,6 +918,38 @@ pub(crate) fn finish(context: &mut Context<'_>, villager: &mut Villager, work: W
     }
 }
 
+/// Takes material out of store, as much as is still wanted.
+fn take(context: &mut Context<'_>, villager: &mut Villager, (material, goal, most): (Material, Goal, u32)) {
+    // The site may have been called off, or supplied by another, on the way here.
+    let wanted = match goal {
+        Goal::Site(id) => context
+            .grid
+            .buildings
+            .get(&id)
+            .and_then(|building| Some(building.site?.missing(material, building.need()))),
+        Goal::Paving | Goal::Store => Some(most),
+    };
+    let amount = most.min(wanted.unwrap_or(0)).min(context.in_store(material));
+
+    if amount == 0 {
+        return;
+    }
+
+    *context.stock.of_mut(material.into()) -= f64::from(amount);
+
+    if let Goal::Site(id) = goal
+        && let Some(site) = context.grid.buildings.get_mut(&id).and_then(|b| b.site.as_mut())
+    {
+        site.coming[material as usize] += amount;
+    }
+
+    villager.load = Some(Load {
+        good: material.into(),
+        amount,
+        goal,
+    });
+}
+
 /// Builder seconds to put a building up.
 pub fn build_work(kind: BuildingKind) -> f64 {
     let cost = kind.def().cost;
@@ -895,11 +961,19 @@ fn raise(context: &mut Context<'_>, id: u32) {
     let Some(building) = context.grid.buildings.get_mut(&id) else {
         return;
     };
-    let Some(site) = building.site.as_mut() else {
+    let Some(mut site) = building.site else {
+        return;
+    };
+    let tile = Tile::new(building.area.x, building.area.y);
+    let workshops = context
+        .grid
+        .strength_at(BuildingKind::Workshop, tile, 2, context.now);
+    let Some(building) = context.grid.buildings.get_mut(&id) else {
         return;
     };
 
-    site.progress += SPELL / build_work(building.kind);
+    site.progress += SPELL * (1.0 + workshops * HASTE) / build_work(building.kind);
+    building.site = Some(site);
 
     if site.progress < 1.0 {
         return;
@@ -907,7 +981,11 @@ fn raise(context: &mut Context<'_>, id: u32) {
 
     building.site = None;
 
-    if building.kind.is_great_work() {
+    if site.widening {
+        building.widened += 1;
+    }
+
+    if building.kind.is_great_work() && !site.widening {
         building.stage += 1;
 
         if building.stage < STAGES {
@@ -934,10 +1012,14 @@ fn raze(context: &mut Context<'_>, id: u32) {
         return;
     }
 
-    let back = building.site.map_or_else(
+    let unfinished = building.site.filter(|site| !site.widening);
+    let back = unfinished.map_or_else(
         || Material::BOTH.map(|material| material.of(kind.def().cost) / 2),
         |site| site.delivered,
     );
+    let set_in = f64::from(kind.def().cost.flux);
+
+    context.stock.flux += libm::floor(set_in * if unfinished.is_some() { 1.0 } else { 0.5 });
 
     context.stock.wood += f64::from(back[0]);
     context.stock.stone += f64::from(back[1]);

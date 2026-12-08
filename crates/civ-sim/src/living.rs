@@ -55,15 +55,16 @@ impl Sim {
         } else {
             0.0
         };
+        let of = |kind| self.grid.strength(kind, usize::MAX, self.elapsed);
 
         match good {
-            Good::Wood => room += self.standing(BuildingKind::Woodpile).count() as f64 * WOODPILE_ROOM,
+            Good::Wood => room += of(BuildingKind::Woodpile) * WOODPILE_ROOM,
             // A storehouse's place is set to wheat until its goods can be chosen.
             Good::Wheat => {
-                room += self.standing(BuildingKind::Storehouse).count() as f64 * STORE_PLACE;
-                room += self.standing(BuildingKind::Granary).count() as f64 * GRANARY_ROOM;
+                room += of(BuildingKind::Storehouse) * STORE_PLACE;
+                room += of(BuildingKind::Granary) * GRANARY_ROOM;
             }
-            Good::Stone | Good::Berries | Good::Fish => {}
+            Good::Stone | Good::Berries | Good::Fish | Good::Flux => {}
         }
 
         room
@@ -84,13 +85,13 @@ impl Sim {
     pub fn crop_ready_in(&self, id: u32) -> Option<f64> {
         let building = self.grid.buildings.get(&id)?;
         let crop = building.crop.filter(|crop| crop.loads == 0)?;
-        let rate = GROWTH[self.season() as usize];
+        let rate = GROWTH[self.season() as usize] * building.worth(self.elapsed);
 
-        (building.works(self.elapsed) && rate > 0.0).then(|| (1.0 - crop.growth) / rate * DAY_SECONDS)
+        (rate > 0.0).then(|| (1.0 - crop.growth) / rate * DAY_SECONDS)
     }
 
     fn granaries(&self) -> f64 {
-        self.standing(BuildingKind::Granary).count().min(3) as f64
+        self.grid.strength(BuildingKind::Granary, 3, self.elapsed)
     }
 
     /// Food value eaten in a day.
@@ -221,12 +222,16 @@ impl Sim {
     }
 
     fn grow_crops(&mut self, days: f64) {
-        let rate = if self.sky.is_storm() && !self.in_grace() {
-            // A storm batters what stands in the fields.
-            -BATTERED
-        } else {
-            GROWTH[self.season() as usize] * if self.sky.is_wet() { RAINED } else { 1.0 }
-        };
+        // A storm batters what stands in the fields.
+        let battered = self.sky.is_storm() && !self.in_grace();
+        let season = GROWTH[self.season() as usize];
+        let rained = if self.sky.is_wet() { RAINED } else { 1.0 };
+        // Time runs on inside an anchored pocket, whatever the season outside.
+        let hastened: Vec<Rift> = self
+            .anchored()
+            .filter(|rift| rift.kind == RiftKind::TimePocket)
+            .cloned()
+            .collect();
 
         let now = self.elapsed;
         // Rot and frost reach what grows near them.
@@ -245,14 +250,25 @@ impl Sim {
             }
 
             let heart = Tile::new(building.area.x + 1, building.area.y);
+            let worth = building.worth(now);
 
             if let Some(crop) = &mut building.crop
                 && crop.loads == 0
             {
-                let rate = spoilt
+                let warmth = if hastened.iter().any(|rift| rift.covers(heart)) {
+                    season.max(0.5) * 3.0
+                } else {
+                    season
+                };
+                let spoiling = spoilt
                     .iter()
                     .find(|(rift, _)| rift.covers(heart))
-                    .map_or(rate, |&(_, spoiling)| spoiling);
+                    .map(|&(_, spoiling)| spoiling);
+                let rate = spoiling.unwrap_or(if battered {
+                    -BATTERED
+                } else {
+                    warmth * rained * worth
+                });
 
                 crop.growth = (crop.growth + rate * days).max(0.0);
 

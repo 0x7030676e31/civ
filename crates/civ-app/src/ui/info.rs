@@ -149,7 +149,8 @@ pub(crate) fn chaos(ui: &mut Ui, context: &Facts<'_>, paused: bool, requests: &m
     }
 
     for broken in &context.model.rifts {
-        let words = format!("{} · {}", broken.name, broken.whereabouts);
+        let held = if broken.anchored { " · held" } else { "" };
+        let words = format!("{} · {}{held}", broken.name, broken.whereabouts);
         let response = widgets::button(ui, &words, false);
 
         if widgets::tip(response, broken.name, &[broken.threat, "Click to see to it"]).clicked() {

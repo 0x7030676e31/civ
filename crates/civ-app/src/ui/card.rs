@@ -3,12 +3,12 @@
 //! sections, and what can be done along the foot.
 
 use civ_content::job::Job;
-use civ_sim::Dealing;
+use civ_sim::{Command, Dealing};
 use eframe::egui::{self, Align, Align2, Layout, RichText, TextureHandle, Ui, vec2};
 
 use super::{
     Facts, Panel, Request, State,
-    inspect::{Card, Deeds, Meter, Picture, Section, Tone},
+    inspect::{Card, Deeds, Meter, Offer, Picture, Section, Tone},
     model::Broken,
     theme::{self, AMBER, BEVEL, BONE, DIM, EMBER, INK, MEADOW, PANEL, SAND},
     widgets,
@@ -157,8 +157,15 @@ pub(crate) fn show(ui: &mut Ui, context: &Facts<'_>, state: &mut State, requests
 
     match &card.deeds {
         Deeds::Person { id, job } => person(ui, context, state, (*id, *job), requests),
-        Deeds::Building { id, razing, hearth } => {
-            building(ui, state, (*id, *razing, *hearth), requests);
+        Deeds::Building {
+            id,
+            razing,
+            hearth,
+            widening,
+            offers,
+        } => {
+            offered(ui, offers, state.speed == 0, requests);
+            building(ui, state, (*id, *razing, *hearth, *widening), requests);
         }
         Deeds::Rift(broken) => rift(ui, broken, state.speed == 0, requests),
     }
@@ -306,10 +313,29 @@ fn person(
     });
 }
 
+/// What a building offers besides being taken down.
+fn offered(ui: &mut Ui, offers: &[Offer], paused: bool, requests: &mut Vec<Request>) {
+    if offers.is_empty() {
+        return;
+    }
+
+    ui.horizontal_wrapped(|ui| {
+        for offer in offers {
+            // Nothing is paid for while time stands still.
+            let paying = matches!(offer.command, Command::Feed { .. } | Command::Settle { .. });
+            let blocked = offer.blocked.or((paused && paying).then_some("Not while paused"));
+
+            if button(ui, &offer.label, blocked, &offer.tip) {
+                requests.push(Request::Order(offer.command));
+            }
+        }
+    });
+}
+
 fn building(
     ui: &mut Ui,
     state: &mut State,
-    (id, razing, hearth): (u32, bool, bool),
+    (id, razing, hearth, widening): (u32, bool, bool, bool),
     requests: &mut Vec<Request>,
 ) {
     ui.horizontal(|ui| {
@@ -327,7 +353,9 @@ fn building(
 
         // What takes away stands apart, at the far end.
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let (label, tip) = if razing {
+            let (label, tip) = if widening {
+                ("Stop widening", "What was brought goes back into store")
+            } else if razing {
                 ("Keep it", "Calls the removal off")
             } else {
                 (
@@ -363,6 +391,25 @@ fn rift(ui: &mut Ui, broken: &Broken, paused: bool, requests: &mut Vec<Request>)
         });
 
         return;
+    }
+
+    if broken.anchored {
+        if button(
+            ui,
+            "Close it",
+            paused,
+            "It closes, with nothing more to show for it",
+        ) {
+            ask(Dealing::Close);
+        }
+
+        return;
+    }
+
+    if let Some(gift) = broken.holds
+        && button(ui, "Anchor: 8 Flux", paused.or(broken.no_anchor), gift)
+    {
+        ask(Dealing::Anchor);
     }
 
     ui.horizontal(|ui| {

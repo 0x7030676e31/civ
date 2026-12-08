@@ -1,33 +1,37 @@
 //! Getting food: picking berries, fishing from the shore and working the fields.
 
-use civ_content::{plant::PlantKind, season::Season};
+use civ_content::{building::BuildingKind, plant::PlantKind, season::Season};
 use civ_world::generator::COLD;
 
 use crate::{
     grid::Building,
     people::Villager,
+    rifts::RiftKind,
     tiles::Tile,
     walker::{middle_of, search_outward},
-    work::{Claim, Context, Task, Work, centre, task},
+    work::{Claim, Context, REACH, Task, Work, centre, task},
 };
 
 const PICKING: f64 = 10.0;
 const CASTING: f64 = 9.0;
 const HARVESTING: f64 = 5.0;
 const TENDING: f64 = 7.0;
-/// How far from the camp bushes and shores are looked for, in tiles, and how many shore spots are kept.
-const REACH: i64 = 34;
+/// How many shore spots are kept.
 const SHORES: usize = 24;
 
 /// A land tile beside water, with the water to cast into.
 pub(crate) type Shore = (Tile, Tile);
 
 pub(crate) fn forage(context: &mut Context<'_>) -> Result<Task, &'static str> {
+    if let Some(task) = reap(context) {
+        return Ok(task);
+    }
+
     if context.season == Season::Winter {
         return Err("Nothing to pick in winter");
     }
 
-    let found = search_outward(context.site, REACH, |tile| {
+    let found = search_outward(context.site, context.gathering_reach(), |tile| {
         let ground = context.terrain.at(tile);
         let bush = ground.plants.iter().find(|plant| {
             let at = (plant.x, plant.y);
@@ -48,6 +52,24 @@ pub(crate) fn forage(context: &mut Context<'_>) -> Result<Task, &'static str> {
             ..task(Work::Pick(bush), stand, PICKING, "Picking berries")
         })
         .ok_or("No ripe bushes within reach")
+}
+
+/// A spot to pick from in a bloom held open near the camp.
+fn reap(context: &mut Context<'_>) -> Option<Task> {
+    let heart = context
+        .rifts
+        .iter()
+        .find(|rift| {
+            rift.anchored && rift.kind == RiftKind::Bloom && rift.away(context.site) < REACH as f64 * 1.5
+        })?
+        .tile;
+    let around = heart.moved(context.rng.int(-2, 2), context.rng.int(-2, 2));
+    let stand = context.stand_near(around, false)?;
+
+    Some(Task {
+        look: Some(middle_of(heart)),
+        ..task(Work::Reap, stand, PICKING, "Gathering in the bloom")
+    })
 }
 
 /// Land beside water near the camp, nearest first.
@@ -112,7 +134,7 @@ pub(crate) fn farm(context: &mut Context<'_>, villager: &Villager) -> Result<Tas
         .grid
         .buildings
         .values()
-        .filter(|building| building.crop.is_some() && building.site.is_none())
+        .filter(|building| building.crop.is_some() && building.stands())
         .collect();
 
     if fields.is_empty() {
@@ -163,5 +185,12 @@ pub(crate) fn harvest(context: &Context<'_>, field: &Building) -> u32 {
     let off = libm::hypot((fields.temperature - 0.55) / 0.3, (fields.moisture - 0.5) / 0.35);
     let fit = (1.42 - off * 0.42).clamp(0.5, 1.3);
 
-    civ_core::js::round(4.0 * fit).max(1.0) as u32
+    let milled = context.grid.strength_at(
+        BuildingKind::Windmill,
+        Tile::new(field.area.x, field.area.y),
+        1,
+        context.now,
+    );
+
+    civ_core::js::round(4.0 * fit).max(1.0) as u32 + 2 * milled as u32
 }

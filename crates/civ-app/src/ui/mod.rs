@@ -26,7 +26,7 @@ use civ_content::{
 };
 use civ_render::sprites::Sprites;
 pub(crate) use civ_render::village::Subject;
-use civ_sim::{Dealing, chaos::Deed};
+use civ_sim::{Command, Dealing, chaos::Deed};
 use eframe::egui::{self, Align2, Area, Id, Key, Modifiers, Order, Rect, vec2};
 
 pub(crate) use self::model::Model;
@@ -171,6 +171,8 @@ pub(crate) enum Request {
         job: Job,
     },
     Remove(u32),
+    /// Something offered by a card, to be asked of the rules as it is.
+    Order(Command),
     Rift {
         id: u32,
         dealing: Dealing,

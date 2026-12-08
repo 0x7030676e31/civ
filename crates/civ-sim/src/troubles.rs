@@ -253,8 +253,7 @@ impl Sim {
     }
 
     fn blight(&mut self) -> bool {
-        let Some(id) = self.pick_building(|building| building.crop.is_some() && building.site.is_none())
-        else {
+        let Some(id) = self.pick_building(|building| building.crop.is_some() && building.stands()) else {
             return false;
         };
         let Some(building) = self.grid.buildings.get_mut(&id) else {

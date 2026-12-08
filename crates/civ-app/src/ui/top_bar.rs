@@ -168,6 +168,12 @@ fn counts(context: &Facts<'_>) -> [Count; 7] {
         }
     };
     let flux = held(model.flux);
+    let loose = model.flux.amount.saturating_sub(model.flux.room);
+    let kept = if loose > 0 {
+        format!("{loose} loose, stirring chaos. Jars and vaults keep it quiet")
+    } else {
+        "Jars and vaults keep it quiet".to_owned()
+    };
     let crowding = if people > model.beds {
         "Crowding stirs up chaos: build homes"
     } else {
@@ -245,8 +251,9 @@ fn counts(context: &Facts<'_>) -> [Count; 7] {
             vec![
                 "Drawn at altars and from chaos itself".to_owned(),
                 "Later buildings and ages ask for it".to_owned(),
+                kept,
             ],
-            false,
+            loose > 0,
         ),
     ]
 }

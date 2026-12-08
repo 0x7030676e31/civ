@@ -9,6 +9,8 @@ use civ_core::{
 };
 use civ_sim::{
     Area, Sim, Tile,
+    districts::{centre, reach, serving},
+    flux::WARD_REACH,
     grid::{Building, Plan, doorstep},
     heat::DISTRICT,
     people::Villager,
@@ -89,7 +91,8 @@ fn building_picture(building: &Building) -> Placed {
     // Frames start apart, so that fires do not all flicker as one.
     placed.variant = building.id;
 
-    if let Some(site) = building.site {
+    // One being widened stands as it was.
+    if let Some(site) = building.site.filter(|site| !site.widening) {
         placed.tint = [
             255,
             255,
@@ -103,7 +106,7 @@ fn building_picture(building: &Building) -> Placed {
     }
 
     if let Some(crop) = building.crop
-        && building.site.is_none()
+        && building.stands()
     {
         let stage = if crop.loads > 0 {
             2
@@ -395,23 +398,25 @@ pub fn subject_at(sim: &Sim, sprites: &Sprites, at: (f64, f64), seconds: f64) ->
         .or_else(ground)
 }
 
-/// The ring about how far something broken out reaches.
-pub fn reach_ring(sim: &Sim, id: u32, tint: [u8; 4]) -> Vec<Placed> {
-    let Some(rift) = sim.rift(id) else {
-        return Vec::new();
-    };
-    let (x, y) = middle(rift.tile);
-    let lift = lift_at(sim, rift.tile.x as f64 + 0.5, rift.tile.y as f64 + 0.5);
-    let across = rift.reach() * TILE as f64;
+/// A circle of dots on the land, about a spot in pixels. `squash` flattens it, and `dashed` leaves gaps.
+fn ring(
+    sim: &Sim,
+    (x, y): (i64, i64),
+    across: f64,
+    (squash, dashed): (f64, bool),
+    tint: [u8; 4],
+) -> impl Iterator<Item = Placed> {
+    let lift = lift_at(sim, x as f64 / TILE as f64, y as f64 / TILE as f64);
     let count = (across * 0.7) as u32;
 
     (0..count)
-        .map(|step| {
+        .filter(move |step| !dashed || step / 4 % 2 == 0)
+        .map(move |step| {
             let angle = std::f64::consts::TAU * f64::from(step) / f64::from(count);
             let mut dot = Placed::new(
                 Sprite::Dot,
                 x + (libm::cos(angle) * across) as i64,
-                y + (libm::sin(angle) * across * 0.8) as i64,
+                y + (libm::sin(angle) * across * squash) as i64,
             );
 
             dot.lift = lift;
@@ -419,7 +424,94 @@ pub fn reach_ring(sim: &Sim, id: u32, tint: [u8; 4]) -> Vec<Placed> {
 
             dot
         })
+}
+
+/// The ring about how far something broken out reaches.
+pub fn reach_ring(sim: &Sim, id: u32, tint: [u8; 4]) -> Vec<Placed> {
+    sim.rift(id).map_or_else(Vec::new, |rift| {
+        ring(
+            sim,
+            middle(rift.tile),
+            rift.reach() * TILE as f64,
+            (0.8, false),
+            tint,
+        )
         .collect()
+    })
+}
+
+/// The colour of the ring about a building that serves its surroundings.
+fn reach_colour(kind: BuildingKind) -> [u8; 3] {
+    match kind {
+        BuildingKind::Lantern => [243, 170, 81],
+        BuildingKind::Signpost => [159, 196, 222],
+        BuildingKind::Windmill => [233, 203, 143],
+        BuildingKind::Workshop => [204, 152, 94],
+        BuildingKind::Smithy => [226, 124, 64],
+        BuildingKind::MarketStall => [223, 73, 157],
+        _ => [199, 236, 228],
+    }
+}
+
+/// How far buildings reach: the one looked at, those that serve as the one in hand would, with where that one
+/// would reach, and faintly every lit ward.
+pub fn reaches(sim: &Sim, looked: Option<u32>, hand: Option<(BuildingKind, Area)>) -> Vec<Placed> {
+    let ward = BuildingKind::WardStone;
+    let held = hand.map(|(kind, _)| kind);
+    let service = held.and_then(serving).map(|(service, _)| service);
+    let mut rings = Vec::new();
+    let mut circle = |at: (f64, f64), radius: f64, kind: BuildingKind, alpha: u8| {
+        let [r, g, b] = reach_colour(kind);
+        let about = ((at.0 * TILE as f64) as i64, (at.1 * TILE as f64) as i64);
+
+        rings.extend(ring(
+            sim,
+            about,
+            radius * TILE as f64,
+            (1.0, kind == ward),
+            [r, g, b, alpha],
+        ));
+    };
+    // A ward's ring is measured from its tile, the others from the middle of the building.
+    let corner = |area: Area| (area.x as f64 + 0.5, area.y as f64 + 0.5);
+
+    for building in sim.grid.buildings.values() {
+        if !building.stands() || building.razing.is_some() {
+            continue;
+        }
+
+        let chosen = looked == Some(building.id);
+
+        if building.kind == ward {
+            let alpha = if chosen || held == Some(ward) { 220 } else { 80 };
+
+            if chosen || !building.dark {
+                circle(corner(building.area), WARD_REACH, ward, alpha);
+            }
+        } else if let Some((does, _)) = serving(building.kind)
+            && let Some(radius) = reach(building)
+            && (chosen || service == Some(does))
+        {
+            let alpha = if chosen { 230 } else { 150 };
+
+            circle(centre(building), radius, building.kind, alpha);
+        }
+    }
+
+    if let Some((kind, area)) = hand {
+        let middle = (
+            area.x as f64 + area.width as f64 / 2.0,
+            area.y as f64 + area.height as f64 / 2.0,
+        );
+
+        if kind == ward {
+            circle(corner(area), WARD_REACH, ward, 230);
+        } else if let Some((_, radius)) = serving(kind) {
+            circle(middle, radius, kind, 230);
+        }
+    }
+
+    rings
 }
 
 /// The size of stain nearest a reach, in tiles.

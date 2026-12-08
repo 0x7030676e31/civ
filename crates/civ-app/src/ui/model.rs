@@ -24,6 +24,10 @@ pub(crate) struct Broken {
     pub(crate) price: String,
     pub(crate) no_pay: Option<&'static str>,
     pub(crate) no_send: Option<&'static str>,
+    /// What holding it open would give, if it can be.
+    pub(crate) holds: Option<&'static str>,
+    pub(crate) anchored: bool,
+    pub(crate) no_anchor: Option<&'static str>,
 }
 
 use super::{
@@ -121,6 +125,9 @@ fn broken(sim: &Sim) -> Vec<Broken> {
                 price: price.join(", "),
                 no_pay: why(rift.id, Dealing::Pay),
                 no_send: why(rift.id, Dealing::Send),
+                holds: rift.kind.held(),
+                anchored: rift.anchored,
+                no_anchor: why(rift.id, Dealing::Anchor),
             }
         })
         .collect()
@@ -202,7 +209,10 @@ impl Model {
             amount: stone,
             room: sim.room(Good::Stone) as u32,
         };
-        self.flux.amount = sim.stock.flux as u32;
+        self.flux = Held {
+            amount: sim.stock.flux as u32,
+            room: sim.flux_room() as u32,
+        };
         self.food = sim.stock.food() as u32;
         self.appetite = sim.appetite().round() as u32;
         self.larder = Good::FOODS

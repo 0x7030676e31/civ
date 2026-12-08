@@ -6,7 +6,7 @@
 use civ_content::band::Band;
 use serde::{Deserialize, Serialize};
 
-use crate::{Blocked, Sim, Tile, calendar::DAY_SECONDS, fire::flammable, path::walk_cost, people};
+use crate::{Blocked, Good, Sim, Tile, calendar::DAY_SECONDS, fire::flammable, path::walk_cost, people};
 
 /// A new rift's strength, and the seconds one takes to ripen untended, then lingers before burning itself
 /// out.
@@ -30,6 +30,13 @@ const DANGEROUS: f64 = 0.65;
 const HARM_EVERY: f64 = 180.0;
 /// How far from a ripe rift crops, roads and minds are taken.
 const WIDE: f64 = 12.0;
+/// What holding one open takes in Flux, and how strong it is kept.
+pub const ANCHOR_COST: f64 = 8.0;
+const HELD: f64 = 0.6;
+/// How often a hollow held open gives stone, an echo knowledge, and a silence takes heat away.
+const GIVES_STONE: f64 = DAY_SECONDS / 8.0;
+const GIVES_KNOWLEDGE: f64 = DAY_SECONDS / 4.0;
+const GIVES_QUIET: f64 = DAY_SECONDS / 8.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum RiftKind {
@@ -75,6 +82,18 @@ impl RiftKind {
 
     pub fn is_visit(self) -> bool {
         self == Self::Strangers
+    }
+
+    /// What holding it open gives, if it can be.
+    pub const fn held(self) -> Option<&'static str> {
+        match self {
+            Self::TimePocket => Some("Crops inside grow three times as fast, in any season"),
+            Self::Bloom => Some("Foragers gather from it without end, winter too"),
+            Self::Hollow => Some("Gives up stone, a load at a time"),
+            Self::Echo => Some("The doubles can be questioned: knowledge, steadily"),
+            Self::Silence => Some("Held small and still, it keeps chaos low"),
+            Self::Leak | Self::Blight | Self::Whispers | Self::Embers | Self::Strangers => None,
+        }
     }
 
     pub const fn def(self) -> RiftDef {
@@ -184,8 +203,11 @@ pub struct Rift {
     /// Seconds it has lasted.
     age: f64,
     erupted: bool,
-    /// Seconds towards the next thing it takes.
+    /// Seconds towards the next thing it takes, or gives.
     tally: f64,
+    /// Held open with Flux.
+    #[serde(default)]
+    pub anchored: bool,
 }
 
 impl Rift {
@@ -196,6 +218,11 @@ impl Rift {
         } else {
             2.5 + self.strength * 4.5
         }
+    }
+
+    /// Doing harm: neither a visit nor held open.
+    pub fn is_loose(&self) -> bool {
+        !self.kind.is_visit() && !self.anchored
     }
 
     pub fn covers(&self, tile: Tile) -> bool {
@@ -277,9 +304,14 @@ impl Sim {
         self.chaos.rifts.list.iter().find(|rift| rift.id == id)
     }
 
-    /// The chaos loose just now, visits aside.
+    /// The chaos loose just now, visits and what is held open aside.
     pub(crate) fn loose(&self) -> impl Iterator<Item = &Rift> {
-        self.chaos.rifts.list.iter().filter(|rift| !rift.kind.is_visit())
+        self.chaos.rifts.list.iter().filter(|rift| rift.is_loose())
+    }
+
+    /// The rifts held open.
+    pub(crate) fn anchored(&self) -> impl Iterator<Item = &Rift> {
+        self.chaos.rifts.list.iter().filter(|rift| rift.anchored)
     }
 
     /// Where something is, as seen from the camp.
@@ -297,8 +329,12 @@ impl Sim {
         format!("{way} of camp, {:.0} tiles", libm::floor(distance + 0.5))
     }
 
-    /// A walkable spot some way from another, favouring heated districts.
-    fn spot_near(&mut self, around: Tile, from: f64, to: f64) -> Option<Tile> {
+    /// A walkable spot some way from another, favouring heated districts and shunning wards.
+    pub(crate) fn spot_near(&mut self, around: Tile, from: f64, to: f64) -> Option<Tile> {
+        self.spot(around, (from, to), true)
+    }
+
+    fn spot(&mut self, around: Tile, (from, to): (f64, f64), shun: bool) -> Option<Tile> {
         let mut best: Option<(Tile, f64)> = None;
 
         for _ in 0..24 {
@@ -309,7 +345,10 @@ impl Sim {
                 libm::floor(libm::sin(angle) * distance + 0.5) as i64,
             );
 
-            if walk_cost(&self.grid, &self.terrain)(tile).is_none() || self.grid.building_at(tile).is_some() {
+            let taken =
+                walk_cost(&self.grid, &self.terrain)(tile).is_none() || self.grid.building_at(tile).is_some();
+
+            if taken || (shun && self.grid.warded(tile)) {
                 continue;
             }
 
@@ -351,7 +390,8 @@ impl Sim {
         };
         let around = self.rng.pick(&favoured).copied().unwrap_or(self.site);
 
-        self.spot_near(around, from, to)
+        // Wards hold off chaos, not travellers.
+        self.spot(around, (from, to), !kind.is_visit())
     }
 
     /// Breaks something out, where it likes or at a tile given. Returns its number.
@@ -372,6 +412,7 @@ impl Sim {
             age: 0.0,
             erupted: false,
             tally: 0.0,
+            anchored: false,
         });
 
         let words = format!("{} {}.", kind.def().name, self.whereabouts(tile));
@@ -517,7 +558,7 @@ impl Sim {
     pub(crate) fn check_send(&self, id: u32) -> Result<(), Blocked> {
         let rift = self
             .rift(id)
-            .filter(|rift| !rift.kind.is_visit())
+            .filter(|rift| rift.is_loose())
             .ok_or(Blocked::NothingThere)?;
 
         self.helper_for(rift).map(|_| ()).ok_or(Blocked::Nobody)
@@ -557,7 +598,7 @@ impl Sim {
     pub fn ripens_in(&self, id: u32) -> Option<f64> {
         let rift = self
             .rift(id)
-            .filter(|rift| !rift.kind.is_visit() && !rift.erupted)?;
+            .filter(|rift| rift.is_loose() && !rift.erupted && !self.grid.warded(rift.tile))?;
         let skill: f64 = self
             .people
             .iter()
@@ -628,6 +669,13 @@ impl Sim {
             return;
         }
 
+        // What is held open stays just as it is.
+        if self.chaos.rifts.list[at].anchored {
+            self.give(at, seconds);
+
+            return;
+        }
+
         self.take(at, seconds);
 
         let rift = self.chaos.rifts.list[at].clone();
@@ -657,8 +705,8 @@ impl Sim {
             }
         }
 
-        // A single capable pair of hands is enough to hold it where it is.
-        if skill < 1.0 {
+        // A single capable pair of hands is enough to hold it where it is, and so is a ward.
+        if skill < 1.0 && !self.grid.warded(rift.tile) {
             let gained = (1.0 - skill) * seconds * self.ripening(&rift);
             let rift = &mut self.chaos.rifts.list[at];
 
@@ -677,6 +725,118 @@ impl Sim {
 
             self.end_rift(id);
             self.tell(format!("{name} has burned itself out."), false);
+        }
+    }
+
+    pub(crate) fn check_anchor(&self, id: u32) -> Result<(), Blocked> {
+        self.rift(id)
+            .filter(|rift| rift.kind.held().is_some() && !rift.anchored)
+            .ok_or(Blocked::NothingThere)?;
+
+        if self.stock.flux < ANCHOR_COST {
+            Err(Blocked::CannotAfford)
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Spends Flux to hold a rift open and take what it gives.
+    pub(crate) fn anchor(&mut self, id: u32) {
+        let Some(rift) = self.chaos.rifts.list.iter_mut().find(|rift| rift.id == id) else {
+            return;
+        };
+
+        rift.anchored = true;
+        rift.strength = HELD;
+        rift.contained = 0.0;
+        rift.tally = 0.0;
+
+        let name = rift.kind.def().name;
+
+        self.stock.flux -= ANCHOR_COST;
+
+        for villager in &mut self.people {
+            if villager.mission == Some(id) {
+                villager.recall();
+            }
+        }
+
+        self.tell(format!("{name} is anchored."), false);
+    }
+
+    /// Gives up a rift held open, which closes with nothing more to show for it.
+    pub(crate) fn close(&mut self, id: u32) {
+        self.end_rift(id);
+    }
+
+    /// Anchored rifts held by no ward must be paid for, or they break loose and start afresh.
+    pub(crate) fn tend_anchors(&mut self, days: f64) {
+        let held: Vec<u32> = self.anchored().map(|rift| rift.id).collect();
+
+        for id in held {
+            let Some(at) = self.chaos.rifts.list.iter().position(|rift| rift.id == id) else {
+                continue;
+            };
+            let upkeep = crate::flux::ANCHOR_UPKEEP * days;
+
+            if self.grid.warded(self.chaos.rifts.list[at].tile) {
+                continue;
+            }
+
+            if self.stock.flux >= upkeep {
+                self.stock.flux -= upkeep;
+
+                continue;
+            }
+
+            let rift = &mut self.chaos.rifts.list[at];
+
+            rift.anchored = false;
+            rift.strength = 0.5;
+            rift.age = 0.0;
+            rift.erupted = false;
+
+            let name = rift.kind.def().name;
+
+            self.tell(
+                format!("{name} is no longer anchored: it has broken loose."),
+                true,
+            );
+        }
+    }
+
+    /// What a rift held open gives up as time goes by.
+    fn give(&mut self, at: usize, seconds: f64) {
+        let rift = &mut self.chaos.rifts.list[at];
+        let every = match rift.kind {
+            RiftKind::Hollow => GIVES_STONE,
+            RiftKind::Echo => GIVES_KNOWLEDGE,
+            RiftKind::Silence => GIVES_QUIET,
+            RiftKind::Leak
+            | RiftKind::Blight
+            | RiftKind::Whispers
+            | RiftKind::Embers
+            | RiftKind::TimePocket
+            | RiftKind::Bloom
+            | RiftKind::Strangers => return,
+        };
+
+        rift.tally += seconds;
+
+        if rift.tally < every {
+            return;
+        }
+
+        rift.tally = 0.0;
+
+        let (kind, tile) = (rift.kind, rift.tile);
+
+        if kind == RiftKind::Hollow && self.stock.stone < self.room(Good::Stone) {
+            self.stock.stone += 1.0;
+        } else if kind == RiftKind::Echo {
+            self.stock.knowledge += 1.0;
+        } else if kind == RiftKind::Silence {
+            self.scar(tile, -0.05);
         }
     }
 
@@ -767,7 +927,7 @@ impl Sim {
         for building in self.grid.buildings.values_mut() {
             let corner = Tile::new(building.area.x, building.area.y);
 
-            if building.site.is_none()
+            if building.stands()
                 && rift.away(corner) < WIDE
                 && let Some(crop) = &mut building.crop
             {

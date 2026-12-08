@@ -3,7 +3,9 @@
 
 pub mod calendar;
 pub mod chaos;
+pub mod districts;
 pub mod fire;
+pub mod flux;
 mod founding;
 mod gather;
 pub mod goods;
@@ -79,21 +81,54 @@ pub enum Command {
         facing: Facing,
     },
     /// Calls off an unfinished site, or marks a building to be taken down.
-    Remove { id: u32 },
+    Remove {
+        id: u32,
+    },
     /// Orders a road or floor on a tile.
-    Pave { surface: Surface, tile: Tile },
+    Pave {
+        surface: Surface,
+        tile: Tile,
+    },
     /// Orders what is paved to be taken up, or calls off what was ordered there.
-    TakeUp { tile: Tile },
+    TakeUp {
+        tile: Tile,
+    },
     /// Asks for the trees and boulders on a tile to be taken down, or calls that off.
-    Mark { tile: Tile },
+    Mark {
+        tile: Tile,
+    },
     /// Moves one person from the unassigned into a job, or out of it to them.
-    Reassign { job: Job, into: bool },
+    Reassign {
+        job: Job,
+        into: bool,
+    },
     /// Gives one person a job.
-    Assign { who: u32, job: Job },
+    Assign {
+        who: u32,
+        job: Job,
+    },
     /// Holds a gathering or a night of misrule.
     Deed(chaos::Deed),
     /// Does something about what has broken out.
-    Rift { id: u32, dealing: Dealing },
+    Rift {
+        id: u32,
+        dealing: Dealing,
+    },
+    /// Makes a building that serves its surroundings reach farther.
+    Widen {
+        id: u32,
+    },
+    /// Begins feeding a building with Flux, or stops.
+    Feed {
+        id: u32,
+    },
+    Starve {
+        id: u32,
+    },
+    /// Pays to quiet a building that has woken.
+    Settle {
+        id: u32,
+    },
 }
 
 /// What can be done about something broken out.
@@ -106,6 +141,10 @@ pub enum Dealing {
     Pay,
     /// Sends strangers on their way.
     Dismiss,
+    /// Spends Flux to hold it open and take what it gives.
+    Anchor,
+    /// Gives up one held open.
+    Close,
 }
 
 /// Why a command cannot be carried out.
@@ -122,6 +161,12 @@ pub enum Blocked {
     /// Nobody is free to take the job, or nobody holds it.
     Nobody,
     DoneToday,
+    /// It reaches as far as it can.
+    Widest,
+    /// Work is already under way on it.
+    Busy,
+    /// A woken building must settle before it is fed again.
+    Woken,
 }
 
 impl Blocked {
@@ -137,6 +182,9 @@ impl Blocked {
             Blocked::NothingThere => "There is nothing there",
             Blocked::Nobody => "Nobody to move",
             Blocked::DoneToday => "Once a day is enough",
+            Blocked::Widest => "It reaches as far as it can",
+            Blocked::Busy => "Work is already under way",
+            Blocked::Woken => "It has woken, and must settle first",
         }
     }
 }
@@ -277,6 +325,8 @@ impl Sim {
             hottest: self.heat.hottest(),
             residue: &mut self.chaos.residue,
             rifts: &self.chaos.rifts.list,
+            chaos: self.chaos.level,
+            eased: &mut self.chaos.eased,
         };
 
         (context, &mut self.people)
@@ -348,6 +398,7 @@ impl Sim {
 
         self.live(before);
         self.brew(STEP_SECONDS);
+        self.tend_flux(STEP_SECONDS);
         self.news.retain(|news| news.at + NEWS_SECONDS > self.elapsed);
         self.growth_in -= STEP_SECONDS;
 
@@ -375,7 +426,7 @@ impl Sim {
         for building in self.grid.buildings.values() {
             if let Some(site) = building.site {
                 for material in Material::BOTH {
-                    owed[material as usize] += site.missing(material, building.kind.def().cost);
+                    owed[material as usize] += site.missing(material, building.need());
                 }
             }
         }
@@ -421,7 +472,7 @@ impl Sim {
             .grid
             .buildings
             .values()
-            .filter(|building| building.site.is_none())
+            .filter(|building| building.stands())
             .peekable();
 
         // With everything gone, the camp can be begun again where it first stood.
@@ -445,14 +496,37 @@ impl Sim {
         self.grid
             .buildings
             .values()
-            .filter(|building| building.works(self.elapsed) && building.kind.beds() > 0)
-            .map(|building| {
-                let floor = self.grid.floor_under(building);
-
-                // Timber floors sleep one more, stone flags two.
-                u32::from(building.kind.beds()) + u32::from(floor.saturating_sub(1))
-            })
+            .filter(|building| building.kind.beds() > 0)
+            .map(|building| self.beds_in(building))
             .sum()
+    }
+
+    /// Beds in one home: timber floors sleep one more, stone flags two, and Flux twice as many.
+    pub fn beds_in(&self, building: &grid::Building) -> u32 {
+        if building.kind.beds() == 0 {
+            return 0;
+        }
+
+        let floor = self.grid.floor_under(building);
+        let beds = u32::from(building.kind.beds()) + u32::from(floor.saturating_sub(1));
+
+        beds * building.worth(self.elapsed) as u32
+    }
+
+    fn check_dealing(&self, id: u32, dealing: Dealing) -> Result<(), Blocked> {
+        let there = |so: bool| {
+            if so { Ok(()) } else { Err(Blocked::NothingThere) }
+        };
+
+        match dealing {
+            Dealing::Send => self.check_send(id),
+            Dealing::Pay => self.check_pay(id),
+            Dealing::Recall if self.sent_to(id) == 0 => Err(Blocked::Nobody),
+            Dealing::Recall => Ok(()),
+            Dealing::Dismiss => there(self.rift(id).is_some_and(|rift| rift.kind.is_visit())),
+            Dealing::Anchor => self.check_anchor(id),
+            Dealing::Close => there(self.rift(id).is_some_and(|rift| rift.anchored)),
+        }
     }
 
     /// Whether a command could be carried out now, and if not why.
@@ -530,14 +604,11 @@ impl Sim {
                 }
             }
             Command::Deed(deed) => self.check_deed(deed),
-            Command::Rift { id, dealing } => match dealing {
-                Dealing::Send => self.check_send(id),
-                Dealing::Pay => self.check_pay(id),
-                Dealing::Recall if self.sent_to(id) == 0 => Err(Blocked::Nobody),
-                Dealing::Recall => Ok(()),
-                Dealing::Dismiss if self.rift(id).is_some_and(|rift| rift.kind.is_visit()) => Ok(()),
-                Dealing::Dismiss => Err(Blocked::NothingThere),
-            },
+            Command::Rift { id, dealing } => self.check_dealing(id, dealing),
+            Command::Widen { id } => self.check_widen(id),
+            Command::Feed { id } => self.check_feed(id),
+            Command::Starve { id } => self.check_starve(id),
+            Command::Settle { id } => self.check_settle(id),
             Command::Reassign { job, into } => {
                 let from = if into { Job::Idle } else { job };
 
@@ -552,6 +623,34 @@ impl Sim {
         }
     }
 
+    /// Calls off a widening or a site not yet begun; anything else is marked for the builders, or unmarked.
+    fn remove_building(&mut self, id: u32) {
+        let Some(building) = self.grid.buildings.get_mut(&id) else {
+            return;
+        };
+
+        if let Some(site) = building.site.filter(|site| site.widening) {
+            building.site = None;
+            self.stock.wood += f64::from(site.delivered[0]);
+            self.stock.stone += f64::from(site.delivered[1]);
+
+            return;
+        }
+
+        let untouched = building
+            .site
+            .is_some_and(|site| site.progress == 0.0 && site.delivered == [0, 0]);
+
+        if untouched {
+            self.stock.flux += f64::from(building.kind.def().cost.flux);
+            self.grid.remove(id);
+        } else {
+            building.razing = building.razing.map_or(Some(0.0), |_| None);
+        }
+
+        self.grid.refresh_orders(&self.terrain);
+    }
+
     /// Carries out a command, or says why it cannot be.
     pub fn apply(&mut self, command: Command) -> Result<(), Blocked> {
         self.check(&command)?;
@@ -563,23 +662,7 @@ impl Sim {
                     .build(&self.terrain, kind, area, facing, Some(Site::default()));
                 self.grid.refresh_orders(&self.terrain);
             }
-            Command::Remove { id } => {
-                let Some(building) = self.grid.buildings.get_mut(&id) else {
-                    return Ok(());
-                };
-                let untouched = building
-                    .site
-                    .is_some_and(|site| site.progress == 0.0 && site.delivered == [0, 0]);
-
-                // Work that was never begun is simply called off; the rest is marked for the builders.
-                if untouched {
-                    self.grid.remove(id);
-                } else {
-                    building.razing = building.razing.map_or(Some(0.0), |_| None);
-                }
-
-                self.grid.refresh_orders(&self.terrain);
-            }
+            Command::Remove { id } => self.remove_building(id),
             Command::Pave { surface, tile } => {
                 self.grid.plans.insert(tile, Plan::Lay(surface));
                 self.grid.refresh_orders(&self.terrain);
@@ -611,7 +694,13 @@ impl Sim {
                 Dealing::Recall => self.recall(id),
                 Dealing::Pay => self.pay(id),
                 Dealing::Dismiss => self.dismiss(id),
+                Dealing::Anchor => self.anchor(id),
+                Dealing::Close => self.close(id),
             },
+            Command::Widen { id } => self.widen(id),
+            Command::Feed { id } => self.feed(id),
+            Command::Starve { id } => self.starve(id),
+            Command::Settle { id } => self.settle(id),
             Command::Reassign { job, into } => {
                 let (from, to) = if into { (Job::Idle, job) } else { (job, Job::Idle) };
                 let (mut context, people) = self.split();

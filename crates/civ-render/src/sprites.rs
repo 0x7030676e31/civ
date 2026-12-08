@@ -243,6 +243,7 @@ fn art(sprite: Sprite) -> Art {
                 Good::Berries => file!("buildings/basket_berries.png"),
                 Good::Fish => file!("buildings/basket_fish.png"),
                 Good::Wheat => file!("buildings/basket_wheat.png"),
+                Good::Flux => file!("buildings/basket_flux.png"),
             },
             (7, 8),
         ),
@@ -298,6 +299,7 @@ fn every_sprite() -> impl Iterator<Item = Sprite> {
     });
     let carried = Good::ALL
         .into_iter()
+        .chain([Good::Flux])
         .map(Sprite::Bundle)
         .chain((0..3).map(Sprite::Field));
     let plants = Season::ALL

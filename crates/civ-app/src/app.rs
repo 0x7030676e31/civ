@@ -265,6 +265,28 @@ impl App {
         self.interface.state.follow = false;
     }
 
+    /// How far things reach: what is looked at, and what the building in hand would.
+    fn rings(&self) -> Vec<Placed> {
+        let look = self.interface.state.look;
+        let looked = match look {
+            Some(Subject::Building(id)) => Some(id),
+            Some(Subject::Rift(id)) => return village::reach_ring(&self.sim, id, CHOSEN),
+            Some(Subject::Person(_)) | None => None,
+        };
+        let hand = match (self.interface.state.tool, self.tile_pointed_at()) {
+            (Some(Tool::Build(kind)), Some(tile)) => {
+                Some((kind, footprint_at(kind, tile, self.interface.state.facing)))
+            }
+            _ => None,
+        };
+
+        if self.bare {
+            Vec::new()
+        } else {
+            village::reaches(&self.sim, looked, hand)
+        }
+    }
+
     /// What is outlined: what the pointer is on, what is looked at, what the tool in hand would take away or
     /// put up. With it, whether the pointer is on something that can be clicked.
     fn outlines(&self, hand: &Village, seconds: f64) -> (Vec<Placed>, bool) {
@@ -444,10 +466,7 @@ impl App {
 
         let (outlines, hovered) = self.outlines(&hand, ui.input(|input| input.time));
 
-        // How far what is looked at reaches.
-        if let Some(Subject::Rift(id)) = self.interface.state.look {
-            drawn.ground.extend(village::reach_ring(&self.sim, id, CHOSEN));
-        }
+        drawn.ground.extend(self.rings());
 
         drawn.ground.extend(hand.ground);
         drawn.standing.extend(hand.standing);
@@ -605,6 +624,10 @@ impl eframe::App for App {
                 Request::Assign { who, job } => {
                     // Jobs not yet known cannot be picked.
                     let _ = self.sim.apply(Command::Assign { who, job });
+                }
+                Request::Order(command) => {
+                    // The buttons are greyed out when it cannot be done.
+                    let _ = self.sim.apply(command);
                 }
                 Request::Remove(id) => {
                     let _ = self.sim.apply(Command::Remove { id });

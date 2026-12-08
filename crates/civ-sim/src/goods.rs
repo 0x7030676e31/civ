@@ -10,6 +10,8 @@ pub enum Good {
     Berries,
     Fish,
     Wheat,
+    /// Carried like the rest, but it needs no room: what vessels do not hold stirs chaos instead.
+    Flux,
 }
 
 impl Good {
@@ -23,7 +25,7 @@ impl Good {
             Good::Berries => 0.7,
             Good::Fish => 1.1,
             Good::Wheat => 1.2,
-            Good::Wood | Good::Stone => 0.0,
+            Good::Wood | Good::Stone | Good::Flux => 0.0,
         }
     }
 
@@ -34,6 +36,7 @@ impl Good {
             Good::Berries => "Berries",
             Good::Fish => "Fish",
             Good::Wheat => "Wheat",
+            Good::Flux => "Flux",
         }
     }
 }
@@ -69,6 +72,7 @@ impl Stock {
             Good::Berries => self.berries,
             Good::Fish => self.fish,
             Good::Wheat => self.grain,
+            Good::Flux => self.flux,
         }
     }
 
@@ -79,6 +83,7 @@ impl Stock {
             Good::Berries => &mut self.berries,
             Good::Fish => &mut self.fish,
             Good::Wheat => &mut self.grain,
+            Good::Flux => &mut self.flux,
         }
     }
 

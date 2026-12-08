@@ -1,5 +1,4 @@
-//! The chaos level: what stirs it and what calms it, how it drifts, and what it teaches. Rifts and Flux are
-//! to come.
+//! The chaos level: what stirs it and what calms it, how it drifts, and what it teaches.
 
 use std::collections::BTreeMap;
 
@@ -7,7 +6,15 @@ use civ_content::{band::Band, building::BuildingKind, job::Job, season::Season};
 use civ_core::math::smooth;
 use serde::{Deserialize, Serialize};
 
-use crate::{Blocked, Sim, calendar::DAY_SECONDS, grid::Building, heat::District, pairs, rifts::Rifts};
+use crate::{
+    Blocked, Sim,
+    calendar::DAY_SECONDS,
+    districts::{is_scenery, serving},
+    grid::Building,
+    heat::District,
+    pairs,
+    rifts::{RiftKind, Rifts},
+};
 
 /// The level moves towards its target at this rate a second: about half the way in half a day. What was
 /// stirred up or soothed wears off over about a day.
@@ -18,8 +25,12 @@ const LOOK_EVERY: f64 = 2.0;
 /// How much of the clock to the Grand Chaos passes in a day, calm and wild.
 const CLOCK_BASE: f64 = 3.5;
 const CLOCK_WILD: f64 = 5.0;
-/// The share of a calming building's worth it keeps however little it reaches.
-const REACHES_LITTLE: f64 = 0.25;
+/// What each unit of loose Flux adds to the pressure, each rift held open, and what a held silence takes off.
+const LOOSE: f64 = 0.45;
+const LEAKING: f64 = 3.0;
+const HUSHED: f64 = 9.0;
+/// How much each market stall, up to three, adds to what people learn.
+const TALK: f64 = 0.15;
 /// Food a deed costs.
 const DEED_FOOD: f64 = 15.0;
 
@@ -90,6 +101,9 @@ pub struct Chaos {
     pub(crate) surge_told: bool,
     /// What has broken out, and the marks left.
     pub rifts: Rifts,
+    /// What work has drawn off since the last step, still to be taken from the level.
+    #[serde(skip)]
+    pub(crate) eased: f64,
 }
 
 impl Default for Chaos {
@@ -106,6 +120,7 @@ impl Default for Chaos {
             surge_at: None,
             surge_told: false,
             rifts: Rifts::default(),
+            eased: 0.0,
         }
     }
 }
@@ -119,20 +134,19 @@ fn insight(band: Band) -> f64 {
     }
 }
 
-/// How much each calming building holds chaos down, how many of a kind still count, and how far it reaches if
-/// it serves only what is near.
-fn calming(kind: BuildingKind) -> Option<(f64, usize, Option<f64>)> {
+/// How much each calming building holds chaos down, and how many of a kind still count.
+fn calming(kind: BuildingKind) -> Option<(f64, usize)> {
     use BuildingKind as Kind;
 
     match kind {
-        Kind::Campfire => Some((3.0, 2, None)),
-        Kind::Totem => Some((4.0, 2, None)),
-        Kind::Lantern => Some((1.1, 8, Some(14.0))),
-        Kind::Well => Some((2.0, 3, None)),
-        Kind::Shrine => Some((7.0, 5, Some(12.0))),
-        Kind::Temple => Some((13.0, 2, Some(20.0))),
-        Kind::Cairn => Some((6.0, 1, None)),
-        Kind::GreatHall => Some((10.0, 1, None)),
+        Kind::Campfire => Some((3.0, 2)),
+        Kind::Totem => Some((4.0, 2)),
+        Kind::Lantern => Some((1.1, 8)),
+        Kind::Well => Some((2.0, 3)),
+        Kind::Shrine => Some((7.0, 5)),
+        Kind::Temple => Some((13.0, 2)),
+        Kind::Cairn => Some((6.0, 1)),
+        Kind::GreatHall => Some((10.0, 1)),
         _ => None,
     }
 }
@@ -153,61 +167,35 @@ fn calm_hint(kind: BuildingKind) -> &'static str {
     }
 }
 
-/// Benches and pots add nothing to the weight of chaos.
-fn is_scenery(kind: BuildingKind) -> bool {
-    matches!(kind, BuildingKind::LogSeat | BuildingKind::CookPot)
-}
-
-fn centre(building: &Building) -> (f64, f64) {
-    let area = building.area;
-
-    (
-        area.x as f64 + area.width as f64 / 2.0,
-        area.y as f64 + area.height as f64 / 2.0,
-    )
-}
-
 impl Sim {
-    /// What holds the level down: calming buildings, and people who keep order.
-    fn holding_down(
-        &self,
-        built: &[&Building],
-        weighty: &[&&Building],
-    ) -> Vec<(&'static str, &'static str, f64)> {
+    /// What holds the level down: calming buildings, rifts held silent, and people who keep order.
+    fn holding_down(&self) -> Vec<(&'static str, &'static str, f64)> {
         let mut sinks: Vec<(&'static str, &'static str, f64)> = Vec::new();
 
         for kind in BuildingKind::ALL {
-            let Some((each, most, reach)) = calming(kind) else {
+            let Some((each, most)) = calming(kind) else {
                 continue;
             };
-            let mut worths: Vec<f64> = built
-                .iter()
-                .filter(|building| building.kind == kind)
-                .map(|building| {
-                    // One that serves what is near counts for as much of the settlement as it reaches.
-                    reach.map_or(1.0, |reach| {
-                        let (x, y) = centre(building);
-                        let near = weighty
-                            .iter()
-                            .filter(|other| {
-                                let (ox, oy) = centre(other);
+            // One that serves what is near counts for as much of the settlement as it reaches.
+            let worth = if serving(kind).is_some() {
+                self.spread_worth(kind, most)
+            } else {
+                self.grid.strength(kind, most, self.elapsed)
+            };
 
-                                libm::hypot(ox - x, oy - y) <= reach
-                            })
-                            .count();
-
-                        (near as f64 / weighty.len().max(1) as f64).max(REACHES_LITTLE)
-                    })
-                })
-                .collect();
-
-            worths.sort_by(|a, b| b.total_cmp(a));
-            sinks.push((
-                kind.def().name,
-                calm_hint(kind),
-                worths.iter().take(most).sum::<f64>() * each,
-            ));
+            sinks.push((kind.def().name, calm_hint(kind), worth * each));
         }
+
+        let silent = self
+            .anchored()
+            .filter(|rift| rift.kind == RiftKind::Silence)
+            .count();
+
+        sinks.push((
+            "Held silence",
+            "Nothing stirs where nothing sounds",
+            silent as f64 * HUSHED,
+        ));
 
         let holding = |job| self.people.iter().filter(|villager| villager.job == job).count() as f64;
 
@@ -275,6 +263,16 @@ impl Sim {
             ),
             ("Crowding", "People without a bed", crowded as f64 * 3.0),
             (
+                "Loose Flux",
+                "Flux with no vessel to keep it hums with chaos",
+                self.loose_flux() * LOOSE,
+            ),
+            (
+                "Anchored rifts",
+                "Held open, they leak a little",
+                self.anchored().count() as f64 * LEAKING,
+            ),
+            (
                 "No firewood in winter",
                 "Everyone is cold",
                 if cold { 10.0 } else { 0.0 },
@@ -291,7 +289,7 @@ impl Sim {
                 self.loose().map(|rift| rift.strength * 4.0).sum(),
             ),
         ];
-        let sinks = self.holding_down(&built, &weighty);
+        let sinks = self.holding_down();
         let total: f64 = sources.iter().map(|(_, _, value)| value).sum::<f64>()
             - sinks.iter().map(|(_, _, value)| value).sum::<f64>();
         let shown = |forces: &[(&'static str, &'static str, f64)]| {
@@ -311,12 +309,15 @@ impl Sim {
 
     /// Knowledge the camp comes upon in a day as things stand.
     pub fn insight(&self) -> f64 {
-        self.people.len() as f64 * insight(self.band())
+        // A stall helps as much as it reaches of the homes.
+        let talk = 1.0 + self.spread_worth(BuildingKind::MarketStall, 3) * TALK;
+
+        self.people.len() as f64 * insight(self.band()) * talk
     }
 
     /// How much one building of a kind can hold the level down, and how many of them count.
     pub fn calms(kind: BuildingKind) -> Option<(f64, usize)> {
-        calming(kind).map(|(each, most, _)| (each, most))
+        calming(kind)
     }
 
     pub fn band(&self) -> Band {
@@ -340,6 +341,12 @@ impl Sim {
     }
 
     pub(crate) fn brew(&mut self, seconds: f64) {
+        let eased = std::mem::take(&mut self.chaos.eased);
+
+        if eased > 0.0 {
+            self.stir(-eased);
+        }
+
         self.chaos.look_in -= seconds;
 
         if self.chaos.look_in <= 0.0 {

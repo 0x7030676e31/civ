@@ -190,7 +190,10 @@ impl Villager {
             return;
         }
 
-        if self.hurt > 0.0 || context.night || context.sky.is_storm() {
+        // The flux-weaver works through the night.
+        let asleep = context.night && self.job != Job::FluxWeaver;
+
+        if self.hurt > 0.0 || asleep || context.sky.is_storm() {
             self.take_cover(context, seconds);
 
             return;
@@ -206,7 +209,7 @@ impl Villager {
         let troubled = context
             .rifts
             .iter()
-            .find(|rift| !rift.kind.is_visit() && rift.covers(here))
+            .find(|rift| rift.is_loose() && rift.covers(here))
             .map(|rift| rift.kind);
         let drag = match troubled {
             Some(RiftKind::TimePocket) => 0.5,
@@ -262,7 +265,7 @@ impl Villager {
         let Some(rift) = context
             .rifts
             .iter()
-            .find(|rift| rift.id == id && self.hurt <= 0.0)
+            .find(|rift| rift.id == id && !rift.anchored && self.hurt <= 0.0)
         else {
             self.recall();
 

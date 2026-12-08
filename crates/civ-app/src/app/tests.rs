@@ -4,12 +4,13 @@ use std::{
 };
 
 use civ_content::{
+    age::Age,
     building::{BuildingKind, Surface},
     facing::Facing,
     job::Job,
 };
 use civ_render::{ground::make_chunk, village};
-use civ_sim::{Command, rifts::RiftKind};
+use civ_sim::{Command, grid::footprint_at, rifts::RiftKind};
 use civ_world::{TILE, chunk::CHUNK_PX};
 use egui_kittest::{Harness, kittest::Queryable};
 
@@ -530,4 +531,50 @@ fn clicking_a_building_or_a_person_opens_their_card_at_the_right() {
     harness.key_press(egui::Key::Escape);
     harness.run_steps(2);
     assert_eq!(harness.state().interface.state.look, None);
+}
+
+#[test]
+fn a_smithy_card_tells_its_reach_and_offers_to_widen_and_feed_it() {
+    if no_graphics() {
+        return;
+    }
+
+    let _alone = one_at_a_time();
+    let mut harness = window((1600.0, 900.0), 1.0, false);
+    let app = harness.state_mut();
+
+    app.interface.state.speed = 1;
+    app.sim.age = Age::Bronze;
+    app.sim.stock.wood = 300.0;
+    app.sim.stock.stone = 300.0;
+    app.sim.stock.flux = 40.0;
+
+    let site = app.sim.site;
+    let spot = (3..14)
+        .flat_map(|out| (-out..=out).flat_map(move |dy| (-out..=out).map(move |dx| site.moved(dx, dy))))
+        .map(|tile| Command::Place {
+            kind: BuildingKind::Smithy,
+            area: footprint_at(BuildingKind::Smithy, tile, Facing::South),
+            facing: Facing::South,
+        })
+        .find(|command| app.sim.check(command).is_ok())
+        .expect("there is room for a smithy");
+
+    app.sim.apply(spot).expect("it was checked");
+
+    let id = app.sim.grid.buildings.keys().copied().max().expect("just placed");
+
+    app.sim.grid.buildings.get_mut(&id).expect("just placed").site = None;
+    app.interface.state.look = Some(Subject::Building(id));
+    harness.run_steps(3);
+    keep(&mut harness, "smithy");
+
+    harness.get_by_label("Feed: 10 Flux").click();
+    harness.run_steps(3);
+    assert!(harness.state().sim.grid.buildings[&id].infused);
+
+    harness.get_by_label_contains("Widen:").click();
+    harness.run_steps(3);
+    assert!(harness.state().sim.grid.buildings[&id].site.is_some());
+    keep(&mut harness, "smithy-widening");
 }

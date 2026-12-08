@@ -33,7 +33,7 @@ pub(crate) struct Villager {
     pub(crate) id: u32,
     pub(crate) name: &'static str,
     pub(crate) job: Job,
-    pub(crate) level: u8,
+    pub(crate) hurt: bool,
     pub(crate) doing: &'static str,
 }
 
@@ -234,7 +234,7 @@ impl Model {
                 id: villager.id,
                 name: villager.name,
                 job: villager.job,
-                level: 1,
+                hurt: villager.hurt > 0.0,
                 doing: villager.activity,
             })
             .collect();

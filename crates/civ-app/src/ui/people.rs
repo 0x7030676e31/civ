@@ -1,12 +1,11 @@
 //! The people panel: how many hold each job, and who they are.
 
 use civ_content::job::Job;
-use eframe::egui::{self, Align, Layout, RichText, Ui, vec2};
+use eframe::egui::{self, Align, Align2, Layout, RichText, Ui, vec2};
 
 use super::{
     Facts, Request, Subject,
-    art::Icon,
-    theme::{self, DIM},
+    theme::{self, DIM, EMBER},
     widgets,
 };
 
@@ -108,27 +107,59 @@ fn jobs(ui: &mut Ui, context: &Facts<'_>, requests: &mut Vec<Request>) {
     }
 }
 
+/// How tall somebody is in the list.
+const PERSON: f32 = 44.0;
+
 fn villagers(ui: &mut Ui, context: &Facts<'_>, requests: &mut Vec<Request>) {
     widgets::heading(ui, "People");
+    ui.spacing_mut().item_spacing.y = 2.0;
 
     for villager in &context.model.villagers {
-        let job = villager.job.def().name;
+        let size = vec2(ui.available_width() - 2.0, PERSON);
+        let row = widgets::row(ui, size, false, villager.name, |painter, rect, colour| {
+            let picture = context.art.person(villager.job, 0);
+            let at = egui::Rect::from_center_size(
+                egui::pos2(rect.left() + 22.0, rect.center().y),
+                picture.resolution_vec2(),
+            );
 
-        let row = ui.horizontal(|ui| {
-            widgets::picture(ui, context.art.icon(Icon::People), 2.0);
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(villager.name).font(theme::bold(theme::BODY)));
-                    widgets::dim(ui, &format!("{job} · level {}", villager.level));
-                });
-                widgets::dim(ui, villager.doing);
-            });
+            widgets::draw(painter, picture, at, egui::Color32::WHITE);
+
+            let words = rect.left() + 44.0;
+            let (top, bottom) = (rect.top() + 13.0, rect.bottom() - 12.0);
+            let name = painter.text(
+                egui::pos2(words, top),
+                Align2::LEFT_CENTER,
+                villager.name,
+                theme::bold(theme::BODY),
+                colour,
+            );
+
+            painter.text(
+                egui::pos2(name.right() + 8.0, top),
+                Align2::LEFT_CENTER,
+                villager.job.def().name,
+                theme::body(theme::SMALL),
+                DIM,
+            );
+            painter.text(
+                egui::pos2(words, bottom),
+                Align2::LEFT_CENTER,
+                villager.doing,
+                theme::body(theme::SMALL),
+                DIM,
+            );
+
+            if villager.hurt {
+                painter.text(
+                    egui::pos2(rect.right() - 10.0, top),
+                    Align2::RIGHT_CENTER,
+                    "Injured",
+                    theme::bold(theme::SMALL),
+                    EMBER,
+                );
+            }
         });
-        let row = row
-            .response
-            .interact(egui::Sense::click())
-            .on_hover_cursor(egui::CursorIcon::PointingHand);
 
         if widgets::tip(row, villager.name, &["Click to find them"]).clicked() {
             requests.push(Request::Look(Subject::Person(villager.id)));

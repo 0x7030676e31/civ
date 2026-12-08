@@ -484,6 +484,21 @@ fn clicking_a_building_or_a_person_opens_their_card_at_the_right() {
     click(&mut harness, (x, y - 8.0));
     assert_eq!(harness.state().interface.state.look, Some(Subject::Person(id)));
     keep(&mut harness, "card-person");
+    harness.get_by_label("Change job").click();
+    harness.run_steps(3);
+    keep(&mut harness, "job-list");
+    harness.get_by_label("Warden").click();
+    harness.run_steps(3);
+
+    let job = harness
+        .state()
+        .sim
+        .people
+        .iter()
+        .find(|villager| villager.id == id)
+        .map(|villager| villager.job);
+
+    assert_eq!(job, Some(Job::Warden));
 
     harness.key_press(egui::Key::Escape);
     harness.run_steps(2);

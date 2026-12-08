@@ -4,7 +4,7 @@ use eframe::egui::{
     self, Align2, Color32, CornerRadius, Painter, Rect, Response, Sense, Shape, TextureHandle, Ui, Vec2, vec2,
 };
 
-use super::theme::{self, BEVEL, BONE, BUTTON, DIM, HOVER, INK, LINE, MARGIN, PANEL, STONE};
+use super::theme::{self, AMBER, BEVEL, BONE, BUTTON, DIM, HOVER, INK, LINE, MARGIN, PANEL, STONE};
 
 /// A rectangle with an ink line round it, lit along the top and left and shaded along the bottom and right.
 pub(crate) fn bevel(rect: Rect, face: Color32, lit: Color32, shaded: Color32) -> Vec<Shape> {
@@ -68,6 +68,45 @@ pub(crate) fn press(
     }
 
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// A row of a list that can be chosen from: it lifts under the pointer, and the chosen one is sunk with a
+/// stripe down its side. `paint` draws on it, given the colour for its words.
+pub(crate) fn row(
+    ui: &mut Ui,
+    size: Vec2,
+    chosen: bool,
+    label: &str,
+    paint: impl FnOnce(&Painter, Rect, Color32),
+) -> Response {
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    let enabled = ui.is_enabled();
+
+    if ui.is_rect_visible(rect) {
+        let lifted = enabled && response.hovered();
+        let face = if lifted {
+            HOVER
+        } else if chosen {
+            BEVEL
+        } else {
+            BUTTON.gamma_multiply(0.45)
+        };
+        let (lit, shaded) = if chosen { (INK, STONE) } else { (face, INK) };
+
+        ui.painter()
+            .extend(bevel(rect.shrink(LINE / 2.0), face, lit, shaded));
+
+        if chosen {
+            let stripe =
+                Rect::from_min_size(rect.min + vec2(LINE, LINE), vec2(3.0, rect.height() - 2.0 * LINE));
+
+            ui.painter().rect_filled(stripe, CornerRadius::ZERO, AMBER);
+        }
+
+        paint(ui.painter(), rect, if enabled { BONE } else { DIM });
+    }
+
+    named(response, label).on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// A button with a word on it.

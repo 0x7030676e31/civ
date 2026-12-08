@@ -10,7 +10,7 @@ use super::{
     Facts, Panel, Request, State,
     inspect::{Card, Deeds, Meter, Picture, Section, Tone},
     model::Broken,
-    theme::{self, AMBER, BEVEL, BONE, DIM, EMBER, INK, MEADOW, SAND},
+    theme::{self, AMBER, BEVEL, BONE, DIM, EMBER, INK, MEADOW, PANEL, SAND},
     widgets,
 };
 
@@ -176,6 +176,81 @@ fn button(ui: &mut Ui, label: &str, blocked: Option<&str>, tip: &str) -> bool {
     .inner
 }
 
+/// How tall a job is in the list, and how tall the list may be before it scrolls.
+const CHOICE: f32 = 36.0;
+const CHOICES: f32 = 300.0;
+/// The face of the job picker, and following beside it.
+const PICKER: f32 = 190.0;
+
+/// A job with somebody doing it, its name and, at the far end, a few words.
+fn paint_job(
+    painter: &egui::Painter,
+    context: &Facts<'_>,
+    rect: egui::Rect,
+    (job, colour): (Job, egui::Color32),
+    aside: &str,
+) {
+    let picture = context.art.person(job, 0);
+    let size = picture.resolution_vec2();
+    let at = egui::Rect::from_center_size(egui::pos2(rect.left() + 20.0, rect.center().y), size);
+    let tint = if colour == BONE {
+        egui::Color32::WHITE
+    } else {
+        egui::Color32::from_gray(90)
+    };
+
+    widgets::draw(painter, picture, at, tint);
+    painter.text(
+        egui::pos2(rect.left() + 38.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        job.def().name,
+        theme::body(theme::BODY),
+        colour,
+    );
+    painter.text(
+        egui::pos2(rect.right() - 10.0, rect.center().y),
+        Align2::RIGHT_CENTER,
+        aside,
+        theme::body(theme::SMALL),
+        DIM,
+    );
+}
+
+/// The list unfolded from the picker: every job that can be imagined, with how many hold each.
+fn choices(ui: &mut Ui, context: &Facts<'_>, (who, held): (u32, Job), requests: &mut Vec<Request>) {
+    let holders = context.model.jobs();
+
+    egui::ScrollArea::vertical().max_height(CHOICES).show(ui, |ui| {
+        ui.spacing_mut().item_spacing.y = 1.0;
+
+        for job in Job::ALL {
+            let def = job.def();
+
+            if def.age as usize > context.model.age as usize + 1 {
+                continue;
+            }
+
+            let known = def.age <= context.model.age;
+            let aside = if known {
+                holders.get(&job).copied().unwrap_or(0).to_string()
+            } else {
+                format!("Age {}", def.age.def().numeral)
+            };
+
+            ui.add_enabled_ui(known, |ui| {
+                let size = vec2(ui.available_width(), CHOICE);
+                let choice = widgets::row(ui, size, job == held, def.name, |painter, rect, colour| {
+                    paint_job(painter, context, rect, (job, colour), &aside);
+                });
+
+                if widgets::tip(choice, def.name, &[def.hint]).clicked() && job != held {
+                    requests.push(Request::Assign { who, job });
+                }
+            });
+        }
+    });
+}
+
 /// The job on the left, following on the right.
 fn person(
     ui: &mut Ui,
@@ -185,21 +260,42 @@ fn person(
     requests: &mut Vec<Request>,
 ) {
     ui.horizontal(|ui| {
-        widgets::dim(ui, "Job");
-        egui::ComboBox::from_id_salt("job")
-            .selected_text(held.def().name)
-            .width(140.0)
-            .show_ui(ui, |ui| {
-                for job in Job::ALL {
-                    let def = job.def();
-                    let known = def.age <= context.model.age;
-                    let choice = ui.add_enabled(known, egui::Button::selectable(job == held, def.name));
+        let face = widgets::press(ui, vec2(PICKER, CHOICE - 4.0), false, |painter, rect, colour| {
+            paint_job(
+                painter,
+                context,
+                rect.with_max_x(rect.right() - 18.0),
+                (held, colour),
+                "",
+            );
 
-                    if widgets::tip(choice, def.name, &[def.hint]).clicked() && job != held {
-                        requests.push(Request::Assign { who, job });
-                    }
-                }
+            // A chevron, pointing down at what unfolds.
+            let middle = egui::pos2(rect.right() - 14.0, rect.center().y);
+
+            painter.add(egui::Shape::line(
+                vec![
+                    middle + vec2(-5.0, -2.0),
+                    middle + vec2(0.0, 3.0),
+                    middle + vec2(5.0, -2.0),
+                ],
+                egui::Stroke::new(theme::LINE, colour),
+            ));
+        });
+        let face = widgets::named(face, "Change job");
+
+        egui::Popup::from_toggle_button_response(&face)
+            .frame(
+                egui::Frame::new()
+                    .fill(PANEL)
+                    .stroke(egui::Stroke::new(theme::LINE, INK))
+                    .inner_margin(4),
+            )
+            .width(PICKER)
+            .show(|ui| {
+                ui.set_width(PICKER);
+                choices(ui, context, (who, held), requests);
             });
+
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let follow = widgets::button(ui, "Follow", state.follow);
 

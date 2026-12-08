@@ -18,6 +18,7 @@ use civ_world::TILE;
 use eframe::egui;
 
 use crate::{
+    report::Report,
     saves::{Found, Saves},
     ui::{Interface, Model, Panel, Request, Subject, Tool},
     world_view,
@@ -54,6 +55,8 @@ pub(crate) struct App {
     in_menu: bool,
     /// Something wrong with saving, to be told.
     trouble: Option<&'static str>,
+    /// The log of this run, and the frames it has seen; none in tests.
+    report: Option<(Report, u8)>,
 }
 
 /// The camera over a camp.
@@ -111,7 +114,35 @@ impl App {
             unsaved: 0.0,
             in_menu: false,
             trouble,
+            report: None,
         })
+    }
+
+    /// Writes what happens to a log, starting with the graphics found.
+    pub(crate) fn report_to(&mut self, report: Report, context: &eframe::CreationContext<'_>) {
+        if let Some(graphics) = &context.wgpu_render_state {
+            let info = graphics.adapter.get_info();
+
+            report.note(&format!(
+                "Graphics: {} ({:?}, {:?}), driver {} {}",
+                info.name, info.backend, info.device_type, info.driver, info.driver_info
+            ));
+        }
+
+        self.report = Some((report, 0));
+    }
+
+    /// Tells the log once a frame has reached the screen, which is when the second one starts.
+    fn note_drawing(&mut self) {
+        if let Some((report, frames)) = &mut self.report
+            && *frames < 2
+        {
+            *frames += 1;
+
+            if *frames == 2 {
+                report.drawn();
+            }
+        }
     }
 
     fn found_camp(&mut self) {
@@ -459,6 +490,8 @@ impl eframe::App for App {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let seconds = f64::from(ui.input(|input| input.stable_dt)).min(0.25);
+
+        self.note_drawing();
 
         self.advance(seconds);
         self.keep(seconds);

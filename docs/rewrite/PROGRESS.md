@@ -163,11 +163,17 @@ Releases come from a Windows runner. To test Windows builds locally:
    `CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_RUNNER=wine`:
    `cargo test --workspace --target x86_64-pc-windows-gnullvm` runs the tests as Windows programs.
 
+**2026-12-08, first try on real Windows (the owner): it loaded for a moment and closed.** Cause not yet known.
+The game now writes `log.txt` beside the save (`%APPDATA%\CiV`), opens it in Notepad when it fails, tries
+another graphics backend on the next start after one that never drew, and has an 8 MiB main stack. The whole
+program does start and draw under Wine (`xvfb-run`, so no window appears on the desktop).
+
 Last run 2026-12-07: all tests passed under Wine; the release is one executable of about 12 MB using only
-Windows' own DLLs. **Not yet tried on real Windows.**
+Windows' own DLLs. 
 
 ## Log
 
+- **2026-12-08** A log, and another try at the graphics, after the game closed at once on real Windows.
 - **2026-12-08** Job picker and people list redrawn.
 - **2026-12-08** Side cards laid out afresh: picture and state at the head, a cross in the corner, short sections.
 - **2026-12-08** Side cards for people, buildings and rifts.

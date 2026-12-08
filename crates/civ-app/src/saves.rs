@@ -41,6 +41,10 @@ impl Saves {
         Self { folder }
     }
 
+    pub(crate) fn folder(&self) -> &Path {
+        &self.folder
+    }
+
     /// The usual place for the system the game runs on, or the folder named in `CIV_DATA`.
     pub(crate) fn usual() -> Option<Self> {
         let variable = |name| std::env::var_os(name).map(PathBuf::from);

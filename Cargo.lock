@@ -564,6 +564,7 @@ dependencies = [
  "civ-world",
  "eframe",
  "egui_kittest",
+ "log",
 ]
 
 [[package]]

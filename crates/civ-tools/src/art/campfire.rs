@@ -2,7 +2,7 @@
 
 use super::{
     canvas::{Canvas, LINE, Rgb},
-    parts::{FIRE, FLAMES, lashing, pole, tuft},
+    parts::{BLAZE, FIRE, FLAMES, lashing, pole, tuft},
 };
 
 const MIDDLE: f64 = 26.0;
@@ -46,66 +46,6 @@ const SPARKS: [[(i32, i32); 2]; FRAMES] = [
     [(-8, 6), (7, 12)],
     [(-6, 11), (8, 2)],
     [(5, 5), (-9, 14)],
-];
-
-/// The middle of the fire, licking up round the pot.
-const BLAZE: [[&str; 12]; FRAMES] = [
-    [
-        "....r.......",
-        "....r....r..",
-        "...ro...rr..",
-        "..roor..ror.",
-        ".rroor.rroor",
-        ".rooyorroyor",
-        "rooyyoooyyor",
-        "royyyyoyywor",
-        "royywyyywwyr",
-        "royywwywwyor",
-        ".roywwwwyor.",
-        "..rooyyoor..",
-    ],
-    [
-        ".......r....",
-        "..r....rr...",
-        "..rr..ror...",
-        ".ror..rooo..",
-        ".roor.rooor.",
-        "rooyorroyor.",
-        "royyoooyyoor",
-        "royyyoyyyyor",
-        "rowwyyywyyor",
-        "royywwwwyyor",
-        ".royywwwyor.",
-        "..rooyyoor..",
-    ],
-    [
-        ".....r......",
-        ".....rr.....",
-        ".r..roor....",
-        ".rr.rooor.r.",
-        "rorrroooorr.",
-        "rooorooyoor.",
-        "royooyyyoor.",
-        "royyyyywyyor",
-        "roywwyywwyor",
-        "royywwwwwyor",
-        ".royywwyyor.",
-        "..rooyyoor..",
-    ],
-    [
-        "..........r.",
-        "...r.....r..",
-        "...rr...ror.",
-        "..ror..roor.",
-        "..roorrooyor",
-        ".rooyoooyyor",
-        "rooyyyoyywor",
-        "royywyyyyyor",
-        "royywwyywwor",
-        "royyywwwwyor",
-        ".roywwwyyor.",
-        "..rooyyoor..",
-    ],
 ];
 
 fn stone(canvas: &mut Canvas, big: bool, x: i32, y: i32) {

@@ -54,6 +54,10 @@ pub enum Sprite {
     /// joins: 1 north, 2 east, 4 south, 8 west. [`PATH_LINK`] is the patch joining two paths at a corner.
     Path(u8),
     Floor(u8),
+    /// A tongue of fire on something burning.
+    Flame,
+    /// An even square of one tile, to tint the land with.
+    Wash,
     /// A corner post of a building site.
     Stake,
     /// A square of one tile showing where something is being put.
@@ -187,6 +191,8 @@ fn art(sprite: Sprite) -> Art {
         },
         Sprite::Path(joined) => tile(file!("buildings/paths.png"), joined),
         Sprite::Floor(joined) => tile(file!("buildings/floors.png"), joined),
+        Sprite::Flame => moving(file!("buildings/flame.png"), 4, (8, 15), 9.0),
+        Sprite::Wash => still(file!("buildings/wash.png"), (0, 0)),
         Sprite::Stake => still(file!("buildings/stake.png"), (3, 10)),
         Sprite::Marker => still(file!("buildings/marker.png"), (0, 0)),
         Sprite::Bundle(good) => still(
@@ -262,7 +268,7 @@ fn every_sprite() -> impl Iterator<Item = Sprite> {
         .chain(people)
         .chain(carried)
         .chain(plants)
-        .chain([Sprite::Stake, Sprite::Marker])
+        .chain([Sprite::Flame, Sprite::Wash, Sprite::Stake, Sprite::Marker])
 }
 
 /// Something standing on a spot of the world, in art pixels.
@@ -430,7 +436,7 @@ mod tests {
                 let solid = |x: usize, y: usize| frame.rgba[(y * width + x) * 4 + 3] == u8::MAX;
 
                 // Tiles of ground are meant to meet their neighbours.
-                if matches!(sprite, Sprite::Path(_) | Sprite::Floor(_)) {
+                if matches!(sprite, Sprite::Path(_) | Sprite::Floor(_) | Sprite::Wash) {
                     continue;
                 }
 

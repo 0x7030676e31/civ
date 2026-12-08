@@ -117,6 +117,12 @@ pub(crate) fn chaos(ui: &mut Ui, context: &Facts<'_>, paused: bool, requests: &m
     );
     band_bar(ui, (level, target), ui.available_width() - 4.0);
     widgets::dim(ui, &format!("Drifting towards {target:.0}%"));
+
+    if let Some(surge) = &context.model.surge {
+        ui.label(RichText::new(format!("A surge breaks in {surge}.")).color(EMBER));
+    }
+
+    widgets::dim(ui, "The land is tinted where chaos gathers.");
     ui.separator();
 
     for band in Band::ALL {

@@ -62,6 +62,8 @@ impl Sim {
         // A save from before there was chaos starts where its village stands.
         if state.chaos == crate::chaos::Chaos::default() {
             state.settle_chaos();
+        } else {
+            state.warm_districts();
         }
 
         Ok(state)

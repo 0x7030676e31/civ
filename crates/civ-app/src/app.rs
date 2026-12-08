@@ -309,6 +309,11 @@ impl App {
         };
         let hand = self.in_hand();
 
+        // While chaos is being looked into, the land shows where it gathers.
+        if self.interface.state.panel == Some(Panel::Chaos) {
+            drawn.ground.extend(village::heat(&self.sim));
+        }
+
         drawn.ground.extend(hand.ground);
         drawn.standing.extend(hand.standing);
 

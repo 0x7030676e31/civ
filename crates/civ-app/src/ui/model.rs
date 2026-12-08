@@ -35,6 +35,8 @@ pub(crate) struct Model {
     pub(crate) daylight: String,
     pub(crate) season_day: (u32, u32),
     pub(crate) grace_days: u32,
+    /// Minutes and seconds to the surge that has been told of.
+    pub(crate) surge: Option<String>,
     pub(crate) sky: (&'static str, &'static str),
     /// News, newest last, and whether each is bad.
     pub(crate) messages: Vec<(String, bool)>,
@@ -73,6 +75,7 @@ impl Model {
             daylight: String::new(),
             season_day: (1, DAYS_PER_SEASON),
             grace_days: 0,
+            surge: None,
             sky: ("", ""),
             messages: Vec::new(),
             beds: 0,
@@ -113,6 +116,9 @@ impl Model {
         self.clock = format!("{:02}:{:02}", hour as u32, minutes / 10 * 10);
         self.season_day.0 = calendar::season_day(sim.elapsed);
         self.grace_days = calendar::grace_days_left(sim.elapsed);
+        self.surge = sim
+            .surge_in()
+            .map(|left| format!("{}:{:02}", left as u32 / 60, left as u32 % 60));
         self.beds = sim.beds();
         // What is not yet promised to a building site.
         self.wood = Held {

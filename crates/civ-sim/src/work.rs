@@ -13,6 +13,7 @@ use crate::{
     gather::{self, Shore},
     goods::{Good, Stock},
     grid::{Building, Grid, Material, Plan, PlantAt, Site, doorstep},
+    heat::{DISTRICT, District, district_of},
     path::{find_path, walk_cost},
     people::{Text, Villager, resumed},
     sky::Sky,
@@ -37,6 +38,12 @@ const TAKE_DOWN: f64 = 12.0;
 const QUARRY: f64 = 14.0;
 const SPELL: f64 = 4.0;
 const HAND_OVER: f64 = 0.8;
+/// Longer than any fire burns.
+const UNTIL_OUT: f64 = 1e9;
+/// How long a warden keeps order in one spot, how far from a district's middle, and the heat it takes away.
+const KEEPING: f64 = 6.0;
+const ABOUT: i64 = 3;
+const KEPT: f64 = 0.12;
 /// When what was cut down grows back.
 const TREE_BACK: f64 = 4.0 * DAY_SECONDS;
 const ROCK_BACK: f64 = 9.0 * DAY_SECONDS;
@@ -101,6 +108,10 @@ pub enum Work {
     Cast,
     Harvest(u32),
     Tend(u32),
+    /// Fighting a fire, for as long as it burns.
+    Douse(u32),
+    /// A warden's walk through a heated district.
+    Patrol(Tile),
 }
 
 impl Work {
@@ -116,7 +127,9 @@ impl Work {
             | Work::Build(_)
             | Work::Cast
             | Work::Harvest(_)
-            | Work::Tend(_) => None,
+            | Work::Tend(_)
+            | Work::Douse(_)
+            | Work::Patrol(_) => None,
         }
     }
 }
@@ -155,6 +168,9 @@ pub(crate) struct Context<'a> {
     pub(crate) vigour: f64,
     /// Where one can fish from, looked for once.
     pub(crate) shores: &'a mut Option<Vec<Shore>>,
+    /// The district seething most, and the heat left behind by troubles.
+    pub(crate) hottest: Option<District>,
+    pub(crate) residue: &'a mut BTreeMap<District, f64>,
 }
 
 impl Context<'_> {
@@ -274,6 +290,29 @@ impl Context<'_> {
         let (open, paved) = self.sky.pace(self.night);
 
         self.vigour * if self.grid.is_paved(tile) { paved } else { open }
+    }
+
+    pub(crate) fn nearest_fire(&self, from: Tile) -> Option<u32> {
+        self.grid
+            .buildings
+            .values()
+            .filter(|building| building.fire.is_some())
+            .min_by_key(|building| (building.area.x - from.x).pow(2) + (building.area.y - from.y).pow(2))
+            .map(|building| building.id)
+    }
+
+    pub(crate) fn douse(&self, id: u32, from: Tile) -> Option<Task> {
+        let building = self.grid.buildings.get(&id)?;
+
+        Some(Task {
+            look: Some(centre(building)),
+            ..task(
+                Work::Douse(id),
+                self.stand_by(building, from),
+                UNTIL_OUT,
+                "Fighting the fire",
+            )
+        })
     }
 
     fn in_store(&self, material: Material) -> u32 {
@@ -627,11 +666,9 @@ fn build(context: &mut Context<'_>, villager: &Villager) -> Result<Task, &'stati
         }
     }
 
-    let razing = context
-        .grid
-        .buildings
-        .values()
-        .find(|building| building.razing.is_some() && !context.is_claimed(Claim::Raze(building.id)));
+    let razing = context.grid.buildings.values().find(|building| {
+        building.razing.is_some() && building.fire.is_none() && !context.is_claimed(Claim::Raze(building.id))
+    });
 
     if let Some(building) = razing {
         return Ok(Task {
@@ -660,6 +697,20 @@ fn build(context: &mut Context<'_>, villager: &Villager) -> Result<Task, &'stati
     Err(waiting.unwrap_or(paving))
 }
 
+/// Wardens walk the most heated district, or the camp if none is.
+fn patrol(context: &mut Context<'_>) -> Result<Task, &'static str> {
+    let middle = context.hottest.map_or(context.site, |(column, row)| {
+        Tile::new(column * DISTRICT + DISTRICT / 2, row * DISTRICT + DISTRICT / 2)
+    });
+    let target = middle.moved(context.rng.int(-ABOUT, ABOUT), context.rng.int(-ABOUT, ABOUT));
+
+    if !context.can_stand(target) {
+        return Err("Looking for a way through");
+    }
+
+    Ok(task(Work::Patrol(target), target, KEEPING, "Keeping order"))
+}
+
 /// What somebody with empty hands does next, or why they have nothing to do.
 pub(crate) fn decide(context: &mut Context<'_>, villager: &Villager) -> Result<Task, &'static str> {
     match villager.job {
@@ -670,7 +721,8 @@ pub(crate) fn decide(context: &mut Context<'_>, villager: &Villager) -> Result<T
         Job::Farmer => gather::farm(context, villager),
         Job::Fisher => gather::fish(context),
         Job::Idle => Err("Waiting for work"),
-        Job::Hunter | Job::Warden | Job::Priest | Job::FluxWeaver | Job::Explorer => {
+        Job::Warden => patrol(context),
+        Job::Hunter | Job::Priest | Job::FluxWeaver | Job::Explorer => {
             Err("This work is not in the game yet")
         }
     }
@@ -741,6 +793,9 @@ pub(crate) fn finish(context: &mut Context<'_>, villager: &mut Villager, work: W
     };
 
     match work {
+        // A fire is fought until it is out, which is seen to elsewhere.
+        Work::Douse(_) => {}
+        Work::Patrol(tile) => *context.residue.entry(district_of(tile)).or_insert(0.0) -= KEPT,
         Work::Fell(plant) => {
             context.grid.fell(context.terrain, plant, context.now + TREE_BACK);
             villager.load = brought(Good::Wood, YIELD);

@@ -76,7 +76,7 @@ impl Sim {
         self.people.len() as f64 * APPETITE * (1.0 - self.granaries() * GRANARY_SAVES)
     }
 
-    fn in_grace(&self) -> bool {
+    pub(crate) fn in_grace(&self) -> bool {
         calendar::grace_days_left(self.elapsed) > 0
     }
 

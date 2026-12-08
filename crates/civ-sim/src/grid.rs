@@ -14,6 +14,7 @@ use civ_content::{
 use civ_world::TILE;
 
 use crate::{
+    fire::Fire,
     pairs,
     terrain::Terrain,
     tiles::{Area, Tile},
@@ -105,6 +106,8 @@ pub struct Building {
     pub crop: Option<Crop>,
     /// For a great work, the stages raised.
     pub stage: u8,
+    #[serde(default)]
+    pub fire: Option<Fire>,
 }
 
 /// Spots from its foot that a tree's picture covers: across, and up, in pixels.
@@ -261,6 +264,7 @@ impl Grid {
                 razing: None,
                 crop: (kind == BuildingKind::CropPlot).then(Crop::default),
                 stage: 0,
+                fire: None,
             },
         );
 
@@ -286,6 +290,25 @@ impl Grid {
     }
 
     /// Takes a building off the grid. Its floor stays.
+    /// The poorest floor under a building that stands on a foundation: 0 where there is none.
+    pub fn floor_under(&self, building: &Building) -> u8 {
+        if building.kind.placement() != Placement::Foundation {
+            return 0;
+        }
+
+        building
+            .area
+            .tiles()
+            .map(|tile| self.floors.get(&tile).copied().unwrap_or(0))
+            .min()
+            .unwrap_or(0)
+    }
+
+    /// The share of the weight a good foundation takes off what stands on it.
+    pub(crate) fn floor_calm(&self, building: &Building) -> f64 {
+        [0.0, 0.0, 0.25, 0.5][usize::from(self.floor_under(building).min(3))]
+    }
+
     pub(crate) fn remove(&mut self, id: u32) {
         if let Some(building) = self.buildings.remove(&id) {
             for tile in building.area.tiles() {

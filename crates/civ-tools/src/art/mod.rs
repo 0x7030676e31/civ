@@ -2,6 +2,7 @@
 
 mod campfire;
 mod canvas;
+mod flame;
 mod hide_tent;
 mod parts;
 mod storehouse;
@@ -73,6 +74,8 @@ fn paintings() -> impl Iterator<Item = (String, Vec<Canvas>)> {
     let ground = [
         ("paths.png".to_owned(), roads),
         ("floors.png".to_owned(), floors),
+        ("flame.png".to_owned(), flame::paint()),
+        ("wash.png".to_owned(), vec![tiles::wash()]),
         ("stake.png".to_owned(), vec![tiles::stake()]),
         ("marker.png".to_owned(), vec![tiles::marker()]),
         ("bundle_wood.png".to_owned(), vec![tiles::bundle(false)]),

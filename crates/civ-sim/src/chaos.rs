@@ -1,16 +1,13 @@
-//! The chaos level: what stirs it and what calms it, how it drifts, and what it teaches. Troubles, fire,
-//! rifts and Flux are to come.
+//! The chaos level: what stirs it and what calms it, how it drifts, and what it teaches. Rifts and Flux are
+//! to come.
 
-use civ_content::{
-    band::Band,
-    building::{BuildingKind, Placement},
-    job::Job,
-    season::Season,
-};
+use std::collections::BTreeMap;
+
+use civ_content::{band::Band, building::BuildingKind, job::Job, season::Season};
 use civ_core::math::smooth;
 use serde::{Deserialize, Serialize};
 
-use crate::{Blocked, Sim, calendar::DAY_SECONDS, grid::Building};
+use crate::{Blocked, Sim, calendar::DAY_SECONDS, grid::Building, heat::District, pairs};
 
 /// The level moves towards its target at this rate a second: about half the way in half a day. What was
 /// stirred up or soothed wears off over about a day.
@@ -68,7 +65,8 @@ pub struct Pressure {
     pub target: f64,
 }
 
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Chaos {
     /// From 0 to 100.
     pub level: f64,
@@ -80,6 +78,31 @@ pub struct Chaos {
     look_in: f64,
     /// The day each deed was last done, by its place in `Deed::ALL`.
     done: [u32; 2],
+    /// Heat left behind by troubles.
+    #[serde(with = "pairs")]
+    pub(crate) residue: BTreeMap<District, f64>,
+    /// Counts down to the next trouble, in whatever the band takes between them.
+    pub(crate) next_trouble: f64,
+    /// When the next surge breaks, in seconds of play, and whether it has been told of.
+    pub(crate) surge_at: Option<f64>,
+    pub(crate) surge_told: bool,
+}
+
+impl Default for Chaos {
+    fn default() -> Self {
+        Self {
+            level: 0.0,
+            target: 0.0,
+            push: 0.0,
+            clock: 0.0,
+            look_in: 0.0,
+            done: [0; 2],
+            residue: BTreeMap::new(),
+            next_trouble: 1.0,
+            surge_at: None,
+            surge_told: false,
+        }
+    }
 }
 
 /// Knowledge one person comes upon in a day, by how restless things are.
@@ -136,20 +159,7 @@ impl Sim {
         // A good foundation keeps what stands on it in order.
         let bulk: f64 = weighty
             .iter()
-            .map(|building| {
-                let floor = if building.kind.placement() == Placement::Foundation {
-                    building
-                        .area
-                        .tiles()
-                        .map(|tile| self.grid.floors.get(&tile).copied().unwrap_or(0))
-                        .min()
-                        .unwrap_or(0)
-                } else {
-                    0
-                };
-
-                1.0 - [0.0, 0.0, 0.25, 0.5][usize::from(floor.min(3))]
-            })
+            .map(|building| 1.0 - self.grid.floor_calm(building))
             .sum();
         let mut kinds: Vec<BuildingKind> = weighty.iter().map(|building| building.kind).collect();
 
@@ -187,6 +197,7 @@ impl Sim {
             ("Crowding", crowded as f64 * 3.0),
             ("No firewood in winter", if cold { 10.0 } else { 0.0 }),
             ("Storm", if self.sky.is_storm() { 8.0 } else { 0.0 }),
+            ("Fires", self.burning().count() as f64 * 7.0),
         ];
         let mut sinks: Vec<(&'static str, f64)> = Vec::new();
 
@@ -247,6 +258,8 @@ impl Sim {
 
     /// Sets the level where things stand, with no drift: at a founding, and for saves from before chaos.
     pub(crate) fn settle_chaos(&mut self) {
+        self.warm_districts();
+
         let target = self.pressure().target;
 
         self.chaos.target = target;
@@ -254,7 +267,7 @@ impl Sim {
     }
 
     /// Pushes chaos up or down for a while.
-    fn stir(&mut self, amount: f64) {
+    pub(crate) fn stir(&mut self, amount: f64) {
         self.chaos.push += amount;
         self.chaos.level = (self.chaos.level + amount * 0.6).clamp(0.0, 100.0);
     }
@@ -264,7 +277,9 @@ impl Sim {
 
         if self.chaos.look_in <= 0.0 {
             self.chaos.look_in += LOOK_EVERY;
+            self.warm_districts();
             self.chaos.target = self.pressure().target;
+            self.cool(LOOK_EVERY);
         }
 
         let days = seconds / DAY_SECONDS;
@@ -275,6 +290,8 @@ impl Sim {
         self.stock.knowledge += self.people.len() as f64 * insight(self.band()) * days;
         self.chaos.clock =
             (self.chaos.clock + (CLOCK_BASE + self.chaos.level / 100.0 * CLOCK_WILD) * days).min(100.0);
+        self.burn(seconds);
+        self.brew_trouble(days);
     }
 
     pub(crate) fn check_deed(&self, deed: Deed) -> Result<(), Blocked> {

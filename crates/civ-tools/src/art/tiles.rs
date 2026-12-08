@@ -138,6 +138,16 @@ pub(super) fn marker() -> Canvas {
     canvas
 }
 
+/// An even square, for washing a colour over the land.
+pub(super) fn wash() -> Canvas {
+    let mut canvas = Canvas::new(SIDE, SIDE, 0, false);
+    let all = canvas.block(0.0, 0.0, f64::from(SIDE), f64::from(SIDE));
+
+    canvas.wash(&all, [0xff, 0xff, 0xff], 255);
+
+    canvas
+}
+
 /// What somebody carries, held over their head: split logs, or lumps of stone.
 pub(super) fn bundle(stone: bool) -> Canvas {
     let mut canvas = Canvas::new(14, 9, 0, false);

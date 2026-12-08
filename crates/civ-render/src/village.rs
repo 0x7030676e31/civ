@@ -3,10 +3,14 @@
 use std::collections::BTreeSet;
 
 use civ_content::{building::BuildingKind, facing::Facing};
-use civ_core::math::{lerp, smoothstep};
+use civ_core::{
+    math::{lerp, smoothstep},
+    rng::hash3,
+};
 use civ_sim::{
     Area, Sim, Tile,
     grid::{Building, Plan, doorstep},
+    heat::DISTRICT,
     people::Villager,
 };
 use civ_world::{TILE, land::mountain_lift};
@@ -107,6 +111,28 @@ fn add_building(village: &mut Village, building: &Building) {
         village.ground.push(placed);
     } else {
         village.standing.push(placed);
+    }
+
+    if let Some(fire) = building.fire {
+        add_flames(village, building, fire.strength);
+    }
+}
+
+/// Tongues of fire over a building, more the stronger it burns.
+fn add_flames(village: &mut Village, building: &Building, strength: f64) {
+    let area = building.area;
+    let (left, foot) = (area.x * TILE, (area.y + area.height) * TILE - FOOT_RISE);
+    let across = (area.width * TILE - 8).max(1);
+
+    for flame in 0..2 + (strength.clamp(0.0, 1.0) * 6.0) as u32 {
+        // Scattered over the walls and roof, and each in its own place for as long as it burns.
+        let scatter = hash3(i64::from(building.id), i64::from(flame), 7);
+        let x = left + 4 + i64::from(scatter % 1024) * across / 1024;
+        let mut tongue = Placed::new(Sprite::Flame, x, foot + 1);
+
+        tongue.lift = 2 + i64::from((scatter >> 10) % 26);
+        tongue.variant = building.id + flame;
+        village.standing.push(tongue);
     }
 }
 
@@ -226,6 +252,39 @@ fn add_person(village: &mut Village, sim: &Sim, villager: &Villager) {
         bundle.lift = lift + HEAD;
         village.standing.push(bundle);
     }
+}
+
+/// A wash over every district that is warm or soothed: where chaos gathers.
+pub fn heat(sim: &Sim) -> Vec<Placed> {
+    let mut squares = Vec::new();
+
+    for ((column, row), heat) in sim.heat.districts() {
+        if heat.abs() < 0.05 {
+            continue;
+        }
+
+        let colour: [u8; 3] = if heat > 0.0 {
+            [223, 73, 157]
+        } else {
+            [116, 194, 189]
+        };
+        let alpha = ((0.08 + heat.abs() * 0.34) * 255.0) as u8;
+
+        for y in 0..DISTRICT {
+            for x in 0..DISTRICT {
+                let mut square = Placed::new(
+                    Sprite::Wash,
+                    (column * DISTRICT + x) * TILE,
+                    (row * DISTRICT + y) * TILE,
+                );
+
+                square.tint = [colour[0], colour[1], colour[2], alpha];
+                squares.push(square);
+            }
+        }
+    }
+
+    squares
 }
 
 /// A building about to be placed: its picture and the squares it would cover, green if it may go there and

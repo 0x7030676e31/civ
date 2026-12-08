@@ -52,6 +52,10 @@ pub(crate) fn show(ui: &mut Ui, context: &Facts<'_>, state: &mut State, places: 
             );
         }
 
+        if let Some(surge) = &model.surge {
+            ui.label(RichText::new(format!("A surge of chaos in {surge}")).color(EMBER));
+        }
+
         ui.separator();
         widgets::heading(ui, model.sky.0);
         widgets::dim(ui, model.sky.1);

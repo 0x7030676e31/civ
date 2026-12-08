@@ -119,6 +119,11 @@ impl Sky {
         self.now[0]
     }
 
+    /// How hard it is raining, from 0 to 1.
+    pub fn rain(&self) -> f64 {
+        self.now[1]
+    }
+
     pub fn is_wet(&self) -> bool {
         self.now[1] > 0.3
     }

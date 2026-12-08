@@ -227,6 +227,66 @@ pub(super) const FLAMES: [[&str; 6]; 4] = [
     ["r.or.", ".rooo", "rooyo", "oyyyo", "oyywo", "oywwo"],
 ];
 
+/// The middle of the fire, as it licks up.
+pub(super) const BLAZE: [[&str; 12]; 4] = [
+    [
+        "....r.......",
+        "....r....r..",
+        "...ro...rr..",
+        "..roor..ror.",
+        ".rroor.rroor",
+        ".rooyorroyor",
+        "rooyyoooyyor",
+        "royyyyoyywor",
+        "royywyyywwyr",
+        "royywwywwyor",
+        ".roywwwwyor.",
+        "..rooyyoor..",
+    ],
+    [
+        ".......r....",
+        "..r....rr...",
+        "..rr..ror...",
+        ".ror..rooo..",
+        ".roor.rooor.",
+        "rooyorroyor.",
+        "royyoooyyoor",
+        "royyyoyyyyor",
+        "rowwyyywyyor",
+        "royywwwwyyor",
+        ".royywwwyor.",
+        "..rooyyoor..",
+    ],
+    [
+        ".....r......",
+        ".....rr.....",
+        ".r..roor....",
+        ".rr.rooor.r.",
+        "rorrroooorr.",
+        "rooorooyoor.",
+        "royooyyyoor.",
+        "royyyyywyyor",
+        "roywwyywwyor",
+        "royywwwwwyor",
+        ".royywwyyor.",
+        "..rooyyoor..",
+    ],
+    [
+        "..........r.",
+        "...r.....r..",
+        "...rr...ror.",
+        "..ror..roor.",
+        "..roorrooyor",
+        ".rooyoooyyor",
+        "rooyyyoyywor",
+        "royywyyyyyor",
+        "royywwyywwor",
+        "royyywwwwyor",
+        ".roywwwyyor.",
+        "..rooyyoor..",
+    ],
+];
+
 /// Timber of walls, darkest first.
 pub(super) const LOG: [Rgb; 4] = [
     [0x5e, 0x43, 0x54],

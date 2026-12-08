@@ -6,7 +6,7 @@ use civ_core::rng::Rng;
 use crate::{
     tiles::Tile,
     walker::{Walker, middle_of},
-    work::{self, Context, Load, Task},
+    work::{self, Context, Load, Task, Work},
 };
 
 /// The founders' trades.
@@ -73,6 +73,9 @@ pub struct Villager {
     pub indoors: Option<u32>,
     /// Seconds of rest still needed to get over an injury.
     pub hurt: f64,
+    /// Seconds for which they will not work, after a quarrel.
+    #[serde(default)]
+    pub sulking: f64,
 }
 
 /// The eight who found a camp.
@@ -101,6 +104,7 @@ pub(crate) fn founders(site: Tile, rng: &mut Rng) -> Vec<Villager> {
                 activity: "Looking around",
                 indoors: None,
                 hurt: 0.0,
+                sulking: 0.0,
             }
         })
         .collect()
@@ -128,6 +132,7 @@ pub(crate) fn newcomer(id: u32, here: &[Villager], site: Tile, rng: &mut Rng) ->
         activity: "Looking around",
         indoors: None,
         hurt: 0.0,
+        sulking: 0.0,
     }
 }
 
@@ -161,6 +166,16 @@ impl Villager {
     pub(crate) fn update(&mut self, context: &mut Context<'_>, seconds: f64) {
         self.hurt = (self.hurt - seconds).max(0.0);
 
+        if self.respond(context, seconds) {
+            return;
+        }
+
+        if self.sulking > 0.0 {
+            self.sulking -= seconds;
+
+            return;
+        }
+
         if self.hurt > 0.0 || context.night || context.sky.is_storm() {
             self.take_cover(context, seconds);
 
@@ -184,6 +199,73 @@ impl Villager {
                 self.choose(context);
             }
         }
+    }
+
+    pub(crate) fn sulk(&mut self, context: &mut Context<'_>, seconds: f64) {
+        self.drop_task(context);
+        self.sulking = seconds;
+        self.activity = "Sulking after a quarrel";
+    }
+
+    /// Drops everything to fight the nearest fire, if there is one and this is their business.
+    fn respond(&mut self, context: &mut Context<'_>, seconds: f64) -> bool {
+        let fighting = self.task.and_then(|task| match task.work {
+            Work::Douse(id) => Some(id),
+            _ => None,
+        });
+        let willing = matches!(self.job, Job::Warden | Job::Idle | Job::Builder)
+            && self.hurt <= 0.0
+            && self.load.is_none();
+        let fire = willing
+            .then(|| context.nearest_fire(self.walker.tile()))
+            .flatten();
+        let Some(id) = fire else {
+            if fighting.is_some() {
+                self.drop_task(context);
+                self.pause = 0.5;
+            }
+
+            return false;
+        };
+
+        // Nobody sleeps through a fire.
+        self.indoors = None;
+        self.sulking = 0.0;
+        self.walker.footing = context.footing(self.walker.tile());
+
+        if fighting != Some(id) {
+            self.drop_task(context);
+            self.pause -= seconds;
+
+            if self.pause > 0.0 {
+                return true;
+            }
+
+            let Some(task) = context.douse(id, self.walker.tile()) else {
+                return false;
+            };
+
+            if self.walker.tile() != task.stand
+                && !self.walker.go_to(context.grid, context.terrain, task.stand, FAR)
+            {
+                self.activity = "Cannot find a way to the fire";
+                self.pause = 3.0;
+
+                return true;
+            }
+
+            self.task = Some(task);
+        }
+
+        self.walker.update(context.grid, context.terrain, seconds);
+        self.activity = if self.walker.is_moving() {
+            "Running to the fire"
+        } else {
+            "Fighting the fire"
+        };
+        self.carry_out(context, seconds);
+
+        true
     }
 
     fn choose(&mut self, context: &mut Context<'_>) {

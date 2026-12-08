@@ -3,10 +3,12 @@
 
 pub mod calendar;
 pub mod chaos;
+pub mod fire;
 mod founding;
 mod gather;
 pub mod goods;
 pub mod grid;
+pub mod heat;
 mod living;
 mod orders;
 mod pairs;
@@ -16,6 +18,7 @@ pub mod save;
 pub mod sky;
 pub mod terrain;
 pub mod tiles;
+pub mod troubles;
 pub mod walker;
 pub mod work;
 
@@ -153,6 +156,8 @@ pub struct Sim {
     pub sky: sky::Sky,
     #[serde(default)]
     pub chaos: chaos::Chaos,
+    #[serde(skip)]
+    pub heat: heat::Heat,
 }
 
 /// How far, in tiles, from something already standing a new building may go.
@@ -190,6 +195,7 @@ impl Sim {
             news: Vec::new(),
             sky: sky::Sky::new(hash),
             chaos: chaos::Chaos::default(),
+            heat: heat::Heat::default(),
             people,
             claims: BTreeMap::new(),
             fruitless: BTreeMap::new(),
@@ -251,6 +257,8 @@ impl Sim {
             sky: &self.sky,
             vigour: if self.hunger > 0.25 { 0.8 } else { 1.0 },
             shores: &mut self.shores,
+            hottest: self.heat.hottest(),
+            residue: &mut self.chaos.residue,
         };
 
         (context, &mut self.people)
@@ -298,6 +306,13 @@ impl Sim {
             self.people[index].hurt = HEALING;
             self.tell(format!("{name} {how}."), true);
         }
+    }
+
+    /// Keeps somebody from work for a while.
+    pub(crate) fn sulk(&mut self, index: usize, seconds: f64) {
+        let (mut context, people) = self.split();
+
+        people[index].sulk(&mut context, seconds);
     }
 
     /// Advances time by one step.
@@ -406,12 +421,7 @@ impl Sim {
                 building.site.is_none() && building.razing.is_none() && building.kind.beds() > 0
             })
             .map(|building| {
-                let floor = building
-                    .area
-                    .tiles()
-                    .map(|tile| self.grid.floors.get(&tile).copied().unwrap_or(0))
-                    .min()
-                    .unwrap_or(0);
+                let floor = self.grid.floor_under(building);
 
                 // Timber floors sleep one more, stone flags two.
                 u32::from(building.kind.beds()) + u32::from(floor.saturating_sub(1))

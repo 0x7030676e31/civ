@@ -10,7 +10,7 @@ Update this in the same commit as the work. Newest entries first in the log.
 | 1 Land | **done** |
 | 2 Look | under way: land, plants, sprites and the interface are in; most art to do |
 | 3 Village | **done** but for the gaps listed below; not yet tried on a real Windows PC |
-| 4 Chaos | under way: slice 1 of 4, the level |
+| 4 Chaos | under way: slices 1 and 2 of 4 |
 | 5 to 8 | not started |
 
 ## What exists
@@ -19,7 +19,7 @@ Update this in the same commit as the work. Newest entries first in the log.
 |---|---|---|
 | `civ-core` | JavaScript-compatible arithmetic, hashes, random streams, small maths | unit tests, fixtures |
 | `civ-content` | seasons, biomes and their plants, ground colours, plant kinds | through the world fixtures |
-| `civ-sim` | calendar, grid, paths, the founding, building, ordered work, walking, builders, woodcutters, stonecutters | `tests/village.rs`, `tests/work.rs` |
+| `civ-sim` | the rules: calendar, grid, paths, the founding, building, jobs, living, weather, saves, chaos, fire and troubles | `tests/` |
 | `civ-world` | noise, lakes, water, terrain fields, biomes, plant placing, ground chunks | `tests/fixtures.rs`: three whole chunks match the TypeScript byte for byte |
 | `civ-render` | pixel exact scene, camera, chunk streaming, sprite atlas, plants and wind, mountains that hide, headless drawing | `tests/pixels.rs`, camera, sprite and slice tests |
 | `civ-app` | the window, pan and zoom, and the interface (`src/ui/`) | headless: scaling, keys, tools, jobs, every panel at four window sizes |
@@ -42,12 +42,16 @@ python3 scripts/art/fonts.py                              # unpack the interface
 ## Now: milestone 4, chaos
 
 - [x] Slice 1: the level, what stirs and calms it, knowledge, the clock, the two deeds
-- [ ] Slice 2: heat by district, troubles, fire, surges, wolf raids
+- [x] Slice 2: heat by district, sudden troubles, fire and firefighting, surges, the warden's rounds
 - [ ] Slice 3: rifts, and sending people to them
 - [ ] Slice 4: Flux (vessels, wards, infusion) and what districts' buildings serve
 
-Not in the level yet, for want of what causes them: loose and anchored Flux, rifts, fires, marked beasts, the
-later ages' demands.
+Not in the level yet, for want of what causes them: loose and anchored Flux, rifts, marked beasts, the later
+ages' demands.
+
+Until rifts exist, every blow of a surge is a sudden trouble (in the web game every other one is a rift, so the
+first surge is gentler there than its trouble here may be). Wolf raids and maulings wait for animals
+(milestone 5).
 
 ## Milestone 3, the village (done)
 
@@ -157,6 +161,7 @@ Windows' own DLLs. **Not yet tried on real Windows.**
 
 ## Log
 
+- **2026-12-08** Milestone 4 slice 2: troubles, fire, surges and district heat.
 - **2026-12-08** Milestone 4 slice 1: the chaos level. Windows build handed to the owner to try.
 - **2026-12-08** Milestone 3 slice 4: weather and saves. The village milestone is playable.
 - **2026-12-08** Milestone 3 slice 3: food, eating, storage, crops, winter, sleep and newcomers.

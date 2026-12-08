@@ -182,3 +182,28 @@ pub(super) fn bundle(stone: bool) -> Canvas {
 
     canvas
 }
+
+/// A basket of food held over somebody's head, heaped with what its two colours say.
+pub(super) fn basket(heap: Rgb, shine: Rgb) -> Canvas {
+    let mut canvas = Canvas::new(14, 9, 0, false);
+
+    canvas.stamp(
+        &[
+            "..hshshs..",
+            ".hhhshhhh.",
+            "wwwwwwwwww",
+            ".bwbwbwbw.",
+            "..bbbbbb..",
+        ],
+        (2, 2),
+        &[
+            ('h', heap),
+            ('s', shine),
+            ('w', [0xc2, 0x9a, 0x6e]),
+            ('b', [0x8d, 0x67, 0x53]),
+        ],
+        Some(LINE),
+    );
+
+    canvas
+}

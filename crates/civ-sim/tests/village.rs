@@ -75,7 +75,7 @@ fn a_site_is_marked_out_and_its_material_is_promised() {
     };
 
     assert_eq!(sim.apply(place), Ok(()));
-    assert_eq!(sim.stock.wood, 50);
+    assert!((sim.stock.wood - 50.0).abs() < f64::EPSILON);
     assert_eq!(sim.available().0, 40);
     // Nobody sleeps in a tent that is not up.
     assert_eq!(sim.beds(), 9);
@@ -120,7 +120,7 @@ fn later_ages_second_campfires_and_empty_stores_are_refused() {
 
     let tent = at(BuildingKind::HideTent);
 
-    sim.stock.wood = 5;
+    sim.stock.wood = 5.0;
     assert_eq!(sim.check(&tent), Err(Blocked::CannotAfford));
 }
 

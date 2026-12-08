@@ -49,6 +49,10 @@ pub struct Villager {
     pub experience: f64,
     /// What they are up to, in words.
     pub activity: &'static str,
+    /// The building they are asleep or sheltering in, out of sight.
+    pub indoors: Option<u32>,
+    /// Seconds of rest still needed to get over an injury.
+    pub hurt: f64,
 }
 
 /// The eight who found a camp.
@@ -75,9 +79,36 @@ pub(crate) fn founders(site: Tile, rng: &mut Rng) -> Vec<Villager> {
                 lost: 0,
                 experience: 0.0,
                 activity: "Looking around",
+                indoors: None,
+                hurt: 0.0,
             }
         })
         .collect()
+}
+
+/// Somebody come to join the camp, with a name nobody here has, waiting to be given work.
+pub(crate) fn newcomer(id: u32, here: &[Villager], site: Tile, rng: &mut Rng) -> Villager {
+    let free: Vec<&'static str> = NAMES
+        .into_iter()
+        .filter(|&name| here.iter().all(|villager| villager.name != name))
+        .collect();
+
+    Villager {
+        id,
+        name: rng.pick(&free).copied().unwrap_or("Stranger"),
+        job: Job::Idle,
+        walker: Walker::new(site.moved(0, 6), rng.range(22.0, 29.0)),
+        load: None,
+        task: None,
+        remaining: None,
+        pause: rng.range(0.0, 2.0),
+        failures: 0,
+        lost: 0,
+        experience: 0.0,
+        activity: "Looking around",
+        indoors: None,
+        hurt: 0.0,
+    }
 }
 
 impl Villager {
@@ -108,6 +139,20 @@ impl Villager {
     }
 
     pub(crate) fn update(&mut self, context: &mut Context<'_>, seconds: f64) {
+        self.hurt = (self.hurt - seconds).max(0.0);
+
+        if self.hurt > 0.0 || context.night {
+            self.take_cover(context, seconds);
+
+            return;
+        }
+
+        if self.indoors.take().is_some() {
+            // People do not all step out of their doors in the same instant.
+            self.pause = context.rng.range(0.0, 6.0);
+        }
+
+        self.walker.footing = context.vigour;
         self.walker.update(context.grid, context.terrain, seconds);
 
         if self.task.is_some() {
@@ -211,6 +256,46 @@ impl Villager {
         }
 
         work::finish(context, self, task.work);
+    }
+
+    /// Heads for a home, or the campfire, goes in on arrival and stays there.
+    fn take_cover(&mut self, context: &mut Context<'_>, seconds: f64) {
+        if self
+            .indoors
+            .is_some_and(|id| context.grid.buildings.contains_key(&id))
+        {
+            return;
+        }
+
+        self.indoors = None;
+
+        if self.task.is_some() {
+            self.drop_task(context);
+        }
+
+        let Some((id, door)) = context.shelter(self.id) else {
+            return;
+        };
+        let hurt = self.hurt > 0.0;
+
+        self.activity = if hurt {
+            "Going to rest"
+        } else {
+            "Turning in for the night"
+        };
+        // The hurt limp home.
+        self.walker.footing = if hurt { 0.6 } else { context.vigour };
+        self.walker.update(context.grid, context.terrain, seconds);
+
+        if self.walker.is_moving() {
+            return;
+        }
+
+        // Somebody who cannot get home beds down where they are.
+        if self.walker.tile() == door || !self.walker.go_to(context.grid, context.terrain, door, FAR) {
+            self.indoors = Some(id);
+            self.activity = if hurt { "Resting indoors" } else { "Asleep" };
+        }
     }
 
     /// A short walk near the middle of the camp while there is nothing to do.

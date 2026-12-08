@@ -9,7 +9,7 @@ Update this in the same commit as the work. Newest entries first in the log.
 | 0 Skeleton | **done**. CI passes on Windows and Linux |
 | 1 Land | **done** |
 | 2 Look | under way: land, plants, sprites and the interface are in; most art to do |
-| 3 Village | under way: slices 1 and 2 of 4, building and people |
+| 3 Village | under way: slices 1 to 3 of 4; weather and saves to do |
 | 4 to 8 | not started |
 
 ## What exists
@@ -44,13 +44,15 @@ python3 scripts/art/fonts.py                              # unpack the interface
   marking for removal; the app plays it
 - [x] Slice 2, people: walking, building sites, felling and hauling, stone, ordered roads and floors, marked
   clearing, removal, moving people between jobs
-- [ ] Slice 3, living: jobs, storage, food, eating, crops, what seasons change
+- [x] Slice 3, living: berries, fish and wheat; eating and hunger; storage room and spoiling; crops; winter
+  firewood and cold; sleep; injuries; newcomers and people leaving; news
 - [ ] Slice 4: weather, saves
 
-Not yet as the web game, to come with slice 3 unless noted: foragers, farmers and fishers (they stroll); eating;
-storage room (wood and stone pile up without limit); levels doing anything; nights and shelter; tools and
-signposts that extend a gatherer's trip; stumps; urgent sites; upgrades; arrivals. Paths are found with the same
-costs but ties break by order of discovery, so a seed's paths can differ slightly from the web's.
+Not yet as the web game: only wheat (other crops come with learning them); a storehouse's goods cannot be chosen
+(its place is wheat); evenings by the fire; repairs; street items wearing without a path; levels doing anything;
+smithy, signpost, windmill and workshop effects; stumps; urgent sites; upgrades. Night is a plain tint, without
+the lamps' and fires' light (milestone 7). Paths are found with the same costs but ties break by order of
+discovery, so a seed's paths can differ slightly from the web's.
 
 ## Left of milestone 2
 
@@ -140,6 +142,7 @@ Windows' own DLLs. **Not yet tried on real Windows.**
 
 ## Log
 
+- **2026-12-08** Milestone 3 slice 3: food, eating, storage, crops, winter, sleep and newcomers.
 - **2026-12-08** Milestone 3 slice 2: people walk, build, fell, break stone and lay paths.
 - **2026-12-08** Milestone 3 slice 1: the rules crate, the founded camp, building by pointing and clicking.
 - **2026-12-08** Campfire, storehouse and woodpile redrawn. The hidden third age no longer shows in the ages list.

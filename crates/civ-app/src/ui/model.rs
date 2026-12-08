@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use civ_content::{age::Age, job::Job, season::Season};
 use civ_sim::{
-    Sim,
+    Good, Sim,
     calendar::{self, DAYS_PER_SEASON},
 };
 
@@ -34,12 +34,14 @@ pub(crate) struct Model {
     pub(crate) season_day: (u32, u32),
     pub(crate) grace_days: u32,
     pub(crate) sky: (&'static str, &'static str),
-    pub(crate) messages: Vec<&'static str>,
+    /// News, newest last, and whether each is bad.
+    pub(crate) messages: Vec<(String, bool)>,
     pub(crate) beds: u32,
+    /// What the food in store is worth.
     pub(crate) food: u32,
     /// Food eaten in a day.
     pub(crate) appetite: u32,
-    pub(crate) larder: Vec<(&'static str, u32)>,
+    pub(crate) larder: Vec<(&'static str, Held)>,
     pub(crate) wood: Held,
     pub(crate) stone: Held,
     pub(crate) knowledge: u32,
@@ -62,10 +64,7 @@ impl Model {
             season_day: (1, DAYS_PER_SEASON),
             grace_days: 0,
             sky: ("Fair weather", "The weather comes later"),
-            messages: vec![
-                "Your people make camp. For 3 days nobody will starve or leave.",
-                "Food, the seasons' effects and saving come next.",
-            ],
+            messages: Vec::new(),
             beds: 0,
             food: 0,
             appetite: 32,
@@ -95,11 +94,33 @@ impl Model {
         self.grace_days = calendar::grace_days_left(sim.elapsed);
         self.beds = sim.beds();
         // What is not yet promised to a building site.
-        self.wood.amount = wood;
-        self.stone.amount = stone;
-        self.flux.amount = sim.stock.flux;
-        self.food = sim.stock.berries + sim.stock.grain;
-        self.larder = vec![("Berries", sim.stock.berries), ("Wheat", sim.stock.grain)];
+        self.wood = Held {
+            amount: wood,
+            room: sim.room(Good::Wood) as u32,
+        };
+        self.stone = Held {
+            amount: stone,
+            room: sim.room(Good::Stone) as u32,
+        };
+        self.flux.amount = sim.stock.flux as u32;
+        self.food = sim.stock.food() as u32;
+        self.appetite = sim.appetite().round() as u32;
+        self.larder = Good::FOODS
+            .into_iter()
+            .map(|good| {
+                let held = Held {
+                    amount: sim.stock.whole(good),
+                    room: sim.room(good) as u32,
+                };
+
+                (good.name(), held)
+            })
+            .collect();
+        self.messages = sim
+            .news
+            .iter()
+            .map(|news| (news.text.clone(), news.bad))
+            .collect();
         self.villagers = sim
             .people
             .iter()

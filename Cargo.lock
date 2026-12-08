@@ -586,6 +586,7 @@ version = "0.40.0"
 dependencies = [
  "bytemuck",
  "civ-content",
+ "civ-core",
  "civ-sim",
  "civ-world",
  "eframe",

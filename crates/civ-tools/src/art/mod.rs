@@ -77,6 +77,18 @@ fn paintings() -> impl Iterator<Item = (String, Vec<Canvas>)> {
         ("marker.png".to_owned(), vec![tiles::marker()]),
         ("bundle_wood.png".to_owned(), vec![tiles::bundle(false)]),
         ("bundle_stone.png".to_owned(), vec![tiles::bundle(true)]),
+        (
+            "basket_berries.png".to_owned(),
+            vec![tiles::basket([0xb4, 0x3f, 0x47], [0xd0, 0x60, 0x5a])],
+        ),
+        (
+            "basket_fish.png".to_owned(),
+            vec![tiles::basket([0x72, 0xba, 0xc3], [0xc7, 0xec, 0xe4])],
+        ),
+        (
+            "basket_wheat.png".to_owned(),
+            vec![tiles::basket([0xe3, 0xb0, 0x4f], [0xfb, 0xd9, 0x75])],
+        ),
     ];
 
     facing.chain(woodpile).chain(campfire).chain(ground)

@@ -68,6 +68,8 @@ pub struct Walker {
     /// The points still to walk through, the next one last, with the tile each is on.
     path: Vec<((f64, f64), Tile)>,
     heading: (f64, f64),
+    /// The share of its pace that hunger or hurt allows.
+    pub footing: f64,
 }
 
 /// The point to walk through on a tile: between the trunks if trees stand on it.
@@ -112,6 +114,7 @@ impl Walker {
             pace: 0.0,
             path: Vec::new(),
             heading: (0.0, 1.0),
+            footing: 1.0,
         }
     }
 
@@ -206,7 +209,7 @@ impl Walker {
 
         let (dx, dy) = (to_x - self.x, to_y - self.y);
         let distance = libm::hypot(dx, dy);
-        let step = self.speed * self.pace * seconds;
+        let step = self.speed * self.pace * self.footing * seconds;
 
         if distance <= step.max(0.5) {
             (self.x, self.y) = (to_x, to_y);

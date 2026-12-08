@@ -3,7 +3,10 @@
 
 pub mod calendar;
 mod founding;
+mod gather;
+pub mod goods;
 pub mod grid;
+mod living;
 mod orders;
 pub mod path;
 pub mod people;
@@ -24,13 +27,16 @@ use civ_content::{
 use civ_core::rng::Rng;
 use civ_world::{generator::WorldGen, vegetation::Clearing};
 
-pub use crate::tiles::{Area, Tile};
 use crate::{
     founding::{find_site, site_clearing},
     grid::{Grid, Material, Plan, Site},
     people::Villager,
     terrain::Terrain,
     work::{Claim, Context, Goal},
+};
+pub use crate::{
+    goods::{Good, Stock},
+    tiles::{Area, Tile},
 };
 
 /// Seconds of play that one step advances.
@@ -40,15 +46,23 @@ const GROWTH_EVERY: f64 = 2.0;
 /// Fields start this far grown at a founding.
 const FIRST_GROWTH: f64 = 0.6;
 
-/// What is in store.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct Stock {
-    pub wood: u32,
-    pub stone: u32,
-    pub berries: u32,
-    pub grain: u32,
-    pub flux: u32,
+/// Something that happened, to be told to the player.
+#[derive(Debug, Clone, PartialEq)]
+pub struct News {
+    pub text: String,
+    pub bad: bool,
+    /// When it happened, in seconds of play.
+    pub at: f64,
 }
+
+/// How many pieces of news are kept, and for how long.
+const NEWS_KEPT: usize = 3;
+const NEWS_SECONDS: f64 = 60.0;
+/// Seconds of rest an injury takes.
+const HEALING: f64 = 1.5 * calendar::DAY_SECONDS;
+/// The camp sleeps from dusk to dawn.
+const DAWN: f64 = 6.0;
+const DUSK: f64 = 20.0;
 
 /// Something the player asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -120,6 +134,14 @@ pub struct Sim {
     rng: Rng,
     /// Seconds until things next grow back.
     growth_in: f64,
+    /// How far behind the camp is on its meals: slower over a quarter, somebody leaves over one.
+    pub hunger: f64,
+    /// Days without firewood in winter.
+    chilled: f64,
+    told_hunger: f64,
+    shores: Option<Vec<gather::Shore>>,
+    next_person: u32,
+    pub news: Vec<News>,
 }
 
 /// How far, in tiles, from something already standing a new building may go.
@@ -141,13 +163,19 @@ impl Sim {
 
         for building in grid.buildings.values_mut() {
             if let Some(growth) = &mut building.crop {
-                *growth = FIRST_GROWTH;
+                growth.growth = FIRST_GROWTH;
             }
         }
 
         let people = people::founders(site, &mut rng);
-
-        Self {
+        let next_person = people.len() as u32 + 1;
+        let mut sim = Self {
+            hunger: 0.0,
+            chilled: 0.0,
+            told_hunger: -calendar::DAY_SECONDS,
+            shores: None,
+            next_person,
+            news: Vec::new(),
             people,
             claims: BTreeMap::new(),
             fruitless: BTreeMap::new(),
@@ -157,16 +185,24 @@ impl Sim {
             terrain,
             grid,
             stock: Stock {
-                wood: 50,
-                stone: 20,
-                berries: 30,
-                grain: 40,
-                flux: 0,
+                wood: 50.0,
+                stone: 20.0,
+                berries: 30.0,
+                fish: 0.0,
+                grain: 40.0,
+                flux: 0.0,
             },
             age: Age::Embers,
             site,
             elapsed: 0.0,
-        }
+        };
+
+        sim.tell(
+            "Your people make camp. For 3 days nobody will starve or leave.".to_owned(),
+            false,
+        );
+
+        sim
     }
 
     /// The parts of the run a villager's turn works on, and the villagers.
@@ -186,13 +222,63 @@ impl Sim {
             now: self.elapsed,
             site: self.site,
             stonecutters,
+            season: calendar::season_at(self.elapsed),
+            night: !(DAWN..DUSK).contains(&calendar::hour(self.elapsed)),
+            vigour: if self.hunger > 0.25 { 0.8 } else { 1.0 },
+            shores: &mut self.shores,
         };
 
         (context, &mut self.people)
     }
 
+    pub(crate) fn tell(&mut self, text: String, bad: bool) {
+        self.news.push(News {
+            text,
+            bad,
+            at: self.elapsed,
+        });
+
+        if self.news.len() > NEWS_KEPT {
+            self.news.remove(0);
+        }
+    }
+
+    /// Takes somebody out of the camp, freeing whatever they had reserved.
+    pub(crate) fn remove_person(&mut self, index: usize) {
+        let (mut context, people) = self.split();
+
+        people[index].drop_task(&mut context);
+
+        let gone = people.remove(index);
+
+        // What they carried for a site is no longer on its way.
+        if let Some(load) = gone.load
+            && let Goal::Site(id) = load.goal
+            && let Some(site) = self.grid.buildings.get_mut(&id).and_then(|b| b.site.as_mut())
+        {
+            let at = usize::from(load.good == Good::Stone);
+
+            site.coming[at] = site.coming[at].saturating_sub(load.amount);
+        }
+    }
+
+    /// A first injury lays somebody up; a second before it heals kills.
+    pub(crate) fn injure(&mut self, index: usize, how: &str) {
+        let name = self.people[index].name;
+
+        if self.people[index].hurt > 0.0 {
+            self.remove_person(index);
+            self.tell(format!("{name} {how} again, and has died."), true);
+        } else {
+            self.people[index].hurt = HEALING;
+            self.tell(format!("{name} {how}."), true);
+        }
+    }
+
     /// Advances time by one step.
     pub fn step(&mut self) {
+        let before = self.elapsed;
+
         self.elapsed += STEP_SECONDS;
 
         let (mut context, people) = self.split();
@@ -201,6 +287,8 @@ impl Sim {
             villager.update(&mut context, STEP_SECONDS);
         }
 
+        self.live(before);
+        self.news.retain(|news| news.at + NEWS_SECONDS > self.elapsed);
         self.growth_in -= STEP_SECONDS;
 
         if self.growth_in <= 0.0 {
@@ -242,7 +330,7 @@ impl Sim {
 
         for load in self.people.iter().filter_map(|villager| villager.load) {
             if load.goal == Goal::Paving {
-                carried[load.material as usize] += load.amount;
+                carried[usize::from(load.good == Good::Stone)] += load.amount;
             }
         }
 
@@ -251,8 +339,8 @@ impl Sim {
         };
 
         (
-            free(self.stock.wood, Material::Wood),
-            free(self.stock.stone, Material::Stone),
+            free(self.stock.whole(Good::Wood), Material::Wood),
+            free(self.stock.whole(Good::Stone), Material::Stone),
         )
     }
 
@@ -317,7 +405,7 @@ impl Sim {
                     Err(Blocked::NotKnownYet)
                 } else if short(def.cost.wood, wood)
                     || short(def.cost.stone, stone)
-                    || short(def.cost.flux, self.stock.flux)
+                    || short(def.cost.flux, self.stock.flux.floor() as u32)
                 {
                     Err(Blocked::CannotAfford)
                 } else if !self.in_reach(area) {
@@ -389,7 +477,7 @@ impl Sim {
 
         match command {
             Command::Place { kind, area, facing } => {
-                self.stock.flux -= u32::from(kind.def().cost.flux);
+                self.stock.flux -= f64::from(kind.def().cost.flux);
                 self.grid
                     .build(&self.terrain, kind, area, facing, Some(Site::default()));
                 self.grid.refresh_orders(&self.terrain);

@@ -37,6 +37,13 @@ impl Material {
     }
 }
 
+/// A field's crop: how far along it is, from 0 to 1, and the loads waiting once ripe.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Crop {
+    pub growth: f64,
+    pub loads: u8,
+}
+
 /// Work still to be done on a building.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Site {
@@ -93,8 +100,8 @@ pub struct Building {
     pub site: Option<Site>,
     /// The share of taking it down that is done, if it is marked for that.
     pub razing: Option<f64>,
-    /// How far along the crop is, from 0 to 1, if this is a field.
-    pub crop: Option<f64>,
+    /// What is growing, if this is a field.
+    pub crop: Option<Crop>,
     /// For a great work, the stages raised.
     pub stage: u8,
 }
@@ -243,7 +250,7 @@ impl Grid {
                 facing,
                 site,
                 razing: None,
-                crop: (kind == BuildingKind::CropPlot).then_some(0.0),
+                crop: (kind == BuildingKind::CropPlot).then(Crop::default),
                 stage: 0,
             },
         );

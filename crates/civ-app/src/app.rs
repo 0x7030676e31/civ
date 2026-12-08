@@ -249,6 +249,11 @@ impl App {
 
         let bare = self.bare;
         let paints = self.paints();
+        let light = if self.bare {
+            [255; 3]
+        } else {
+            village::daylight(civ_sim::calendar::hour(self.sim.elapsed))
+        };
         let grid = &self.sim.grid;
         let hidden = move |kind: PlantKind, x, y| bare || grid.is_plant_removed(kind, x, y);
         let things = world_view::Things {
@@ -257,6 +262,7 @@ impl App {
             standing: &drawn.standing,
             hidden: &hidden,
             paints,
+            light,
         };
 
         egui::CentralPanel::default()

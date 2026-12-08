@@ -1,15 +1,17 @@
-//! What there is to do, for the trades that are written so far: building, felling and breaking stone. A task
+//! What there is to do, and what finishing it does. Building, felling and breaking stone are here; getting
+//! food is in `gather`. A task
 //! is plain data, so that it can be saved, and finishing it is in one place.
 
 use std::collections::BTreeMap;
 
-use civ_content::{building::BuildingKind, job::Job};
+use civ_content::{building::BuildingKind, job::Job, season::Season};
 use civ_core::rng::Rng;
 use civ_world::{TILE, vegetation::Planting};
 
 use crate::{
-    Stock,
     calendar::DAY_SECONDS,
+    gather::{self, Shore},
+    goods::{Good, Stock},
     grid::{Building, Grid, Material, Plan, PlantAt, Site, doorstep},
     path::{find_path, walk_cost},
     people::Villager,
@@ -21,8 +23,11 @@ use crate::{
 /// How far from the camp's store a gatherer goes looking, and how far for work that was ordered, in tiles.
 const REACH: i64 = 34;
 const ORDER_REACH: f64 = 70.0;
-/// What one trip brings in.
+/// What one trip brings in, and one cast of a line.
 const YIELD: u32 = 3;
+const FISH: u32 = 2;
+/// How much a spell of tending adds to a crop.
+const TENDED: f64 = 0.04;
 /// How much a builder carries to a site, and for paving.
 const LOAD: u32 = 5;
 const ARMFUL: u32 = 8;
@@ -49,6 +54,8 @@ pub enum Claim {
     Plant(PlantAt),
     Paving(Tile),
     Raze(u32),
+    /// A bush picked lately, which bears nothing for a while.
+    Picked(PlantAt),
 }
 
 /// Where a load is going.
@@ -61,7 +68,7 @@ pub enum Goal {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Load {
-    pub material: Material,
+    pub good: Good,
     pub amount: u32,
     pub goal: Goal,
 }
@@ -82,15 +89,26 @@ pub enum Work {
     Build(u32),
     Raze(u32),
     Lay(Tile),
+    Pick(PlantAt),
+    Cast,
+    Harvest(u32),
+    Tend(u32),
 }
 
 impl Work {
     pub(crate) fn claim(self) -> Option<Claim> {
         match self {
-            Work::Fell(plant) | Work::Break(plant) => Some(Claim::Plant(plant)),
+            Work::Fell(plant) | Work::Break(plant) | Work::Pick(plant) => Some(Claim::Plant(plant)),
             Work::Lay(tile) => Some(Claim::Paving(tile)),
             Work::Raze(id) => Some(Claim::Raze(id)),
-            Work::Quarry | Work::Fetch { .. } | Work::Supply(_) | Work::Store | Work::Build(_) => None,
+            Work::Quarry
+            | Work::Fetch { .. }
+            | Work::Supply(_)
+            | Work::Store
+            | Work::Build(_)
+            | Work::Cast
+            | Work::Harvest(_)
+            | Work::Tend(_) => None,
         }
     }
 }
@@ -121,6 +139,12 @@ pub(crate) struct Context<'a> {
     pub(crate) now: f64,
     pub(crate) site: Tile,
     pub(crate) stonecutters: usize,
+    pub(crate) season: Season,
+    pub(crate) night: bool,
+    /// The share of their pace people have, as fed as they are.
+    pub(crate) vigour: f64,
+    /// Where one can fish from, looked for once.
+    pub(crate) shores: &'a mut Option<Vec<Shore>>,
 }
 
 impl Context<'_> {
@@ -132,11 +156,11 @@ impl Context<'_> {
         self.claims.insert(claim, self.now + SHUNNED);
     }
 
-    fn is_claimed(&self, claim: Claim) -> bool {
+    pub(crate) fn is_claimed(&self, claim: Claim) -> bool {
         self.claims.get(&claim).is_some_and(|&until| until > self.now)
     }
 
-    fn can_stand(&self, tile: Tile) -> bool {
+    pub(crate) fn can_stand(&self, tile: Tile) -> bool {
         walk_cost(self.grid, self.terrain)(tile).is_some()
     }
 
@@ -145,7 +169,7 @@ impl Context<'_> {
     }
 
     /// A tile to stand on while working at another: beside it for choice, else on it.
-    fn stand_near(&self, tile: Tile, beside_first: bool) -> Option<Tile> {
+    pub(crate) fn stand_near(&self, tile: Tile, beside_first: bool) -> Option<Tile> {
         let beside = [(-1, 0), (1, 0), (0, 1), (0, -1)].map(|(dx, dy)| tile.moved(dx, dy));
         let mut options = beside.to_vec();
 
@@ -159,7 +183,7 @@ impl Context<'_> {
     }
 
     /// A free tile by a building: whichever side is nearest of something open all round, else its doorstep.
-    fn stand_by(&self, building: &Building, from: Tile) -> Tile {
+    pub(crate) fn stand_by(&self, building: &Building, from: Tile) -> Tile {
         let area = building.area;
         let door = doorstep(building.kind, area, building.facing);
 
@@ -197,7 +221,7 @@ impl Context<'_> {
     }
 
     /// Where goods of a sort are dropped and fetched: wood at the nearest woodpile, else at the campfire.
-    fn depot(&self, from: Tile, material: Material) -> Tile {
+    fn depot(&self, from: Tile, good: Good) -> Tile {
         let nearest = |kind: BuildingKind| {
             self.grid
                 .buildings
@@ -205,24 +229,42 @@ impl Context<'_> {
                 .filter(|building| building.kind == kind && building.site.is_none())
                 .min_by_key(|building| (building.area.x - from.x).pow(2) + (building.area.y - from.y).pow(2))
         };
-        let pile = match material {
-            Material::Wood => nearest(BuildingKind::Woodpile),
-            Material::Stone => None,
+        let pile = match good {
+            Good::Wood => nearest(BuildingKind::Woodpile),
+            Good::Wheat => nearest(BuildingKind::Storehouse),
+            Good::Stone | Good::Berries | Good::Fish => None,
         };
 
         pile.or_else(|| nearest(BuildingKind::Campfire))
             .map_or(self.site, |building| self.stand_by(building, from))
     }
 
-    fn stock_of(&mut self, material: Material) -> &mut u32 {
-        match material {
-            Material::Wood => &mut self.stock.wood,
-            Material::Stone => &mut self.stock.stone,
+    /// The home somebody sleeps in, or the campfire if there is none, with its doorstep.
+    pub(crate) fn shelter(&self, who: u32) -> Option<(u32, Tile)> {
+        let of = |wanted: fn(BuildingKind) -> bool| -> Vec<&Building> {
+            self.grid
+                .buildings
+                .values()
+                .filter(|building| wanted(building.kind) && building.site.is_none())
+                .collect()
+        };
+        let mut shelters = of(|kind| kind.beds() > 0);
+
+        if shelters.is_empty() {
+            shelters = of(|kind| kind == BuildingKind::Campfire);
         }
+
+        let building = shelters.get(who as usize % shelters.len().max(1))?;
+
+        Some((building.id, self.stand_by(building, self.site)))
+    }
+
+    fn in_store(&self, material: Material) -> u32 {
+        self.stock.whole(material.into())
     }
 }
 
-fn centre(building: &Building) -> (f64, f64) {
+pub(crate) fn centre(building: &Building) -> (f64, f64) {
     let area = building.area;
 
     (
@@ -231,7 +273,7 @@ fn centre(building: &Building) -> (f64, f64) {
     )
 }
 
-fn task(work: Work, stand: Tile, seconds: f64, label: &'static str) -> Task {
+pub(crate) fn task(work: Work, stand: Tile, seconds: f64, label: &'static str) -> Task {
     Task {
         work,
         stand,
@@ -462,7 +504,7 @@ fn fetch(context: &Context<'_>, villager: &Villager, material: Material, goal: G
         busy: false,
         ..task(
             work,
-            context.depot(villager.walker.tile(), material),
+            context.depot(villager.walker.tile(), material.into()),
             HAND_OVER,
             label,
         )
@@ -484,7 +526,7 @@ fn pave(context: &mut Context<'_>, villager: &Villager) -> Result<Task, &'static
                     return Ok(task);
                 }
             }
-            Some((material, amount)) if *context.stock_of(material) >= amount => {
+            Some((material, amount)) if context.in_store(material) >= amount => {
                 let needed = ready
                     .iter()
                     .filter_map(|&(_, plan)| price(plan))
@@ -535,7 +577,7 @@ fn build(context: &mut Context<'_>, villager: &Villager) -> Result<Task, &'stati
                 continue;
             }
 
-            if *context.stock_of(material) < 1 {
+            if context.in_store(material) < 1 {
                 waiting = Some(match material {
                     Material::Wood => "Waiting for wood",
                     Material::Stone => "Waiting for stone",
@@ -607,15 +649,13 @@ pub(crate) fn decide(context: &mut Context<'_>, villager: &Villager) -> Result<T
         Job::Woodcutter => cut_wood(context, villager),
         Job::Stonecutter => cut_stone(context, villager),
         Job::Builder => build(context, villager),
+        Job::Forager => gather::forage(context),
+        Job::Farmer => gather::farm(context, villager),
+        Job::Fisher => gather::fish(context),
         Job::Idle => Err("Waiting for work"),
-        Job::Forager
-        | Job::Farmer
-        | Job::Fisher
-        | Job::Hunter
-        | Job::Warden
-        | Job::Priest
-        | Job::FluxWeaver
-        | Job::Explorer => Err("This work is not in the game yet"),
+        Job::Hunter | Job::Warden | Job::Priest | Job::FluxWeaver | Job::Explorer => {
+            Err("This work is not in the game yet")
+        }
     }
 }
 
@@ -642,9 +682,9 @@ pub(crate) fn deliver(context: &mut Context<'_>, villager: &mut Villager, load: 
         }
         Goal::Paving => {
             for (tile, plan) in ready_plans(context, villager) {
-                if price(plan)
-                    .is_some_and(|(material, amount)| material == load.material && amount <= load.amount)
-                    && let Some(task) = lay(context, tile, plan)
+                if price(plan).is_some_and(|(material, amount)| {
+                    Good::from(material) == load.good && amount <= load.amount
+                }) && let Some(task) = lay(context, tile, plan)
                 {
                     return task;
                 }
@@ -659,23 +699,26 @@ pub(crate) fn deliver(context: &mut Context<'_>, villager: &mut Villager, load: 
         ..load
     });
 
-    let label = match load.material {
-        Material::Wood => "Carrying wood to store",
-        Material::Stone => "Carrying stone to store",
+    let label = match load.good {
+        Good::Wood => "Carrying wood to store",
+        Good::Stone => "Carrying stone to store",
+        Good::Berries => "Carrying berries to store",
+        Good::Fish => "Carrying fish to store",
+        Good::Wheat => "Carrying wheat to store",
     };
 
     Task {
         busy: false,
-        ..task(Work::Store, context.depot(here, load.material), HAND_OVER, label)
+        ..task(Work::Store, context.depot(here, load.good), HAND_OVER, label)
     }
 }
 
 /// What the end of a piece of work does.
 pub(crate) fn finish(context: &mut Context<'_>, villager: &mut Villager, work: Work) {
-    let gathered = |material| {
+    let brought = |good, amount| {
         Some(Load {
-            material,
-            amount: YIELD,
+            good,
+            amount,
             goal: Goal::Store,
         })
     };
@@ -683,13 +726,38 @@ pub(crate) fn finish(context: &mut Context<'_>, villager: &mut Villager, work: W
     match work {
         Work::Fell(plant) => {
             context.grid.fell(context.terrain, plant, context.now + TREE_BACK);
-            villager.load = gathered(Material::Wood);
+            villager.load = brought(Good::Wood, YIELD);
         }
         Work::Break(plant) => {
             context.grid.fell(context.terrain, plant, context.now + ROCK_BACK);
-            villager.load = gathered(Material::Stone);
+            villager.load = brought(Good::Stone, YIELD);
         }
-        Work::Quarry => villager.load = gathered(Material::Stone),
+        Work::Quarry => villager.load = brought(Good::Stone, YIELD),
+        Work::Pick(bush) => {
+            context
+                .claims
+                .insert(Claim::Picked(bush), context.now + DAY_SECONDS);
+            villager.load = brought(Good::Berries, YIELD);
+        }
+        Work::Cast => villager.load = brought(Good::Fish, FISH),
+        Work::Harvest(id) => {
+            if let Some(field) = context.grid.buildings.get(&id)
+                && field.crop.is_some_and(|crop| crop.loads > 0)
+            {
+                villager.load = brought(Good::Wheat, gather::harvest(context, field));
+
+                if let Some(crop) = context.grid.buildings.get_mut(&id).and_then(|b| b.crop.as_mut()) {
+                    crop.loads -= 1;
+                }
+            }
+        }
+        Work::Tend(id) => {
+            if let Some(crop) = context.grid.buildings.get_mut(&id).and_then(|b| b.crop.as_mut())
+                && crop.loads == 0
+            {
+                crop.growth = (crop.growth + TENDED).min(1.0);
+            }
+        }
         Work::Fetch { material, goal, most } => {
             // The site may have been called off, or supplied by another, on the way here.
             let wanted =
@@ -699,10 +767,10 @@ pub(crate) fn finish(context: &mut Context<'_>, villager: &mut Villager, work: W
                     }),
                     Goal::Paving | Goal::Store => Some(most),
                 };
-            let amount = most.min(wanted.unwrap_or(0)).min(*context.stock_of(material));
+            let amount = most.min(wanted.unwrap_or(0)).min(context.in_store(material));
 
             if amount > 0 {
-                *context.stock_of(material) -= amount;
+                *context.stock.of_mut(material.into()) -= f64::from(amount);
 
                 if let Goal::Site(id) = goal
                     && let Some(site) = context.grid.buildings.get_mut(&id).and_then(|b| b.site.as_mut())
@@ -711,7 +779,7 @@ pub(crate) fn finish(context: &mut Context<'_>, villager: &mut Villager, work: W
                 }
 
                 villager.load = Some(Load {
-                    material,
+                    good: material.into(),
                     amount,
                     goal,
                 });
@@ -721,7 +789,7 @@ pub(crate) fn finish(context: &mut Context<'_>, villager: &mut Villager, work: W
             if let Some(load) = villager.load
                 && let Some(site) = context.grid.buildings.get_mut(&id).and_then(|b| b.site.as_mut())
             {
-                let at = load.material as usize;
+                let at = usize::from(load.good == Good::Stone);
 
                 site.coming[at] = site.coming[at].saturating_sub(load.amount);
                 site.delivered[at] += load.amount;
@@ -730,7 +798,7 @@ pub(crate) fn finish(context: &mut Context<'_>, villager: &mut Villager, work: W
         }
         Work::Store => {
             if let Some(load) = villager.load.take() {
-                *context.stock_of(load.material) += load.amount;
+                *context.stock.of_mut(load.good) += f64::from(load.amount);
             }
         }
         Work::Build(id) => raise(context, id),
@@ -740,7 +808,7 @@ pub(crate) fn finish(context: &mut Context<'_>, villager: &mut Villager, work: W
 
             if context.grid.complete(context.terrain, tile)
                 && let (Some((material, amount)), Some(load)) = (cost, villager.load)
-                && load.material == material
+                && load.good == Good::from(material)
             {
                 villager.load = (load.amount > amount).then(|| Load {
                     amount: load.amount - amount,
@@ -806,8 +874,8 @@ fn raze(context: &mut Context<'_>, id: u32) {
         |site| site.delivered,
     );
 
-    context.stock.wood += back[0];
-    context.stock.stone += back[1];
+    context.stock.wood += f64::from(back[0]);
+    context.stock.stone += f64::from(back[1]);
     context.grid.remove(id);
     context.grid.refresh_orders(context.terrain);
 }

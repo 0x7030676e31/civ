@@ -41,3 +41,21 @@ const out = join(import.meta.dirname, "../../assets/sprites/buildings/placeholde
 
 writeFileSync(out, encodePng(sheet, width, CELL * ids.length));
 console.log(`placeholders.png: ${ids.length} kinds`);
+
+// The field as it comes on: sown, growing and ripe, side by side.
+const stages = new Uint8Array(CELL * 3 * CELL * 4);
+const field = getSpriteDef("crop-plot").build();
+
+[field.sown, field.growing, field.idle].forEach((frames, column) => {
+    const grid = frames![0]!;
+    const rgba = gridToRgba(grid, buildLookup());
+
+    for (let y = 0; y < grid.height; y++) {
+        const line = rgba.subarray(y * grid.width * 4, (y + 1) * grid.width * 4);
+
+        stages.set(line, ((CELL - grid.height + y) * CELL * 3 + column * CELL + CELL / 2 - (grid.width >> 1)) * 4);
+    }
+});
+
+writeFileSync(join(out, "../field.png"), encodePng(stages, CELL * 3, CELL));
+console.log("field.png: 3 stages");

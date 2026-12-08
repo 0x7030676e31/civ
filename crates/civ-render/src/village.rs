@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 
 use civ_content::{building::BuildingKind, facing::Facing};
+use civ_core::math::{lerp, smoothstep};
 use civ_sim::{
     Area, Sim, Tile,
     grid::{Building, Plan, doorstep},
@@ -92,11 +93,32 @@ fn add_building(village: &mut Village, building: &Building) {
     }
 
     // A field is walked over; everything else stands.
-    if building.kind == BuildingKind::CropPlot {
+    if let Some(crop) = building.crop {
+        let stage = if crop.loads > 0 {
+            2
+        } else {
+            u8::from(crop.growth > 0.35)
+        };
+
+        if building.site.is_none() {
+            placed.sprite = Sprite::Field(stage);
+        }
+
         village.ground.push(placed);
     } else {
         village.standing.push(placed);
     }
+}
+
+/// The colour of the light at an hour: white by day, dim and blue by night, easing between at dawn and dusk.
+pub fn daylight(hour: f64) -> [u8; 3] {
+    let day = if hour < 12.0 {
+        smoothstep(5.0, 7.0, hour)
+    } else {
+        1.0 - smoothstep(19.0, 21.0, hour)
+    };
+
+    [(110.0, 255.0), (125.0, 255.0), (185.0, 255.0)].map(|(night, noon)| lerp(night, noon, day) as u8)
 }
 
 /// Everything built.
@@ -135,7 +157,7 @@ pub fn village(sim: &Sim) -> Village {
         add_building(&mut village, building);
     }
 
-    for villager in &sim.people {
+    for villager in sim.people.iter().filter(|villager| villager.indoors.is_none()) {
         add_person(&mut village, sim, villager);
     }
 
@@ -195,7 +217,7 @@ fn add_person(village: &mut Village, sim: &Sim, villager: &Villager) {
     village.standing.push(person);
 
     if let Some(load) = villager.load {
-        let mut bundle = Placed::new(Sprite::Bundle(load.material), x, y);
+        let mut bundle = Placed::new(Sprite::Bundle(load.good), x, y);
 
         // Sorted with its carrier, and drawn above their head.
         bundle.lift = lift + HEAD;

@@ -60,7 +60,7 @@ fn wood_and_stone_are_brought_in() {
     run(&mut sim, 240, |_| {});
 
     assert!(
-        sim.stock.wood >= wood + 12,
+        sim.stock.wood >= wood + 12.0,
         "wood went from {wood} to {}",
         sim.stock.wood
     );

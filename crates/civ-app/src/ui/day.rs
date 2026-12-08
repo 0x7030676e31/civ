@@ -6,7 +6,7 @@ use super::{
     Facts, Panel, State,
     art::Icon,
     layout::Layout,
-    theme::{self, AMBER, BONE, DIM, GRASS, MEADOW},
+    theme::{self, AMBER, BONE, DIM, EMBER, GRASS, MEADOW},
     widgets,
 };
 
@@ -61,17 +61,19 @@ pub(crate) fn show(ui: &mut Ui, context: &Facts<'_>, state: &mut State, places: 
         return;
     }
 
-    for message in &model.messages {
+    for (message, bad) in &model.messages {
         let shown = widgets::panel(ui, |ui| {
             ui.set_width(width);
-            ui.add(egui::Label::new(*message).wrap());
+            ui.add(egui::Label::new(message.as_str()).wrap());
         });
         let stripe = Rect::from_min_size(
             shown.response.rect.min + vec2(5.0, 10.0),
             vec2(3.0, shown.response.rect.height() - 20.0),
         );
 
-        ui.painter().rect_filled(stripe, egui::CornerRadius::ZERO, GRASS);
+        let colour = if *bad { EMBER } else { GRASS };
+
+        ui.painter().rect_filled(stripe, egui::CornerRadius::ZERO, colour);
     }
 }
 

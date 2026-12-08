@@ -1,0 +1,108 @@
+//! What is kept in store.
+
+use crate::grid::Material;
+
+/// A sort of goods that needs somewhere to be kept. The other crops come with the later ages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Good {
+    Wood,
+    Stone,
+    Berries,
+    Fish,
+    Wheat,
+}
+
+impl Good {
+    pub const ALL: [Good; 5] = [Good::Wood, Good::Stone, Good::Berries, Good::Fish, Good::Wheat];
+    /// The foods, in the order they are eaten.
+    pub const FOODS: [Good; 3] = [Good::Berries, Good::Fish, Good::Wheat];
+
+    /// What one unit is worth as food.
+    pub const fn nourishment(self) -> f64 {
+        match self {
+            Good::Berries => 0.7,
+            Good::Fish => 1.1,
+            Good::Wheat => 1.2,
+            Good::Wood | Good::Stone => 0.0,
+        }
+    }
+
+    pub const fn name(self) -> &'static str {
+        match self {
+            Good::Wood => "Wood",
+            Good::Stone => "Stone",
+            Good::Berries => "Berries",
+            Good::Fish => "Fish",
+            Good::Wheat => "Wheat",
+        }
+    }
+}
+
+impl From<Material> for Good {
+    fn from(material: Material) -> Self {
+        match material {
+            Material::Wood => Good::Wood,
+            Material::Stone => Good::Stone,
+        }
+    }
+}
+
+/// How much of everything there is. Eating and spoiling take fractions.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Stock {
+    pub wood: f64,
+    pub stone: f64,
+    pub berries: f64,
+    pub fish: f64,
+    pub grain: f64,
+    pub flux: f64,
+}
+
+impl Stock {
+    pub fn of(&self, good: Good) -> f64 {
+        match good {
+            Good::Wood => self.wood,
+            Good::Stone => self.stone,
+            Good::Berries => self.berries,
+            Good::Fish => self.fish,
+            Good::Wheat => self.grain,
+        }
+    }
+
+    pub fn of_mut(&mut self, good: Good) -> &mut f64 {
+        match good {
+            Good::Wood => &mut self.wood,
+            Good::Stone => &mut self.stone,
+            Good::Berries => &mut self.berries,
+            Good::Fish => &mut self.fish,
+            Good::Wheat => &mut self.grain,
+        }
+    }
+
+    /// Whole units that can be taken out.
+    pub fn whole(&self, good: Good) -> u32 {
+        self.of(good).floor().max(0.0) as u32
+    }
+
+    /// What the food in store is worth.
+    pub fn food(&self) -> f64 {
+        Good::FOODS
+            .into_iter()
+            .map(|good| self.of(good) * good.nourishment())
+            .sum()
+    }
+
+    /// Takes up to this much food value out, in eating order. Returns how much was taken.
+    pub(crate) fn lose_food(&mut self, wanted: f64) -> f64 {
+        let mut left = wanted;
+
+        for good in Good::FOODS {
+            let taken = (left / good.nourishment()).min(self.of(good));
+
+            *self.of_mut(good) -= taken;
+            left -= taken * good.nourishment();
+        }
+
+        wanted - left
+    }
+}

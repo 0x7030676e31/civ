@@ -45,8 +45,9 @@ pub(crate) fn stores(ui: &mut Ui, context: &Facts<'_>) {
     ui.separator();
     widgets::heading(ui, "Food");
 
-    for &(name, amount) in &model.larder {
-        row(ui, context, Icon::Food, name, &amount.to_string());
+    for &(name, Held { amount, room }) in &model.larder {
+        row(ui, context, Icon::Food, name, &format!("{amount} of {room}"));
+        widgets::meter(ui, width - 4.0, amount as f32 / room.max(1) as f32, SAND);
     }
 
     let days = model.food as f32 / model.appetite.max(1) as f32;

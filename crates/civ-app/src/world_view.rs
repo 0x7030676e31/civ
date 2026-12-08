@@ -30,6 +30,8 @@ pub(crate) struct Things<'a> {
     pub(crate) hidden: scene::Hidden<'a>,
     /// Whether the main button draws with a tool, leaving the others to move the view.
     pub(crate) paints: bool,
+    /// The colour of the light on everything.
+    pub(crate) light: [u8; 3],
 }
 
 /// What the pointer did over the world.
@@ -138,6 +140,7 @@ impl Controls {
         let callback = WorldView {
             view,
             origin,
+            light: things.light,
             land,
             sprites: Arc::clone(things.sprites),
             over,
@@ -243,6 +246,7 @@ struct WorldView {
     sprites: Arc<Sprites>,
     /// What lies on the ground and then what stands on it, farthest first.
     over: Vec<Quad>,
+    light: [u8; 3],
 }
 
 impl egui_wgpu::CallbackTrait for WorldView {
@@ -272,6 +276,13 @@ impl egui_wgpu::CallbackTrait for WorldView {
         let mut quads: Vec<Quad> = self.land.iter().map(Land::quad).collect();
 
         quads.extend_from_slice(&self.over);
+
+        for quad in &mut quads {
+            for (tint, light) in quad.tint.iter_mut().zip(self.light) {
+                *tint = (u16::from(*tint) * u16::from(light) / 255) as u8;
+            }
+        }
+
         renderer.draw(device, queue, encoder, &self.view, self.origin, &quads);
         // Each chunk has two pictures, and the atlas is one more.
         renderer.trim(2 * KEPT.max(self.land.len()) + 1);

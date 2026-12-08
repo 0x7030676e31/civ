@@ -11,7 +11,7 @@ use civ_content::{
     plant::{PLANT_VARIANTS, PlantKind},
     season::Season,
 };
-use civ_sim::grid::Material;
+use civ_sim::Good;
 
 use crate::{
     PLAIN, Quad, TextureKey, atlas,
@@ -61,7 +61,9 @@ pub enum Sprite {
     /// Somebody of a trade, doing something, turned a way. The variant picks the frame.
     Person(Job, Pose, Facing),
     /// What somebody is carrying.
-    Bundle(Material),
+    Bundle(Good),
+    /// A field: sown, growing or ripe.
+    Field(u8),
     /// Each variant of the plant is a frame, which stays put.
     Plant(PlantKind, Season),
 }
@@ -187,8 +189,20 @@ fn art(sprite: Sprite) -> Art {
         Sprite::Floor(joined) => tile(file!("buildings/floors.png"), joined),
         Sprite::Stake => still(file!("buildings/stake.png"), (3, 10)),
         Sprite::Marker => still(file!("buildings/marker.png"), (0, 0)),
-        Sprite::Bundle(Material::Wood) => still(file!("buildings/bundle_wood.png"), (7, 8)),
-        Sprite::Bundle(Material::Stone) => still(file!("buildings/bundle_stone.png"), (7, 8)),
+        Sprite::Bundle(good) => still(
+            match good {
+                Good::Wood => file!("buildings/bundle_wood.png"),
+                Good::Stone => file!("buildings/bundle_stone.png"),
+                Good::Berries => file!("buildings/basket_berries.png"),
+                Good::Fish => file!("buildings/basket_fish.png"),
+                Good::Wheat => file!("buildings/basket_wheat.png"),
+            },
+            (7, 8),
+        ),
+        Sprite::Field(stage) => Art {
+            cell: Some(((STAND_IN_CELL, STAND_IN_CELL), 0, u32::from(stage))),
+            ..still(file!("buildings/field.png"), STAND_IN_FOOT)
+        },
         Sprite::Person(job, pose, facing) => {
             let (frames, first) = pose.frames();
             // The front, back and side views follow one another; west is the side view mirrored.
@@ -235,7 +249,10 @@ fn every_sprite() -> impl Iterator<Item = Sprite> {
             .into_iter()
             .flat_map(move |pose| Facing::ALL.map(|facing| Sprite::Person(job, pose, facing)))
     });
-    let carried = Material::BOTH.into_iter().map(Sprite::Bundle);
+    let carried = Good::ALL
+        .into_iter()
+        .map(Sprite::Bundle)
+        .chain((0..3).map(Sprite::Field));
     let plants = Season::ALL
         .into_iter()
         .flat_map(|season| PlantKind::ALL.map(|kind| Sprite::Plant(kind, season)));

@@ -64,7 +64,7 @@ impl Sim {
                 room += of(BuildingKind::Storehouse) * STORE_PLACE;
                 room += of(BuildingKind::Granary) * GRANARY_ROOM;
             }
-            Good::Stone | Good::Berries | Good::Fish | Good::Flux => {}
+            Good::Stone | Good::Berries | Good::Fish | Good::Meat | Good::Flux => {}
         }
 
         room

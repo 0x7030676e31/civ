@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use civ_content::{
+    animal::Species,
     building::BuildingKind,
     facing::Facing,
     job::Job,
@@ -69,6 +70,8 @@ pub enum Sprite {
     Marker,
     /// Somebody of a trade, doing something, turned a way. The variant picks the frame.
     Person(Job, Pose, Facing),
+    /// An animal doing something, turned to the left or the right. The variant picks the frame.
+    Animal(Species, Gait, bool),
     /// What somebody is carrying.
     Bundle(Good),
     /// A field: sown, growing or ripe.
@@ -129,6 +132,55 @@ fn moving(png: &'static [u8], frames: u32, anchor: (i64, i64), frames_a_second: 
         frames,
         frames_a_second,
         ..still(png, anchor)
+    }
+}
+
+/// What an animal is doing, or what is left of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Gait {
+    Walk,
+    Graze,
+    Sleep,
+    Body,
+    Bones,
+}
+
+impl Gait {
+    pub const ALL: [Self; 5] = [Self::Walk, Self::Graze, Self::Sleep, Self::Body, Self::Bones];
+}
+
+/// A picture from a species' sheet, as `animals.ts` lays it out: one row of frames facing right, each animal
+/// standing on the foot of its cell.
+fn animal(species: Species, gait: Gait, left: bool) -> Art {
+    use Species as S;
+
+    let (png, cell): (&'static [u8], (u32, u32)) = match species {
+        S::Deer => (file!("animals/deer.png"), (50, 46)),
+        S::Sheep => (file!("animals/sheep.png"), (40, 30)),
+        S::Boar => (file!("animals/boar.png"), (42, 28)),
+        S::Wolf => (file!("animals/wolf.png"), (46, 32)),
+        S::Hare => (file!("animals/hare.png"), (34, 25)),
+        S::Mammoth => (file!("animals/mammoth.png"), (68, 54)),
+        S::Reindeer => (file!("animals/reindeer.png"), (52, 48)),
+        S::SnowFox => (file!("animals/snowfox.png"), (44, 28)),
+        S::PolarBear => (file!("animals/polarbear.png"), (60, 44)),
+        S::Chicken => (file!("animals/chicken.png"), (22, 19)),
+    };
+    // A chicken has fewer steps and grazing frames than the beasts on four legs.
+    let (walk, graze) = if species == S::Chicken { (4, 6) } else { (8, 8) };
+    let (first, frames) = match gait {
+        Gait::Walk => (0, walk),
+        Gait::Graze => (walk, graze),
+        Gait::Sleep => (walk + graze, 6),
+        Gait::Body => (walk + graze + 6, 1),
+        Gait::Bones => (walk + graze + 7, 1),
+    };
+
+    Art {
+        frames,
+        cell: Some((cell, 0, first)),
+        mirrored: left,
+        ..still(png, (i64::from(cell.0 / 2), i64::from(cell.1)))
     }
 }
 
@@ -195,6 +247,7 @@ const fn rift_row(kind: RiftKind) -> u32 {
 fn art(sprite: Sprite) -> Art {
     match sprite {
         Sprite::Building(kind, facing) => building(kind, facing),
+        Sprite::Animal(species, gait, left) => animal(species, gait, left),
         // Strangers are drawn as people, so they have no row in these sheets.
         Sprite::Heart(kind) => Art {
             frames: 8,
@@ -224,6 +277,7 @@ fn art(sprite: Sprite) -> Art {
                 Good::Berries => file!("buildings/basket_berries.png"),
                 Good::Fish => file!("buildings/basket_fish.png"),
                 Good::Wheat => file!("buildings/basket_wheat.png"),
+                Good::Meat => file!("buildings/basket_meat.png"),
                 Good::Flux => file!("buildings/basket_flux.png"),
             },
             (7, 8),
@@ -284,7 +338,14 @@ fn every_sprite() -> impl Iterator<Item = Sprite> {
         .into_iter()
         .flat_map(|season| PlantKind::ALL.map(|kind| Sprite::Plant(kind, season)));
 
+    let animals = Species::ALL.into_iter().flat_map(|species| {
+        Gait::ALL
+            .into_iter()
+            .flat_map(move |gait| [false, true].map(|left| Sprite::Animal(species, gait, left)))
+    });
+
     buildings
+        .chain(animals)
         .chain(people)
         .chain(carried)
         .chain(plants)

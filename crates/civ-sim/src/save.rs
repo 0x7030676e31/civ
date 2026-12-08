@@ -66,6 +66,11 @@ impl Sim {
             state.warm_districts();
         }
 
+        // Nor were there animals once.
+        if state.wild.animals.is_empty() {
+            state.settle_animals();
+        }
+
         Ok(state)
     }
 }

@@ -13,15 +13,18 @@ use civ_sim::{
     heat::DISTRICT,
     people::Villager,
     rifts::Rift,
+    wildlife::{Animal, Life},
 };
 use civ_world::{TILE, land::mountain_lift};
 
-use crate::sprites::{Placed, Pose, STAIN_RADII, Sprite, Sprites};
+use crate::sprites::{Gait, Placed, Pose, STAIN_RADII, Sprite, Sprites};
 
 /// How far above the foot of its plot a building's picture stands.
 const FOOT_RISE: i64 = 2;
 /// How far below the middle of the tile they walk on a person's feet are drawn, and how high their head is.
 const FEET: i64 = 4;
+/// The same for an animal's.
+const HOOVES: i64 = 3;
 const HEAD: i64 = 28;
 /// A site shows its building this faintly when nothing is done, and this much more when all but finished.
 const FAINT: f64 = 80.0;
@@ -158,6 +161,10 @@ pub fn village(sim: &Sim) -> Village {
         add_person(&mut village, sim, villager);
     }
 
+    for animal in &sim.wild.animals {
+        add_animal(&mut village, sim, animal);
+    }
+
     village
 }
 
@@ -226,6 +233,32 @@ fn add_person(village: &mut Village, sim: &Sim, villager: &Villager) {
         // Sorted with its carrier, and drawn above their head.
         bundle.lift = person.lift + HEAD;
         village.standing.push(bundle);
+    }
+}
+
+/// An animal, alive or dead. What lies dead lies flat on the ground.
+fn add_animal(village: &mut Village, sim: &Sim, animal: &Animal) {
+    let walker = &animal.walker;
+    // Frames follow the game's clock: walking at the pace of the legs, grazing and sleeping slowly.
+    let (gait, rate) = match animal.life {
+        Life::Gone { .. } => return,
+        Life::Body { .. } => (Gait::Body, 0.0),
+        Life::Bones { .. } => (Gait::Bones, 0.0),
+        Life::Alive if walker.is_moving() => (Gait::Walk, 10.0),
+        Life::Alive if animal.resting => (Gait::Sleep, 1.5),
+        Life::Alive => (Gait::Graze, 3.0),
+    };
+    let sprite = Sprite::Animal(animal.species, gait, walker.leftward());
+    let (x, y) = (walker.x.floor() as i64, walker.y.floor() as i64 + HOOVES);
+    let mut placed = Placed::new(sprite, x, y);
+
+    placed.variant = (sim.elapsed * rate + animal.phase) as u32;
+    placed.lift = lift_at(sim, walker.x / TILE as f64, walker.y / TILE as f64);
+
+    if animal.is_alive() {
+        village.standing.push(placed);
+    } else {
+        village.ground.push(placed);
     }
 }
 

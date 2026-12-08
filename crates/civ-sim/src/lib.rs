@@ -23,6 +23,7 @@ pub mod terrain;
 pub mod tiles;
 pub mod troubles;
 pub mod walker;
+pub mod wildlife;
 pub mod work;
 
 use std::collections::BTreeMap;
@@ -129,6 +130,10 @@ pub enum Command {
     Settle {
         id: u32,
     },
+    /// Turns the player's attention somewhere: the country about it comes to life.
+    Watch {
+        tile: Tile,
+    },
 }
 
 /// What can be done about something broken out.
@@ -223,6 +228,8 @@ pub struct Sim {
     pub chaos: chaos::Chaos,
     #[serde(skip)]
     pub heat: heat::Heat,
+    #[serde(default)]
+    pub wild: wildlife::Wildlife,
 }
 
 /// How far, in tiles, from something already standing a new building may go.
@@ -261,6 +268,7 @@ impl Sim {
             sky: sky::Sky::new(hash),
             chaos: chaos::Chaos::default(),
             heat: heat::Heat::default(),
+            wild: wildlife::Wildlife::default(),
             people,
             claims: BTreeMap::new(),
             fruitless: BTreeMap::new(),
@@ -277,12 +285,14 @@ impl Sim {
                 grain: 40.0,
                 flux: 0.0,
                 knowledge: 0.0,
+                meat: 0.0,
             },
             age: Age::Embers,
             site,
             elapsed: 0.0,
         };
 
+        sim.settle_animals();
         sim.settle_chaos();
         sim.tell(
             "Your people make camp. For 3 days nobody will starve or leave.".to_owned(),
@@ -325,6 +335,7 @@ impl Sim {
             hottest: self.heat.hottest(),
             residue: &mut self.chaos.residue,
             rifts: &self.chaos.rifts.list,
+            animals: &mut self.wild.animals,
             chaos: self.chaos.level,
             eased: &mut self.chaos.eased,
         };
@@ -396,6 +407,7 @@ impl Sim {
             villager.update(&mut context, STEP_SECONDS);
         }
 
+        self.run_wild(STEP_SECONDS);
         self.live(before);
         self.brew(STEP_SECONDS);
         self.tend_flux(STEP_SECONDS);
@@ -609,6 +621,7 @@ impl Sim {
             Command::Feed { id } => self.check_feed(id),
             Command::Starve { id } => self.check_starve(id),
             Command::Settle { id } => self.check_settle(id),
+            Command::Watch { .. } => Ok(()),
             Command::Reassign { job, into } => {
                 let from = if into { Job::Idle } else { job };
 
@@ -701,6 +714,7 @@ impl Sim {
             Command::Feed { id } => self.feed(id),
             Command::Starve { id } => self.starve(id),
             Command::Settle { id } => self.settle(id),
+            Command::Watch { tile } => self.watch(tile),
             Command::Reassign { job, into } => {
                 let (from, to) = if into { (Job::Idle, job) } else { (job, Job::Idle) };
                 let (mut context, people) = self.split();

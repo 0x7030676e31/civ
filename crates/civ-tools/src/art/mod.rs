@@ -91,6 +91,10 @@ fn paintings() -> impl Iterator<Item = (String, Vec<Canvas>)> {
             vec![tiles::basket([0xe3, 0xb0, 0x4f], [0xfb, 0xd9, 0x75])],
         ),
         (
+            "basket_meat.png".to_owned(),
+            vec![tiles::basket([0xa3, 0x4a, 0x4a], [0xe0, 0xa0, 0x8c])],
+        ),
+        (
             "basket_flux.png".to_owned(),
             vec![tiles::basket([0xdf, 0x49, 0x9d], [0xff, 0xc4, 0xec])],
         ),

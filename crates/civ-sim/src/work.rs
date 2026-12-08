@@ -25,6 +25,7 @@ use crate::{
     terrain::Terrain,
     tiles::Tile,
     walker::{middle_of, search_outward, tile_of},
+    wildlife::Animal,
 };
 
 /// How far from the camp's store a gatherer goes looking, and how far for work that was ordered, in tiles.
@@ -33,6 +34,11 @@ pub(crate) const REACH: i64 = 34;
 const SIGNPOST_REACH: i64 = 6;
 /// How much faster each workshop in reach makes building.
 const HASTE: f64 = 0.25;
+/// Seconds spent stalking and cutting, how long a stalked animal stands, and the meat one trip brings.
+const STALKING: f64 = 10.0;
+const CUTTING: f64 = 5.0;
+const STALKED: f64 = 40.0;
+const MEAT_LOAD: u32 = 4;
 /// Seconds of drawing Flux, the chaos level from which it gives more, and how much it eases.
 const DRAWING: f64 = 26.0;
 const WILD: f64 = 70.0;
@@ -84,6 +90,8 @@ pub enum Claim {
     Raze(u32),
     /// A bush picked lately, which bears nothing for a while.
     Picked(PlantAt),
+    /// An animal somebody is after.
+    Prey(u32),
 }
 
 /// Where a load is going.
@@ -129,6 +137,8 @@ pub enum Work {
     Reap,
     /// Drawing Flux off at an altar.
     Draw,
+    /// Stalking an animal, or cutting meat from its body.
+    Butcher(u32),
 }
 
 impl Work {
@@ -149,6 +159,7 @@ impl Work {
             | Work::Patrol(_)
             | Work::Reap
             | Work::Draw => None,
+            Work::Butcher(animal) => Some(Claim::Prey(animal)),
         }
     }
 }
@@ -192,6 +203,7 @@ pub(crate) struct Context<'a> {
     pub(crate) residue: &'a mut BTreeMap<District, f64>,
     /// What has broken out.
     pub(crate) rifts: &'a [Rift],
+    pub(crate) animals: &'a mut Vec<Animal>,
     /// The chaos level, and how much of it work has drawn off this step.
     pub(crate) chaos: f64,
     pub(crate) eased: &'a mut f64,
@@ -282,7 +294,7 @@ impl Context<'_> {
         let pile = match good {
             Good::Wood => nearest(BuildingKind::Woodpile),
             Good::Wheat => nearest(BuildingKind::Storehouse),
-            Good::Stone | Good::Berries | Good::Fish | Good::Flux => None,
+            Good::Stone | Good::Berries | Good::Fish | Good::Meat | Good::Flux => None,
         };
 
         pile.or_else(|| nearest(BuildingKind::Campfire))
@@ -734,6 +746,80 @@ fn patrol(context: &mut Context<'_>) -> Result<Task, &'static str> {
     Ok(task(Work::Patrol(target), target, KEEPING, "Keeping order"))
 }
 
+/// A hunter fetches the meat of whatever lies dead, however it died, before killing anything.
+fn hunt(context: &mut Context<'_>) -> Result<Task, &'static str> {
+    let home = context.site;
+    let away = |animal: &Animal| {
+        let tile = animal.walker.tile();
+
+        libm::hypot((tile.x - home.x) as f64, (tile.y - home.y) as f64)
+    };
+    let reach = context.gathering_reach() as f64;
+    let nearest = |wanted: fn(&Animal) -> bool| {
+        context
+            .animals
+            .iter()
+            .filter(|&animal| {
+                wanted(animal) && away(animal) < reach && !context.is_claimed(Claim::Prey(animal.id))
+            })
+            .min_by(|a, b| away(a).total_cmp(&away(b)))
+    };
+    let body = nearest(|animal| animal.meat() > 0);
+    let prey = body.or_else(|| nearest(|animal| animal.is_alive() && animal.species.def().game));
+    let Some(animal) = prey else {
+        return Err("No game within reach");
+    };
+    let tile = animal.walker.tile();
+    let look = (animal.walker.x, animal.walker.y);
+    let stand = context.stand_near(tile, true).unwrap_or(tile);
+    let (seconds, label) = if body.is_some() {
+        (CUTTING, "Cutting meat from a body")
+    } else {
+        (STALKING, "Stalking game")
+    };
+    let id = animal.id;
+
+    // The quarry freezes while it is being stalked.
+    if body.is_none()
+        && let Some(quarry) = context.animals.iter_mut().find(|animal| animal.id == id)
+    {
+        quarry.stalked = STALKED;
+    }
+
+    Ok(Task {
+        look: Some(look),
+        ..task(Work::Butcher(id), stand, seconds, label)
+    })
+}
+
+/// Brings down the quarry if it still lives, and takes as much meat as can be carried.
+fn butcher(context: &mut Context<'_>, villager: &mut Villager, id: u32) {
+    let here = villager.walker.tile();
+    let Some(animal) = context.animals.iter_mut().find(|animal| animal.id == id) else {
+        return;
+    };
+    let there = animal.walker.tile();
+
+    // It may have got away.
+    if (there.x - here.x).abs().max((there.y - here.y).abs()) > 3 {
+        return;
+    }
+
+    if animal.is_alive() {
+        animal.die(context.now, 1.0);
+    }
+
+    let amount = animal.strip(MEAT_LOAD, context.now);
+
+    if amount > 0 {
+        villager.load = Some(Load {
+            good: Good::Meat,
+            amount,
+            goal: Goal::Store,
+        });
+    }
+}
+
 /// A flux-weaver goes to an altar and draws Flux off.
 fn draw(context: &mut Context<'_>, villager: &Villager) -> Result<Task, &'static str> {
     let altars: Vec<&Building> = context
@@ -767,7 +853,8 @@ pub(crate) fn decide(context: &mut Context<'_>, villager: &Villager) -> Result<T
         Job::Idle => Err("Waiting for work"),
         Job::Warden => patrol(context),
         Job::FluxWeaver => draw(context, villager),
-        Job::Hunter | Job::Priest | Job::Explorer => Err("This work is not in the game yet"),
+        Job::Hunter => hunt(context),
+        Job::Priest | Job::Explorer => Err("This work is not in the game yet"),
     }
 }
 
@@ -816,6 +903,7 @@ pub(crate) fn deliver(context: &mut Context<'_>, villager: &mut Villager, load: 
         Good::Stone => "Carrying stone to store",
         Good::Berries => "Carrying berries to store",
         Good::Fish => "Carrying fish to store",
+        Good::Meat => "Carrying meat to store",
         Good::Wheat => "Carrying wheat to store",
         Good::Flux => "Carrying Flux to store",
     };
@@ -896,6 +984,7 @@ pub(crate) fn finish(context: &mut Context<'_>, villager: &mut Villager, work: W
         }
         Work::Build(id) => raise(context, id),
         Work::Reap => villager.load = brought(Good::Berries, YIELD),
+        Work::Butcher(animal) => butcher(context, villager, animal),
         Work::Draw => {
             // Wilder times give up more Flux, and drawing it off takes some of the edge away.
             villager.load = brought(Good::Flux, 1 + u32::from(context.chaos >= WILD));

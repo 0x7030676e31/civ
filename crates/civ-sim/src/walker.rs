@@ -6,7 +6,7 @@ use civ_world::TILE;
 
 use crate::{
     grid::Grid,
-    path::{find_path, walk_cost},
+    path::{find_path, large_cost, walk_cost},
     terrain::Terrain,
     tiles::Tile,
 };
@@ -118,6 +118,11 @@ impl Walker {
         }
     }
 
+    /// Whether it is turned more to the left than the right, for pictures that only face the two ways.
+    pub fn leftward(&self) -> bool {
+        self.heading.0 < 0.0
+    }
+
     pub fn tile(&self) -> Tile {
         tile_of(self.x, self.y)
     }
@@ -132,7 +137,26 @@ impl Walker {
 
     /// Plans a route to a tile. Says whether there is one.
     pub fn go_to(&mut self, grid: &Grid, terrain: &Terrain, target: Tile, budget: usize) -> bool {
-        let Some(tiles) = find_path(self.tile(), target, walk_cost(grid, terrain), budget) else {
+        let route = find_path(self.tile(), target, walk_cost(grid, terrain), budget);
+
+        self.follow(grid, terrain, route)
+    }
+
+    /// The same for a large animal, which dense forest shuts out.
+    pub(crate) fn go_to_as_large(
+        &mut self,
+        grid: &Grid,
+        terrain: &Terrain,
+        target: Tile,
+        budget: usize,
+    ) -> bool {
+        let route = find_path(self.tile(), target, large_cost(grid, terrain), budget);
+
+        self.follow(grid, terrain, route)
+    }
+
+    fn follow(&mut self, grid: &Grid, terrain: &Terrain, route: Option<Vec<Tile>>) -> bool {
+        let Some(tiles) = route else {
             return false;
         };
 

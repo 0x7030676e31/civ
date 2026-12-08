@@ -9,15 +9,23 @@ pub enum Good {
     Stone,
     Berries,
     Fish,
+    Meat,
     Wheat,
     /// Carried like the rest, but it needs no room: what vessels do not hold stirs chaos instead.
     Flux,
 }
 
 impl Good {
-    pub const ALL: [Good; 5] = [Good::Wood, Good::Stone, Good::Berries, Good::Fish, Good::Wheat];
+    pub const ALL: [Good; 6] = [
+        Good::Wood,
+        Good::Stone,
+        Good::Berries,
+        Good::Fish,
+        Good::Meat,
+        Good::Wheat,
+    ];
     /// The foods, in the order they are eaten.
-    pub const FOODS: [Good; 3] = [Good::Berries, Good::Fish, Good::Wheat];
+    pub const FOODS: [Good; 4] = [Good::Berries, Good::Fish, Good::Meat, Good::Wheat];
 
     /// What one unit is worth as food.
     pub const fn nourishment(self) -> f64 {
@@ -25,6 +33,7 @@ impl Good {
             Good::Berries => 0.7,
             Good::Fish => 1.1,
             Good::Wheat => 1.2,
+            Good::Meat => 1.5,
             Good::Wood | Good::Stone | Good::Flux => 0.0,
         }
     }
@@ -36,6 +45,7 @@ impl Good {
             Good::Berries => "Berries",
             Good::Fish => "Fish",
             Good::Wheat => "Wheat",
+            Good::Meat => "Meat",
             Good::Flux => "Flux",
         }
     }
@@ -62,6 +72,8 @@ pub struct Stock {
     /// Needs no room.
     #[serde(default)]
     pub knowledge: f64,
+    #[serde(default)]
+    pub meat: f64,
 }
 
 impl Stock {
@@ -72,6 +84,7 @@ impl Stock {
             Good::Berries => self.berries,
             Good::Fish => self.fish,
             Good::Wheat => self.grain,
+            Good::Meat => self.meat,
             Good::Flux => self.flux,
         }
     }
@@ -83,6 +96,7 @@ impl Stock {
             Good::Berries => &mut self.berries,
             Good::Fish => &mut self.fish,
             Good::Wheat => &mut self.grain,
+            Good::Meat => &mut self.meat,
             Good::Flux => &mut self.flux,
         }
     }

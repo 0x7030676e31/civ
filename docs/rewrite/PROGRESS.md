@@ -11,7 +11,8 @@ Update this in the same commit as the work. Newest entries first in the log.
 | 2 Look | under way: land, plants, sprites and the interface are in; most art to do |
 | 3 Village | **done** but for the gaps listed below; runs on a real Windows PC |
 | 4 Chaos | **done** but for what waits on beasts, research and later ages |
-| 5 to 8 | not started |
+| 5 Wild | under way: parts 1 and 2 of 6 |
+| 6 to 8 | not started |
 
 ## What exists
 
@@ -35,10 +36,24 @@ bun scripts/art/people.ts                                 # export the villagers
 bun scripts/art/plants.ts                                 # export vegetation, a sheet a season
 bun scripts/art/ui.ts                                     # export interface icons and building pictures
 bun scripts/art/rifts.ts                                  # export the art of chaos broken out
+bun scripts/art/animals.ts                                # export the animals
 python3 scripts/art/fonts.py                              # unpack the interface fonts
 ```
 
 `CIV_SHOTS=<folder> cargo test -p civ-app` also saves pictures of the window.
+
+## Now: milestone 5, the wild
+
+- [x] Part 1: animals: herds by country, the camp's chickens and sheep, wandering, sleeping, fleeing, dying of age
+- [x] Part 2: hunting and carcasses, with the owner's rules (below): body, bones, gone; meat as a food
+- [ ] Part 3: marked and great beasts, their cards, wolf raids and maulings
+- [ ] Part 4: fish and sharks
+- [ ] Part 5: fog and old places
+- [ ] Part 6: expeditions and fights (a party gathers before it strikes, see Decided)
+
+The web game peoples the country the camera looks at. Here the app tells the rules where that is
+(`Command::Watch`), so the same seed and commands still give the same run, and animals draw their luck from a
+stream of their own. Carcasses give only meat: there is nothing else to drop yet.
 
 ## Milestone 4, chaos (done)
 
@@ -193,6 +208,7 @@ Windows' own DLLs.
 
 ## Log
 
+- **2026-12-08** Milestone 5 parts 1 and 2: animals, hunting, bodies and bones.
 - **2026-12-08** The camera eases: dragging, keys, zoom and being sent somewhere, as on the web.
 - **2026-12-08** Roads and floors painted as the web game does; roads are drawn out as routes.
 - **2026-12-08** Milestone 4 slice 4: Flux and districts. Reach rings on the land.

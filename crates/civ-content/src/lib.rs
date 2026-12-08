@@ -1,6 +1,7 @@
 //! What exists in the game, as data. No behaviour lives here.
 
 pub mod age;
+pub mod animal;
 pub mod band;
 pub mod biome;
 pub mod building;

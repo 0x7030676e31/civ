@@ -648,6 +648,11 @@ impl eframe::App for App {
 
         let (area, pointer) = self.world(ui);
 
+        // The country being looked at comes to life.
+        let (x, y) = self.camera.heading();
+        let tile = Tile::new((x as i64).div_euclid(TILE), (y as i64).div_euclid(TILE));
+        let _ = self.sim.apply(Command::Watch { tile });
+
         self.pointed = pointer.at;
 
         self.act(ui, pointer);

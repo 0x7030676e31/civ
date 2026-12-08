@@ -46,6 +46,29 @@ pub fn road_cost<'a>(grid: &'a Grid, terrain: &'a Terrain) -> impl Cost + 'a {
     }
 }
 
+/// Trees on a tile and the eight about it from which a forest is too dense for large animals.
+const DENSE_FOREST: u32 = 9;
+
+/// What a step costs a large animal: as somebody walking, but dense forest is closed to it.
+pub fn large_cost<'a>(grid: &'a Grid, terrain: &'a Terrain) -> impl Cost + 'a {
+    let walk = walk_cost(grid, terrain);
+
+    move |tile| {
+        let cost = walk(tile)?;
+
+        if grid.is_paved(tile) {
+            return Some(cost);
+        }
+
+        let trees: u32 = (-1..=1)
+            .flat_map(|dy| (-1..=1).map(move |dx| tile.moved(dx, dy)))
+            .map(|near| u32::from(grid.trees_on(terrain, near)))
+            .sum();
+
+        (trees < DENSE_FOREST).then_some(cost)
+    }
+}
+
 /// What a step costs somebody walking: water, cliffs and buildings are closed.
 pub fn walk_cost<'a>(grid: &'a Grid, terrain: &'a Terrain) -> impl Cost + 'a {
     move |tile| {

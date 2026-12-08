@@ -1,0 +1,242 @@
+use std::time::Duration;
+
+use civ_content::{building::BuildingKind, job::Job};
+use civ_render::ground::make_chunk;
+use civ_world::chunk::CHUNK_PX;
+use egui_kittest::{Harness, kittest::Queryable};
+
+use super::*;
+use crate::ui::{Panel, Tool};
+
+/// The whole program in a window that is never shown, at a display scaling such as Windows uses.
+fn window((width, height): (f32, f32), scaling: f32, bare: bool) -> Harness<'static, App> {
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(width, height))
+        .with_pixels_per_point(scaling)
+        .wgpu()
+        .build_eframe(|context| App::new(context).expect("a graphics adapter"));
+
+    if bare {
+        // Nothing over or on the ground, for tests that compare the window with it.
+        let app = harness.state_mut();
+
+        app.shows_interface = false;
+        app.world.preview = false;
+        app.world.plants = false;
+    }
+
+    for _ in 0..600 {
+        harness.step();
+
+        if harness
+            .state()
+            .controls
+            .drawn()
+            .is_some_and(|drawn| !drawn.waiting)
+        {
+            // One more frame, so that the last chunk to arrive is on screen.
+            harness.step();
+
+            return harness;
+        }
+
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    panic!("the ground never arrived");
+}
+
+/// Saves a picture of the window if a folder for them was asked for.
+fn keep(harness: &mut Harness<'static, App>, name: &str) {
+    if let Some(folder) = std::env::var_os("CIV_SHOTS") {
+        let image = harness.render().expect("the window can be rendered");
+
+        image
+            .save(std::path::Path::new(&folder).join(format!("{name}.png")))
+            .expect("the screenshot can be written");
+    }
+}
+
+fn no_graphics() -> bool {
+    std::env::var_os("CIV_SKIP_GPU").is_some()
+}
+
+#[test]
+fn the_window_shows_the_ground_pixel_for_pixel_at_any_display_scaling() {
+    if no_graphics() {
+        return;
+    }
+
+    for scaling in [1.0, 1.25, 1.5] {
+        let mut harness = window((640.0, 400.0), scaling, true);
+        let drawn = harness.state().controls.drawn().expect("something was drawn");
+        let image = harness.render().expect("the window can be rendered");
+
+        // Screen pixels spread over the world, each compared with the art pixel it should show.
+        let mut chunks = std::collections::BTreeMap::new();
+
+        for step in 0..400_u32 {
+            let x = (step * 37) % drawn.view.size.0;
+            let y = (step * 53) % drawn.view.size.1;
+            let zoom = drawn.view.zoom;
+            let art_x = drawn.view.left + i64::from((x + drawn.view.shift.0) / zoom);
+            let art_y = drawn.view.top + i64::from((y + drawn.view.shift.1) / zoom);
+            let place = (art_x.div_euclid(CHUNK_PX), art_y.div_euclid(CHUNK_PX));
+            let chunk = chunks
+                .entry(place)
+                .or_insert_with(|| make_chunk(FIRST_SEED, place.0, place.1, Season::Summer));
+            let index = (art_y.rem_euclid(CHUNK_PX) * CHUNK_PX + art_x.rem_euclid(CHUNK_PX)) as usize * 4;
+            let shown = image
+                .get_pixel(x + drawn.origin.0 as u32, y + drawn.origin.1 as u32)
+                .0;
+
+            assert_eq!(
+                shown[..3],
+                chunk.rgba[index..index + 3],
+                "at {scaling}x scaling, screen {x},{y}"
+            );
+        }
+    }
+}
+
+#[test]
+fn keys_zoom_but_not_while_a_seed_is_being_typed() {
+    if no_graphics() {
+        return;
+    }
+
+    let mut harness = window((900.0, 600.0), 1.0, false);
+
+    harness.key_press(egui::Key::E);
+    harness.run_steps(2);
+    assert_eq!(harness.state().camera.zoom(), FIRST_ZOOM + 1);
+
+    harness.state_mut().interface.state.panel = Some(Panel::Menu);
+    harness.run_steps(3);
+    harness.get_by_role(egui::accesskit::Role::TextInput).focus();
+    harness.run_steps(2);
+    harness.key_press(egui::Key::E);
+    harness.key_press(egui::Key::B);
+    harness.run_steps(2);
+    assert_eq!(harness.state().camera.zoom(), FIRST_ZOOM + 1);
+    assert_eq!(harness.state().interface.state.panel, Some(Panel::Menu));
+}
+
+#[test]
+fn a_tool_is_picked_from_the_build_panel_and_put_away_again() {
+    if no_graphics() {
+        return;
+    }
+
+    let mut harness = window((1280.0, 720.0), 1.0, false);
+
+    harness.key_press(egui::Key::B);
+    harness.run_steps(3);
+    assert_eq!(harness.state().interface.state.panel, Some(Panel::Build));
+
+    harness.get_by_label(BuildingKind::HideTent.def().name).click();
+    harness.run_steps(3);
+    assert_eq!(
+        harness.state().interface.state.tool,
+        Some(Tool::Build(BuildingKind::HideTent))
+    );
+
+    // Escape puts away the tool first, then the panel.
+    harness.key_press(egui::Key::Escape);
+    harness.run_steps(2);
+    assert_eq!(harness.state().interface.state.tool, None);
+    assert_eq!(harness.state().interface.state.panel, Some(Panel::Build));
+    harness.key_press(egui::Key::Escape);
+    harness.run_steps(2);
+    assert_eq!(harness.state().interface.state.panel, None);
+
+    harness.key_press(egui::Key::Space);
+    harness.run_steps(2);
+    assert_eq!(harness.state().interface.state.speed, 0);
+    harness.key_press(egui::Key::Space);
+    harness.run_steps(2);
+    assert_eq!(harness.state().interface.state.speed, 1);
+}
+
+#[test]
+fn jobs_are_given_through_the_people_panel() {
+    if no_graphics() {
+        return;
+    }
+
+    let mut harness = window((1280.0, 720.0), 1.0, false);
+    let woodcutters = |harness: &Harness<'static, App>| {
+        harness
+            .state()
+            .model
+            .jobs()
+            .get(&Job::Woodcutter)
+            .copied()
+            .unwrap_or(0)
+    };
+
+    harness.get_by_label(Panel::People.name()).click();
+    harness.run_steps(3);
+
+    let before = woodcutters(&harness);
+
+    // The first of the "−" buttons is the woodcutters'.
+    harness.get_all_by_label("−").next().expect("a button").click();
+    harness.run_steps(3);
+    assert_eq!(woodcutters(&harness), before - 1);
+}
+
+#[test]
+fn every_panel_fits_the_window_at_every_size() {
+    if no_graphics() {
+        return;
+    }
+
+    // The last is the room left on the smallest window at the largest interface size.
+    for (width, height) in [(1600.0, 900.0), (1000.0, 640.0), (660.0, 480.0), (494.0, 340.0)] {
+        let mut harness = window((width, height), 1.0, false);
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, height));
+        let shots = [None].into_iter().chain(Panel::ALL.map(Some));
+
+        for panel in shots {
+            let state = &mut harness.state_mut().interface.state;
+
+            state.panel = panel;
+            state.tool = (panel == Some(Panel::Build)).then_some(Tool::Build(BuildingKind::HideTent));
+            harness.run_steps(4);
+
+            let name = panel.map_or("play", Panel::name).to_lowercase();
+            let drawn = harness.state().interface.drawn.clone();
+            let at = |wanted: &str| {
+                drawn
+                    .iter()
+                    .find(|(part, _)| *part == wanted)
+                    .map(|&(_, rect)| rect)
+            };
+
+            keep(&mut harness, &format!("ui-{width}-{name}"));
+
+            for &(part, rect) in &drawn {
+                assert!(
+                    screen.expand(1.0).contains_rect(rect),
+                    "{part} leaves the window at {width}×{height}, {name}: {rect:?}"
+                );
+            }
+
+            for (one, other) in [
+                ("day", "panel"),
+                ("panel", "speed"),
+                ("day", "speed"),
+                ("hint", "speed"),
+                ("panel", "hint"),
+            ] {
+                if let (Some(first), Some(second)) = (at(one), at(other)) {
+                    assert!(
+                        !first.shrink(1.0).intersects(second.shrink(1.0)),
+                        "{one} covers {other} at {width}×{height}, {name}: {first:?} {second:?}"
+                    );
+                }
+            }
+        }
+    }
+}

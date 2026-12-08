@@ -1,8 +1,12 @@
 //! What exists in the game, as data. No behaviour lives here.
 
+pub mod age;
+pub mod band;
 pub mod biome;
+pub mod building;
 pub mod colour;
 pub mod facing;
 pub mod ground;
+pub mod job;
 pub mod plant;
 pub mod season;

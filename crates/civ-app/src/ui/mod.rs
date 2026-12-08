@@ -1,0 +1,398 @@
+//! The interface. It reads a [`Model`] of the game and keeps only what is its own: which panel is open, the
+//! tool in hand, the speed. Anything that would change the game is handed back as a [`Request`].
+//!
+//! - `theme`, `widgets`, `art`: the look and the pieces.
+//! - `layout`: where things go at each window size.
+//! - `top_bar`, `day`, `build`, `people`, `info`, `menu`: one part of the screen each.
+
+mod art;
+mod build;
+mod day;
+mod info;
+mod layout;
+mod menu;
+mod model;
+mod people;
+mod theme;
+mod top_bar;
+mod widgets;
+
+use civ_content::{
+    building::{BuildingKind, Category, Surface},
+    job::Job,
+    season::Season,
+};
+use civ_render::sprites::Sprites;
+use eframe::egui::{self, Align2, Area, Id, Key, Modifiers, Order, Rect, vec2};
+
+pub(crate) use self::model::Model;
+use self::{art::Art, layout::Layout};
+
+/// The panels the top bar opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Panel {
+    Build,
+    People,
+    Stores,
+    Research,
+    Chaos,
+    Menu,
+}
+
+impl Panel {
+    pub(crate) const ALL: [Self; 6] = [
+        Self::Build,
+        Self::People,
+        Self::Stores,
+        Self::Research,
+        Self::Chaos,
+        Self::Menu,
+    ];
+
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Build => "Build",
+            Self::People => "People",
+            Self::Stores => "Stores",
+            Self::Research => "Research",
+            Self::Chaos => "Chaos",
+            Self::Menu => "Menu",
+        }
+    }
+
+    fn key(self) -> Key {
+        match self {
+            Self::Build => Key::B,
+            Self::People => Key::V,
+            Self::Stores => Key::I,
+            Self::Research => Key::U,
+            Self::Chaos => Key::C,
+            Self::Menu => Key::M,
+        }
+    }
+
+    /// How wide the panel likes to be, in points.
+    fn width(self) -> f32 {
+        match self {
+            Self::Build => 940.0,
+            Self::People => 580.0,
+            Self::Stores | Self::Research => 500.0,
+            Self::Chaos => 420.0,
+            Self::Menu => 440.0,
+        }
+    }
+}
+
+/// A tab of the build panel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Shelf {
+    Roads,
+    Floors,
+    Of(Category),
+}
+
+/// What the pointer does on the land.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Tool {
+    Build(BuildingKind),
+    Lay(Surface),
+    Clear,
+    Remove,
+}
+
+/// Steps of the game for each second of real time; none is paused.
+pub(crate) const SPEEDS: [u8; 4] = [0, 1, 2, 4];
+
+/// What the player has set about the interface itself.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct State {
+    pub(crate) panel: Option<Panel>,
+    pub(crate) shelf: Shelf,
+    pub(crate) tool: Option<Tool>,
+    pub(crate) speed: u8,
+    /// The speed to go back to when unpaused.
+    resumes: u8,
+    /// Whether the day's details are folded away. `None` until the player chooses: then the window decides.
+    pub(crate) folded: Option<bool>,
+    pub(crate) scale: f32,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            panel: None,
+            shelf: Shelf::Of(Category::Homes),
+            tool: None,
+            speed: 1,
+            resumes: 1,
+            folded: None,
+            scale: 1.0,
+        }
+    }
+}
+
+impl State {
+    pub(crate) fn toggle(&mut self, panel: Panel) {
+        self.panel = (self.panel != Some(panel)).then_some(panel);
+    }
+
+    fn set_speed(&mut self, speed: u8) {
+        if speed == 0 && self.speed != 0 {
+            self.resumes = self.speed;
+        }
+
+        self.speed = speed;
+    }
+}
+
+/// What the menu can change about the world being looked at, while there is no game yet.
+#[derive(Debug, Clone)]
+pub(crate) struct World {
+    /// What is typed in the seed box, which becomes the seed when entered.
+    pub(crate) seed: String,
+    pub(crate) season: Season,
+    pub(crate) plants: bool,
+    /// Whether the tents and the walker are shown.
+    pub(crate) preview: bool,
+}
+
+/// Something the player asked for that is not the interface's to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Request {
+    Reassign {
+        job: Job,
+        into: bool,
+    },
+    /// The seed typed is to become the world's.
+    NewSeed,
+    Quit,
+}
+
+/// Everything a part of the interface reads while drawing.
+pub(crate) struct Facts<'a> {
+    pub(crate) art: &'a Art,
+    pub(crate) model: &'a Model,
+    pub(crate) season: Season,
+}
+
+pub(crate) struct Interface {
+    art: Art,
+    pub(crate) state: State,
+    /// Where the parts over the world were last drawn, for the tests.
+    #[cfg(test)]
+    pub(crate) drawn: Vec<(&'static str, Rect)>,
+}
+
+impl std::fmt::Debug for Interface {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Interface")
+            .field("state", &self.state)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Interface {
+    pub(crate) fn new(context: &egui::Context, sprites: &Sprites) -> Self {
+        theme::install(context);
+
+        Self {
+            art: Art::load(context, sprites),
+            state: State::default(),
+            #[cfg(test)]
+            drawn: Vec::new(),
+        }
+    }
+
+    fn keys(&mut self, context: &egui::Context) {
+        // Letters typed into a box are not commands.
+        if context.text_edit_focused() {
+            return;
+        }
+
+        let state = &mut self.state;
+        let pressed = |key| context.input_mut(|input| input.consume_key(Modifiers::NONE, key));
+
+        for panel in Panel::ALL {
+            if pressed(panel.key()) {
+                state.toggle(panel);
+            }
+        }
+
+        if pressed(Key::Escape) {
+            if state.tool.is_some() {
+                state.tool = None;
+            } else {
+                state.panel = None;
+            }
+        }
+
+        if pressed(Key::Space) {
+            state.set_speed(if state.speed == 0 { state.resumes } else { 0 });
+        }
+
+        if pressed(Key::Tab) {
+            let at = SPEEDS.iter().position(|&speed| speed == state.speed).unwrap_or(0);
+
+            state.set_speed(SPEEDS[at % (SPEEDS.len() - 1) + 1]);
+        }
+
+        if pressed(Key::T) {
+            state.tool = Some(Tool::Clear);
+        }
+
+        if pressed(Key::X) {
+            state.tool = Some(Tool::Remove);
+        }
+    }
+
+    /// The bar along the top, which takes its room from the world.
+    pub(crate) fn top(&mut self, ui: &mut egui::Ui, model: &Model, season: Season) {
+        if (ui.ctx().zoom_factor() - self.state.scale).abs() > f32::EPSILON {
+            ui.ctx().set_zoom_factor(self.state.scale);
+        }
+
+        self.keys(ui.ctx());
+
+        let context = Facts {
+            art: &self.art,
+            model,
+            season,
+        };
+
+        top_bar::show(ui, &context, &mut self.state);
+    }
+
+    /// Everything that lies over the world, which fills `world`.
+    pub(crate) fn over(
+        &mut self,
+        egui: &egui::Context,
+        world: Rect,
+        model: &Model,
+        settings: &mut World,
+    ) -> Vec<Request> {
+        let context = Facts {
+            art: &self.art,
+            model,
+            season: settings.season,
+        };
+        let state = &mut self.state;
+        let mut places = layout::layout(world);
+
+        if state.tool.is_some() {
+            places.panel.max.y -= layout::HINT;
+        }
+        let open = state.panel.filter(|&panel| panel != Panel::Menu);
+        let mut requests = Vec::new();
+        let mut drawn = Vec::new();
+
+        if open.is_none() || places.beside {
+            let rect = Area::new(Id::unique("day"))
+                .order(Order::Middle)
+                .fixed_pos(world.min + vec2(theme::MARGIN, theme::MARGIN))
+                .show(egui, |ui| day::show(ui, &context, state, places))
+                .response
+                .rect;
+
+            drawn.push(("day", rect));
+        }
+
+        if let Some(panel) = open {
+            let rect = Area::new(Id::unique("panel"))
+                .order(Order::Middle)
+                .fixed_pos(places.panel.min)
+                .constrain_to(world)
+                .show(egui, |ui| {
+                    drop_panel(ui, panel, places, |ui| match panel {
+                        Panel::Build => build::show(ui, &context, state),
+                        Panel::People => people::show(ui, &context, &mut requests),
+                        Panel::Stores => info::stores(ui, &context),
+                        Panel::Research => info::research(ui, &context),
+                        Panel::Chaos => info::chaos(ui, &context),
+                        Panel::Menu => {}
+                    });
+                })
+                .response
+                .rect;
+
+            drawn.push(("panel", rect));
+        }
+
+        let corner = world.max - vec2(theme::MARGIN, theme::MARGIN);
+        let speed = Area::new(Id::unique("speed"))
+            .order(Order::Middle)
+            .pivot(Align2::RIGHT_BOTTOM)
+            .fixed_pos(corner)
+            .show(egui, |ui| speed_buttons(ui, state))
+            .response
+            .rect;
+
+        drawn.push(("speed", speed));
+
+        if let Some(tool) = state.tool {
+            // Above the speed buttons where the two would meet.
+            let lift = if speed.left() < world.center().x + 280.0 {
+                speed.height() + theme::GAP
+            } else {
+                0.0
+            };
+            let rect = Area::new(Id::unique("hint"))
+                .order(Order::Middle)
+                .pivot(Align2::CENTER_BOTTOM)
+                .fixed_pos(egui::pos2(world.center().x, corner.y - lift))
+                .show(egui, |ui| build::hint(ui, tool, world.width()))
+                .response
+                .rect;
+
+            drawn.push(("hint", rect));
+        }
+
+        if state.panel == Some(Panel::Menu) {
+            menu::show(egui, state, settings, &mut requests);
+        }
+
+        #[cfg(test)]
+        {
+            self.drawn = drawn;
+        }
+        #[cfg(not(test))]
+        drop(drawn);
+
+        requests
+    }
+}
+
+/// A panel under the top bar, no larger than the room there is, scrolling what does not fit.
+fn drop_panel(ui: &mut egui::Ui, panel: Panel, places: Layout, add: impl FnOnce(&mut egui::Ui)) {
+    let inside = 2.0 * (theme::MARGIN + theme::LINE);
+    let width = panel.width().min(places.panel.width()) - inside;
+
+    // A floating area starts at a size of egui's choosing, which would cut tall panels short.
+    ui.set_max_height(places.panel.height());
+    widgets::panel(ui, |ui| {
+        ui.set_width(width);
+        egui::ScrollArea::vertical()
+            .id_salt(panel.name())
+            .max_height(places.panel.height() - inside)
+            .auto_shrink([false, true])
+            .show(ui, add);
+    });
+}
+
+fn speed_buttons(ui: &mut egui::Ui, state: &mut State) {
+    widgets::panel(ui, |ui| {
+        ui.horizontal(|ui| {
+            for speed in SPEEDS {
+                let label = if speed == 0 {
+                    "Pause".to_owned()
+                } else {
+                    format!("{speed}×")
+                };
+
+                if widgets::button(ui, &label, state.speed == speed).clicked() {
+                    state.set_speed(speed);
+                }
+            }
+        });
+    });
+}

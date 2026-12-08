@@ -6,6 +6,7 @@ mod atlas;
 pub mod camera;
 pub mod ground;
 pub mod headless;
+pub mod picture;
 pub mod preview;
 mod renderer;
 mod rise;

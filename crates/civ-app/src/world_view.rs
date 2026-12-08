@@ -33,7 +33,6 @@ pub(crate) struct Things<'a> {
 pub(crate) struct Controls {
     velocity: (f64, f64),
     scrolled: f32,
-    pointed_at: Option<(f64, f64)>,
     /// What was last drawn, for the tests to check the picture against.
     #[cfg(test)]
     drawn: Option<Drawn>,
@@ -67,18 +66,13 @@ impl Controls {
         self.drawn
     }
 
-    /// The spot of the world under the pointer, in art pixels.
-    pub(crate) fn pointed_at(&self) -> Option<(f64, f64)> {
-        self.pointed_at
-    }
-
     pub(crate) fn show(
         &mut self,
         ui: &mut egui::Ui,
         camera: &mut Camera,
         ground: &mut Ground,
         things: &Things<'_>,
-    ) {
+    ) -> bool {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
         let scale = ui.ctx().pixels_per_point();
         let (origin, size) = pixels(rect, scale);
@@ -98,8 +92,6 @@ impl Controls {
 
         let moving = self.keys(ui, camera, pointer, size);
         let view = camera.view(size.0, size.1);
-
-        self.pointed_at = pointer.map(|(x, y)| view.world_at(x, y));
 
         let context = ui.ctx().clone();
         let coming = ground.update(&view, &move || context.request_repaint());
@@ -133,6 +125,9 @@ impl Controls {
         } else if moves {
             ui.ctx().request_repaint_after(MOVING_FRAME);
         }
+
+        // A click of the other button puts down whatever is in hand.
+        response.secondary_clicked()
     }
 
     /// Applies the keyboard and the wheel. Returns whether the view is still gliding.
@@ -143,7 +138,7 @@ impl Controls {
         pointer: Option<(f64, f64)>,
         (width, height): (u32, u32),
     ) -> bool {
-        let typing = ui.memory(|memory| memory.focused().is_some());
+        let typing = ui.ctx().text_edit_focused();
         let seconds = f64::from(ui.input(|input| input.stable_dt)).min(0.1);
         let held = |first: egui::Key, second: egui::Key| {
             !typing && ui.input(|input| input.key_down(first) || input.key_down(second))

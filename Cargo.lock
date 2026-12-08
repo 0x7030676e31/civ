@@ -568,6 +568,9 @@ dependencies = [
 [[package]]
 name = "civ-content"
 version = "0.40.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "civ-core"

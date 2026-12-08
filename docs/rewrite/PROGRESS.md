@@ -8,7 +8,7 @@ Update this in the same commit as the work. Newest entries first in the log.
 |---|---|
 | 0 Skeleton | **done**. CI passes on Windows and Linux |
 | 1 Land | **done** |
-| 2 Look | under way: plants, mountains and sprites on the land; panel and most art to do |
+| 2 Look | under way: land, plants, sprites and the interface are in; the interface waits for the owner's approval; most art to do |
 | 3 to 8 | not started |
 
 ## What exists
@@ -19,7 +19,7 @@ Update this in the same commit as the work. Newest entries first in the log.
 | `civ-content` | seasons, biomes and their plants, ground colours, plant kinds | through the world fixtures |
 | `civ-world` | noise, lakes, water, terrain fields, biomes, plant placing, ground chunks | `tests/fixtures.rs`: three whole chunks match the TypeScript byte for byte |
 | `civ-render` | pixel exact scene, camera, chunk streaming, sprite atlas, plants and wind, mountains that hide, headless drawing | `tests/pixels.rs`, camera, sprite and slice tests |
-| `civ-app` | the window: seed, season, pan, zoom, what is under the pointer | window drawn headlessly at 100, 125 and 150% scaling |
+| `civ-app` | the window, pan and zoom, and the interface (`src/ui/`) | headless: scaling, keys, tools, jobs, every panel at four window sizes |
 | `civ-tools` | `check`, `shot`, `preview`, `art` (painting code) | painted files match the painters |
 
 ```
@@ -30,6 +30,8 @@ cargo run -p civ-tools -- preview out.png 3 3             # the tents and walker
 cargo run -p civ-tools -- art                             # repaint building sprites
 bun scripts/art/people.ts                                 # export walk cycles from the web game
 bun scripts/art/plants.ts                                 # export vegetation, a sheet a season
+bun scripts/art/ui.ts                                     # export interface icons and building pictures
+python3 scripts/art/fonts.py                              # unpack the interface fonts
 ```
 
 `CIV_SHOTS=<folder> cargo test -p civ-app` also saves pictures of the window.
@@ -56,7 +58,14 @@ Code:
 - [x] Renderer: sprite atlas, runs of one texture in one call, mountains hiding what stands behind them
 - [ ] Delete the preview (`civ-render::preview`) when building arrives
 - [x] Plants on the terrain, with wind sway by whole pixel rows (a fixed wind until there is weather)
-- [ ] Theme module and one real panel; screenshot it for the owner **before building other panels**
+- [x] Theme module, top bar, day panel, speed, build panel and menu; people, stores, ages and chaos panels
+- [ ] Owner's approval of the interface
+
+The interface (`crates/civ-app/src/ui/`) reads `ui::model::Model`, **made up** until `civ-sim` exists, and hands
+back requests; it changes nothing else. Layout is decided in `ui/layout.rs`. Not built yet, each waiting for the
+rules behind it: home screen, ages screen (its list is in the research panel for now), research tree, chaos forces
+and deeds, the cards (person, building, rift, beast, place), alerts, finale, chronicle, ending, key rebinding,
+graphics settings, "show reach", the return-to-village button.
 
 Later, noted so they are not forgotten:
 
@@ -66,6 +75,7 @@ Later, noted so they are not forgotten:
 - [ ] A low resolution first pass for chunks, only if panning shows it is needed
 - [ ] Tree shadows that move with the sun, and the ground fading in (milestone 7)
 - [ ] Replace the web release workflow before the first tag from this branch
+- [ ] Ship the font licences (`assets/fonts/*-OFL.txt`) with releases
 
 ## Open questions for the owner
 
@@ -110,6 +120,7 @@ Windows' own DLLs. **Not yet tried on real Windows.**
 
 ## Log
 
+- **2026-12-08** The interface: web look, laid out for windows from 1600 points wide down to the smallest.
 - **2026-12-08** Plants with wind, one sprite atlas, and mountains that hide what is behind them.
 - **2026-12-08** Tent painter ported to Rust; sprites drawn and animated on the land; forager walk cycle exported.
 - **2026-12-08** The 65 sprites were rejected. Compared image model, 3D (Blender, TRELLIS.2) and painting code on the

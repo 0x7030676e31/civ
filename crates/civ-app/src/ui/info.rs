@@ -1,0 +1,121 @@
+//! The panels that only tell: stores, the ages and chaos.
+
+use civ_content::{age::Age, band::Band};
+use eframe::egui::{Align, Layout, RichText, Ui};
+
+use super::{
+    Facts,
+    art::Icon,
+    model::Held,
+    theme::{self, AMBER, DIM, EMBER, SAND},
+    top_bar::{band_bar, band_colour},
+    widgets,
+};
+
+fn row(ui: &mut Ui, context: &Facts<'_>, icon: Icon, name: &str, value: &str) {
+    ui.horizontal(|ui| {
+        widgets::picture(ui, context.art.icon(icon), 2.0);
+        ui.label(name);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.label(RichText::new(value).font(theme::bold(theme::BODY)));
+        });
+    });
+}
+
+pub(crate) fn stores(ui: &mut Ui, context: &Facts<'_>) {
+    let model = context.model;
+    let width = ui.available_width();
+
+    widgets::heading(ui, "Materials");
+
+    for (icon, name, held) in [
+        (Icon::Wood, "Wood", model.wood),
+        (Icon::Stone, "Stone", model.stone),
+    ] {
+        let Held { amount, room } = held;
+
+        row(ui, context, icon, name, &format!("{amount} of {room}"));
+        widgets::meter(ui, width - 4.0, amount as f32 / room.max(1) as f32, SAND);
+    }
+
+    ui.separator();
+    widgets::heading(ui, "Food");
+
+    for &(name, amount) in &model.larder {
+        row(ui, context, Icon::Food, name, &amount.to_string());
+    }
+
+    let days = model.food as f32 / model.appetite.max(1) as f32;
+    let text = format!("{} eaten a day, so it lasts {days:.1} days", model.appetite);
+
+    if days < 1.0 {
+        ui.label(RichText::new(text).color(EMBER));
+    } else {
+        widgets::dim(ui, &text);
+    }
+}
+
+pub(crate) fn research(ui: &mut Ui, context: &Facts<'_>) {
+    widgets::heading(ui, "Ages");
+
+    for age in Age::ALL {
+        let def = age.def();
+        let reached = age <= context.model.age;
+
+        ui.horizontal(|ui| {
+            widgets::picture(ui, context.art.icon(Icon::of_age(age)), 3.0);
+            ui.vertical(|ui| {
+                let name =
+                    RichText::new(format!("{}  {}", def.numeral, def.name)).font(theme::title(theme::TITLE));
+
+                ui.label(name.color(if reached { AMBER } else { DIM }));
+                widgets::dim(ui, def.summary);
+            });
+        });
+    }
+
+    ui.separator();
+    widgets::dim(ui, "Discoveries come with the rules.");
+}
+
+pub(crate) fn chaos(ui: &mut Ui, context: &Facts<'_>) {
+    let (level, target) = context.model.chaos;
+    let now = Band::at(level);
+
+    ui.label(
+        RichText::new(format!("{} · {level:.0}%", now.def().name))
+            .font(theme::title(theme::TITLE))
+            .color(AMBER),
+    );
+    band_bar(ui, (level, target), ui.available_width() - 4.0);
+    widgets::dim(ui, &format!("Drifting towards {target:.0}%"));
+    ui.separator();
+
+    for band in Band::ALL {
+        let def = band.def();
+        let name = format!("{} from {:.0}%", def.name, def.from);
+
+        ui.horizontal_top(|ui| {
+            let (mark, _) =
+                ui.allocate_exact_size(eframe::egui::vec2(6.0, 36.0), eframe::egui::Sense::hover());
+
+            ui.painter()
+                .rect_filled(mark, eframe::egui::CornerRadius::ZERO, band_colour(band));
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+
+                let heading = RichText::new(name);
+
+                ui.label(if band == now {
+                    heading.font(theme::bold(theme::BODY))
+                } else {
+                    heading
+                });
+                widgets::dim(ui, def.summary);
+            });
+        });
+    }
+
+    ui.separator();
+    widgets::dim(ui, "What stirs and calms it comes with the rules.");
+}

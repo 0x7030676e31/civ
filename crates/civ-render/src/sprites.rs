@@ -11,8 +11,8 @@ use civ_content::{
 };
 
 use crate::{
-    Quad, TextureKey,
-    atlas::{self, Image},
+    Quad, TextureKey, atlas,
+    picture::{Image, decode},
 };
 
 /// Side of a cell of a vegetation sheet, and where in it a plant's spot is: as `plants.ts` lays them out.
@@ -158,30 +158,6 @@ pub struct Sprites {
     sheets: BTreeMap<Sprite, Sheet>,
 }
 
-/// Unpacks a PNG file built into the program.
-fn decode(png: &[u8]) -> Image {
-    let mut reader = png::Decoder::new(std::io::Cursor::new(png))
-        .read_info()
-        .expect("a sprite built into the program is a PNG");
-    let size = reader.output_buffer_size().expect("a sprite sheet is small");
-    let mut rgba = vec![0; size];
-    let info = reader
-        .next_frame(&mut rgba)
-        .expect("a sprite built into the program is whole");
-
-    assert_eq!(
-        info.color_type,
-        png::ColorType::Rgba,
-        "sprites carry transparency"
-    );
-
-    Image {
-        width: info.width,
-        height: info.height,
-        rgba,
-    }
-}
-
 /// The whole frames of a sprite, as its file holds them.
 fn frames_of(art: &Art, file: &Image) -> Vec<Image> {
     let (width, height, row) = match art.cell {
@@ -252,6 +228,13 @@ impl Sprites {
     /// The size and pixels of the one picture all quads of sprites are cut from.
     pub fn atlas(&self) -> ((u32, u32), &[u8]) {
         ((self.atlas.width, self.atlas.height), &self.atlas.rgba)
+    }
+
+    /// The first frame of a sprite on its own, for showing outside the world.
+    pub fn image(&self, sprite: Sprite) -> Image {
+        let frame = self.sheets[&sprite].frames[0];
+
+        self.atlas.part(frame.source, frame.size)
     }
 
     /// How to draw one thing at a moment. `gust` is how hard the wind pushes it just now, as the fraction of

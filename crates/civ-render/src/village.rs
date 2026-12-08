@@ -18,7 +18,7 @@ use civ_sim::{
 };
 use civ_world::{TILE, land::mountain_lift};
 
-use crate::sprites::{GROWTH_LOOKS, Gait, Placed, Pose, STAIN_RADII, Sprite, Sprites};
+use crate::sprites::{GROWTH_LOOKS, Gait, Placed, Pose, STAIN_RADII, Sprite, Sprites, walk_rate};
 
 /// How far above the foot of its plot a building's picture stands.
 const FOOT_RISE: i64 = 2;
@@ -249,13 +249,23 @@ fn animal_picture(sim: &Sim, animal: &Animal) -> Option<Placed> {
         Life::Gone { .. } => return None,
         Life::Body { .. } => (Gait::Body, 0.0),
         Life::Bones { .. } => (Gait::Bones, 0.0),
-        Life::Alive if walker.is_moving() => (Gait::Walk, 10.0),
+        Life::Alive if walker.is_moving() => {
+            let great = animal.mark.is_some_and(|mark| mark.breed.is_some());
+            let gait = match walker.facing {
+                Facing::South if !great => Gait::Coming,
+                Facing::North if !great => Gait::Going,
+                _ => Gait::Walk,
+            };
+
+            (gait, walk_rate(animal.species))
+        }
         // Marked ones are utterly still when not striding: no breathing, no grazing.
         Life::Alive if animal.mark.is_some() => (Gait::Graze, 0.0),
         Life::Alive if animal.resting => (Gait::Sleep, 1.5),
         Life::Alive => (Gait::Graze, 3.0),
     };
-    let left = walker.leftward();
+    // Seen from before or behind there is no left or right.
+    let left = walker.leftward() && !matches!(gait, Gait::Coming | Gait::Going);
     let sprite = match animal.mark {
         Some(mark) => mark
             .breed

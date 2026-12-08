@@ -151,33 +151,72 @@ pub enum Gait {
     Sleep,
     Body,
     Bones,
+    /// Walking down the screen and up it. Animals with no such views walk side on.
+    Coming,
+    Going,
 }
 
 impl Gait {
-    pub const ALL: [Self; 5] = [Self::Walk, Self::Graze, Self::Sleep, Self::Body, Self::Bones];
+    pub const ALL: [Self; 7] = [
+        Self::Walk,
+        Self::Graze,
+        Self::Sleep,
+        Self::Body,
+        Self::Bones,
+        Self::Coming,
+        Self::Going,
+    ];
 }
 
-/// A picture from a sheet of an animal, as `animals.ts` lays it out: one row of frames facing right, each
-/// standing on the foot of its cell.
-fn beast_art(png: &'static [u8], cell: (u32, u32), (walk, graze): (u32, u32), gait: Gait, left: bool) -> Art {
+/// How the frames of a sheet of an animal follow one another, in one row facing right: walking, grazing, six
+/// of sleep, the body and the bones, and for those painted in the round, walking down the screen and up it.
+#[derive(Clone, Copy)]
+struct Strip {
+    walk: u32,
+    graze: u32,
+    turns: bool,
+}
+
+/// The web game's sheets of beasts on four legs, and of its chicken, as `animals.ts` lays them out.
+const FOUR_LEGS: Strip = Strip {
+    walk: 8,
+    graze: 8,
+    turns: false,
+};
+const FOWL: Strip = Strip {
+    walk: 4,
+    graze: 6,
+    turns: false,
+};
+/// The sheets of `animals3d/paint.py`.
+const ROUND: Strip = Strip {
+    walk: 12,
+    graze: 8,
+    turns: true,
+};
+
+fn strip_art(png: &'static [u8], cell: (u32, u32), strip: Strip, gait: Gait, left: bool) -> Art {
+    let Strip { walk, graze, turns } = strip;
+    let after = walk + graze + 8;
     let (first, frames) = match gait {
-        Gait::Walk => (0, walk),
         Gait::Graze => (walk, graze),
         Gait::Sleep => (walk + graze, 6),
         Gait::Body => (walk + graze + 6, 1),
         Gait::Bones => (walk + graze + 7, 1),
+        Gait::Coming if turns => (after, walk),
+        Gait::Going if turns => (after + walk, walk),
+        Gait::Walk | Gait::Coming | Gait::Going => (0, walk),
     };
+    // The web game's stand on the foot of their cells; the round ones leave room there for a shadow.
+    let foot = if turns { cell.1 - 2 } else { cell.1 };
 
     Art {
         frames,
         cell: Some((cell, 0, first)),
         mirrored: left,
-        ..still(png, (i64::from(cell.0 / 2), i64::from(cell.1)))
+        ..still(png, (i64::from(cell.0 / 2), i64::from(foot)))
     }
 }
-
-/// The frames walking and grazing of every animal on four legs.
-const FOUR_LEGS: (u32, u32) = (8, 8);
 
 fn great(breed: Breed, gait: Gait, left: bool) -> Art {
     let (png, cell): (&'static [u8], (u32, u32)) = match breed {
@@ -189,7 +228,7 @@ fn great(breed: Breed, gait: Gait, left: bool) -> Art {
         Breed::LanternStag => (file!("animals/lanternfruit.png"), (78, 62)),
     };
 
-    beast_art(png, cell, FOUR_LEGS, gait, left)
+    strip_art(png, cell, FOUR_LEGS, gait, left)
 }
 
 fn animal(species: Species, marked: bool, gait: Gait, left: bool) -> Art {
@@ -205,23 +244,37 @@ fn animal(species: Species, marked: bool, gait: Gait, left: bool) -> Art {
         };
     }
 
-    let (png, cell): (&'static [u8], (u32, u32)) = match species {
-        S::Deer => (coats!("deer.png"), (50, 46)),
-        S::Sheep => (coats!("sheep.png"), (40, 30)),
-        S::Boar => (coats!("boar.png"), (42, 28)),
-        S::Wolf => (coats!("wolf.png"), (46, 32)),
-        S::Hare => (coats!("hare.png"), (34, 25)),
-        S::Mammoth => (coats!("mammoth.png"), (68, 54)),
-        S::Reindeer => (coats!("reindeer.png"), (52, 48)),
-        S::SnowFox => (coats!("snowfox.png"), (44, 28)),
-        S::PolarBear => (coats!("polarbear.png"), (60, 44)),
+    let (png, cell, strip): (&'static [u8], (u32, u32), Strip) = match species {
+        S::Deer => (coats!("deer.png"), (60, 56), ROUND),
+        S::Sheep => (coats!("sheep.png"), (48, 38), ROUND),
+        S::Boar => (coats!("boar.png"), (52, 36), ROUND),
+        S::Wolf => (coats!("wolf.png"), (56, 42), ROUND),
+        S::Reindeer => (coats!("reindeer.png"), (62, 58), ROUND),
+        S::Hare => (coats!("hare.png"), (34, 25), FOUR_LEGS),
+        S::Mammoth => (coats!("mammoth.png"), (68, 54), FOUR_LEGS),
+        S::SnowFox => (coats!("snowfox.png"), (44, 28), FOUR_LEGS),
+        S::PolarBear => (coats!("polarbear.png"), (60, 44), FOUR_LEGS),
         // Chaos leaves chickens be.
-        S::Chicken => (file!("animals/chicken.png"), (22, 19)),
+        S::Chicken => (file!("animals/chicken.png"), (22, 19), FOWL),
     };
-    // A chicken has fewer steps and grazing frames than the beasts on four legs.
-    let steps = if species == S::Chicken { (4, 6) } else { FOUR_LEGS };
 
-    beast_art(png, cell, steps, gait, left)
+    strip_art(png, cell, strip, gait, left)
+}
+
+/// How many frames of walking a second keep an animal's feet still on the ground at its own pace.
+pub fn walk_rate(species: Species) -> f64 {
+    // The ground one cycle covers, as `animals3d/species.py` has it.
+    let stride = match species {
+        Species::Deer => 18.0,
+        Species::Reindeer | Species::Wolf => 17.0,
+        Species::Boar => 11.0,
+        Species::Sheep => 9.0,
+        Species::Hare | Species::Mammoth | Species::SnowFox | Species::PolarBear | Species::Chicken => {
+            return 10.0;
+        }
+    };
+
+    species.def().speed * 12.0 / stride
 }
 
 fn building(kind: BuildingKind, facing: Facing) -> Art {

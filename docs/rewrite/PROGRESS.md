@@ -36,7 +36,8 @@ bun scripts/art/people.ts                                 # export the villagers
 bun scripts/art/plants.ts                                 # export vegetation, a sheet a season
 bun scripts/art/ui.ts                                     # export interface icons and building pictures
 bun scripts/art/rifts.ts                                  # export the art of chaos broken out
-bun scripts/art/animals.ts                                # export the animals
+bun scripts/art/animals.ts                                # export the animals not yet repainted
+python3 -I scripts/art/animals3d/paint.py                 # paint the animals in the round (Blender)
 python3 scripts/art/fonts.py                              # unpack the interface fonts
 ```
 
@@ -212,6 +213,7 @@ Windows' own DLLs.
 
 ## Log
 
+- **2026-12-08** Deer, reindeer, wolf, boar and sheep repainted in the round, with new walks, also towards and away.
 - **2026-12-08** Milestone 5 part 3: marked and great beasts, wolf raids and maulings.
 - **2026-12-08** Milestone 5 parts 1 and 2: animals, hunting, bodies and bones.
 - **2026-12-08** The camera eases: dragging, keys, zoom and being sent somewhere, as on the web.

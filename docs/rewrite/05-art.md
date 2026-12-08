@@ -21,11 +21,24 @@ The rules that keep it on screen are in [04](04-architecture.md#pixels).
 |---|---|
 | Buildings and props | A local image model designs, painting code redraws it (see below) |
 | Old places | Local image model, from the painted sprite and a style picture (done in the web game: 7 in 4 countries) |
-| People, animals, walk cycles | Painting code (TypeScript), exported to PNG. Image models do not keep frames consistent |
+| People | Painting code (TypeScript), exported to PNG |
+| Deer, reindeer, wolf, boar, sheep | Solid shapes rendered by Blender, faces and markings painted on (see below) |
+| Other animals and the great beasts | Painting code (TypeScript), exported to PNG |
 | Trees and plants | To do |
 | Ground, water, roads, weather, light | Code in the game, per pixel |
 
 The painting code is **kept as an offline art tool** that writes PNG files. The game only loads files.
+
+## Animals in the round
+
+Chosen by the owner (2026-12-08) over a jointed rig painted by code, the image model repainting frames and a 3D model
+built from its drawing. `scripts/art/animals3d/`: `species.py` measures each animal, `render.py` builds it from
+balls and capsules, walks it (a four beat walk, hooves planted) and renders every pose one pixel to a pixel in flat
+tones, and `paint.py` runs that and puts on eyes, noses, ears and spots, the outline, the shadow, and the lit eye and
+veins of a marked one. It needs Blender and Pillow; the sheets it writes are committed.
+
+A sheet is one row: walking (12), grazing (8), sleeping (6), the body, the bones, then walking down the screen and up
+it (12 each). `civ-render::sprites` knows the cell sizes and the ground each walk covers.
 
 ## Structures
 

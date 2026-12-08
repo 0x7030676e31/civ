@@ -54,7 +54,10 @@ function animal(file: string, species: string, variant?: string) {
     write(file, [ANIMATIONS.flatMap((name) => animations[name]!)]);
 }
 
-for (const species of SPECIES) {
+/** These are painted in the round by `animals3d/paint.py` instead. */
+const ROUND = ["deer", "reindeer", "wolf", "boar", "sheep"];
+
+for (const species of SPECIES.filter((species) => !ROUND.includes(species))) {
     animal(species, species);
 
     // Chaos leaves the camp's chickens be.

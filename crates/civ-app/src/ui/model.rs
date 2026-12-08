@@ -26,7 +26,10 @@ pub(crate) struct Broken {
     pub(crate) no_send: Option<&'static str>,
 }
 
-use super::inspect::{self, Card, Subject};
+use super::{
+    Subject,
+    inspect::{self, Card},
+};
 
 #[derive(Debug, Clone)]
 pub(crate) struct Villager {

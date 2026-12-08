@@ -148,6 +148,16 @@ pub(super) fn wash() -> Canvas {
     canvas
 }
 
+/// A speck, for drawing rings.
+pub(super) fn dot() -> Canvas {
+    let mut canvas = Canvas::new(2, 2, 0, false);
+    let all = canvas.block(0.0, 0.0, 2.0, 2.0);
+
+    canvas.wash(&all, [0xff, 0xff, 0xff], 255);
+
+    canvas
+}
+
 /// What somebody carries, held over their head: split logs, or lumps of stone.
 pub(super) fn bundle(stone: bool) -> Canvas {
     let mut canvas = Canvas::new(14, 9, 0, false);

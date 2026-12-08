@@ -50,6 +50,7 @@ fn art_pixels_are_whole_squares_and_mirroring_is_exact() {
                 flip,
                 lean: 0.0,
                 tint: civ_render::PLAIN,
+                outline: false,
             };
             let screen = gpu.render(&view, &[quad]);
 
@@ -101,6 +102,7 @@ fn a_leaning_picture_moves_whole_rows_and_a_part_of_a_picture_can_be_drawn() {
         flip: false,
         lean: 3.0,
         tint: civ_render::PLAIN,
+        outline: false,
     };
     let view = Camera::new(8.0, 5.0, 1).view(16, 10);
     let shown = gpu.render(&view, &[quad]);
@@ -126,4 +128,53 @@ fn a_leaning_picture_moves_whole_rows_and_a_part_of_a_picture_can_be_drawn() {
             assert_eq!(shown[index..index + 3], expected, "row {row}, screen x {x}");
         }
     }
+}
+
+#[test]
+fn an_outline_rims_the_shape_by_a_pixel_and_washes_over_it() {
+    if std::env::var_os("CIV_SKIP_GPU").is_some() {
+        return;
+    }
+
+    let mut gpu = Headless::new().expect("a graphics adapter (set CIV_SKIP_GPU=1 where there is none)");
+    let key = TextureKey::Ground {
+        epoch: 0,
+        cx: 0,
+        cy: 0,
+    };
+    // One solid pixel in the middle of three by three.
+    let mut picture = vec![0_u8; 3 * 3 * 4];
+
+    picture[4 * 4..5 * 4].copy_from_slice(&[10, 20, 30, 255]);
+    gpu.renderer
+        .upload(&gpu.device, &gpu.queue, key, (3, 3), &picture);
+
+    let view = Camera::new(0.0, 0.0, 1).view(21, 21);
+    let quad = Quad {
+        texture: key,
+        source: (0, 0),
+        x: view.left + 5,
+        y: view.top + 5,
+        width: 3,
+        height: 3,
+        flip: false,
+        lean: 0.0,
+        tint: [200, 100, 50, 255],
+        outline: true,
+    };
+    let screen = gpu.render(&view, &[quad]);
+    let at = |x: u32, y: u32| {
+        let index = ((y * view.size.0 + x) * 4) as usize;
+
+        [screen[index], screen[index + 1], screen[index + 2]]
+    };
+    let middle = (6, 6);
+
+    for (x, y) in [(5, 6), (7, 6), (6, 5), (6, 7)] {
+        assert_eq!(at(x, y), [200, 100, 50], "rim at {x},{y}");
+    }
+
+    // Corners are not rim, and the shape itself is only washed.
+    assert_eq!(at(5, 5), [0, 0, 0]);
+    assert!(at(middle.0, middle.1)[0] > 0 && at(middle.0, middle.1)[0] < 60);
 }

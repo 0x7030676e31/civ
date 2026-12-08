@@ -5,17 +5,10 @@ use civ_content::{
     building::{BuildingKind, Surface},
     job::Job,
 };
+use civ_render::village::Subject;
 use civ_sim::{Sim, Tile, calendar::DAY_SECONDS, grid::Building, rifts::RiftKind};
 
 use super::model::Broken;
-
-/// What has been clicked on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Subject {
-    Person(u32),
-    Building(u32),
-    Rift(u32),
-}
 
 /// Whether something is worth a colour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

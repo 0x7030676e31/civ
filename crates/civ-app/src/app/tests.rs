@@ -8,7 +8,7 @@ use civ_content::{
     facing::Facing,
     job::Job,
 };
-use civ_render::ground::make_chunk;
+use civ_render::{ground::make_chunk, village};
 use civ_sim::{Command, rifts::RiftKind};
 use civ_world::{TILE, chunk::CHUNK_PX};
 use egui_kittest::{Harness, kittest::Queryable};
@@ -435,16 +435,20 @@ fn clicking_a_building_or_a_person_opens_their_card_at_the_right() {
     harness.state_mut().interface.state.speed = 0;
     harness.run_steps(3);
 
-    let click = |harness: &mut Harness<'static, App>, (x, y): (f64, f64)| {
+    let on_screen = |harness: &Harness<'static, App>, (x, y): (f64, f64)| {
         let drawn = harness.state().controls.drawn().expect("something was drawn");
         let view = drawn.view;
         let screen = |art: f64, first: i64, shift: u32, origin: i32| {
             ((art - first as f64) * f64::from(view.zoom) - f64::from(shift) + f64::from(origin)) as f32
         };
-        let at = egui::pos2(
+
+        egui::pos2(
             screen(x, view.left, view.shift.0, drawn.origin.0),
             screen(y, view.top, view.shift.1, drawn.origin.1),
-        );
+        )
+    };
+    let click = |harness: &mut Harness<'static, App>, spot: (f64, f64)| {
+        let at = on_screen(harness, spot);
 
         harness.hover_at(at);
         harness.run_steps(1);
@@ -469,6 +473,29 @@ fn clicking_a_building_or_a_person_opens_their_card_at_the_right() {
         harness.state().interface.state.look,
         Some(Subject::Building(storehouse.0))
     );
+
+    // The pointer over a tent outlines it, with the storehouse still outlined as chosen.
+    let tent = harness
+        .state()
+        .sim
+        .grid
+        .buildings
+        .values()
+        .find(|building| building.kind == BuildingKind::HideTent)
+        .map(|building| building.area)
+        .expect("the camp has tents");
+    let roof = (middle(tent.x + 1), middle(tent.y) - 20.0);
+
+    // The roof stands well above the ground the tent is on, and is still the tent.
+    assert!(matches!(
+        village::subject_at(&harness.state().sim, &harness.state().sprites, roof, 0.0),
+        Some(Subject::Building(_))
+    ));
+
+    let at = on_screen(&harness, roof);
+
+    harness.hover_at(at);
+    harness.run_steps(3);
     keep(&mut harness, "card-building");
 
     // Someone standing where no card or panel covers them.

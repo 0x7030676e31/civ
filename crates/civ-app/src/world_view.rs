@@ -26,6 +26,8 @@ pub(crate) struct Things<'a> {
     /// What lies flat on the ground, drawn in the order given.
     pub(crate) ground: &'a [Placed],
     pub(crate) standing: &'a [Placed],
+    /// What is to be outlined, over everything and unlit, each in its tint.
+    pub(crate) outlines: &'a [Placed],
     /// Which plants are not to be drawn.
     pub(crate) hidden: scene::Hidden<'a>,
     /// Whether the main button draws with a tool, leaving the others to move the view.
@@ -137,6 +139,14 @@ impl Controls {
         ));
 
         let moves = !over.is_empty();
+        let rims = things
+            .outlines
+            .iter()
+            .map(|&thing| Quad {
+                outline: true,
+                ..things.sprites.quad(thing, seconds, 0.0)
+            })
+            .collect();
         let callback = WorldView {
             view,
             origin,
@@ -144,6 +154,7 @@ impl Controls {
             land,
             sprites: Arc::clone(things.sprites),
             over,
+            rims,
         };
 
         #[cfg(test)]
@@ -246,6 +257,7 @@ struct WorldView {
     sprites: Arc<Sprites>,
     /// What lies on the ground and then what stands on it, farthest first.
     over: Vec<Quad>,
+    rims: Vec<Quad>,
     light: [u8; 3],
 }
 
@@ -283,6 +295,7 @@ impl egui_wgpu::CallbackTrait for WorldView {
             }
         }
 
+        quads.extend_from_slice(&self.rims);
         renderer.draw(device, queue, encoder, &self.view, self.origin, &quads);
         // Each chunk has two pictures, and the atlas is one more.
         renderer.trim(2 * KEPT.max(self.land.len()) + 1);

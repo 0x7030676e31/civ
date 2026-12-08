@@ -123,6 +123,7 @@ impl Land {
             flip: false,
             lean: 0.0,
             tint: PLAIN,
+            outline: false,
         }
     }
 
@@ -145,6 +146,7 @@ impl Land {
                 flip: false,
                 lean: 0.0,
                 tint: PLAIN,
+                outline: false,
             };
 
             (slice.depth, quad)

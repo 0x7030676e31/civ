@@ -25,11 +25,12 @@ use civ_content::{
     job::Job,
 };
 use civ_render::sprites::Sprites;
+pub(crate) use civ_render::village::Subject;
 use civ_sim::{Dealing, chaos::Deed};
 use eframe::egui::{self, Align2, Area, Id, Key, Modifiers, Order, Rect, vec2};
 
+pub(crate) use self::model::Model;
 use self::{art::Art, layout::Layout};
-pub(crate) use self::{inspect::Subject, model::Model};
 
 /// The panels the top bar opens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

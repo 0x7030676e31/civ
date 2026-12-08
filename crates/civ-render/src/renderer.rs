@@ -36,6 +36,9 @@ pub struct Quad {
     pub lean: f32,
     /// What the picture's colours are multiplied by: [`PLAIN`] leaves them as they are.
     pub tint: [u8; 4],
+    /// Draws the shape of the picture instead of the picture: a rim of the tint a pixel wide about it, and a
+    /// faint wash of it over it.
+    pub outline: bool,
 }
 
 /// The tint that changes nothing.
@@ -47,7 +50,8 @@ struct Instance {
     at: [i32; 2],
     size: [u32; 2],
     source: [u32; 2],
-    flip: u32,
+    /// 1 mirrors the picture, 2 draws only its outline.
+    flags: u32,
     lean: f32,
     tint: [u8; 4],
 }
@@ -367,7 +371,7 @@ impl Renderer {
                 at: [(quad.x - view.left) as i32, (quad.y - view.top) as i32],
                 size: [quad.width, quad.height],
                 source: [quad.source.0, quad.source.1],
-                flip: u32::from(quad.flip),
+                flags: u32::from(quad.flip) | u32::from(quad.outline) << 1,
                 lean: quad.lean,
                 tint: quad.tint,
             })

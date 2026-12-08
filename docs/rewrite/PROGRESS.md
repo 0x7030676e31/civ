@@ -9,7 +9,7 @@ Update this in the same commit as the work. Newest entries first in the log.
 | 0 Skeleton | **done**. CI passes on Windows and Linux |
 | 1 Land | **done** |
 | 2 Look | under way: land, plants, sprites and the interface are in; most art to do |
-| 3 Village | **done** but for the gaps listed below; not yet tried on a real Windows PC |
+| 3 Village | **done** but for the gaps listed below; runs on a real Windows PC |
 | 4 Chaos | under way: slices 1 to 3 of 4 |
 | 5 to 8 | not started |
 
@@ -163,16 +163,20 @@ Releases come from a Windows runner. To test Windows builds locally:
    `CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_RUNNER=wine`:
    `cargo test --workspace --target x86_64-pc-windows-gnullvm` runs the tests as Windows programs.
 
-**2026-12-08, first try on real Windows (the owner): it loaded for a moment and closed.** Cause not yet known.
-The game now writes `log.txt` beside the save (`%APPDATA%\CiV`), opens it in Notepad when it fails, tries
-another graphics backend on the next start after one that never drew, and has an 8 MiB main stack. The whole
-program does start and draw under Wine (`xvfb-run`, so no window appears on the desktop).
+**Tried on real Windows (the owner, 2026-12-08).** The first build closed at once: left to choose, wgpu took a
+backend that fails on that PC (Intel UHD 630; Direct3D 12 and OpenGL both draw, so most likely Vulkan, though
+the log of the failed start was lost). Windows now asks for Direct3D 12, then OpenGL, then Vulkan, moving on
+after a start that never drew. The game writes `log.txt` beside the save (`%APPDATA%\CiV`) and opens it in
+Notepad when it fails. Saving and loading work there. The whole program can also be run under Wine
+(`xvfb-run`, so no window appears on the desktop).
 
 Last run 2026-12-07: all tests passed under Wine; the release is one executable of about 12 MB using only
 Windows' own DLLs. 
 
 ## Log
 
+- **2026-12-08** Outlines on hover and selection, as the web game's; clicking hits the picture itself.
+- **2026-12-08** The game runs on the owner's Windows PC.
 - **2026-12-08** A log, and another try at the graphics, after the game closed at once on real Windows.
 - **2026-12-08** Job picker and people list redrawn.
 - **2026-12-08** Side cards laid out afresh: picture and state at the head, a cross in the corner, short sections.

@@ -28,6 +28,11 @@ const FIRST_SEED: &str = "civ";
 const FIRST_ZOOM: u32 = 3;
 /// How often the game saves itself, in seconds of real time.
 const SAVE_EVERY: f64 = 30.0;
+/// The colours of outlines: under the pointer, looked at, to be put up and to be taken away.
+const HOVERED: [u8; 4] = [248, 242, 230, 230];
+const CHOSEN: [u8; 4] = [251, 217, 117, 255];
+const PUT: [u8; 4] = [190, 240, 150, 255];
+const TAKEN: [u8; 4] = [255, 138, 122, 255];
 /// The most steps one frame will catch up, so that a stall does not become a longer one.
 const MOST_STEPS: u32 = 40;
 
@@ -223,35 +228,6 @@ impl App {
         ))
     }
 
-    /// What a click at a spot of the world, in art pixels, is on: somebody out of doors, something broken
-    /// out, or a building, in that order.
-    fn subject_at(&self, (x, y): (f64, f64), tile: Tile) -> Option<Subject> {
-        // A person is drawn from a little below the middle of their tile up to their head.
-        let person = self.sim.people.iter().find(|villager| {
-            villager.indoors.is_none()
-                && (x - villager.walker.x).abs() <= 8.0
-                && (-22.0..=6.0).contains(&(y - villager.walker.y))
-        });
-        let rift =
-            || {
-                self.sim.chaos.rifts.list.iter().find(|rift| {
-                    (tile.x - rift.tile.x).abs() <= 1 && (-2..=1).contains(&(tile.y - rift.tile.y))
-                })
-            };
-        // A roof stands over the tile behind its building.
-        let building = || {
-            self.sim
-                .grid
-                .building_at(tile)
-                .or_else(|| self.sim.grid.building_at(tile.moved(0, 1)))
-        };
-
-        person
-            .map(|villager| Subject::Person(villager.id))
-            .or_else(|| rift().map(|rift| Subject::Rift(rift.id)))
-            .or_else(|| building().map(|building| Subject::Building(building.id)))
-    }
-
     /// Where what is looked at is, in art pixels.
     fn place_of(&self, subject: Subject) -> Option<(f64, f64)> {
         let middle = |tile: Tile| {
@@ -289,35 +265,61 @@ impl App {
         self.interface.state.follow = false;
     }
 
-    /// The squares under what is looked at, so that it can be told from its neighbours.
-    fn chosen(&self) -> Vec<Placed> {
-        let tiles: Vec<Tile> = match self.interface.state.look {
-            Some(Subject::Building(id)) => self
-                .sim
-                .grid
-                .buildings
-                .get(&id)
-                .map_or_else(Vec::new, |building| building.area.tiles().collect()),
-            Some(Subject::Person(id)) => self
-                .sim
-                .people
-                .iter()
-                .find(|villager| villager.id == id && villager.indoors.is_none())
-                .map_or_else(Vec::new, |villager| vec![villager.walker.tile()]),
-            Some(Subject::Rift(id)) => self.sim.rift(id).map_or_else(Vec::new, |rift| vec![rift.tile]),
-            None => Vec::new(),
-        };
+    /// What is outlined: what the pointer is on, what is looked at, what the tool in hand would take away or
+    /// put up. With it, whether the pointer is on something that can be clicked.
+    fn outlines(&self, hand: &Village, seconds: f64) -> (Vec<Placed>, bool) {
+        let rimmed = |pictures: Vec<Placed>, tint| {
+            pictures.into_iter().map(move |mut picture| {
+                picture.tint = tint;
 
-        tiles
-            .into_iter()
-            .map(|tile| {
-                let mut square = Placed::new(Sprite::Marker, tile.x * TILE, tile.y * TILE);
-
-                square.tint = [255, 235, 150, 150];
-
-                square
+                picture
             })
-            .collect()
+        };
+        let look = self.interface.state.look;
+        let mut outlines = Vec::new();
+        let mut hovered = false;
+
+        if let Some(subject) = look {
+            outlines.extend(rimmed(village::pictures(&self.sim, subject), CHOSEN));
+        }
+
+        match self.interface.state.tool {
+            None => {
+                let pointed = self
+                    .pointed
+                    .and_then(|at| village::subject_at(&self.sim, &self.sprites, at, seconds));
+
+                if let Some(subject) = pointed {
+                    hovered = true;
+
+                    if look != Some(subject) {
+                        outlines.extend(rimmed(village::pictures(&self.sim, subject), HOVERED));
+                    }
+                }
+            }
+            Some(Tool::Remove) => {
+                let doomed = self
+                    .tile_pointed_at()
+                    .and_then(|tile| self.sim.grid.building_at(tile));
+
+                if let Some(building) = doomed {
+                    let pictures = village::pictures(&self.sim, Subject::Building(building.id));
+
+                    outlines.extend(rimmed(pictures, TAKEN));
+                }
+            }
+            Some(Tool::Build(_)) => {
+                // The building in hand glows green where it may go and red where it may not.
+                for &picture in &hand.standing {
+                    let tint = if picture.tint[1] == 255 { PUT } else { TAKEN };
+
+                    outlines.extend(rimmed(vec![picture], tint));
+                }
+            }
+            Some(Tool::Lay(_) | Tool::Clear) => {}
+        }
+
+        (outlines, hovered)
     }
 
     /// What the tool in hand would do on a tile: the command, if it has one there.
@@ -364,12 +366,9 @@ impl App {
 
                 village::ghost(kind, area, facing, fits)
             }
+            // A building to be taken down is outlined instead.
             Some(Tool::Remove) => match self.sim.grid.building_at(tile) {
-                Some(building) => on(building
-                    .area
-                    .tiles()
-                    .map(|tile| square(tile, [240, 100, 90, 200]))
-                    .collect()),
+                Some(_) => Village::default(),
                 None => on(vec![square(tile, [240, 100, 90, 200])]),
             },
             Some(Tool::Lay(_)) => on(vec![square(tile, [235, 200, 140, 220])]),
@@ -443,7 +442,13 @@ impl App {
             drawn.ground.extend(village::heat(&self.sim));
         }
 
-        drawn.ground.extend(self.chosen());
+        let (outlines, hovered) = self.outlines(&hand, ui.input(|input| input.time));
+
+        // How far what is looked at reaches.
+        if let Some(Subject::Rift(id)) = self.interface.state.look {
+            drawn.ground.extend(village::reach_ring(&self.sim, id, CHOSEN));
+        }
+
         drawn.ground.extend(hand.ground);
         drawn.standing.extend(hand.standing);
 
@@ -464,6 +469,7 @@ impl App {
             sprites: &self.sprites,
             ground: &drawn.ground,
             standing: &drawn.standing,
+            outlines: &outlines,
             hidden: &hidden,
             paints,
             light,
@@ -476,6 +482,10 @@ impl App {
                 let pointer = self
                     .controls
                     .show(ui, &mut self.camera, &mut self.ground, &things);
+
+                if hovered && pointer.at.is_some() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
 
                 (area, pointer)
             })
@@ -551,8 +561,11 @@ impl eframe::App for App {
                 }
             }
             // With nothing in hand, a click opens the card of what is there, or closes the one open.
-            Some(tile) if pointer.clicked => {
-                let found = self.pointed.and_then(|at| self.subject_at(at, tile));
+            Some(_) if pointer.clicked => {
+                let seconds = ui.input(|input| input.time);
+                let found = self
+                    .pointed
+                    .and_then(|at| village::subject_at(&self.sim, &self.sprites, at, seconds));
 
                 self.interface.state.look = found;
                 self.interface.state.follow = false;

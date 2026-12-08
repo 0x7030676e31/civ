@@ -12,10 +12,11 @@ use civ_sim::{
     grid::{Building, Plan, doorstep},
     heat::DISTRICT,
     people::Villager,
+    rifts::Rift,
 };
 use civ_world::{TILE, land::mountain_lift};
 
-use crate::sprites::{PATH_LINK, Placed, Pose, STAIN_RADII, Sprite};
+use crate::sprites::{PATH_LINK, Placed, Pose, STAIN_RADII, Sprite, Sprites};
 
 /// How far above the foot of its plot a building's picture stands.
 const FOOT_RISE: i64 = 2;
@@ -73,41 +74,64 @@ fn joined(sim: &Sim, hearth: &BTreeSet<Tile>, tile: Tile) -> u8 {
         .sum()
 }
 
-fn add_building(village: &mut Village, building: &Building) {
+/// Something that can be clicked on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Subject {
+    Person(u32),
+    Building(u32),
+    Rift(u32),
+}
+
+/// The picture of a building as it is now.
+fn building_picture(building: &Building) -> Placed {
     let (x, y) = spot(building.area);
     let mut placed = Placed::new(Sprite::Building(building.kind, building.facing), x, y);
     // Frames start apart, so that fires do not all flicker as one.
     placed.variant = building.id;
 
     if let Some(site) = building.site {
-        let alpha = FAINT + BUILT_UP * site.progress.clamp(0.0, 1.0);
-        let area = building.area;
-        let (left, right) = (area.x * TILE + 1, (area.x + area.width) * TILE - 1);
-        let (back, front) = (area.y * TILE + 8, (area.y + area.height) * TILE);
-
-        placed.tint = [255, 255, 255, alpha as u8];
-
-        for (x, y) in [(left, back), (right, back), (left, front), (right, front)] {
-            village.standing.push(Placed::new(Sprite::Stake, x, y));
-        }
+        placed.tint = [
+            255,
+            255,
+            255,
+            (FAINT + BUILT_UP * site.progress.clamp(0.0, 1.0)) as u8,
+        ];
     }
 
     if building.razing.is_some() {
         placed.tint = [255, 150, 130, placed.tint[3]];
     }
 
-    // A field is walked over; everything else stands.
-    if let Some(crop) = building.crop {
+    if let Some(crop) = building.crop
+        && building.site.is_none()
+    {
         let stage = if crop.loads > 0 {
             2
         } else {
             u8::from(crop.growth > 0.35)
         };
 
-        if building.site.is_none() {
-            placed.sprite = Sprite::Field(stage);
-        }
+        placed.sprite = Sprite::Field(stage);
+    }
 
+    placed
+}
+
+fn add_building(village: &mut Village, building: &Building) {
+    let placed = building_picture(building);
+
+    if building.site.is_some() {
+        let area = building.area;
+        let (left, right) = (area.x * TILE + 1, (area.x + area.width) * TILE - 1);
+        let (back, front) = (area.y * TILE + 8, (area.y + area.height) * TILE);
+
+        for (x, y) in [(left, back), (right, back), (left, front), (right, front)] {
+            village.standing.push(Placed::new(Sprite::Stake, x, y));
+        }
+    }
+
+    // A field is walked over; everything else stands.
+    if building.crop.is_some() {
         village.ground.push(placed);
     } else {
         village.standing.push(placed);
@@ -224,7 +248,12 @@ fn add_orders(village: &mut Village, sim: &Sim) {
     }
 }
 
-fn add_person(village: &mut Village, sim: &Sim, villager: &Villager) {
+/// How far up the screen the ground at a spot of the world, in tiles, is pushed.
+fn lift_at(sim: &Sim, x: f64, y: f64) -> i64 {
+    mountain_lift(sim.terrain.world.fields(x, y).elevation)
+}
+
+fn person_picture(sim: &Sim, villager: &Villager) -> Placed {
     let walker = &villager.walker;
     let (pose, rate) = if walker.is_moving() {
         (Pose::Walk, 9.0)
@@ -234,25 +263,163 @@ fn add_person(village: &mut Village, sim: &Sim, villager: &Villager) {
         (Pose::Stand, 3.0)
     };
     let (x, y) = (walker.x.floor() as i64, walker.y.floor() as i64 + FEET);
-    let ground = sim
-        .terrain
-        .world
-        .fields(walker.x / TILE as f64, walker.y / TILE as f64);
-    let lift = mountain_lift(ground.elevation);
     let mut person = Placed::new(Sprite::Person(villager.job, pose, walker.facing), x, y);
 
     // Frames follow the game's clock, so that everyone stops when it does.
     person.variant = (sim.elapsed * rate) as u32 + villager.id;
-    person.lift = lift;
+    person.lift = lift_at(sim, walker.x / TILE as f64, walker.y / TILE as f64);
+
+    person
+}
+
+fn add_person(village: &mut Village, sim: &Sim, villager: &Villager) {
+    let person = person_picture(sim, villager);
+
     village.standing.push(person);
 
     if let Some(load) = villager.load {
-        let mut bundle = Placed::new(Sprite::Bundle(load.good), x, y);
+        let mut bundle = Placed::new(Sprite::Bundle(load.good), person.x, person.y);
 
         // Sorted with its carrier, and drawn above their head.
-        bundle.lift = lift + HEAD;
+        bundle.lift = person.lift + HEAD;
         village.standing.push(bundle);
     }
+}
+
+/// What stands at the middle of something broken out: its heart, or the strangers waiting.
+fn rift_pictures(sim: &Sim, rift: &Rift) -> Vec<Placed> {
+    let (x, y) = middle(rift.tile);
+    let lift = lift_at(sim, rift.tile.x as f64 + 0.5, rift.tile.y as f64 + 0.5);
+    let mut pictures = if rift.kind.is_visit() {
+        [(-1, Job::Idle), (1, Job::Hunter)]
+            .map(|(side, job)| {
+                let sprite = Sprite::Person(job, Pose::Stand, Facing::South);
+                let mut stranger = Placed::new(sprite, x + side * 7, y + 5 + side);
+
+                stranger.variant = (sim.elapsed * 3.0) as u32 + (side + 2) as u32;
+
+                stranger
+            })
+            .to_vec()
+    } else {
+        vec![Placed::new(Sprite::Heart(rift.kind), x, y + 7)]
+    };
+
+    raise(&mut pictures, lift);
+
+    pictures
+}
+
+/// The pictures that are a subject, for drawing its outline. Somebody indoors is shown by where they are.
+pub fn pictures(sim: &Sim, subject: Subject) -> Vec<Placed> {
+    let building = |id: u32| sim.grid.buildings.get(&id).map(building_picture);
+
+    match subject {
+        Subject::Person(id) => sim
+            .people
+            .iter()
+            .find(|villager| villager.id == id)
+            .and_then(|villager| match villager.indoors {
+                Some(home) => building(home),
+                None => Some(person_picture(sim, villager)),
+            })
+            .into_iter()
+            .collect(),
+        Subject::Building(id) => building(id).into_iter().collect(),
+        Subject::Rift(id) => sim
+            .rift(id)
+            .map_or_else(Vec::new, |rift| rift_pictures(sim, rift)),
+    }
+}
+
+/// What is under a spot of the world, in art pixels: somebody out of doors, something broken out, or a
+/// building, in that order, and of several the one in front. The pictures themselves are what is hit; a
+/// building also answers on the ground it stands on.
+pub fn subject_at(sim: &Sim, sprites: &Sprites, at: (f64, f64), seconds: f64) -> Option<Subject> {
+    // The depth of the front of what is under the spot, if anything of the subject is.
+    let hit = |subject: Subject| {
+        pictures(sim, subject)
+            .into_iter()
+            .filter(|&picture| sprites.covers(picture, seconds, at))
+            .map(|picture| picture.y)
+            .max()
+    };
+    let front = |subjects: Vec<Subject>| {
+        subjects
+            .into_iter()
+            .filter_map(|subject| Some((hit(subject)?, subject)))
+            .max_by_key(|&(depth, _)| depth)
+            .map(|(_, subject)| subject)
+    };
+    // Only what is near enough to reach the spot is worth looking into.
+    let near = |x: i64, y: i64| (x as f64 - at.0).abs() < 80.0 && (y as f64 - at.1).abs() < 220.0;
+    let people = sim
+        .people
+        .iter()
+        .filter(|villager| villager.indoors.is_none())
+        .filter(|villager| near(villager.walker.x as i64, villager.walker.y as i64))
+        .map(|villager| Subject::Person(villager.id))
+        .collect();
+    let rifts = sim
+        .chaos
+        .rifts
+        .list
+        .iter()
+        .map(|rift| Subject::Rift(rift.id))
+        .collect();
+    let buildings = sim
+        .grid
+        .buildings
+        .values()
+        .filter(|building| {
+            let (x, y) = spot(building.area);
+
+            near(x, y)
+        })
+        .map(|building| Subject::Building(building.id))
+        .collect();
+    let ground = || {
+        let tile = Tile::new(
+            (at.0 / TILE as f64).floor() as i64,
+            (at.1 / TILE as f64).floor() as i64,
+        );
+
+        sim.grid
+            .building_at(tile)
+            .map(|building| Subject::Building(building.id))
+    };
+
+    front(people)
+        .or_else(|| front(rifts))
+        .or_else(|| front(buildings))
+        .or_else(ground)
+}
+
+/// The ring about how far something broken out reaches.
+pub fn reach_ring(sim: &Sim, id: u32, tint: [u8; 4]) -> Vec<Placed> {
+    let Some(rift) = sim.rift(id) else {
+        return Vec::new();
+    };
+    let (x, y) = middle(rift.tile);
+    let lift = lift_at(sim, rift.tile.x as f64 + 0.5, rift.tile.y as f64 + 0.5);
+    let across = rift.reach() * TILE as f64;
+    let count = (across * 0.7) as u32;
+
+    (0..count)
+        .map(|step| {
+            let angle = std::f64::consts::TAU * f64::from(step) / f64::from(count);
+            let mut dot = Placed::new(
+                Sprite::Dot,
+                x + (libm::cos(angle) * across) as i64,
+                y + (libm::sin(angle) * across * 0.8) as i64,
+            );
+
+            dot.lift = lift;
+            dot.tint = tint;
+
+            dot
+        })
+        .collect()
 }
 
 /// The size of stain nearest a reach, in tiles.
@@ -288,11 +455,7 @@ fn add_rifts(village: &mut Village, sim: &Sim) {
 
     for rift in &sim.chaos.rifts.list {
         let (x, y) = middle(rift.tile);
-        let ground = sim
-            .terrain
-            .world
-            .fields(rift.tile.x as f64 + 0.5, rift.tile.y as f64 + 0.5);
-        let lift = mountain_lift(ground.elevation);
+        let lift = lift_at(sim, rift.tile.x as f64 + 0.5, rift.tile.y as f64 + 0.5);
         let (from_ground, from_standing) = (village.ground.len(), village.standing.len());
         // It bobs, so that it is noticed.
         let bob = ((sim.elapsed * 3.0) as i64 + i64::from(rift.id)) % 2;
@@ -302,15 +465,8 @@ fn add_rifts(village: &mut Village, sim: &Sim) {
         village.standing.push(alert);
 
         if rift.kind.is_visit() {
-            for (side, job) in [(-1, Job::Idle), (1, Job::Hunter)] {
-                let sprite = Sprite::Person(job, Pose::Stand, Facing::South);
-                let mut stranger = Placed::new(sprite, x + side * 7, y + 5 + side);
-
-                stranger.variant = (sim.elapsed * 3.0) as u32 + (side + 2) as u32;
-                village.standing.push(stranger);
-            }
-
             raise(&mut village.standing[from_standing..], lift);
+            village.standing.extend(rift_pictures(sim, rift));
 
             continue;
         }
@@ -342,11 +498,9 @@ fn add_rifts(village: &mut Village, sim: &Sim) {
             village.standing.push(placed);
         }
 
-        village
-            .standing
-            .push(Placed::new(Sprite::Heart(rift.kind), x, y + 7));
         raise(&mut village.ground[from_ground..], lift);
         raise(&mut village.standing[from_standing..], lift);
+        village.standing.extend(rift_pictures(sim, rift));
     }
 }
 

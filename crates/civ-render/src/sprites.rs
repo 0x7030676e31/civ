@@ -63,6 +63,8 @@ pub enum Sprite {
     Alert,
     /// A tongue of fire on something burning.
     Flame,
+    /// A speck two pixels square, for drawing rings.
+    Dot,
     /// An even square of one tile, to tint the land with.
     Wash,
     /// A corner post of a building site.
@@ -230,6 +232,7 @@ fn art(sprite: Sprite) -> Art {
         },
         Sprite::Alert => still(file!("rifts/alert.png"), (5, 10)),
         Sprite::Flame => moving(file!("buildings/flame.png"), 4, (8, 15), 9.0),
+        Sprite::Dot => still(file!("buildings/dot.png"), (1, 1)),
         Sprite::Wash => still(file!("buildings/wash.png"), (0, 0)),
         Sprite::Stake => still(file!("buildings/stake.png"), (3, 10)),
         Sprite::Marker => still(file!("buildings/marker.png"), (0, 0)),
@@ -315,6 +318,7 @@ fn every_sprite() -> impl Iterator<Item = Sprite> {
             Sprite::Alert,
             Sprite::Flame,
             Sprite::Wash,
+            Sprite::Dot,
             Sprite::Stake,
             Sprite::Marker,
         ])
@@ -488,6 +492,30 @@ impl Sprites {
             .collect()
     }
 
+    /// Whether a spot of the world is on the thing as drawn at a moment, or right beside it.
+    pub fn covers(&self, thing: Placed, seconds: f64, (x, y): (f64, f64)) -> bool {
+        let quad = self.quad(thing, seconds, 0.0);
+        let (column, row) = (x.floor() as i64 - quad.x, y.floor() as i64 - quad.y);
+        let solid = |column: i64, row: i64| {
+            if column < 0 || row < 0 || column >= i64::from(quad.width) || row >= i64::from(quad.height) {
+                return false;
+            }
+
+            let column = if quad.flip {
+                i64::from(quad.width) - 1 - column
+            } else {
+                column
+            };
+            let at = (quad.source.1 + row as u32) * self.atlas.width + quad.source.0 + column as u32;
+
+            self.atlas.rgba[at as usize * 4 + 3] > 150
+        };
+
+        [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)]
+            .into_iter()
+            .any(|(dx, dy)| solid(column + dx, row + dy))
+    }
+
     /// How to draw one thing at a moment. `gust` is how hard the wind pushes it just now, as the fraction of
     /// its height an oak's top would move.
     pub fn quad(&self, thing: Placed, seconds: f64, gust: f32) -> Quad {
@@ -505,6 +533,7 @@ impl Sprites {
             flip: sheet.mirrored,
             lean: gust * sheet.sway * frame.size.1 as f32,
             tint: thing.tint,
+            outline: false,
         }
     }
 }
@@ -523,7 +552,10 @@ mod tests {
                 let solid = |x: usize, y: usize| frame.rgba[(y * width + x) * 4 + 3] == u8::MAX;
 
                 // Tiles of ground are meant to meet their neighbours.
-                if matches!(sprite, Sprite::Path(_) | Sprite::Floor(_) | Sprite::Wash) {
+                if matches!(
+                    sprite,
+                    Sprite::Path(_) | Sprite::Floor(_) | Sprite::Wash | Sprite::Dot
+                ) {
                     continue;
                 }
 

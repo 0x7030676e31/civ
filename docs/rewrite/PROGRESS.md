@@ -11,7 +11,7 @@ Update this in the same commit as the work. Newest entries first in the log.
 | 2 Look | under way: land, plants, sprites and the interface are in; most art to do |
 | 3 Village | **done** but for the gaps listed below; runs on a real Windows PC |
 | 4 Chaos | **done** but for what waits on beasts, research and later ages |
-| 5 Wild | under way: parts 1 and 2 of 6 |
+| 5 Wild | under way: parts 1 to 3 of 6 |
 | 6 to 8 | not started |
 
 ## What exists
@@ -46,14 +46,18 @@ python3 scripts/art/fonts.py                              # unpack the interface
 
 - [x] Part 1: animals: herds by country, the camp's chickens and sheep, wandering, sleeping, fleeing, dying of age
 - [x] Part 2: hunting and carcasses, with the owner's rules (below): body, bones, gone; meat as a food
-- [ ] Part 3: marked and great beasts, their cards, wolf raids and maulings
+- [x] Part 3: marked and great beasts, their cards, wolf raids and maulings
 - [ ] Part 4: fish and sharks
 - [ ] Part 5: fog and old places
 - [ ] Part 6: expeditions and fights (a party gathers before it strikes, see Decided)
 
 The web game peoples the country the camera looks at. Here the app tells the rules where that is
 (`Command::Watch`), so the same seed and commands still give the same run, and animals draw their luck from a
-stream of their own. Carcasses give only meat: there is nothing else to drop yet.
+stream of their own. Carcasses give only meat: there is nothing else to drop yet. A marked beast brought down is
+stripped of its Flux on the spot and left as bones.
+
+Waiting: the wisp stag's followers see no old places until there is fog (part 5); chaos weathers do not hurry the
+turning (milestone 7), nor do the beasts' eyes, sparks and lights glow yet.
 
 ## Milestone 4, chaos (done)
 
@@ -62,7 +66,7 @@ stream of their own. Carcasses give only meat: there is nothing else to drop yet
 - [x] Slice 3: rifts and visiting strangers: sending people, paying, their marks on the land, a card for each
 - [x] Slice 4: Flux (vessels, wards, anchoring rifts, infusion) and what districts' buildings serve, widening them
 
-Not in the level yet, for want of what causes them: marked beasts and the later ages' demands.
+Not in the level yet, for want of what causes them: the later ages' demands.
 
 Jars, wards, the altar, feeding and widening need the second or third age, so they cannot be reached in play until
 ages arrive (milestone 6). Rift rewards and the night of misrule do give Flux now, and with nowhere to keep it, it
@@ -208,6 +212,7 @@ Windows' own DLLs.
 
 ## Log
 
+- **2026-12-08** Milestone 5 part 3: marked and great beasts, wolf raids and maulings.
 - **2026-12-08** Milestone 5 parts 1 and 2: animals, hunting, bodies and bones.
 - **2026-12-08** The camera eases: dragging, keys, zoom and being sent somewhere, as on the web.
 - **2026-12-08** Roads and floors painted as the web game does; roads are drawn out as routes.

@@ -6,13 +6,14 @@ use std::collections::BTreeMap;
 
 use civ_content::{
     animal::Species,
+    breed::Breed,
     building::BuildingKind,
     facing::Facing,
     job::Job,
     plant::{PLANT_VARIANTS, PlantKind},
     season::Season,
 };
-use civ_sim::{Good, rifts::RiftKind};
+use civ_sim::{Good, beasts::GrowthKind, rifts::RiftKind};
 
 use crate::{
     PLAIN, Quad, TextureKey, atlas,
@@ -72,6 +73,11 @@ pub enum Sprite {
     Person(Job, Pose, Facing),
     /// An animal doing something, turned to the left or the right. The variant picks the frame.
     Animal(Species, Gait, bool),
+    /// The same for one chaos has marked, and for one of the great beasts.
+    Marked(Species, Gait, bool),
+    Great(Breed, Gait, bool),
+    /// Something a great beast left, in one of its looks.
+    Growth(GrowthKind, u8),
     /// What somebody is carrying.
     Bundle(Good),
     /// A field: sown, growing or ripe.
@@ -89,6 +95,8 @@ const HEART: (u32, u32) = (36, 37);
 const SPROUT: (u32, u32) = (14, 17);
 const STAIN: (u32, u32) = (226, 182);
 pub const STAIN_RADII: [f64; 3] = [3.0, 5.0, 7.0];
+/// How many looks each thing the great beasts leave has.
+pub const GROWTH_LOOKS: u8 = 6;
 
 /// What is known of a picture file.
 struct Art {
@@ -149,25 +157,9 @@ impl Gait {
     pub const ALL: [Self; 5] = [Self::Walk, Self::Graze, Self::Sleep, Self::Body, Self::Bones];
 }
 
-/// A picture from a species' sheet, as `animals.ts` lays it out: one row of frames facing right, each animal
+/// A picture from a sheet of an animal, as `animals.ts` lays it out: one row of frames facing right, each
 /// standing on the foot of its cell.
-fn animal(species: Species, gait: Gait, left: bool) -> Art {
-    use Species as S;
-
-    let (png, cell): (&'static [u8], (u32, u32)) = match species {
-        S::Deer => (file!("animals/deer.png"), (50, 46)),
-        S::Sheep => (file!("animals/sheep.png"), (40, 30)),
-        S::Boar => (file!("animals/boar.png"), (42, 28)),
-        S::Wolf => (file!("animals/wolf.png"), (46, 32)),
-        S::Hare => (file!("animals/hare.png"), (34, 25)),
-        S::Mammoth => (file!("animals/mammoth.png"), (68, 54)),
-        S::Reindeer => (file!("animals/reindeer.png"), (52, 48)),
-        S::SnowFox => (file!("animals/snowfox.png"), (44, 28)),
-        S::PolarBear => (file!("animals/polarbear.png"), (60, 44)),
-        S::Chicken => (file!("animals/chicken.png"), (22, 19)),
-    };
-    // A chicken has fewer steps and grazing frames than the beasts on four legs.
-    let (walk, graze) = if species == S::Chicken { (4, 6) } else { (8, 8) };
+fn beast_art(png: &'static [u8], cell: (u32, u32), (walk, graze): (u32, u32), gait: Gait, left: bool) -> Art {
     let (first, frames) = match gait {
         Gait::Walk => (0, walk),
         Gait::Graze => (walk, graze),
@@ -182,6 +174,54 @@ fn animal(species: Species, gait: Gait, left: bool) -> Art {
         mirrored: left,
         ..still(png, (i64::from(cell.0 / 2), i64::from(cell.1)))
     }
+}
+
+/// The frames walking and grazing of every animal on four legs.
+const FOUR_LEGS: (u32, u32) = (8, 8);
+
+fn great(breed: Breed, gait: Gait, left: bool) -> Art {
+    let (png, cell): (&'static [u8], (u32, u32)) = match breed {
+        Breed::Mossback => (file!("animals/mossback.png"), (84, 84)),
+        Breed::PineRidge => (file!("animals/pineridge.png"), (84, 84)),
+        Breed::OldOak => (file!("animals/oldoak.png"), (84, 84)),
+        Breed::BurningStag => (file!("animals/burntip.png"), (78, 62)),
+        Breed::WispStag => (file!("animals/wisp.png"), (78, 62)),
+        Breed::LanternStag => (file!("animals/lanternfruit.png"), (78, 62)),
+    };
+
+    beast_art(png, cell, FOUR_LEGS, gait, left)
+}
+
+fn animal(species: Species, marked: bool, gait: Gait, left: bool) -> Art {
+    use Species as S;
+
+    macro_rules! coats {
+        ($name:literal) => {
+            if marked {
+                include_bytes!(concat!("../../../assets/sprites/animals/marked_", $name))
+            } else {
+                include_bytes!(concat!("../../../assets/sprites/animals/", $name))
+            }
+        };
+    }
+
+    let (png, cell): (&'static [u8], (u32, u32)) = match species {
+        S::Deer => (coats!("deer.png"), (50, 46)),
+        S::Sheep => (coats!("sheep.png"), (40, 30)),
+        S::Boar => (coats!("boar.png"), (42, 28)),
+        S::Wolf => (coats!("wolf.png"), (46, 32)),
+        S::Hare => (coats!("hare.png"), (34, 25)),
+        S::Mammoth => (coats!("mammoth.png"), (68, 54)),
+        S::Reindeer => (coats!("reindeer.png"), (52, 48)),
+        S::SnowFox => (coats!("snowfox.png"), (44, 28)),
+        S::PolarBear => (coats!("polarbear.png"), (60, 44)),
+        // Chaos leaves chickens be.
+        S::Chicken => (file!("animals/chicken.png"), (22, 19)),
+    };
+    // A chicken has fewer steps and grazing frames than the beasts on four legs.
+    let steps = if species == S::Chicken { (4, 6) } else { FOUR_LEGS };
+
+    beast_art(png, cell, steps, gait, left)
 }
 
 fn building(kind: BuildingKind, facing: Facing) -> Art {
@@ -247,7 +287,13 @@ const fn rift_row(kind: RiftKind) -> u32 {
 fn art(sprite: Sprite) -> Art {
     match sprite {
         Sprite::Building(kind, facing) => building(kind, facing),
-        Sprite::Animal(species, gait, left) => animal(species, gait, left),
+        Sprite::Animal(species, gait, left) => animal(species, false, gait, left),
+        Sprite::Marked(species, gait, left) => animal(species, true, gait, left),
+        Sprite::Great(breed, gait, left) => great(breed, gait, left),
+        Sprite::Growth(kind, look) => Art {
+            cell: Some(((22, 31), kind as u32, u32::from(look))),
+            ..still(file!("animals/growths.png"), (11, 31))
+        },
         // Strangers are drawn as people, so they have no row in these sheets.
         Sprite::Heart(kind) => Art {
             frames: 8,
@@ -339,13 +385,28 @@ fn every_sprite() -> impl Iterator<Item = Sprite> {
         .flat_map(|season| PlantKind::ALL.map(|kind| Sprite::Plant(kind, season)));
 
     let animals = Species::ALL.into_iter().flat_map(|species| {
+        Gait::ALL.into_iter().flat_map(move |gait| {
+            [false, true].into_iter().flat_map(move |left| {
+                [
+                    Sprite::Animal(species, gait, left),
+                    Sprite::Marked(species, gait, left),
+                ]
+            })
+        })
+    });
+    let great = Breed::ALL.into_iter().flat_map(|breed| {
         Gait::ALL
             .into_iter()
-            .flat_map(move |gait| [false, true].map(|left| Sprite::Animal(species, gait, left)))
+            .flat_map(move |gait| [false, true].map(|left| Sprite::Great(breed, gait, left)))
     });
+    let growths = [GrowthKind::Moss, GrowthKind::Pine, GrowthKind::Fruit]
+        .into_iter()
+        .flat_map(|kind| (0..GROWTH_LOOKS).map(move |look| Sprite::Growth(kind, look)));
 
     buildings
         .chain(animals)
+        .chain(great)
+        .chain(growths)
         .chain(people)
         .chain(carried)
         .chain(plants)

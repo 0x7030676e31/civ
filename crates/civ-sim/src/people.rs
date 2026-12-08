@@ -82,6 +82,9 @@ pub struct Villager {
     /// The rift they have been sent to contain.
     #[serde(default)]
     pub mission: Option<u32>,
+    /// The beast whose lights they are following.
+    #[serde(default)]
+    pub lured: Option<u32>,
 }
 
 /// The eight who found a camp.
@@ -112,6 +115,7 @@ pub(crate) fn founders(site: Tile, rng: &mut Rng) -> Vec<Villager> {
                 hurt: 0.0,
                 sulking: 0.0,
                 mission: None,
+                lured: None,
             }
         })
         .collect()
@@ -141,6 +145,7 @@ pub(crate) fn newcomer(id: u32, here: &[Villager], site: Tile, rng: &mut Rng) ->
         hurt: 0.0,
         sulking: 0.0,
         mission: None,
+        lured: None,
     }
 }
 
@@ -181,6 +186,10 @@ impl Villager {
         }
 
         if self.tend(context, seconds) {
+            return;
+        }
+
+        if self.trail(context, seconds) {
             return;
         }
 
@@ -235,6 +244,48 @@ impl Villager {
                 self.choose(context);
             }
         }
+    }
+
+    /// Drops everything and wanders off after the lights of a beast.
+    pub(crate) fn follow_lights(&mut self, context: &mut Context<'_>, beast: u32) {
+        self.drop_task(context);
+        self.lured = Some(beast);
+        self.sulking = 0.0;
+        self.indoors = None;
+        self.pause = 0.0;
+        self.activity = "Following the lights";
+    }
+
+    pub(crate) fn come_to(&mut self) {
+        self.lured = None;
+        self.walker.stop();
+        self.pause = 0.5;
+        self.activity = "Coming to their senses";
+    }
+
+    /// Trails after the lights they have taken to.
+    fn trail(&mut self, context: &mut Context<'_>, seconds: f64) -> bool {
+        let Some(id) = self.lured else {
+            return false;
+        };
+        let Some(there) = context
+            .animals
+            .iter()
+            .find(|animal| animal.id == id)
+            .map(|animal| animal.walker.tile())
+        else {
+            return false;
+        };
+        let here = self.walker.tile();
+
+        if !self.walker.is_moving() && (there.x - here.x).abs().max((there.y - here.y).abs()) > 2 {
+            self.walker.go_to(context.grid, context.terrain, there, ROUND);
+        }
+
+        self.walker.footing = context.footing(here);
+        self.walker.update(context.grid, context.terrain, seconds);
+
+        true
     }
 
     pub(crate) fn sulk(&mut self, context: &mut Context<'_>, seconds: f64) {

@@ -5,12 +5,13 @@ use std::{
 
 use civ_content::{
     age::Age,
+    breed::Breed,
     building::{BuildingKind, Surface},
     facing::Facing,
     job::Job,
 };
 use civ_render::{ground::make_chunk, village};
-use civ_sim::{Command, grid::footprint_at, rifts::RiftKind};
+use civ_sim::{Command, beasts::GrowthKind, grid::footprint_at, rifts::RiftKind, walker::Walker};
 use civ_world::{TILE, chunk::CHUNK_PX};
 use egui_kittest::{Harness, kittest::Queryable};
 
@@ -683,4 +684,53 @@ fn every_grade_of_road_and_floor_is_painted() {
 
     harness.run_steps(4);
     keep(&mut harness, "grades");
+}
+
+#[test]
+fn a_great_beast_has_a_card_from_which_it_is_set_on() {
+    if no_graphics() {
+        return;
+    }
+
+    let _alone = one_at_a_time();
+    let mut harness = window((1600.0, 900.0), 1.0, false);
+    let app = harness.state_mut();
+
+    app.interface.state.speed = 0;
+
+    let site = app.sim.site;
+    let oak = app
+        .sim
+        .arrive(Breed::OldOak, Some(site.moved(-4, -6)))
+        .expect("it comes");
+
+    app.sim.arrive(Breed::WispStag, Some(site.moved(7, -5)));
+
+    let near: Vec<u32> = app.sim.wild.animals.iter().map(|animal| animal.id).collect();
+
+    if let Some(&id) = near.iter().find(|&&id| app.sim.mark_animal(id)) {
+        let at = site.moved(5, 4);
+
+        if let Some(animal) = app.sim.wild.animals.iter_mut().find(|animal| animal.id == id) {
+            animal.walker = Walker::new(at, 10.0);
+        }
+    }
+
+    app.sim.sprout(GrowthKind::Pine, site.moved(-7, 2));
+    app.sim.sprout(GrowthKind::Moss, site.moved(-6, 4));
+    app.sim.sprout(GrowthKind::Fruit, site.moved(8, 1));
+    app.interface.state.look = Some(Subject::Beast(oak));
+    harness.run_steps(3);
+    keep(&mut harness, "beast");
+
+    harness.get_by_label("Hunt it").click();
+    harness.run_steps(3);
+
+    assert!(
+        harness
+            .state()
+            .sim
+            .beast(oak)
+            .is_some_and(|(_, mark)| !mark.spared)
+    );
 }

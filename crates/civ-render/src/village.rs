@@ -7,6 +7,7 @@ use civ_core::{
 };
 use civ_sim::{
     Area, Sim, Tile,
+    beasts::GrowthKind,
     districts::{centre, reach, serving},
     flux::WARD_REACH,
     grid::{Building, Plan, doorstep},
@@ -17,7 +18,7 @@ use civ_sim::{
 };
 use civ_world::{TILE, land::mountain_lift};
 
-use crate::sprites::{Gait, Placed, Pose, STAIN_RADII, Sprite, Sprites};
+use crate::sprites::{GROWTH_LOOKS, Gait, Placed, Pose, STAIN_RADII, Sprite, Sprites};
 
 /// How far above the foot of its plot a building's picture stands.
 const FOOT_RISE: i64 = 2;
@@ -49,6 +50,8 @@ fn spot(area: Area) -> (i64, i64) {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Subject {
     Person(u32),
+    /// A marked beast. The other animals have nothing to tell.
+    Beast(u32),
     Building(u32),
     Rift(u32),
 }
@@ -165,6 +168,8 @@ pub fn village(sim: &Sim) -> Village {
         add_animal(&mut village, sim, animal);
     }
 
+    add_growths(&mut village, sim);
+
     village
 }
 
@@ -237,28 +242,77 @@ fn add_person(village: &mut Village, sim: &Sim, villager: &Villager) {
 }
 
 /// An animal, alive or dead. What lies dead lies flat on the ground.
-fn add_animal(village: &mut Village, sim: &Sim, animal: &Animal) {
+fn animal_picture(sim: &Sim, animal: &Animal) -> Option<Placed> {
     let walker = &animal.walker;
     // Frames follow the game's clock: walking at the pace of the legs, grazing and sleeping slowly.
     let (gait, rate) = match animal.life {
-        Life::Gone { .. } => return,
+        Life::Gone { .. } => return None,
         Life::Body { .. } => (Gait::Body, 0.0),
         Life::Bones { .. } => (Gait::Bones, 0.0),
         Life::Alive if walker.is_moving() => (Gait::Walk, 10.0),
+        // Marked ones are utterly still when not striding: no breathing, no grazing.
+        Life::Alive if animal.mark.is_some() => (Gait::Graze, 0.0),
         Life::Alive if animal.resting => (Gait::Sleep, 1.5),
         Life::Alive => (Gait::Graze, 3.0),
     };
-    let sprite = Sprite::Animal(animal.species, gait, walker.leftward());
+    let left = walker.leftward();
+    let sprite = match animal.mark {
+        Some(mark) => mark
+            .breed
+            .map_or(Sprite::Marked(animal.species, gait, left), |breed| {
+                Sprite::Great(breed, gait, left)
+            }),
+        None => Sprite::Animal(animal.species, gait, left),
+    };
     let (x, y) = (walker.x.floor() as i64, walker.y.floor() as i64 + HOOVES);
     let mut placed = Placed::new(sprite, x, y);
 
-    placed.variant = (sim.elapsed * rate + animal.phase) as u32;
+    let still = animal.mark.is_some() && rate <= 0.0;
+
+    placed.variant = if still {
+        0
+    } else {
+        (sim.elapsed * rate + animal.phase) as u32
+    };
     placed.lift = lift_at(sim, walker.x / TILE as f64, walker.y / TILE as f64);
+
+    Some(placed)
+}
+
+fn add_animal(village: &mut Village, sim: &Sim, animal: &Animal) {
+    let Some(placed) = animal_picture(sim, animal) else {
+        return;
+    };
 
     if animal.is_alive() {
         village.standing.push(placed);
     } else {
         village.ground.push(placed);
+    }
+}
+
+/// What the great beasts leave lying and growing. Pines stand; the rest lies on the ground.
+fn add_growths(village: &mut Village, sim: &Sim) {
+    for growth in &sim.beasts.growths {
+        let tile = growth.tile;
+        let look = (hash3(tile.x, tile.y, 61) % u32::from(GROWTH_LOOKS)) as u8;
+        let mut placed = Placed::new(
+            Sprite::Growth(growth.kind, look),
+            tile.x * TILE + TILE / 2,
+            (tile.y + 1) * TILE - 2,
+        );
+
+        placed.lift = lift_at(sim, tile.x as f64 + 0.5, tile.y as f64 + 0.5);
+
+        if growth.ordered {
+            placed.tint = [255, 180, 120, 255];
+        }
+
+        if growth.kind == GrowthKind::Pine {
+            village.standing.push(placed);
+        } else {
+            village.ground.push(placed);
+        }
     }
 }
 
@@ -301,6 +355,11 @@ pub fn pictures(sim: &Sim, subject: Subject) -> Vec<Placed> {
             })
             .into_iter()
             .collect(),
+        Subject::Beast(id) => sim
+            .beast(id)
+            .and_then(|(animal, _)| animal_picture(sim, animal))
+            .into_iter()
+            .collect(),
         Subject::Building(id) => building(id).into_iter().collect(),
         Subject::Rift(id) => sim
             .rift(id)
@@ -336,6 +395,11 @@ pub fn subject_at(sim: &Sim, sprites: &Sprites, at: (f64, f64), seconds: f64) ->
         .filter(|villager| near(villager.walker.x as i64, villager.walker.y as i64))
         .map(|villager| Subject::Person(villager.id))
         .collect();
+    let beasts = sim
+        .marked()
+        .filter(|(animal, _)| near(animal.walker.x as i64, animal.walker.y as i64))
+        .map(|(animal, _)| Subject::Beast(animal.id))
+        .collect();
     let rifts = sim
         .chaos
         .rifts
@@ -366,6 +430,7 @@ pub fn subject_at(sim: &Sim, sprites: &Sprites, at: (f64, f64), seconds: f64) ->
     };
 
     front(people)
+        .or_else(|| front(beasts))
         .or_else(|| front(rifts))
         .or_else(|| front(buildings))
         .or_else(ground)

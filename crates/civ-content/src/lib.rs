@@ -4,6 +4,7 @@ pub mod age;
 pub mod animal;
 pub mod band;
 pub mod biome;
+pub mod breed;
 pub mod building;
 pub mod colour;
 pub mod facing;

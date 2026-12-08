@@ -2,6 +2,8 @@
 //! thing fill the same shape, so that they are laid out alike.
 
 use civ_content::{
+    animal::Species,
+    breed::Breed,
     building::{BuildingKind, Surface},
     job::Job,
 };
@@ -30,6 +32,7 @@ pub(crate) enum Picture {
     Person(Job),
     Building(BuildingKind),
     Rift(RiftKind),
+    Beast(Species, Option<Breed>),
 }
 
 #[derive(Debug, Clone)]
@@ -70,6 +73,10 @@ pub(crate) enum Deeds {
         offers: Vec<Offer>,
     },
     Rift(Broken),
+    Beast {
+        id: u32,
+        spared: bool,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -604,11 +611,69 @@ fn rift(sim: &Sim, broken: &Broken) -> Option<Card> {
     })
 }
 
+/// A marked beast: what can be seen of it, what it is worth and the danger of going after it.
+fn beast(sim: &Sim, id: u32) -> Option<Card> {
+    let (animal, mark) = sim.beast(id)?;
+    let species = animal.species;
+    let def = mark.breed.map(Breed::def);
+    let risk = def.map_or(0.18, |def| def.risk);
+    let danger = if risk > 0.25 {
+        "Great"
+    } else if risk > 0.15 {
+        "Real"
+    } else {
+        "Some"
+    };
+    let (name, sort, text, ways) = match def {
+        Some(def) => (def.name, "A great beast".to_owned(), def.text, def.ways),
+        None => (
+            "Not right",
+            format!("A marked {}", species.def().name),
+            "It stands too still, in the wrong place, looking the wrong way.",
+            "It makes for people and fields, and chaos gathers where it goes.",
+        ),
+    };
+    let state = if mark.spared {
+        ("Left alone", Tone::Plain)
+    } else {
+        ("To be hunted", Tone::Bad)
+    };
+    let after = if mark.spared {
+        "Hunters and wardens keep away"
+    } else {
+        "Hunters and wardens go after it when it comes near enough"
+    };
+
+    Some(Card {
+        picture: Picture::Beast(species, mark.breed),
+        name,
+        sort,
+        state,
+        about: text,
+        warnings: vec![ways],
+        meters: Vec::new(),
+        sections: vec![Section {
+            title: "About it",
+            rows: vec![
+                ("Flux in it", Sim::flux_in(species, mark.breed).to_string()),
+                ("Danger", format!("{danger} to whoever brings it down")),
+                ("Where", capital(&sim.whereabouts(animal.walker.tile()))),
+                ("Orders", after.to_owned()),
+            ],
+        }],
+        deeds: Deeds::Beast {
+            id,
+            spared: mark.spared,
+        },
+    })
+}
+
 /// The card of a subject, if it is still there.
 pub(crate) fn card(sim: &Sim, rifts: &[Broken], subject: Subject) -> Option<Card> {
     match subject {
         Subject::Person(id) => person(sim, id),
         Subject::Building(id) => building(sim, id),
+        Subject::Beast(id) => beast(sim, id),
         Subject::Rift(id) => rifts
             .iter()
             .find(|broken| broken.id == id)

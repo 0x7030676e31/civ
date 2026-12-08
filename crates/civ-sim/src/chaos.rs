@@ -197,6 +197,12 @@ impl Sim {
             silent as f64 * HUSHED,
         ));
 
+        sinks.push((
+            "The old oak",
+            "Something old is keeping watch",
+            if self.oak_near() { 14.0 } else { 0.0 },
+        ));
+
         let holding = |job| self.people.iter().filter(|villager| villager.job == job).count() as f64;
 
         sinks.push(("Wardens", "People keeping order", holding(Job::Warden) * 4.5));
@@ -283,6 +289,11 @@ impl Sim {
                 if self.sky.is_storm() { 8.0 } else { 0.0 },
             ),
             ("Fires", "Buildings ablaze", self.burning().count() as f64 * 7.0),
+            (
+                "Marked beasts",
+                "Something is wrong with some of the animals",
+                self.beasts_near(40.0) as f64 * 0.7,
+            ),
             (
                 "Outbreaks",
                 "Chaos broken loose and not yet contained",

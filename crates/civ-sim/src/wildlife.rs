@@ -7,7 +7,10 @@
 
 use std::collections::BTreeSet;
 
-use civ_content::animal::{Sleeps, Species};
+use civ_content::{
+    animal::{Sleeps, Species},
+    breed::Breed,
+};
 use civ_core::rng::{Rng, hash_seed};
 use serde::{Deserialize, Serialize};
 
@@ -60,6 +63,24 @@ pub enum Life {
     },
 }
 
+/// What chaos has done to an animal: it neither sleeps nor flees, and it watches. It does not age either.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Mark {
+    /// Which of the great beasts it is, if it is one.
+    pub breed: Option<Breed>,
+    /// Left alone by hunters and wardens.
+    pub spared: bool,
+    /// Seconds before it can do harm again.
+    pub(crate) spent: f64,
+    /// When it was marked, in seconds of play.
+    pub(crate) since: f64,
+    /// Where a great beast is making for, in place of creeping at the camp.
+    pub(crate) bound: Option<Tile>,
+    /// When it last left something behind, and last thought about where to go.
+    pub(crate) left: f64,
+    pub(crate) roved: f64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Animal {
     pub id: u32,
@@ -83,11 +104,40 @@ pub struct Animal {
     /// Seconds lived, and how many it has in it.
     age: f64,
     lifespan: f64,
+    #[serde(default)]
+    pub mark: Option<Mark>,
 }
 
 impl Animal {
     pub fn is_alive(&self) -> bool {
         self.life == Life::Alive
+    }
+
+    /// Chaos takes hold of it. It leaves its herd and its stretch of country, and is never forgotten.
+    pub(crate) fn take_mark(&mut self, breed: Option<Breed>, now: f64) {
+        self.mark = Some(Mark {
+            breed,
+            spared: breed.is_some_and(|breed| breed.def().spared),
+            spent: 0.0,
+            since: now,
+            bound: None,
+            left: now,
+            roved: f64::MIN,
+        });
+        self.cell = None;
+        self.leader = None;
+        self.resting = false;
+        self.walker.stop();
+    }
+
+    /// A marked beast brought down is stripped of its Flux on the spot, which leaves bones.
+    pub(crate) fn slay(&mut self, now: f64) {
+        self.walker.stop();
+        self.stalked = 0.0;
+        self.life = Life::Bones {
+            until: now + BONES,
+            returns: HUNTED_RETURNS,
+        };
     }
 
     /// The meat on its body, if it is a body.
@@ -136,6 +186,7 @@ impl Animal {
     /// Time passing for what is left of it, and for its years.
     fn pass(&mut self, now: f64, seconds: f64) {
         match self.life {
+            Life::Alive if self.mark.is_some() => {}
             Life::Alive => {
                 self.age += seconds;
 
@@ -166,6 +217,7 @@ impl Animal {
 
 /// What an animal knows of the world as it decides what to do.
 struct Around<'a> {
+    camp: Tile,
     grid: &'a Grid,
     terrain: &'a Terrain,
     people: Vec<Tile>,
@@ -272,6 +324,7 @@ impl Sim {
                 fleeing: 0.0,
                 age: lifespan * rng.range(0.0, 0.85),
                 lifespan,
+                mark: None,
             });
             leader = leader.or(Some(id));
             placed += 1;
@@ -316,6 +369,34 @@ impl Sim {
                 break;
             }
         }
+    }
+
+    /// Brings a great beast into being at a spot.
+    pub(crate) fn summon(&mut self, species: Species, at: Tile, breed: Breed) -> u32 {
+        let id = self.wild.next_id;
+        let mut animal = Animal {
+            id,
+            species,
+            walker: Walker::new(at, species.def().speed),
+            life: Life::Alive,
+            resting: false,
+            phase: self.wild.rng.range(0.0, 8.0),
+            cell: None,
+            home: at,
+            leader: None,
+            stalked: 0.0,
+            rest: 0.0,
+            fleeing: 0.0,
+            age: 0.0,
+            lifespan: f64::MAX,
+            mark: None,
+        };
+
+        animal.take_mark(Some(breed), self.elapsed);
+        self.wild.next_id += 1;
+        self.wild.animals.push(animal);
+
+        id
     }
 
     /// Gives the camp its own animals and peoples the country about it. For a founding, and for saves from
@@ -375,6 +456,7 @@ impl Sim {
         let (rise, set) = sky::sun(self.season());
         let night = self.is_night();
         let around = Around {
+            camp: self.site,
             grid: &self.grid,
             terrain: &self.terrain,
             people: self
@@ -398,6 +480,11 @@ impl Sim {
             .filter(|animal| animal.leader.is_none() && animal.is_alive())
             .map(|animal| (animal.id, animal.walker.tile()))
             .collect();
+
+        // What chaos had touched does not come back.
+        self.wild
+            .animals
+            .retain(|animal| animal.mark.is_none() || !matches!(animal.life, Life::Gone { .. }));
 
         for animal in &mut self.wild.animals {
             // A body is gone sooner if something is built over it.
@@ -465,12 +552,76 @@ impl Animal {
         }
     }
 
+    /// Marked beasts stand stock still and stare, then move in sudden starts.
+    fn brood(&mut self, around: &Around<'_>, rng: &mut Rng, seconds: f64) {
+        let Some(mut mark) = self.mark else {
+            return;
+        };
+
+        mark.spent = (mark.spent - seconds).max(0.0);
+        self.mark = Some(mark);
+        self.walker.footing = 1.5;
+        self.walker.update(around.grid, around.terrain, seconds);
+
+        if self.walker.is_moving() {
+            return;
+        }
+
+        let here = self.walker.tile();
+        let person = around
+            .people
+            .iter()
+            .copied()
+            .min_by(|&a, &b| apart(a, here).total_cmp(&apart(b, here)));
+        let watched = person
+            .filter(|&person| apart(person, here) < 14.0)
+            .unwrap_or(around.camp);
+        let (x, _) = crate::walker::middle_of(watched);
+        let y = self.walker.y;
+
+        if watched.x != here.x {
+            self.walker.look_at(x, y);
+        }
+
+        self.rest -= seconds;
+
+        if self.rest > 0.0 {
+            return;
+        }
+
+        self.rest = rng.range(4.0, 11.0);
+
+        // The great ones have ways of their own and go after nobody.
+        let savage = matches!(self.species, Species::Wolf | Species::Boar | Species::Mammoth);
+        let prey = person.filter(|&person| mark.breed.is_none() && savage && apart(person, here) < 7.0);
+        // Otherwise it creeps towards the settlement, a few steps at a time.
+        let goal = prey.or(mark.bound).unwrap_or(around.camp);
+        let stride = match (prey, mark.bound) {
+            (Some(_), _) => 1.0,
+            (None, Some(_)) => 0.5,
+            (None, None) => rng.range(0.1, 0.3),
+        };
+        let towards = here.moved(
+            ((goal.x - here.x) as f64 * stride) as i64,
+            ((goal.y - here.y) as f64 * stride) as i64,
+        );
+
+        self.wander(around, towards, if prey.is_some() { 0 } else { 2 }, 300, rng);
+    }
+
     fn live(&mut self, around: &Around<'_>, leader: Option<Tile>, rng: &mut Rng, seconds: f64) {
         let def = self.species.def();
 
         if self.stalked > 0.0 {
             self.stalked -= seconds;
             self.walker.stop();
+
+            return;
+        }
+
+        if self.mark.is_some() {
+            self.resting = false;
+            self.brood(around, rng, seconds);
 
             return;
         }

@@ -4,12 +4,13 @@ use civ_content::{building::BuildingKind, plant::PlantKind, season::Season};
 use civ_world::generator::COLD;
 
 use crate::{
+    beasts::GrowthKind,
     grid::Building,
     people::Villager,
     rifts::RiftKind,
     tiles::Tile,
     walker::{middle_of, search_outward},
-    work::{Claim, Context, REACH, Task, Work, centre, task},
+    work::{Claim, Context, REACH, Task, Work, centre, glean, task},
 };
 
 const PICKING: f64 = 10.0;
@@ -23,7 +24,7 @@ const SHORES: usize = 24;
 pub(crate) type Shore = (Tile, Tile);
 
 pub(crate) fn forage(context: &mut Context<'_>) -> Result<Task, &'static str> {
-    if let Some(task) = reap(context) {
+    if let Some(task) = glean(context, &[GrowthKind::Moss, GrowthKind::Fruit]).or_else(|| reap(context)) {
         return Ok(task);
     }
 

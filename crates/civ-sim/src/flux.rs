@@ -223,16 +223,24 @@ impl Sim {
             true,
         );
 
-        if let Some(&kind) = self.rng.pick(&WOKEN) {
+        let Some(&kind) = self.rng.pick(&WOKEN) else {
+            return;
+        };
+
+        // Either may find nothing to take hold of, and then it is the other.
+        if self.rng.chance(0.5) {
+            if !self.breach(tile, kind) {
+                self.turn_nearest(tile);
+            }
+        } else if !self.turn_nearest(tile) {
             self.breach(tile, kind);
         }
     }
 
-    /// Opens a rift beside a place, if the ground and the wards allow one.
-    fn breach(&mut self, at: Tile, kind: RiftKind) {
-        if let Some(spot) = self.spot_near(at, 2.0, 5.0) {
-            self.break_out(kind, Some(spot));
-        }
+    /// Opens a rift beside a place, if the ground and the wards allow one. Says whether it did.
+    fn breach(&mut self, at: Tile, kind: RiftKind) -> bool {
+        self.spot_near(at, 2.0, 5.0)
+            .is_some_and(|spot| self.break_out(kind, Some(spot)).is_some())
     }
 
     /// Takes a share of Flux, if there is enough of it.

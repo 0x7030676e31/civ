@@ -2,13 +2,15 @@
 
 use civ_content::{
     age::Age,
+    animal::Species,
+    breed::Breed,
     building::{BuildingKind, Category, Surface},
     facing::Facing,
     job::Job,
 };
 use civ_render::{
     picture::{Image, decode},
-    sprites::{Pose, Sprite, Sprites},
+    sprites::{Gait, Pose, Sprite, Sprites},
 };
 use civ_sim::rifts::RiftKind;
 use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions};
@@ -70,6 +72,8 @@ pub(crate) struct Art {
     /// People walking, a list of frames for each job; and the hearts of rifts, one for each kind.
     people: Vec<Vec<TextureHandle>>,
     hearts: Vec<Vec<TextureHandle>>,
+    /// Marked animals by species, then the great beasts.
+    beasts: Vec<TextureHandle>,
 }
 
 fn texture(context: &egui::Context, name: &str, image: &Image) -> TextureHandle {
@@ -136,12 +140,24 @@ impl Art {
             .map(|kind| moving(Sprite::Heart(kind)))
             .collect();
 
+        let standing = |sprite| texture(context, "beast", &sprites.image(sprite).trimmed().1);
+        let beasts = Species::ALL
+            .into_iter()
+            .map(|species| standing(Sprite::Marked(species, Gait::Graze, false)))
+            .chain(
+                Breed::ALL
+                    .into_iter()
+                    .map(|breed| standing(Sprite::Great(breed, Gait::Graze, false))),
+            )
+            .collect();
+
         Self {
             icons,
             buildings,
             surfaces,
             people,
             hearts,
+            beasts,
         }
     }
 
@@ -165,6 +181,12 @@ impl Art {
             Some(frames) => &frames[frame % frames.len()],
             None => self.person(Job::Idle, frame),
         }
+    }
+
+    pub(crate) fn beast(&self, species: Species, breed: Option<Breed>) -> &TextureHandle {
+        let at = breed.map_or(species as usize, |breed| Species::ALL.len() + breed as usize);
+
+        &self.beasts[at]
     }
 
     pub(crate) fn surface(&self, surface: Surface) -> &TextureHandle {

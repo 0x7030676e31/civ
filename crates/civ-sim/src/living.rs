@@ -9,6 +9,7 @@ use crate::{
     goods::Good,
     people,
     rifts::{Rift, RiftKind},
+    sky,
 };
 
 /// Room by the campfire for each sort of goods, in a storehouse's place, and added by woodpiles and
@@ -35,6 +36,8 @@ const LOADS: u8 = 4;
 const RAINED: f64 = 1.5;
 const BATTERED: f64 = 0.4;
 const WASHOUT_EVERY: f64 = 100.0;
+/// Food the wolves make off with.
+const RAIDED: f64 = 8.0;
 /// Newcomers turn up at these hours, at most this many.
 const ARRIVAL_HOURS: [f64; 2] = [6.0, 13.0];
 const NEWCOMERS: usize = 2;
@@ -316,5 +319,33 @@ impl Sim {
         self.wash_roads(self.elapsed - before);
         self.spoil(days);
         self.welcome(before);
+        self.raid(before);
+    }
+
+    /// Wolves come for the stores at nightfall, the likelier the wilder things are. Lanterns and wardens keep
+    /// them wary.
+    fn raid(&mut self, before: f64) {
+        let (_, set) = sky::sun(self.season());
+        let nightfall = calendar::hour(before) < set && calendar::hour(self.elapsed) >= set;
+
+        if !nightfall || self.in_grace() || !self.wolves() {
+            return;
+        }
+
+        let lanterns = self.spread_worth(BuildingKind::Lantern, 8);
+        let wardens = self
+            .people
+            .iter()
+            .filter(|villager| villager.job == Job::Warden)
+            .count();
+        let held = 1.0 + lanterns * 0.25 + wardens as f64 * 0.5;
+
+        if self.rng.chance(self.chaos.level / 130.0 / held) && self.stock.food() > 1.0 {
+            self.stock.lose_food(RAIDED);
+            self.tell(
+                "Wolves raided the stores in the night. Lanterns keep them wary.".to_owned(),
+                true,
+            );
+        }
     }
 }

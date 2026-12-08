@@ -53,6 +53,11 @@ impl Job {
         }
     }
 
+    /// Whether those of the job stand their ground against beasts.
+    pub const fn faces_beasts(self) -> bool {
+        matches!(self, Self::Warden | Self::Hunter | Self::Explorer)
+    }
+
     pub const fn def(self) -> JobDef {
         let (key, name, age, hint) = match self {
             Self::Woodcutter => (

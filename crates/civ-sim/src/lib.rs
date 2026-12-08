@@ -1,6 +1,7 @@
 //! The rules. A [`Sim`] holds one run; it is advanced a step at a time and changed only through commands. No
 //! graphics, files or clocks: the same seed and commands always give the same village.
 
+pub mod beasts;
 pub mod calendar;
 pub mod chaos;
 pub mod districts;
@@ -130,6 +131,11 @@ pub enum Command {
     Settle {
         id: u32,
     },
+    /// Calls hunters and wardens off a marked beast, or sets them on it.
+    Spare {
+        id: u32,
+        spared: bool,
+    },
     /// Turns the player's attention somewhere: the country about it comes to life.
     Watch {
         tile: Tile,
@@ -230,6 +236,11 @@ pub struct Sim {
     pub heat: heat::Heat,
     #[serde(default)]
     pub wild: wildlife::Wildlife,
+    #[serde(default)]
+    pub beasts: beasts::Beasts,
+    /// What work has brought about this step, for the settlement as a whole to take in.
+    #[serde(skip)]
+    happened: Vec<work::Happened>,
 }
 
 /// How far, in tiles, from something already standing a new building may go.
@@ -269,6 +280,8 @@ impl Sim {
             chaos: chaos::Chaos::default(),
             heat: heat::Heat::default(),
             wild: wildlife::Wildlife::default(),
+            beasts: beasts::Beasts::default(),
+            happened: Vec::new(),
             people,
             claims: BTreeMap::new(),
             fruitless: BTreeMap::new(),
@@ -336,6 +349,8 @@ impl Sim {
             residue: &mut self.chaos.residue,
             rifts: &self.chaos.rifts.list,
             animals: &mut self.wild.animals,
+            growths: &mut self.beasts.growths,
+            happened: &mut self.happened,
             chaos: self.chaos.level,
             eased: &mut self.chaos.eased,
         };
@@ -394,6 +409,16 @@ impl Sim {
         people[index].sulk(&mut context, seconds);
     }
 
+    /// Sees to what work brought about.
+    fn take_in(&mut self) {
+        for happened in std::mem::take(&mut self.happened) {
+            match happened {
+                work::Happened::Slain { who, beast } => self.slain(who, beast),
+                work::Happened::Ate => self.voices(),
+            }
+        }
+    }
+
     /// Advances time by one step.
     pub fn step(&mut self) {
         let before = self.elapsed;
@@ -407,7 +432,9 @@ impl Sim {
             villager.update(&mut context, STEP_SECONDS);
         }
 
+        self.take_in();
         self.run_wild(STEP_SECONDS);
+        self.run_beasts(STEP_SECONDS);
         self.live(before);
         self.brew(STEP_SECONDS);
         self.tend_flux(STEP_SECONDS);
@@ -599,7 +626,13 @@ impl Sim {
                 }
             }
             Command::Mark { tile } => {
-                if self.grid.marked.contains(&tile) || !self.grid.standing_on(&self.terrain, tile).is_empty()
+                if self.grid.marked.contains(&tile)
+                    || !self.grid.standing_on(&self.terrain, tile).is_empty()
+                    || self
+                        .beasts
+                        .growths
+                        .iter()
+                        .any(|growth| growth.tile == tile && growth.kind == beasts::GrowthKind::Pine)
                 {
                     Ok(())
                 } else {
@@ -622,6 +655,7 @@ impl Sim {
             Command::Starve { id } => self.check_starve(id),
             Command::Settle { id } => self.check_settle(id),
             Command::Watch { .. } => Ok(()),
+            Command::Spare { id, .. } => self.check_spare(id),
             Command::Reassign { job, into } => {
                 let from = if into { Job::Idle } else { job };
 
@@ -688,7 +722,16 @@ impl Sim {
                 self.grid.refresh_orders(&self.terrain);
             }
             Command::Mark { tile } => {
-                if !self.grid.marked.remove(&tile) {
+                let pine = self
+                    .beasts
+                    .growths
+                    .iter_mut()
+                    .find(|growth| growth.tile == tile && growth.kind == beasts::GrowthKind::Pine);
+
+                // A sprung pine is asked down, or that is called off; anything else is marked on the ground.
+                if let Some(pine) = pine {
+                    pine.ordered = !pine.ordered;
+                } else if !self.grid.marked.remove(&tile) {
                     self.grid.marked.insert(tile);
                 }
 
@@ -715,6 +758,7 @@ impl Sim {
             Command::Starve { id } => self.starve(id),
             Command::Settle { id } => self.settle(id),
             Command::Watch { tile } => self.watch(tile),
+            Command::Spare { id, spared } => self.spare(id, spared),
             Command::Reassign { job, into } => {
                 let (from, to) = if into { (Job::Idle, job) } else { (job, Job::Idle) };
                 let (mut context, people) = self.split();

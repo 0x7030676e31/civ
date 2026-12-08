@@ -134,6 +134,7 @@ pub(crate) fn show(ui: &mut Ui, context: &Facts<'_>, state: &mut State, requests
         Picture::Person(job) => context.art.person(job, frame),
         Picture::Building(kind) => context.art.building(kind),
         Picture::Rift(kind) => context.art.broken(kind, frame),
+        Picture::Beast(species, breed) => context.art.beast(species, breed),
     };
 
     head(ui, state, picture, card);
@@ -168,6 +169,7 @@ pub(crate) fn show(ui: &mut Ui, context: &Facts<'_>, state: &mut State, requests
             building(ui, state, (*id, *razing, *hearth, *widening), requests);
         }
         Deeds::Rift(broken) => rift(ui, broken, state.speed == 0, requests),
+        Deeds::Beast { id, spared } => beast(ui, state, (*id, *spared), requests),
     }
 }
 
@@ -307,6 +309,34 @@ fn person(
             let follow = widgets::button(ui, "Follow", state.follow);
 
             if widgets::tip(follow, "Follow", &["The view goes with them"]).clicked() {
+                state.follow = !state.follow;
+            }
+        });
+    });
+}
+
+/// Whether anyone should go after a beast, and following it about.
+fn beast(ui: &mut Ui, state: &mut State, (id, spared): (u32, bool), requests: &mut Vec<Request>) {
+    ui.horizontal(|ui| {
+        for (label, leave, tip) in [
+            ("Leave it be", true, "Hunters and wardens keep away from it"),
+            (
+                "Hunt it",
+                false,
+                "Hunters and wardens go after it when it comes near enough",
+            ),
+        ] {
+            let choice = widgets::button(ui, label, spared == leave);
+
+            if widgets::tip(choice, label, &[tip]).clicked() && spared != leave {
+                requests.push(Request::Order(Command::Spare { id, spared: leave }));
+            }
+        }
+
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let follow = widgets::button(ui, "Follow", state.follow);
+
+            if widgets::tip(follow, "Follow", &["The view goes with it"]).clicked() {
                 state.follow = !state.follow;
             }
         });

@@ -264,6 +264,10 @@ impl App {
                 ))
             }),
             Subject::Rift(id) => self.sim.rift(id).map(|rift| middle(rift.tile)),
+            Subject::Beast(id) => self
+                .sim
+                .beast(id)
+                .map(|(animal, _)| (animal.walker.x, animal.walker.y)),
         }
     }
 
@@ -284,7 +288,7 @@ impl App {
         let looked = match look {
             Some(Subject::Building(id)) => Some(id),
             Some(Subject::Rift(id)) => return village::reach_ring(&self.sim, id, CHOSEN),
-            Some(Subject::Person(_)) | None => None,
+            Some(Subject::Person(_) | Subject::Beast(_)) | None => None,
         };
         let hand = match (self.interface.state.tool, self.tile_pointed_at()) {
             (Some(Tool::Build(kind)), Some(tile)) => {
@@ -631,7 +635,7 @@ impl eframe::App for App {
         // The view goes with whoever is being followed.
         if self.interface.state.follow {
             match self.interface.state.look {
-                Some(subject @ Subject::Person(_)) => {
+                Some(subject @ (Subject::Person(_) | Subject::Beast(_))) => {
                     if let Some(at) = self.place_of(subject) {
                         self.camera.go_to(at.0, at.1);
                     }

@@ -1,5 +1,5 @@
 //! What goes wrong by itself while chaos is high enough: sudden troubles, and the surges that bring several
-//! blows at once. The beasts that come with the wild are to come.
+//! blows at once.
 
 use civ_content::band::Band;
 
@@ -29,10 +29,12 @@ pub enum Trouble {
     /// The ground opens and takes a stretch of road.
     Crack,
     Inferno,
+    /// A wolf gets hold of somebody out of doors.
+    Mauling,
 }
 
 impl Trouble {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Fire,
         Self::Blight,
         Self::Rot,
@@ -40,13 +42,14 @@ impl Trouble {
         Self::Quarrel,
         Self::Crack,
         Self::Inferno,
+        Self::Mauling,
     ];
 
     /// How often it is picked, against the others.
     const fn weight(self) -> f64 {
         match self {
             Self::Fire => 3.0,
-            Self::Blight | Self::Rot | Self::Accident | Self::Crack | Self::Inferno => 2.0,
+            Self::Blight | Self::Rot | Self::Accident | Self::Crack | Self::Inferno | Self::Mauling => 2.0,
             Self::Quarrel => 2.5,
         }
     }
@@ -55,7 +58,7 @@ impl Trouble {
     const fn from(self) -> Band {
         match self {
             Self::Fire | Self::Blight | Self::Rot | Self::Accident => Band::Flow,
-            Self::Quarrel | Self::Crack => Band::Turmoil,
+            Self::Quarrel | Self::Crack | Self::Mauling => Band::Turmoil,
             Self::Inferno => Band::Collapse,
         }
     }
@@ -201,6 +204,27 @@ impl Sim {
             .collect()
     }
 
+    /// Wardens about make it less likely to come to anything.
+    fn maul(&mut self) -> bool {
+        let out = self.outdoors();
+        let wardens = self
+            .people
+            .iter()
+            .filter(|villager| villager.job == civ_content::job::Job::Warden)
+            .count();
+        let Some(&victim) = self.rng.pick(&out) else {
+            return false;
+        };
+
+        if !self.wolves() || self.rng.chance(wardens as f64 * 0.3) {
+            return false;
+        }
+
+        self.injure(victim, "was mauled by a wolf");
+
+        true
+    }
+
     /// Makes a trouble happen, if there is anything for it to strike.
     pub fn strike(&mut self, trouble: Trouble) -> bool {
         match trouble {
@@ -240,6 +264,7 @@ impl Sim {
             }
             Trouble::Quarrel => self.quarrel(),
             Trouble::Crack => self.crack(),
+            Trouble::Mauling => self.maul(),
             Trouble::Inferno => {
                 if !self.strike(Trouble::Fire) {
                     return false;

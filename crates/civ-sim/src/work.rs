@@ -13,6 +13,8 @@ use civ_core::rng::Rng;
 use civ_world::{TILE, vegetation::Planting};
 
 use crate::{
+    Sim,
+    beasts::{Growth, GrowthKind},
     calendar::DAY_SECONDS,
     gather::{self, Shore},
     goods::{Good, Stock},
@@ -39,6 +41,10 @@ const STALKING: f64 = 10.0;
 const CUTTING: f64 = 5.0;
 const STALKED: f64 = 40.0;
 const MEAT_LOAD: u32 = 4;
+/// Seconds it takes to bring a marked beast down, and how far from the camp hunters and wardens go after one.
+const FACING_IT: f64 = 7.0;
+const BEAST_HUNT: f64 = 45.0;
+const WARDING: f64 = 24.0;
 /// Seconds of drawing Flux, the chaos level from which it gives more, and how much it eases.
 const DRAWING: f64 = 26.0;
 const WILD: f64 = 70.0;
@@ -92,6 +98,8 @@ pub enum Claim {
     Picked(PlantAt),
     /// An animal somebody is after.
     Prey(u32),
+    /// Something a great beast left, which somebody is gathering.
+    Growth(Tile),
 }
 
 /// Where a load is going.
@@ -139,6 +147,10 @@ pub enum Work {
     Draw,
     /// Stalking an animal, or cutting meat from its body.
     Butcher(u32),
+    /// Going after a marked beast.
+    Confront(u32),
+    /// Gathering what a great beast left on a tile.
+    Glean(Tile),
 }
 
 impl Work {
@@ -159,7 +171,8 @@ impl Work {
             | Work::Patrol(_)
             | Work::Reap
             | Work::Draw => None,
-            Work::Butcher(animal) => Some(Claim::Prey(animal)),
+            Work::Butcher(animal) | Work::Confront(animal) => Some(Claim::Prey(animal)),
+            Work::Glean(tile) => Some(Claim::Growth(tile)),
         }
     }
 }
@@ -176,6 +189,15 @@ pub struct Task {
     pub busy: bool,
     #[serde(skip, default = "resumed")]
     pub label: Text,
+}
+
+/// What a piece of work brings about beyond what the worker can touch.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Happened {
+    /// A marked beast was brought down.
+    Slain { who: u32, beast: u32 },
+    /// Lantern fruit was gathered, which may bring voices.
+    Ate,
 }
 
 /// Everything a villager's turn can touch, apart from the villager.
@@ -204,6 +226,8 @@ pub(crate) struct Context<'a> {
     /// What has broken out.
     pub(crate) rifts: &'a [Rift],
     pub(crate) animals: &'a mut Vec<Animal>,
+    pub(crate) growths: &'a mut Vec<Growth>,
+    pub(crate) happened: &'a mut Vec<Happened>,
     /// The chaos level, and how much of it work has drawn off this step.
     pub(crate) chaos: f64,
     pub(crate) eased: &'a mut f64,
@@ -746,6 +770,140 @@ fn patrol(context: &mut Context<'_>) -> Result<Task, &'static str> {
     Ok(task(Work::Patrol(target), target, KEEPING, "Keeping order"))
 }
 
+/// Goes after the marked beast nearest the camp, within a distance in tiles, that nobody else is after and
+/// that has not been left alone.
+fn confront(context: &mut Context<'_>, reach: f64, label: &'static str) -> Option<Task> {
+    let home = context.site;
+    let away = |animal: &Animal| {
+        let tile = animal.walker.tile();
+
+        libm::hypot((tile.x - home.x) as f64, (tile.y - home.y) as f64)
+    };
+    let (id, tile, look) = context
+        .animals
+        .iter()
+        .filter(|animal| {
+            animal.is_alive()
+                && animal.mark.is_some_and(|mark| !mark.spared)
+                && away(animal) < reach
+                && !context.is_claimed(Claim::Prey(animal.id))
+        })
+        .min_by(|a, b| away(a).total_cmp(&away(b)))
+        .map(|animal| {
+            (
+                animal.id,
+                animal.walker.tile(),
+                (animal.walker.x, animal.walker.y),
+            )
+        })?;
+    let stand = context.stand_near(tile, true).unwrap_or(tile);
+
+    if let Some(quarry) = context.animals.iter_mut().find(|animal| animal.id == id) {
+        quarry.stalked = STALKED;
+    }
+
+    Some(Task {
+        look: Some(look),
+        ..task(Work::Confront(id), stand, FACING_IT, label)
+    })
+}
+
+/// Brings the beast down if it is still there and still fair game, and takes the Flux out of it.
+fn slay(context: &mut Context<'_>, villager: &mut Villager, id: u32) {
+    let here = villager.walker.tile();
+    let Some(animal) = context.animals.iter_mut().find(|animal| animal.id == id) else {
+        return;
+    };
+    let there = animal.walker.tile();
+    let near = (there.x - here.x).abs().max((there.y - here.y).abs()) <= 3;
+
+    if !near || !animal.is_alive() || animal.mark.is_none_or(|mark| mark.spared) {
+        return;
+    }
+
+    let amount = Sim::flux_in(animal.species, animal.mark.and_then(|mark| mark.breed));
+
+    animal.slay(context.now);
+    villager.load = Some(Load {
+        good: Good::Flux,
+        amount,
+        goal: Goal::Store,
+    });
+    context.happened.push(Happened::Slain {
+        who: villager.id,
+        beast: id,
+    });
+}
+
+/// What a great beast has left of the sorts wanted, nearest the camp first and ordered ones before the rest.
+pub(crate) fn glean(context: &mut Context<'_>, wanted: &[GrowthKind]) -> Option<Task> {
+    let home = context.site;
+    let away = |tile: Tile| libm::hypot((tile.x - home.x) as f64, (tile.y - home.y) as f64);
+    let reach = context.gathering_reach() as f64;
+    let found = context
+        .growths
+        .iter()
+        .filter(|growth| {
+            wanted.contains(&growth.kind)
+                && away(growth.tile) < reach
+                && !context.is_claimed(Claim::Growth(growth.tile))
+        })
+        .min_by(|a, b| {
+            b.ordered
+                .cmp(&a.ordered)
+                .then(away(a.tile).total_cmp(&away(b.tile)))
+        })?;
+    let (tile, kind) = (found.tile, found.kind);
+    let stand = context.stand_near(tile, true)?;
+    let (seconds, label) = match kind {
+        GrowthKind::Moss => (8.0, "Picking where the Mossback walked"),
+        GrowthKind::Pine => (10.0, "Felling a sprung pine"),
+        GrowthKind::Fruit => (8.0, "Gathering lantern fruit"),
+    };
+
+    Some(Task {
+        look: Some(middle_of(tile)),
+        ..task(Work::Glean(tile), stand, seconds, label)
+    })
+}
+
+/// Takes one gathering from what is on a tile.
+fn gather_growth(context: &mut Context<'_>, villager: &mut Villager, tile: Tile) {
+    let Some(at) = context.growths.iter().position(|growth| growth.tile == tile) else {
+        return;
+    };
+    let growth = &mut context.growths[at];
+    let kind = growth.kind;
+
+    // One that was ordered down comes out roots and all.
+    growth.left = if growth.ordered {
+        0
+    } else {
+        growth.left.saturating_sub(1)
+    };
+
+    if growth.left == 0 {
+        context.growths.remove(at);
+    }
+
+    let (good, amount) = if kind == GrowthKind::Pine {
+        (Good::Wood, context.haul(villager.walker.tile()))
+    } else {
+        (Good::Berries, YIELD)
+    };
+
+    if kind == GrowthKind::Fruit {
+        context.stock.flux += 1.0;
+        context.happened.push(Happened::Ate);
+    }
+
+    villager.load = Some(Load {
+        good,
+        amount,
+        goal: Goal::Store,
+    });
+}
+
 /// A hunter fetches the meat of whatever lies dead, however it died, before killing anything.
 fn hunt(context: &mut Context<'_>) -> Result<Task, &'static str> {
     let home = context.site;
@@ -754,6 +912,11 @@ fn hunt(context: &mut Context<'_>) -> Result<Task, &'static str> {
 
         libm::hypot((tile.x - home.x) as f64, (tile.y - home.y) as f64)
     };
+    // What is not right is seen to first.
+    if let Some(task) = confront(context, BEAST_HUNT, "Hunting a beast that is not right") {
+        return Ok(task);
+    }
+
     let reach = context.gathering_reach() as f64;
     let nearest = |wanted: fn(&Animal) -> bool| {
         context
@@ -765,7 +928,9 @@ fn hunt(context: &mut Context<'_>) -> Result<Task, &'static str> {
             .min_by(|a, b| away(a).total_cmp(&away(b)))
     };
     let body = nearest(|animal| animal.meat() > 0);
-    let prey = body.or_else(|| nearest(|animal| animal.is_alive() && animal.species.def().game));
+    let prey = body.or_else(|| {
+        nearest(|animal| animal.is_alive() && animal.mark.is_none() && animal.species.def().game)
+    });
     let Some(animal) = prey else {
         return Err("No game within reach");
     };
@@ -844,14 +1009,17 @@ fn draw(context: &mut Context<'_>, villager: &Villager) -> Result<Task, &'static
 /// What somebody with empty hands does next, or why they have nothing to do.
 pub(crate) fn decide(context: &mut Context<'_>, villager: &Villager) -> Result<Task, &'static str> {
     match villager.job {
-        Job::Woodcutter => cut_wood(context, villager),
+        Job::Woodcutter => {
+            glean(context, &[GrowthKind::Pine]).map_or_else(|| cut_wood(context, villager), Ok)
+        }
         Job::Stonecutter => cut_stone(context, villager),
         Job::Builder => build(context, villager),
         Job::Forager => gather::forage(context),
         Job::Farmer => gather::farm(context, villager),
         Job::Fisher => gather::fish(context),
         Job::Idle => Err("Waiting for work"),
-        Job::Warden => patrol(context),
+        // Wardens drive off marked beasts that come near.
+        Job::Warden => confront(context, WARDING, "Warding off a beast").map_or_else(|| patrol(context), Ok),
         Job::FluxWeaver => draw(context, villager),
         Job::Hunter => hunt(context),
         Job::Priest | Job::Explorer => Err("This work is not in the game yet"),
@@ -985,6 +1153,8 @@ pub(crate) fn finish(context: &mut Context<'_>, villager: &mut Villager, work: W
         Work::Build(id) => raise(context, id),
         Work::Reap => villager.load = brought(Good::Berries, YIELD),
         Work::Butcher(animal) => butcher(context, villager, animal),
+        Work::Confront(animal) => slay(context, villager, animal),
+        Work::Glean(tile) => gather_growth(context, villager, tile),
         Work::Draw => {
             // Wilder times give up more Flux, and drawing it off takes some of the edge away.
             villager.load = brought(Good::Flux, 1 + u32::from(context.chaos >= WILD));

@@ -369,6 +369,16 @@ impl Surface {
         Self::StoneFlags,
     ];
 
+    /// 1 for the plainest of its sort, 3 for the best.
+    pub const fn grade(self) -> u8 {
+        (self as u8) % 3 + 1
+    }
+
+    /// Builder seconds to lay one tile.
+    pub fn work(self) -> f64 {
+        0.8 + f64::from(self.grade()) * 0.6
+    }
+
     pub const fn is_road(self) -> bool {
         matches!(self, Self::TroddenPath | Self::GravelRoad | Self::StoneRoad)
     }

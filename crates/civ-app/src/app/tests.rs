@@ -1,6 +1,10 @@
 use std::time::Duration;
 
-use civ_content::{building::BuildingKind, facing::Facing, job::Job};
+use civ_content::{
+    building::{BuildingKind, Surface},
+    facing::Facing,
+    job::Job,
+};
 use civ_render::ground::make_chunk;
 use civ_sim::Command;
 use civ_world::{TILE, chunk::CHUNK_PX};
@@ -166,11 +170,11 @@ fn jobs_are_given_through_the_people_panel() {
     let woodcutters = |harness: &Harness<'static, App>| {
         harness
             .state()
-            .model
-            .jobs()
-            .get(&Job::Woodcutter)
-            .copied()
-            .unwrap_or(0)
+            .sim
+            .people
+            .iter()
+            .filter(|villager| villager.job == Job::Woodcutter)
+            .count()
     };
 
     harness.get_by_label(Panel::People.name()).click();
@@ -325,4 +329,33 @@ fn time_passes_unless_paused() {
 
     harness.run_steps(10);
     assert!((harness.state().sim.elapsed - paused).abs() < f64::EPSILON);
+}
+
+#[test]
+fn a_path_is_dragged_out_over_open_ground() {
+    if no_graphics() {
+        return;
+    }
+
+    let mut harness = window((1280.0, 720.0), 1.0, false);
+
+    harness.state_mut().interface.state.tool = Some(Tool::Lay(Surface::TroddenPath));
+    harness.run_steps(2);
+
+    // Along a row below the way out, clear of the panels.
+    let (from, to) = (egui::pos2(400.0, 120.0), egui::pos2(900.0, 120.0));
+
+    harness.hover_at(from);
+    harness.run_steps(1);
+    harness.drag_at(from);
+    harness.run_steps(1);
+    harness.hover_at(to);
+    harness.run_steps(2);
+    harness.drop_at(to);
+    harness.run_steps(2);
+
+    let plans = &harness.state().sim.grid.plans;
+
+    assert!(plans.len() >= 5, "only {} tiles were ordered", plans.len());
+    keep(&mut harness, "dragged");
 }

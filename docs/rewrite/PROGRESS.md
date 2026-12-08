@@ -9,7 +9,7 @@ Update this in the same commit as the work. Newest entries first in the log.
 | 0 Skeleton | **done**. CI passes on Windows and Linux |
 | 1 Land | **done** |
 | 2 Look | under way: land, plants, sprites and the interface are in; most art to do |
-| 3 Village | under way: slice 1 of 4, the camp and building |
+| 3 Village | under way: slices 1 and 2 of 4, building and people |
 | 4 to 8 | not started |
 
 ## What exists
@@ -18,7 +18,7 @@ Update this in the same commit as the work. Newest entries first in the log.
 |---|---|---|
 | `civ-core` | JavaScript-compatible arithmetic, hashes, random streams, small maths | unit tests, fixtures |
 | `civ-content` | seasons, biomes and their plants, ground colours, plant kinds | through the world fixtures |
-| `civ-sim` | calendar, grid, paths, the founding, placing and removing | `tests/village.rs` |
+| `civ-sim` | calendar, grid, paths, the founding, building, ordered work, walking, builders, woodcutters, stonecutters | `tests/village.rs`, `tests/work.rs` |
 | `civ-world` | noise, lakes, water, terrain fields, biomes, plant placing, ground chunks | `tests/fixtures.rs`: three whole chunks match the TypeScript byte for byte |
 | `civ-render` | pixel exact scene, camera, chunk streaming, sprite atlas, plants and wind, mountains that hide, headless drawing | `tests/pixels.rs`, camera, sprite and slice tests |
 | `civ-app` | the window, pan and zoom, and the interface (`src/ui/`) | headless: scaling, keys, tools, jobs, every panel at four window sizes |
@@ -30,7 +30,7 @@ cargo run -p civ-tools -- check                           # before every commit
 cargo run -p civ-tools -- shot out.png civ 100 -20 3      # picture of the land: seed, tile x, tile y, zoom
 cargo run -p civ-tools -- camp out.png civ 3              # the camp a seed founds: seed, zoom, season
 cargo run -p civ-tools -- art                             # repaint building sprites
-bun scripts/art/people.ts                                 # export walk cycles from the web game
+bun scripts/art/people.ts                                 # export the villagers from the web game
 bun scripts/art/plants.ts                                 # export vegetation, a sheet a season
 bun scripts/art/ui.ts                                     # export interface icons and building pictures
 python3 scripts/art/fonts.py                              # unpack the interface fonts
@@ -42,13 +42,15 @@ python3 scripts/art/fonts.py                              # unpack the interface
 
 - [x] Slice 1, the camp and building: calendar and seasons, the founded camp, placing, turning, calling off and
   marking for removal; the app plays it
-- [ ] Slice 2, people: walking, building sites, felling and hauling, ordered roads and floors
+- [x] Slice 2, people: walking, building sites, felling and hauling, stone, ordered roads and floors, marked
+  clearing, removal, moving people between jobs
 - [ ] Slice 3, living: jobs, storage, food, eating, crops, what seasons change
 - [ ] Slice 4: weather, saves
 
-Not yet as the web game: a site is blocked only by what is rooted on it, not by crowns hanging over it; no
-orders to clear what blocks it; upgrades and great work stages; arrivals. Paths are found with the same costs
-but ties break by order of discovery, so a seed's paths can differ slightly from the web's.
+Not yet as the web game, to come with slice 3 unless noted: foragers, farmers and fishers (they stroll); eating;
+storage room (wood and stone pile up without limit); levels doing anything; nights and shelter; tools and
+signposts that extend a gatherer's trip; stumps; urgent sites; upgrades; arrivals. Paths are found with the same
+costs but ties break by order of discovery, so a seed's paths can differ slightly from the web's.
 
 ## Left of milestone 2
 
@@ -138,6 +140,7 @@ Windows' own DLLs. **Not yet tried on real Windows.**
 
 ## Log
 
+- **2026-12-08** Milestone 3 slice 2: people walk, build, fell, break stone and lay paths.
 - **2026-12-08** Milestone 3 slice 1: the rules crate, the founded camp, building by pointing and clicking.
 - **2026-12-08** Campfire, storehouse and woodpile redrawn. The hidden third age no longer shows in the ages list.
 - **2026-12-08** The interface: web look, laid out for windows from 1600 points wide down to the smallest.

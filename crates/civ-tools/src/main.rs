@@ -3,7 +3,8 @@
 //! - `cargo run -p civ-tools -- check` formats, lints and tests: what must pass before a commit.
 //! - `cargo run -p civ-tools -- shot <out.png> [seed] [tile_x] [tile_y] [zoom] [season]` draws the land
 //!   without a window.
-//! - `cargo run -p civ-tools -- camp <out.png> [seed] [zoom] [season]` draws the camp a seed founds.
+//! - `cargo run -p civ-tools -- camp <out.png> [seed] [zoom] [season] [seconds]` draws the camp a seed
+//!   founds, after that much play.
 //! - `cargo run -p civ-tools -- art` repaints the building sprites.
 
 // This is a command line program: printing is how it speaks.
@@ -24,7 +25,7 @@ fn main() -> ExitCode {
         Some((command, rest)) if command == "shot" => shot::run(rest),
         Some((command, rest)) if command == "camp" => shot::camp(rest),
         _ => Err(
-            "usage: civ-tools check | art | camp <out.png> [seed] [zoom] [season] | \
+            "usage: civ-tools check | art | camp <out.png> [seed] [zoom] [season] [seconds] | \
                   shot <out.png> [seed] [tile_x] [tile_y] [zoom] [season]"
                 .to_owned(),
         ),

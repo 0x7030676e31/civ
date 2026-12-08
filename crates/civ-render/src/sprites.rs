@@ -7,9 +7,11 @@ use std::collections::BTreeMap;
 use civ_content::{
     building::BuildingKind,
     facing::Facing,
+    job::Job,
     plant::{PLANT_VARIANTS, PlantKind},
     season::Season,
 };
+use civ_sim::grid::Material;
 
 use crate::{
     PLAIN, Quad, TextureKey, atlas,
@@ -19,6 +21,30 @@ use crate::{
 /// Side of a cell of a vegetation sheet, and where in it a plant's spot is: as `plants.ts` lays them out.
 const PLANT_CELL: u32 = 42;
 const PLANT_FOOT: (i64, i64) = (21, 37);
+
+/// What a person is seen to be doing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Pose {
+    Walk,
+    Stand,
+    Work,
+}
+
+impl Pose {
+    pub const ALL: [Self; 3] = [Self::Walk, Self::Stand, Self::Work];
+
+    /// Frames of the pose, and the column of the villagers' sheet its front view starts at.
+    const fn frames(self) -> (u32, u32) {
+        match self {
+            Pose::Walk => (6, 0),
+            Pose::Stand => (4, 18),
+            Pose::Work => (4, 30),
+        }
+    }
+}
+
+/// The size of a cell of the villagers' sheet: as `people.ts` lays them out.
+const PERSON_CELL: (u32, u32) = (36, 35);
 
 /// Everything there is a picture of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -32,8 +58,10 @@ pub enum Sprite {
     Stake,
     /// A square of one tile showing where something is being put.
     Marker,
-    /// A forager walking.
-    Forager(Facing),
+    /// Somebody of a trade, doing something, turned a way. The variant picks the frame.
+    Person(Job, Pose, Facing),
+    /// What somebody is carrying.
+    Bundle(Material),
     /// Each variant of the plant is a frame, which stays put.
     Plant(PlantKind, Season),
 }
@@ -52,9 +80,9 @@ struct Art {
     png: &'static [u8],
     /// Frames side by side in a row of the file.
     frames: u32,
-    /// For files of many rows: the side of a cell, and the row and column the first frame is at. Otherwise
+    /// For files of many rows: the size of a cell, and the row and column the first frame is at. Otherwise
     /// the frames fill the file.
-    cell: Option<(u32, u32, u32)>,
+    cell: Option<((u32, u32), u32, u32)>,
     /// The pixel of a frame that stands on the thing's spot: the middle of a footprint's near edge, the
     /// ground between somebody's feet, or a plant's root.
     anchor: (i64, i64),
@@ -137,7 +165,7 @@ fn building(kind: BuildingKind, facing: Facing) -> Art {
             | Kind::MarketStall,
             _,
         ) => Art {
-            cell: Some((STAND_IN_CELL, kind as u32, facing as u32)),
+            cell: Some(((STAND_IN_CELL, STAND_IN_CELL), kind as u32, facing as u32)),
             ..still(file!("buildings/placeholders.png"), STAND_IN_FOOT)
         },
     }
@@ -145,12 +173,8 @@ fn building(kind: BuildingKind, facing: Facing) -> Art {
 
 fn art(sprite: Sprite) -> Art {
     let tile = |png, joined: u8| Art {
-        cell: Some((TILE_SIDE, 0, u32::from(joined))),
+        cell: Some(((TILE_SIDE, TILE_SIDE), 0, u32::from(joined))),
         ..still(png, (0, 0))
-    };
-    let forager = |png, mirrored| Art {
-        mirrored,
-        ..moving(png, 6, (18, 34), 9.0)
     };
 
     match sprite {
@@ -163,13 +187,27 @@ fn art(sprite: Sprite) -> Art {
         Sprite::Floor(joined) => tile(file!("buildings/floors.png"), joined),
         Sprite::Stake => still(file!("buildings/stake.png"), (3, 10)),
         Sprite::Marker => still(file!("buildings/marker.png"), (0, 0)),
-        Sprite::Forager(Facing::South) => forager(file!("people/forager_walk_down.png"), false),
-        Sprite::Forager(Facing::North) => forager(file!("people/forager_walk_up.png"), false),
-        Sprite::Forager(Facing::East) => forager(file!("people/forager_walk_side.png"), false),
-        Sprite::Forager(Facing::West) => forager(file!("people/forager_walk_side.png"), true),
+        Sprite::Bundle(Material::Wood) => still(file!("buildings/bundle_wood.png"), (7, 8)),
+        Sprite::Bundle(Material::Stone) => still(file!("buildings/bundle_stone.png"), (7, 8)),
+        Sprite::Person(job, pose, facing) => {
+            let (frames, first) = pose.frames();
+            // The front, back and side views follow one another; west is the side view mirrored.
+            let view = match facing {
+                Facing::South => 0,
+                Facing::North => 1,
+                Facing::West | Facing::East => 2,
+            };
+
+            Art {
+                frames,
+                cell: Some((PERSON_CELL, job as u32, first + view * frames)),
+                mirrored: facing == Facing::West,
+                ..still(file!("people/villagers.png"), (18, 34))
+            }
+        }
         Sprite::Plant(kind, season) => Art {
             frames: PLANT_VARIANTS,
-            cell: Some((PLANT_CELL, kind as u32, 0)),
+            cell: Some(((PLANT_CELL, PLANT_CELL), kind as u32, 0)),
             sway: kind.sway(),
             ..still(
                 match season {
@@ -192,14 +230,20 @@ fn every_sprite() -> impl Iterator<Item = Sprite> {
     let ground = (0..16)
         .flat_map(|joined| [Sprite::Path(joined), Sprite::Floor(joined)])
         .chain([Sprite::Path(PATH_LINK)]);
-    let walkers = Facing::ALL.into_iter().map(Sprite::Forager);
+    let people = Job::ALL.into_iter().flat_map(|job| {
+        Pose::ALL
+            .into_iter()
+            .flat_map(move |pose| Facing::ALL.map(|facing| Sprite::Person(job, pose, facing)))
+    });
+    let carried = Material::BOTH.into_iter().map(Sprite::Bundle);
     let plants = Season::ALL
         .into_iter()
         .flat_map(|season| PlantKind::ALL.map(|kind| Sprite::Plant(kind, season)));
 
     buildings
         .chain(ground)
-        .chain(walkers)
+        .chain(people)
+        .chain(carried)
         .chain(plants)
         .chain([Sprite::Stake, Sprite::Marker])
 }
@@ -258,7 +302,7 @@ pub struct Sprites {
 /// The whole frames of a sprite, as its file holds them.
 fn frames_of(art: &Art, file: &Image) -> Vec<Image> {
     let (width, height, row, column) = match art.cell {
-        Some((side, row, column)) => (side, side, row, column),
+        Some(((width, height), row, column)) => (width, height, row, column),
         None => (file.width / art.frames, file.height, 0, 0),
     };
 
@@ -400,8 +444,16 @@ mod tests {
     #[test]
     fn a_mirrored_sprite_mirrors_about_its_anchor() {
         let sprites = Sprites::default();
-        let east = sprites.quad(Placed::new(Sprite::Forager(Facing::East), 100, 40), 0.0, 0.0);
-        let west = sprites.quad(Placed::new(Sprite::Forager(Facing::West), 100, 40), 0.0, 0.0);
+        let east = sprites.quad(
+            Placed::new(Sprite::Person(Job::Forager, Pose::Walk, Facing::East), 100, 40),
+            0.0,
+            0.0,
+        );
+        let west = sprites.quad(
+            Placed::new(Sprite::Person(Job::Forager, Pose::Walk, Facing::West), 100, 40),
+            0.0,
+            0.0,
+        );
 
         assert!(west.flip && !east.flip);
         assert_eq!(

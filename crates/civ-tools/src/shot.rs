@@ -91,7 +91,12 @@ fn season(arguments: &[String], index: usize) -> Result<Season, String> {
 pub(crate) fn camp(arguments: &[String]) -> Result<(), String> {
     let out = arguments.first().ok_or("camp needs a file to write")?;
     let seed = arguments.get(1).map_or("civ", String::as_str);
-    let sim = Sim::new(seed);
+    let mut sim = Sim::new(seed);
+    let seconds: f64 = parsed(arguments, 4, 0.0)?;
+
+    while sim.elapsed < seconds {
+        sim.step();
+    }
 
     take(&Shot {
         out,

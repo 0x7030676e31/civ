@@ -376,9 +376,13 @@ pub(crate) fn hint(ui: &mut Ui, tool: Tool, note: Option<&str>, world_width: f32
 
             format!("Placing: {} ({}). R turns it", def.name, cost_text(def.cost))
         }
-        Tool::Lay(surface) => format!("{}: roads and floors come with builders", surface.def().name),
-        Tool::Clear => "Clearing comes with the people who do it".to_owned(),
-        Tool::Remove => "Click a building to call it off or mark it".to_owned(),
+        Tool::Lay(surface) => {
+            let def = surface.def();
+
+            format!("{} ({} a tile): drag to order it", def.name, cost_text(def.cost))
+        }
+        Tool::Clear => "Drag over trees and boulders to have them taken down".to_owned(),
+        Tool::Remove => "Click a building, or drag over paving, to have it taken away".to_owned(),
     };
     let text = format!("{text}. Right click or Esc to stop");
 

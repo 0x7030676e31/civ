@@ -1,10 +1,13 @@
 //! Everything built: buildings, roads, floors and cleared ground, on the tile grid. Buildings fill their
 //! tiles; street items such as lanterns stand on a path without blocking the way.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    cell::RefCell,
+    collections::{BTreeMap, BTreeSet},
+};
 
 use civ_content::{
-    building::{BuildingKind, Placement},
+    building::{BuildingKind, Cost, Placement, Surface},
     facing::Facing,
     plant::PlantKind,
 };
@@ -15,17 +18,69 @@ use crate::{
     tiles::{Area, Tile},
 };
 
+/// What builders carry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Material {
+    Wood,
+    Stone,
+}
+
+impl Material {
+    pub const BOTH: [Material; 2] = [Material::Wood, Material::Stone];
+
+    /// How much of it a cost asks.
+    pub fn of(self, cost: Cost) -> u32 {
+        u32::from(match self {
+            Material::Wood => cost.wood,
+            Material::Stone => cost.stone,
+        })
+    }
+}
+
 /// Work still to be done on a building.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Site {
-    /// Material still to be brought, as wood and stone.
-    pub wood: u16,
-    pub stone: u16,
-    /// Builder seconds already spent.
+    /// Wood and stone that have arrived, and what is being carried there.
+    pub delivered: [u32; 2],
+    pub coming: [u32; 2],
+    /// Share of the building work done, from 0 to 1.
     pub progress: f64,
     /// Something growing or lying there must be taken down first.
     pub blocked: bool,
 }
+
+impl Site {
+    /// How much of a material is still to be fetched.
+    pub fn missing(&self, material: Material, cost: Cost) -> u32 {
+        material
+            .of(cost)
+            .saturating_sub(self.delivered[material as usize] + self.coming[material as usize])
+    }
+
+    /// Whether everything has arrived.
+    pub fn supplied(&self, cost: Cost) -> bool {
+        Material::BOTH
+            .into_iter()
+            .all(|material| self.delivered[material as usize] >= material.of(cost))
+    }
+}
+
+/// Something ordered for a tile of ground.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Plan {
+    Lay(Surface),
+    /// Whatever paving is there is to be taken up.
+    TakeUp,
+}
+
+/// A tree or boulder that stands in the way of something ordered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Order {
+    pub tree: bool,
+}
+
+/// Where a plant stands, in pixels, which names it.
+pub type PlantAt = (i64, i64);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Building {
@@ -36,17 +91,19 @@ pub struct Building {
     pub facing: Facing,
     /// None once it stands.
     pub site: Option<Site>,
-    /// Marked to be taken down.
-    pub razing: bool,
+    /// The share of taking it down that is done, if it is marked for that.
+    pub razing: Option<f64>,
     /// How far along the crop is, from 0 to 1, if this is a field.
     pub crop: Option<f64>,
+    /// For a great work, the stages raised.
+    pub stage: u8,
 }
 
 /// Spots from its foot that a tree's picture covers: across, and up, in pixels.
-const CROWN: [i64; 3] = [-7, 0, 7];
-const HEIGHTS: [i64; 3] = [1, 10, 21];
+pub(crate) const CROWN: [i64; 3] = [-7, 0, 7];
+pub(crate) const HEIGHTS: [i64; 3] = [1, 10, 21];
 /// How near the middle line of a diagonal stretch of road a thing is in its way, in pixels.
-const LINK_REACH: f64 = 8.0;
+pub(crate) const LINK_REACH: f64 = 8.0;
 
 /// Whether a thing turned this way stands side on.
 pub fn sideways(facing: Facing) -> bool {
@@ -91,6 +148,15 @@ pub struct Grid {
     pub floors: BTreeMap<Tile, u8>,
     /// Tiles whose vegetation has been removed.
     pub cleared: BTreeSet<Tile>,
+    /// Paving ordered, and tiles the player wants cleared.
+    pub plans: BTreeMap<Tile, Plan>,
+    pub marked: BTreeSet<Tile>,
+    /// The trees and boulders that stand in the way of ordered work.
+    pub orders: BTreeMap<PlantAt, Order>,
+    /// Single plants felled or broken up, and when each grows back.
+    pub felled: BTreeMap<PlantAt, f64>,
+    /// How many trees stand on a tile, remembered until anything changes: walking asks very often.
+    trees: RefCell<BTreeMap<Tile, u8>>,
     next_id: u32,
 }
 
@@ -138,16 +204,6 @@ impl Grid {
         area.tiles().all(|tile| self.can_build_on(terrain, tile, kind))
     }
 
-    /// Whether anything rooted on an area would have to be taken down first.
-    fn overgrown(&self, terrain: &Terrain, area: Area) -> bool {
-        area.tiles().any(|tile| {
-            terrain.at(tile).plants.iter().any(|plant| {
-                (plant.kind.is_tree() || plant.kind == PlantKind::Rock)
-                    && !self.is_plant_removed(plant.kind, plant.x, plant.y)
-            })
-        })
-    }
-
     /// Places a structure. Without a site it stands at once and the ground is cleared for it; a site waits
     /// for builders, and first for whatever grows there to be taken down. The caller has checked that it
     /// fits.
@@ -160,7 +216,7 @@ impl Grid {
         site: Option<Site>,
     ) -> u32 {
         let site = site.map(|site| Site {
-            blocked: self.overgrown(terrain, area),
+            blocked: !self.obstructions(terrain, area, false).is_empty(),
             ..site
         });
         let id = self.next_id;
@@ -174,15 +230,10 @@ impl Grid {
         index.extend(area.tiles().map(|tile| (tile, id)));
 
         if site.is_none_or(|site| !site.blocked) {
-            for tile in area.tiles() {
-                self.cleared.insert(tile);
-
-                if kind.placement() == Placement::Foundation {
-                    self.floors.entry(tile).or_insert(1);
-                }
-            }
+            self.prepare(kind, area);
         }
 
+        self.forget();
         self.buildings.insert(
             id,
             Building {
@@ -191,12 +242,31 @@ impl Grid {
                 area,
                 facing,
                 site,
-                razing: false,
+                razing: None,
                 crop: (kind == BuildingKind::CropPlot).then_some(0.0),
+                stage: 0,
             },
         );
 
         id
+    }
+
+    /// Readies the ground under a building: cleared, and floored if it needs a foundation.
+    pub(crate) fn prepare(&mut self, kind: BuildingKind, area: Area) {
+        for tile in area.tiles() {
+            self.cleared.insert(tile);
+
+            if kind.placement() == Placement::Foundation {
+                self.floors.entry(tile).or_insert(1);
+            }
+        }
+
+        self.forget();
+    }
+
+    /// Drops what was remembered of the land as it was.
+    pub(crate) fn forget(&mut self) {
+        self.trees.borrow_mut().clear();
     }
 
     /// Takes a building off the grid. Its floor stays.
@@ -212,6 +282,8 @@ impl Grid {
                 }
             }
         }
+
+        self.forget();
     }
 
     /// Roads can climb hills and passes, but not cross water or cliffs.
@@ -230,6 +302,26 @@ impl Grid {
                 self.cleared.insert(tile);
             }
         }
+
+        self.forget();
+    }
+
+    /// How many trees stand on a tile.
+    pub fn trees_on(&self, terrain: &Terrain, tile: Tile) -> u8 {
+        if let Some(&count) = self.trees.borrow().get(&tile) {
+            return count;
+        }
+
+        let count = terrain
+            .at(tile)
+            .plants
+            .iter()
+            .filter(|plant| plant.kind.is_tree() && !self.is_plant_removed(plant.kind, plant.x, plant.y))
+            .count() as u8;
+
+        self.trees.borrow_mut().insert(tile, count);
+
+        count
     }
 
     fn is_built_over(&self, tile: Tile) -> bool {
@@ -267,10 +359,9 @@ impl Grid {
 
     /// Whether the plant standing at a world position is gone from the picture and out of the way.
     pub fn is_plant_removed(&self, kind: PlantKind, x: i64, y: i64) -> bool {
-        if self
-            .cleared
-            .contains(&Tile::new(x.div_euclid(TILE), y.div_euclid(TILE)))
-        {
+        let tile = Tile::new(x.div_euclid(TILE), y.div_euclid(TILE));
+
+        if self.cleared.contains(&tile) || self.felled.contains_key(&(x, y)) {
             return true;
         }
 
@@ -283,7 +374,7 @@ impl Grid {
     }
 }
 
-fn distance_to_segment((x, y): (f64, f64), (x1, y1): (f64, f64), (x2, y2): (f64, f64)) -> f64 {
+pub(crate) fn distance_to_segment((x, y): (f64, f64), (x1, y1): (f64, f64), (x2, y2): (f64, f64)) -> f64 {
     let (dx, dy) = (x2 - x1, y2 - y1);
     let along = (((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
 

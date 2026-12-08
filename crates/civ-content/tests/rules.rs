@@ -74,6 +74,8 @@ fn surfaces() {
         assert_eq!(entry["cost"]["stone"], def.cost.stone);
         assert_eq!(entry["use"], def.use_text);
         assert_eq!(entry["kind"] == "road", surface.is_road());
+        assert_eq!(entry["tier"], surface.grade());
+        assert!((entry["work"].as_f64().expect("a number") - surface.work()).abs() < 1e-9);
     }
 }
 

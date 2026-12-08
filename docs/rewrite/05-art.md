@@ -42,8 +42,8 @@ each one's anchor and frame rate. Smoke, sparks and weather are to be drawn by t
 Buildings not yet redrawn are the web game's pictures, exported by `scripts/art/placeholders.ts`. Paths, floors,
 site stakes and the placing marker are painted in `art/tiles.rs`.
 
-Walk cycles are the web game's, exported by `scripts/art/people.ts` (so far the forager), and vegetation by
-`scripts/art/plants.ts`. Restyling them comes after the buildings.
+The villagers (every job: walking, standing, working) are the web game's, exported by `scripts/art/people.ts`,
+and vegetation by `scripts/art/plants.ts`. Restyling them comes after the buildings.
 
 The sprites now in `assets/sprites/structures/` came from the pipeline below. **They were rejected** and are to be
 replaced.

@@ -1,0 +1,240 @@
+//! The villagers: who they are, and the round of choosing something to do, going there and doing it.
+
+use civ_content::job::Job;
+use civ_core::rng::Rng;
+
+use crate::{
+    tiles::Tile,
+    walker::{Walker, middle_of},
+    work::{self, Context, Load, Task},
+};
+
+/// The founders' trades.
+const FOUNDERS: [Job; 8] = [
+    Job::Woodcutter,
+    Job::Woodcutter,
+    Job::Forager,
+    Job::Forager,
+    Job::Farmer,
+    Job::Fisher,
+    Job::Builder,
+    Job::Stonecutter,
+];
+
+const NAMES: [&str; 36] = [
+    "Aldo", "Brida", "Cai", "Edda", "Garrit", "Ilse", "Kerr", "Linnet", "Odo", "Sela", "Torin", "Ysolde",
+    "Ada", "Bram", "Cleo", "Dara", "Edric", "Fenn", "Greta", "Hale", "Iris", "Joren", "Kaia", "Lior", "Mara",
+    "Nils", "Orla", "Perrin", "Quin", "Rhea", "Soren", "Tamsin", "Ulf", "Vera", "Wren", "Yara",
+];
+
+/// The search budget for a walk to work, and for a stroll.
+const FAR: usize = 7000;
+const NEAR: usize = 600;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Villager {
+    pub id: u32,
+    pub name: &'static str,
+    pub job: Job,
+    pub walker: Walker,
+    pub load: Option<Load>,
+    pub task: Option<Task>,
+    /// Seconds left of the work at the destination; none while still on the way.
+    remaining: Option<f64>,
+    pause: f64,
+    /// Ways not found in a row, and goals lost since the last rescue.
+    failures: u32,
+    lost: u32,
+    /// Seconds spent working at the present trade.
+    pub experience: f64,
+    /// What they are up to, in words.
+    pub activity: &'static str,
+}
+
+/// The eight who found a camp.
+pub(crate) fn founders(site: Tile, rng: &mut Rng) -> Vec<Villager> {
+    let mut names = NAMES.to_vec();
+
+    FOUNDERS
+        .into_iter()
+        .enumerate()
+        .map(|(index, job)| {
+            let name = names.remove(rng.int(0, names.len() as i64 - 1) as usize);
+            let start = site.moved(index as i64 % 6 - 3, 2 + index as i64 / 6);
+
+            Villager {
+                id: index as u32 + 1,
+                name,
+                job,
+                walker: Walker::new(start, rng.range(22.0, 29.0)),
+                load: None,
+                task: None,
+                remaining: None,
+                pause: rng.range(0.0, 2.0),
+                failures: 0,
+                lost: 0,
+                experience: 0.0,
+                activity: "Looking around",
+            }
+        })
+        .collect()
+}
+
+impl Villager {
+    /// Whether they are at their work just now, tool in hand.
+    pub fn is_working(&self) -> bool {
+        self.remaining.is_some() && self.task.is_some_and(|task| task.busy)
+    }
+
+    /// Abandons the present task, releasing whatever it had reserved.
+    pub(crate) fn drop_task(&mut self, context: &mut Context<'_>) {
+        if let Some(claim) = self.task.and_then(|task| task.work.claim()) {
+            context.claims.remove(&claim);
+        }
+
+        self.task = None;
+        self.remaining = None;
+        self.walker.stop();
+    }
+
+    pub(crate) fn assign(&mut self, job: Job, context: &mut Context<'_>) {
+        if job != self.job {
+            self.job = job;
+            // A new trade is begun from the start.
+            self.experience = 0.0;
+            self.drop_task(context);
+            self.pause = 0.3;
+        }
+    }
+
+    pub(crate) fn update(&mut self, context: &mut Context<'_>, seconds: f64) {
+        self.walker.update(context.grid, context.terrain, seconds);
+
+        if self.task.is_some() {
+            self.carry_out(context, seconds);
+        } else if !self.walker.is_moving() {
+            self.pause -= seconds;
+
+            if self.pause <= 0.0 {
+                self.choose(context);
+            }
+        }
+    }
+
+    fn choose(&mut self, context: &mut Context<'_>) {
+        let decision = match self.load {
+            Some(load) => Ok(work::deliver(context, self, load)),
+            None => work::decide(context, self),
+        };
+        let task = match decision {
+            Ok(task) => task,
+            Err(reason) => {
+                self.activity = reason;
+                self.pause = context.rng.range(3.0, 7.0);
+                self.stroll(context);
+
+                return;
+            }
+        };
+        let there = self.walker.tile() == task.stand;
+
+        if !there && !self.walker.go_to(context.grid, context.terrain, task.stand, FAR) {
+            // A target that could not be reached is left alone for a while.
+            if let Some(claim) = task.work.claim() {
+                context.shun(claim);
+            }
+
+            self.activity = "Cannot find a way there";
+            // Each failure in a row is waited out for longer: looking for a way that is not there is costly.
+            self.failures = (self.failures + 1).min(8);
+            self.pause = context.rng.range(2.0, 5.0) * f64::from(self.failures);
+            self.stroll(context);
+            self.rescue(context);
+
+            return;
+        }
+
+        if let Some(claim) = task.work.claim() {
+            context.claim(claim);
+        }
+
+        self.failures = 0;
+        self.lost = 0;
+        self.activity = task.label;
+        self.task = Some(task);
+        self.remaining = None;
+    }
+
+    fn carry_out(&mut self, context: &mut Context<'_>, seconds: f64) {
+        let Some(task) = self.task else { return };
+
+        if self.walker.is_moving() {
+            return;
+        }
+
+        // Just arrived.
+        if self.remaining.is_none() {
+            let here = self.walker.tile();
+
+            // The way was blocked part of the way there.
+            if (here.x - task.stand.x).abs() > 1 || (here.y - task.stand.y).abs() > 1 {
+                self.drop_task(context);
+                self.pause = 1.0;
+
+                return;
+            }
+
+            // People turn to whatever they are working on.
+            if let Some((x, y)) = task.look {
+                self.walker.look_at(x, y);
+            }
+        }
+
+        let remaining = self.remaining.unwrap_or(task.seconds) - seconds;
+
+        if task.busy {
+            self.experience += seconds;
+        }
+
+        if remaining > 0.0 {
+            self.remaining = Some(remaining);
+
+            return;
+        }
+
+        self.task = None;
+        self.remaining = None;
+        self.pause = 0.2;
+
+        if let Some(claim) = task.work.claim() {
+            context.claims.remove(&claim);
+        }
+
+        work::finish(context, self, task.work);
+    }
+
+    /// A short walk near the middle of the camp while there is nothing to do.
+    fn stroll(&mut self, context: &mut Context<'_>) {
+        let target = context.site.moved(context.rng.int(-6, 6), context.rng.int(-3, 5));
+
+        self.walker.go_to(context.grid, context.terrain, target, NEAR);
+    }
+
+    /// Somebody walled in, who can no longer get back to camp, is helped out.
+    fn rescue(&mut self, context: &mut Context<'_>) {
+        self.lost += 1;
+
+        if self.lost < 4 {
+            return;
+        }
+
+        self.lost = 0;
+
+        let mut probe = self.walker.clone();
+
+        if !probe.go_to(context.grid, context.terrain, context.site, FAR) {
+            self.walker.stop();
+            (self.walker.x, self.walker.y) = middle_of(context.site.moved(0, 2));
+        }
+    }
+}

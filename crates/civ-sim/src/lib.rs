@@ -4,23 +4,39 @@
 pub mod calendar;
 mod founding;
 pub mod grid;
+mod orders;
 pub mod path;
+pub mod people;
 pub mod terrain;
 pub mod tiles;
+pub mod walker;
+pub mod work;
 
-use civ_content::{age::Age, building::BuildingKind, facing::Facing, season::Season};
+use std::collections::BTreeMap;
+
+use civ_content::{
+    age::Age,
+    building::{BuildingKind, Surface},
+    facing::Facing,
+    job::Job,
+    season::Season,
+};
 use civ_core::rng::Rng;
 use civ_world::{generator::WorldGen, vegetation::Clearing};
 
 pub use crate::tiles::{Area, Tile};
 use crate::{
     founding::{find_site, site_clearing},
-    grid::{Building, Grid, Site},
+    grid::{Grid, Material, Plan, Site},
+    people::Villager,
     terrain::Terrain,
+    work::{Claim, Context, Goal},
 };
 
 /// Seconds of play that one step advances.
 pub const STEP_SECONDS: f64 = 0.05;
+/// How often what was cut down is given the chance to grow back, in seconds.
+const GROWTH_EVERY: f64 = 2.0;
 /// Fields start this far grown at a founding.
 const FIRST_GROWTH: f64 = 0.6;
 
@@ -45,6 +61,14 @@ pub enum Command {
     },
     /// Calls off an unfinished site, or marks a building to be taken down.
     Remove { id: u32 },
+    /// Orders a road or floor on a tile.
+    Pave { surface: Surface, tile: Tile },
+    /// Orders what is paved to be taken up, or calls off what was ordered there.
+    TakeUp { tile: Tile },
+    /// Asks for the trees and boulders on a tile to be taken down, or calls that off.
+    Mark { tile: Tile },
+    /// Moves one person from the unassigned into a job, or out of it to them.
+    Reassign { job: Job, into: bool },
 }
 
 /// Why a command cannot be carried out.
@@ -58,6 +82,8 @@ pub enum Blocked {
     /// The campfire is the heart of the camp.
     Hearth,
     NothingThere,
+    /// Nobody is free to take the job, or nobody holds it.
+    Nobody,
 }
 
 impl Blocked {
@@ -71,6 +97,7 @@ impl Blocked {
             Blocked::GroundNotFree => "The ground is not level and free",
             Blocked::Hearth => "The campfire cannot be removed",
             Blocked::NothingThere => "There is nothing there",
+            Blocked::Nobody => "Nobody to move",
         }
     }
 }
@@ -87,6 +114,12 @@ pub struct Sim {
     pub site: Tile,
     /// Seconds of play since the founding.
     pub elapsed: f64,
+    pub people: Vec<Villager>,
+    claims: BTreeMap<Claim, f64>,
+    fruitless: BTreeMap<&'static str, f64>,
+    rng: Rng,
+    /// Seconds until things next grow back.
+    growth_in: f64,
 }
 
 /// How far, in tiles, from something already standing a new building may go.
@@ -112,7 +145,14 @@ impl Sim {
             }
         }
 
+        let people = people::founders(site, &mut rng);
+
         Self {
+            people,
+            claims: BTreeMap::new(),
+            fruitless: BTreeMap::new(),
+            rng,
+            growth_in: GROWTH_EVERY,
             seed: seed.to_owned(),
             terrain,
             grid,
@@ -129,9 +169,44 @@ impl Sim {
         }
     }
 
+    /// The parts of the run a villager's turn works on, and the villagers.
+    fn split(&mut self) -> (Context<'_>, &mut Vec<Villager>) {
+        let stonecutters = self
+            .people
+            .iter()
+            .filter(|villager| villager.job == Job::Stonecutter)
+            .count();
+        let context = Context {
+            terrain: &self.terrain,
+            grid: &mut self.grid,
+            stock: &mut self.stock,
+            claims: &mut self.claims,
+            fruitless: &mut self.fruitless,
+            rng: &mut self.rng,
+            now: self.elapsed,
+            site: self.site,
+            stonecutters,
+        };
+
+        (context, &mut self.people)
+    }
+
     /// Advances time by one step.
     pub fn step(&mut self) {
         self.elapsed += STEP_SECONDS;
+
+        let (mut context, people) = self.split();
+
+        for villager in people {
+            villager.update(&mut context, STEP_SECONDS);
+        }
+
+        self.growth_in -= STEP_SECONDS;
+
+        if self.growth_in <= 0.0 {
+            self.growth_in += GROWTH_EVERY;
+            self.grid.regrow(self.elapsed);
+        }
     }
 
     pub fn season(&self) -> Season {
@@ -143,20 +218,41 @@ impl Sim {
         &self.terrain.clearings
     }
 
-    /// Wood and stone not already promised to building sites.
+    /// Wood and stone not already promised to building sites and ordered paving.
     pub fn available(&self) -> (u32, u32) {
-        let (wood, stone) = self
-            .grid
-            .buildings
-            .values()
-            .filter_map(|building| building.site)
-            .fold((0, 0), |(wood, stone), site| {
-                (wood + u32::from(site.wood), stone + u32::from(site.stone))
-            });
+        let mut owed = [0_u32; 2];
+        // What builders already carry towards paving has left the stores.
+        let mut carried = [0_u32; 2];
+
+        for building in self.grid.buildings.values() {
+            if let Some(site) = building.site {
+                for material in Material::BOTH {
+                    owed[material as usize] += site.missing(material, building.kind.def().cost);
+                }
+            }
+        }
+
+        for plan in self.grid.plans.values() {
+            if let Plan::Lay(surface) = plan {
+                for material in Material::BOTH {
+                    owed[material as usize] += material.of(surface.def().cost);
+                }
+            }
+        }
+
+        for load in self.people.iter().filter_map(|villager| villager.load) {
+            if load.goal == Goal::Paving {
+                carried[load.material as usize] += load.amount;
+            }
+        }
+
+        let free = |held: u32, material: Material| {
+            (held + carried[material as usize]).saturating_sub(owed[material as usize])
+        };
 
         (
-            self.stock.wood.saturating_sub(wood),
-            self.stock.stone.saturating_sub(stone),
+            free(self.stock.wood, Material::Wood),
+            free(self.stock.stone, Material::Stone),
         )
     }
 
@@ -191,7 +287,9 @@ impl Sim {
         self.grid
             .buildings
             .values()
-            .filter(|building| building.site.is_none() && !building.razing && building.kind.beds() > 0)
+            .filter(|building| {
+                building.site.is_none() && building.razing.is_none() && building.kind.beds() > 0
+            })
             .map(|building| {
                 let floor = building
                     .area
@@ -240,6 +338,48 @@ impl Sim {
                 Some(building) if building.kind == BuildingKind::Campfire => Err(Blocked::Hearth),
                 Some(_) => Ok(()),
             },
+            Command::Pave { surface, tile } => {
+                let def = surface.def();
+                let (wood, stone) = self.available();
+
+                if def.age > self.age {
+                    Err(Blocked::NotKnownYet)
+                } else if !self.grid.wants(&self.terrain, surface, tile)
+                    || self.grid.plans.get(&tile) == Some(&Plan::Lay(surface))
+                {
+                    Err(Blocked::GroundNotFree)
+                } else if u32::from(def.cost.wood) > wood || u32::from(def.cost.stone) > stone {
+                    Err(Blocked::CannotAfford)
+                } else {
+                    Ok(())
+                }
+            }
+            Command::TakeUp { tile } => {
+                if self.grid.plans.contains_key(&tile) || self.grid.is_paved(tile) {
+                    Ok(())
+                } else {
+                    Err(Blocked::NothingThere)
+                }
+            }
+            Command::Mark { tile } => {
+                if self.grid.marked.contains(&tile) || !self.grid.standing_on(&self.terrain, tile).is_empty()
+                {
+                    Ok(())
+                } else {
+                    Err(Blocked::NothingThere)
+                }
+            }
+            Command::Reassign { job, into } => {
+                let from = if into { Job::Idle } else { job };
+
+                if job.def().age > self.age {
+                    Err(Blocked::NotKnownYet)
+                } else if job == Job::Idle || !self.people.iter().any(|villager| villager.job == from) {
+                    Err(Blocked::Nobody)
+                } else {
+                    Ok(())
+                }
+            }
         }
     }
 
@@ -249,23 +389,57 @@ impl Sim {
 
         match command {
             Command::Place { kind, area, facing } => {
-                let cost = kind.def().cost;
-                let site = Site {
-                    wood: cost.wood,
-                    stone: cost.stone,
-                    progress: 0.0,
-                    blocked: false,
-                };
-
-                self.stock.flux -= u32::from(cost.flux);
-                self.grid.build(&self.terrain, kind, area, facing, Some(site));
+                self.stock.flux -= u32::from(kind.def().cost.flux);
+                self.grid
+                    .build(&self.terrain, kind, area, facing, Some(Site::default()));
+                self.grid.refresh_orders(&self.terrain);
             }
             Command::Remove { id } => {
-                // Work that was never begun is simply called off; what stands is marked for the builders.
-                match self.grid.buildings.get_mut(&id) {
-                    Some(Building { site: Some(site), .. }) if site.progress == 0.0 => self.grid.remove(id),
-                    Some(building) => building.razing = !building.razing,
-                    None => {}
+                let Some(building) = self.grid.buildings.get_mut(&id) else {
+                    return Ok(());
+                };
+                let untouched = building
+                    .site
+                    .is_some_and(|site| site.progress == 0.0 && site.delivered == [0, 0]);
+
+                // Work that was never begun is simply called off; the rest is marked for the builders.
+                if untouched {
+                    self.grid.remove(id);
+                } else {
+                    building.razing = building.razing.map_or(Some(0.0), |_| None);
+                }
+
+                self.grid.refresh_orders(&self.terrain);
+            }
+            Command::Pave { surface, tile } => {
+                self.grid.plans.insert(tile, Plan::Lay(surface));
+                self.grid.refresh_orders(&self.terrain);
+            }
+            Command::TakeUp { tile } => {
+                if self.grid.plans.remove(&tile).is_none() {
+                    self.grid.plans.insert(tile, Plan::TakeUp);
+                }
+
+                self.grid.refresh_orders(&self.terrain);
+            }
+            Command::Mark { tile } => {
+                if !self.grid.marked.remove(&tile) {
+                    self.grid.marked.insert(tile);
+                }
+
+                self.grid.refresh_orders(&self.terrain);
+            }
+            Command::Reassign { job, into } => {
+                let (from, to) = if into { (Job::Idle, job) } else { (job, Job::Idle) };
+                let (mut context, people) = self.split();
+                // The least practised moves first.
+                let least = people
+                    .iter_mut()
+                    .filter(|villager| villager.job == from)
+                    .min_by(|a, b| a.experience.total_cmp(&b.experience));
+
+                if let Some(villager) = least {
+                    villager.assign(to, &mut context);
                 }
             }
         }

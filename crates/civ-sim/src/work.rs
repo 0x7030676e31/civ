@@ -1,0 +1,813 @@
+//! What there is to do, for the trades that are written so far: building, felling and breaking stone. A task
+//! is plain data, so that it can be saved, and finishing it is in one place.
+
+use std::collections::BTreeMap;
+
+use civ_content::{building::BuildingKind, job::Job};
+use civ_core::rng::Rng;
+use civ_world::{TILE, vegetation::Planting};
+
+use crate::{
+    Stock,
+    calendar::DAY_SECONDS,
+    grid::{Building, Grid, Material, Plan, PlantAt, Site, doorstep},
+    path::{find_path, walk_cost},
+    people::Villager,
+    terrain::Terrain,
+    tiles::Tile,
+    walker::{middle_of, search_outward, tile_of},
+};
+
+/// How far from the camp's store a gatherer goes looking, and how far for work that was ordered, in tiles.
+const REACH: i64 = 34;
+const ORDER_REACH: f64 = 70.0;
+/// What one trip brings in.
+const YIELD: u32 = 3;
+/// How much a builder carries to a site, and for paving.
+const LOAD: u32 = 5;
+const ARMFUL: u32 = 8;
+/// Seconds of work: felling, quarrying a face, a spell of building, handing over a load.
+const TAKE_DOWN: f64 = 12.0;
+const QUARRY: f64 = 14.0;
+const SPELL: f64 = 4.0;
+const HAND_OVER: f64 = 0.8;
+/// When what was cut down grows back.
+const TREE_BACK: f64 = 4.0 * DAY_SECONDS;
+const ROCK_BACK: f64 = 9.0 * DAY_SECONDS;
+/// How long a claim holds, how long an unreachable target is shunned, and a fruitless search not repeated.
+const CLAIMED: f64 = 90.0;
+const SHUNNED: f64 = 45.0;
+const FRUITLESS: f64 = 25.0;
+/// A great work is raised in this many stages.
+const STAGES: u8 = 3;
+/// The search budget when asking whether somewhere can be reached.
+const FAR: usize = 2500;
+
+/// Something only one person should set out for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Claim {
+    Plant(PlantAt),
+    Paving(Tile),
+    Raze(u32),
+}
+
+/// Where a load is going.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Goal {
+    Site(u32),
+    Paving,
+    Store,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Load {
+    pub material: Material,
+    pub amount: u32,
+    pub goal: Goal,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Work {
+    Fell(PlantAt),
+    Break(PlantAt),
+    Quarry,
+    /// Taking material out of store, for a site or for paving; `most` is as much as is wanted.
+    Fetch {
+        material: Material,
+        goal: Goal,
+        most: u32,
+    },
+    Supply(u32),
+    Store,
+    Build(u32),
+    Raze(u32),
+    Lay(Tile),
+}
+
+impl Work {
+    pub(crate) fn claim(self) -> Option<Claim> {
+        match self {
+            Work::Fell(plant) | Work::Break(plant) => Some(Claim::Plant(plant)),
+            Work::Lay(tile) => Some(Claim::Paving(tile)),
+            Work::Raze(id) => Some(Claim::Raze(id)),
+            Work::Quarry | Work::Fetch { .. } | Work::Supply(_) | Work::Store | Work::Build(_) => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Task {
+    pub work: Work,
+    /// Where to stand while doing it.
+    pub stand: Tile,
+    pub seconds: f64,
+    /// What to face, in pixels.
+    pub look: Option<(f64, f64)>,
+    /// Real work, rather than picking something up or putting it down.
+    pub busy: bool,
+    pub label: &'static str,
+}
+
+/// Everything a villager's turn can touch, apart from the villager.
+#[derive(Debug)]
+pub(crate) struct Context<'a> {
+    pub(crate) terrain: &'a Terrain,
+    pub(crate) grid: &'a mut Grid,
+    pub(crate) stock: &'a mut Stock,
+    pub(crate) claims: &'a mut BTreeMap<Claim, f64>,
+    /// Searches that found nothing lately, by what was looked for.
+    pub(crate) fruitless: &'a mut BTreeMap<&'static str, f64>,
+    pub(crate) rng: &'a mut Rng,
+    pub(crate) now: f64,
+    pub(crate) site: Tile,
+    pub(crate) stonecutters: usize,
+}
+
+impl Context<'_> {
+    pub(crate) fn claim(&mut self, claim: Claim) {
+        self.claims.insert(claim, self.now + CLAIMED);
+    }
+
+    pub(crate) fn shun(&mut self, claim: Claim) {
+        self.claims.insert(claim, self.now + SHUNNED);
+    }
+
+    fn is_claimed(&self, claim: Claim) -> bool {
+        self.claims.get(&claim).is_some_and(|&until| until > self.now)
+    }
+
+    fn can_stand(&self, tile: Tile) -> bool {
+        walk_cost(self.grid, self.terrain)(tile).is_some()
+    }
+
+    fn can_reach(&self, from: Tile, to: Tile) -> bool {
+        from == to || find_path(from, to, walk_cost(self.grid, self.terrain), FAR).is_some()
+    }
+
+    /// A tile to stand on while working at another: beside it for choice, else on it.
+    fn stand_near(&self, tile: Tile, beside_first: bool) -> Option<Tile> {
+        let beside = [(-1, 0), (1, 0), (0, 1), (0, -1)].map(|(dx, dy)| tile.moved(dx, dy));
+        let mut options = beside.to_vec();
+
+        if beside_first {
+            options.push(tile);
+        } else {
+            options.insert(0, tile);
+        }
+
+        options.into_iter().find(|&option| self.can_stand(option))
+    }
+
+    /// A free tile by a building: whichever side is nearest of something open all round, else its doorstep.
+    fn stand_by(&self, building: &Building, from: Tile) -> Tile {
+        let area = building.area;
+        let door = doorstep(building.kind, area, building.facing);
+
+        if building.kind.door().is_none() {
+            let mut sides: Vec<Tile> = (0..area.width)
+                .flat_map(|i| {
+                    [
+                        Tile::new(area.x + i, area.y + area.height),
+                        Tile::new(area.x + i, area.y - 1),
+                    ]
+                })
+                .chain((0..area.height).flat_map(|i| {
+                    [
+                        Tile::new(area.x - 1, area.y + i),
+                        Tile::new(area.x + area.width, area.y + i),
+                    ]
+                }))
+                .collect();
+
+            sides.sort_by_key(|tile| (tile.x - from.x).pow(2) + (tile.y - from.y).pow(2));
+
+            if let Some(side) = sides.into_iter().find(|&tile| self.can_stand(tile)) {
+                return side;
+            }
+        }
+
+        if self.can_stand(door) {
+            return door;
+        }
+
+        (area.y - 1..=area.y + area.height)
+            .flat_map(|y| (area.x - 1..=area.x + area.width).map(move |x| Tile::new(x, y)))
+            .find(|&tile| self.can_stand(tile))
+            .unwrap_or(door)
+    }
+
+    /// Where goods of a sort are dropped and fetched: wood at the nearest woodpile, else at the campfire.
+    fn depot(&self, from: Tile, material: Material) -> Tile {
+        let nearest = |kind: BuildingKind| {
+            self.grid
+                .buildings
+                .values()
+                .filter(|building| building.kind == kind && building.site.is_none())
+                .min_by_key(|building| (building.area.x - from.x).pow(2) + (building.area.y - from.y).pow(2))
+        };
+        let pile = match material {
+            Material::Wood => nearest(BuildingKind::Woodpile),
+            Material::Stone => None,
+        };
+
+        pile.or_else(|| nearest(BuildingKind::Campfire))
+            .map_or(self.site, |building| self.stand_by(building, from))
+    }
+
+    fn stock_of(&mut self, material: Material) -> &mut u32 {
+        match material {
+            Material::Wood => &mut self.stock.wood,
+            Material::Stone => &mut self.stock.stone,
+        }
+    }
+}
+
+fn centre(building: &Building) -> (f64, f64) {
+    let area = building.area;
+
+    (
+        (area.x * TILE + area.width * TILE / 2) as f64,
+        (area.y * TILE + area.height * TILE / 2) as f64,
+    )
+}
+
+fn task(work: Work, stand: Tile, seconds: f64, label: &'static str) -> Task {
+    Task {
+        work,
+        stand,
+        seconds,
+        look: None,
+        busy: true,
+        label,
+    }
+}
+
+fn take_down(plant: PlantAt, tree: bool, stand: Tile, label: &'static str) -> Task {
+    let work = if tree {
+        Work::Fell(plant)
+    } else {
+        Work::Break(plant)
+    };
+
+    Task {
+        look: Some((plant.0 as f64, plant.1 as f64 - 4.0)),
+        ..task(work, stand, TAKE_DOWN, label)
+    }
+}
+
+/// The nearest ordered tree or boulder that can be got to; failing that, the nearest walled in one.
+fn nearest_order(
+    context: &Context<'_>,
+    villager: &Villager,
+    tree: bool,
+) -> (Option<(PlantAt, Tile)>, Option<PlantAt>) {
+    let here = villager.walker.tile();
+    let mut candidates: Vec<(f64, PlantAt, Tile)> = Vec::new();
+    let mut shut: Option<(f64, PlantAt)> = None;
+
+    for (&plant, order) in &context.grid.orders {
+        let distance = libm::hypot(
+            plant.0 as f64 - villager.walker.x,
+            plant.1 as f64 - villager.walker.y,
+        );
+
+        if order.tree != tree || context.is_claimed(Claim::Plant(plant)) || distance >= ORDER_REACH * 16.0 {
+            continue;
+        }
+
+        let on = tile_of(plant.0 as f64, plant.1 as f64);
+
+        match context.stand_near(on, true) {
+            Some(stand) => candidates.push((distance, plant, stand)),
+            None if shut.is_none_or(|(held, _)| distance < held) => shut = Some((distance, plant)),
+            None => {}
+        }
+    }
+
+    candidates.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+    // Only the nearest few are tried: asking the way to a walled in tree is not cheap.
+    for &(distance, plant, stand) in candidates.iter().take(5) {
+        if context.can_reach(here, stand) {
+            return (Some((plant, stand)), None);
+        }
+
+        if shut.is_none_or(|(held, _)| distance < held) {
+            shut = Some((distance, plant));
+        }
+    }
+
+    (None, shut.map(|(_, plant)| plant))
+}
+
+/// A tree to fell to open the way to one that is walled in: the nearest to it that can be got to.
+fn way_through(context: &Context<'_>, villager: &Villager, goal: PlantAt) -> Option<(PlantAt, Tile)> {
+    let middle = tile_of(goal.0 as f64, goal.1 as f64);
+    let mut trees: Vec<(f64, PlantAt, Tile)> = Vec::new();
+
+    for dy in -7..=7 {
+        for dx in -7..=7 {
+            let tile = middle.moved(dx, dy);
+
+            for plant in context.grid.standing_on(context.terrain, tile) {
+                let at = (plant.x, plant.y);
+
+                if !plant.kind.is_tree() || context.is_claimed(Claim::Plant(at)) {
+                    continue;
+                }
+
+                if let Some(stand) = context.stand_near(tile, true) {
+                    let distance = libm::hypot((plant.x - goal.0) as f64, (plant.y - goal.1) as f64);
+
+                    trees.push((distance, at, stand));
+                }
+            }
+        }
+    }
+
+    trees.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+    trees
+        .into_iter()
+        .take(12)
+        .find(|&(_, _, stand)| context.can_reach(villager.walker.tile(), stand))
+        .map(|(_, plant, stand)| (plant, stand))
+}
+
+/// The nearest plant of a sort about the camp that nobody else is after.
+fn find_plant(
+    context: &mut Context<'_>,
+    sort: &'static str,
+    wanted: impl Fn(&Planting) -> bool,
+) -> Option<(PlantAt, Tile)> {
+    if context
+        .fruitless
+        .get(sort)
+        .is_some_and(|&until| until > context.now)
+    {
+        return None;
+    }
+
+    let home = context.site;
+    let found = search_outward(home, REACH, |tile| {
+        let plant = context
+            .grid
+            .standing_on(context.terrain, tile)
+            .into_iter()
+            .find(|plant| wanted(plant) && !context.is_claimed(Claim::Plant((plant.x, plant.y))))?;
+        let stand = context.stand_near(tile, true)?;
+
+        Some(((plant.x, plant.y), stand))
+    });
+
+    if found.is_none() {
+        context.fruitless.insert(sort, context.now + FRUITLESS);
+    }
+
+    found
+}
+
+fn cut_wood(context: &mut Context<'_>, villager: &Villager) -> Result<Task, &'static str> {
+    let (ordered, walled) = nearest_order(context, villager, true);
+
+    if let Some((plant, stand)) = ordered {
+        return Ok(take_down(plant, true, stand, "Clearing the way"));
+    }
+
+    // What is wanted down is walled in by the wood: cut towards it.
+    if let Some((plant, stand)) = walled.and_then(|goal| way_through(context, villager, goal)) {
+        return Ok(take_down(plant, true, stand, "Cutting a way through"));
+    }
+
+    find_plant(context, "tree", |plant| plant.kind.is_tree())
+        .map(|(plant, stand)| take_down(plant, true, stand, "Felling a tree"))
+        .ok_or("No trees within reach")
+}
+
+fn cut_stone(context: &mut Context<'_>, villager: &Villager) -> Result<Task, &'static str> {
+    if let (Some((plant, stand)), _) = nearest_order(context, villager, false) {
+        return Ok(take_down(plant, false, stand, "Clearing a boulder"));
+    }
+
+    if let Some((plant, stand)) = find_plant(context, "boulder", |plant| !plant.kind.is_tree()) {
+        return Ok(take_down(plant, false, stand, "Breaking a boulder"));
+    }
+
+    let face = search_outward(context.site, REACH, |tile| {
+        (context.terrain.at(tile.moved(1, 0)).steep && context.can_stand(tile)).then_some(tile)
+    });
+
+    face.map(|stand| Task {
+        look: Some(middle_of(stand.moved(1, 0))),
+        ..task(Work::Quarry, stand, QUARRY, "Quarrying a rock face")
+    })
+    .ok_or("No stone within reach")
+}
+
+/// Planned tiles that can be worked on and nobody has taken on, nearest first.
+fn ready_plans(context: &Context<'_>, villager: &Villager) -> Vec<(Tile, Plan)> {
+    let apart = |tile: Tile| {
+        let (x, y) = middle_of(tile);
+
+        libm::hypot(x - villager.walker.x, y - villager.walker.y)
+    };
+    let mut plans: Vec<(Tile, Plan)> = context
+        .grid
+        .plans
+        .iter()
+        .map(|(&tile, &plan)| (tile, plan))
+        .filter(|&(tile, _)| {
+            !context.is_claimed(Claim::Paving(tile)) && context.grid.is_ready(context.terrain, tile)
+        })
+        .collect();
+
+    plans.sort_by(|a, b| apart(a.0).total_cmp(&apart(b.0)));
+
+    plans
+}
+
+/// What one tile of a plan takes: the material and how much, or nothing.
+fn price(plan: Plan) -> Option<(Material, u32)> {
+    let Plan::Lay(surface) = plan else { return None };
+    let cost = surface.def().cost;
+
+    Material::BOTH
+        .into_iter()
+        .map(|material| (material, material.of(cost)))
+        .find(|&(_, amount)| amount > 0)
+}
+
+fn lay(context: &Context<'_>, tile: Tile, plan: Plan) -> Option<Task> {
+    let stand = context.stand_near(tile, false)?;
+    let (seconds, label) = match plan {
+        Plan::Lay(surface) if surface.is_road() => (surface.work(), "Laying a road"),
+        Plan::Lay(surface) => (surface.work(), "Laying a floor"),
+        Plan::TakeUp => (1.4, "Taking up paving"),
+    };
+
+    Some(Task {
+        look: (stand != tile).then(|| middle_of(tile)),
+        ..task(Work::Lay(tile), stand, seconds, label)
+    })
+}
+
+fn fetch(context: &Context<'_>, villager: &Villager, material: Material, goal: Goal, most: u32) -> Task {
+    let label = match material {
+        Material::Wood => "Fetching wood",
+        Material::Stone => "Fetching stone",
+    };
+    let work = Work::Fetch { material, goal, most };
+
+    Task {
+        busy: false,
+        ..task(
+            work,
+            context.depot(villager.walker.tile(), material),
+            HAND_OVER,
+            label,
+        )
+    }
+}
+
+fn pave(context: &mut Context<'_>, villager: &Villager) -> Result<Task, &'static str> {
+    let ready = ready_plans(context, villager);
+    let mut waiting = if context.grid.plans.is_empty() {
+        "Nothing to build"
+    } else {
+        "Waiting for the way to be cleared"
+    };
+
+    for &(tile, plan) in &ready {
+        match price(plan) {
+            None => {
+                if let Some(task) = lay(context, tile, plan) {
+                    return Ok(task);
+                }
+            }
+            Some((material, amount)) if *context.stock_of(material) >= amount => {
+                let needed = ready
+                    .iter()
+                    .filter_map(|&(_, plan)| price(plan))
+                    .filter(|&(other, _)| other == material)
+                    .map(|(_, amount)| amount)
+                    .sum();
+
+                return Ok(fetch(
+                    context,
+                    villager,
+                    material,
+                    Goal::Paving,
+                    ARMFUL.min(needed),
+                ));
+            }
+            Some((Material::Wood, _)) => waiting = "Waiting for wood",
+            Some((Material::Stone, _)) => waiting = "Waiting for stone",
+        }
+    }
+
+    Err(waiting)
+}
+
+fn build(context: &mut Context<'_>, villager: &Villager) -> Result<Task, &'static str> {
+    let here = villager.walker.tile();
+    let mut waiting = None;
+    let sites: Vec<(u32, Site, BuildingKind)> = context
+        .grid
+        .buildings
+        .values()
+        .filter(|building| building.razing.is_none())
+        .filter_map(|building| Some((building.id, building.site?, building.kind)))
+        .collect();
+
+    for (id, site, kind) in sites {
+        if site.blocked {
+            waiting = Some("Waiting for the way to be cleared");
+
+            continue;
+        }
+
+        let cost = kind.def().cost;
+
+        for material in Material::BOTH {
+            let missing = site.missing(material, cost);
+
+            if missing == 0 {
+                continue;
+            }
+
+            if *context.stock_of(material) < 1 {
+                waiting = Some(match material {
+                    Material::Wood => "Waiting for wood",
+                    Material::Stone => "Waiting for stone",
+                });
+
+                continue;
+            }
+
+            return Ok(fetch(
+                context,
+                villager,
+                material,
+                Goal::Site(id),
+                LOAD.min(missing),
+            ));
+        }
+
+        if site.supplied(cost)
+            && let Some(building) = context.grid.buildings.get(&id)
+        {
+            return Ok(Task {
+                look: Some(centre(building)),
+                ..task(
+                    Work::Build(id),
+                    context.stand_by(building, here),
+                    SPELL,
+                    "Building",
+                )
+            });
+        }
+    }
+
+    let razing = context
+        .grid
+        .buildings
+        .values()
+        .find(|building| building.razing.is_some() && !context.is_claimed(Claim::Raze(building.id)));
+
+    if let Some(building) = razing {
+        return Ok(Task {
+            look: Some(centre(building)),
+            ..task(
+                Work::Raze(building.id),
+                context.stand_by(building, here),
+                SPELL,
+                "Taking a building down",
+            )
+        });
+    }
+
+    let paving = match pave(context, villager) {
+        Ok(task) => return Ok(task),
+        Err(reason) => reason,
+    };
+
+    // With nobody to break stone, builders shift boulders out of their own way.
+    if context.stonecutters == 0
+        && let (Some((plant, stand)), _) = nearest_order(context, villager, false)
+    {
+        return Ok(take_down(plant, false, stand, "Clearing a boulder"));
+    }
+
+    Err(waiting.unwrap_or(paving))
+}
+
+/// What somebody with empty hands does next, or why they have nothing to do.
+pub(crate) fn decide(context: &mut Context<'_>, villager: &Villager) -> Result<Task, &'static str> {
+    match villager.job {
+        Job::Woodcutter => cut_wood(context, villager),
+        Job::Stonecutter => cut_stone(context, villager),
+        Job::Builder => build(context, villager),
+        Job::Idle => Err("Waiting for work"),
+        Job::Forager
+        | Job::Farmer
+        | Job::Fisher
+        | Job::Hunter
+        | Job::Warden
+        | Job::Priest
+        | Job::FluxWeaver
+        | Job::Explorer => Err("This work is not in the game yet"),
+    }
+}
+
+/// Takes what somebody carries where it belongs: a building site, a road, or into store.
+pub(crate) fn deliver(context: &mut Context<'_>, villager: &mut Villager, load: Load) -> Task {
+    let here = villager.walker.tile();
+
+    match load.goal {
+        Goal::Site(id) => {
+            if let Some(building) = context.grid.buildings.get(&id)
+                && building.site.is_some()
+            {
+                return Task {
+                    look: Some(centre(building)),
+                    busy: false,
+                    ..task(
+                        Work::Supply(id),
+                        context.stand_by(building, here),
+                        HAND_OVER,
+                        "Carrying to the building site",
+                    )
+                };
+            }
+        }
+        Goal::Paving => {
+            for (tile, plan) in ready_plans(context, villager) {
+                if price(plan)
+                    .is_some_and(|(material, amount)| material == load.material && amount <= load.amount)
+                    && let Some(task) = lay(context, tile, plan)
+                {
+                    return task;
+                }
+            }
+        }
+        Goal::Store => {}
+    }
+
+    // Whatever it was meant for is gone, so the goods go into store.
+    villager.load = Some(Load {
+        goal: Goal::Store,
+        ..load
+    });
+
+    let label = match load.material {
+        Material::Wood => "Carrying wood to store",
+        Material::Stone => "Carrying stone to store",
+    };
+
+    Task {
+        busy: false,
+        ..task(Work::Store, context.depot(here, load.material), HAND_OVER, label)
+    }
+}
+
+/// What the end of a piece of work does.
+pub(crate) fn finish(context: &mut Context<'_>, villager: &mut Villager, work: Work) {
+    let gathered = |material| {
+        Some(Load {
+            material,
+            amount: YIELD,
+            goal: Goal::Store,
+        })
+    };
+
+    match work {
+        Work::Fell(plant) => {
+            context.grid.fell(context.terrain, plant, context.now + TREE_BACK);
+            villager.load = gathered(Material::Wood);
+        }
+        Work::Break(plant) => {
+            context.grid.fell(context.terrain, plant, context.now + ROCK_BACK);
+            villager.load = gathered(Material::Stone);
+        }
+        Work::Quarry => villager.load = gathered(Material::Stone),
+        Work::Fetch { material, goal, most } => {
+            // The site may have been called off, or supplied by another, on the way here.
+            let wanted =
+                match goal {
+                    Goal::Site(id) => context.grid.buildings.get(&id).and_then(|building| {
+                        Some(building.site?.missing(material, building.kind.def().cost))
+                    }),
+                    Goal::Paving | Goal::Store => Some(most),
+                };
+            let amount = most.min(wanted.unwrap_or(0)).min(*context.stock_of(material));
+
+            if amount > 0 {
+                *context.stock_of(material) -= amount;
+
+                if let Goal::Site(id) = goal
+                    && let Some(site) = context.grid.buildings.get_mut(&id).and_then(|b| b.site.as_mut())
+                {
+                    site.coming[material as usize] += amount;
+                }
+
+                villager.load = Some(Load {
+                    material,
+                    amount,
+                    goal,
+                });
+            }
+        }
+        Work::Supply(id) => {
+            if let Some(load) = villager.load
+                && let Some(site) = context.grid.buildings.get_mut(&id).and_then(|b| b.site.as_mut())
+            {
+                let at = load.material as usize;
+
+                site.coming[at] = site.coming[at].saturating_sub(load.amount);
+                site.delivered[at] += load.amount;
+                villager.load = None;
+            }
+        }
+        Work::Store => {
+            if let Some(load) = villager.load.take() {
+                *context.stock_of(load.material) += load.amount;
+            }
+        }
+        Work::Build(id) => raise(context, id),
+        Work::Raze(id) => raze(context, id),
+        Work::Lay(tile) => {
+            let cost = context.grid.plans.get(&tile).copied().and_then(price);
+
+            if context.grid.complete(context.terrain, tile)
+                && let (Some((material, amount)), Some(load)) = (cost, villager.load)
+                && load.material == material
+            {
+                villager.load = (load.amount > amount).then(|| Load {
+                    amount: load.amount - amount,
+                    ..load
+                });
+            }
+        }
+    }
+}
+
+/// Builder seconds to put a building up.
+pub fn build_work(kind: BuildingKind) -> f64 {
+    let cost = kind.def().cost;
+
+    6.0 + 0.6 * f64::from(cost.wood + cost.stone)
+}
+
+fn raise(context: &mut Context<'_>, id: u32) {
+    let Some(building) = context.grid.buildings.get_mut(&id) else {
+        return;
+    };
+    let Some(site) = building.site.as_mut() else {
+        return;
+    };
+
+    site.progress += SPELL / build_work(building.kind);
+
+    if site.progress < 1.0 {
+        return;
+    }
+
+    building.site = None;
+
+    if building.kind.is_great_work() {
+        building.stage += 1;
+
+        if building.stage < STAGES {
+            building.site = Some(Site::default());
+        }
+    }
+
+    context.grid.forget();
+}
+
+/// Taking something down is half the work of putting it up, and gives back half of what went in.
+fn raze(context: &mut Context<'_>, id: u32) {
+    let Some(building) = context.grid.buildings.get_mut(&id) else {
+        return;
+    };
+    let kind = building.kind;
+    let Some(done) = building.razing.as_mut() else {
+        return;
+    };
+
+    *done += SPELL / (build_work(kind) * 0.5);
+
+    if *done < 1.0 {
+        return;
+    }
+
+    let back = building.site.map_or_else(
+        || Material::BOTH.map(|material| material.of(kind.def().cost) / 2),
+        |site| site.delivered,
+    );
+
+    context.stock.wood += back[0];
+    context.stock.stone += back[1];
+    context.grid.remove(id);
+    context.grid.refresh_orders(context.terrain);
+}

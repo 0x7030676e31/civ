@@ -40,14 +40,28 @@ pub fn road_cost<'a>(grid: &'a Grid, terrain: &'a Terrain) -> impl Cost + 'a {
             return Some(0.6);
         }
 
-        let ground = terrain.at(tile);
-        let trees = ground
-            .plants
-            .iter()
-            .filter(|plant| plant.kind.is_tree() && !grid.is_plant_removed(plant.kind, plant.x, plant.y))
-            .count();
+        let trees = f64::from(grid.trees_on(terrain, tile));
 
-        Some(1.0 + trees as f64 * 0.2 + if ground.level { 0.0 } else { 0.8 })
+        Some(1.0 + trees * 0.2 + if terrain.at(tile).level { 0.0 } else { 0.8 })
+    }
+}
+
+/// What a step costs somebody walking: water, cliffs and buildings are closed.
+pub fn walk_cost<'a>(grid: &'a Grid, terrain: &'a Terrain) -> impl Cost + 'a {
+    move |tile| {
+        let ground = terrain.at(tile);
+
+        if ground.water || ground.steep || grid.obstacle_at(tile).is_some() {
+            return None;
+        }
+
+        if grid.is_paved(tile) {
+            return Some(ROAD_COST);
+        }
+
+        let trees = f64::from(grid.trees_on(terrain, tile));
+
+        Some(1.0 + trees * 0.55 + if ground.level { 0.0 } else { 0.35 })
     }
 }
 

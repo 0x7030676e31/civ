@@ -5,14 +5,18 @@ use std::collections::BTreeSet;
 use civ_content::{building::BuildingKind, facing::Facing};
 use civ_sim::{
     Area, Sim, Tile,
-    grid::{Building, doorstep},
+    grid::{Building, Plan, doorstep},
+    people::Villager,
 };
-use civ_world::TILE;
+use civ_world::{TILE, land::mountain_lift};
 
-use crate::sprites::{PATH_LINK, Placed, Sprite};
+use crate::sprites::{PATH_LINK, Placed, Pose, Sprite};
 
 /// How far above the foot of its plot a building's picture stands.
 const FOOT_RISE: i64 = 2;
+/// How far below the middle of the tile they walk on a person's feet are drawn, and how high their head is.
+const FEET: i64 = 4;
+const HEAD: i64 = 28;
 /// A site shows its building this faintly when nothing is done, and this much more when all but finished.
 const FAINT: f64 = 80.0;
 const BUILT_UP: f64 = 150.0;
@@ -71,9 +75,7 @@ fn add_building(village: &mut Village, building: &Building) {
     placed.variant = building.id;
 
     if let Some(site) = building.site {
-        let cost = building.kind.def().cost;
-        let work = 6.0 + 0.6 * f64::from(cost.wood + cost.stone);
-        let alpha = FAINT + BUILT_UP * (site.progress / work).clamp(0.0, 1.0);
+        let alpha = FAINT + BUILT_UP * site.progress.clamp(0.0, 1.0);
         let area = building.area;
         let (left, right) = (area.x * TILE + 1, (area.x + area.width) * TILE - 1);
         let (back, front) = (area.y * TILE + 8, (area.y + area.height) * TILE);
@@ -85,7 +87,7 @@ fn add_building(village: &mut Village, building: &Building) {
         }
     }
 
-    if building.razing {
+    if building.razing.is_some() {
         placed.tint = [255, 150, 130, placed.tint[3]];
     }
 
@@ -127,11 +129,78 @@ pub fn village(sim: &Sim) -> Village {
         }
     }
 
+    add_orders(&mut village, sim);
+
     for building in sim.grid.buildings.values() {
         add_building(&mut village, building);
     }
 
+    for villager in &sim.people {
+        add_person(&mut village, sim, villager);
+    }
+
     village
+}
+
+/// What has been ordered of the ground: planned paving, marked tiles, and what stands in the way.
+fn add_orders(village: &mut Village, sim: &Sim) {
+    let mut square = |tile: Tile, tint| {
+        let mut square = Placed::new(Sprite::Marker, tile.x * TILE, tile.y * TILE);
+
+        square.tint = tint;
+        village.ground.push(square);
+    };
+
+    for (&tile, plan) in &sim.grid.plans {
+        let tint = match plan {
+            Plan::Lay(_) => [235, 200, 140, 170],
+            Plan::TakeUp => [240, 130, 110, 170],
+        };
+
+        square(tile, tint);
+    }
+
+    for &tile in &sim.grid.marked {
+        square(tile, [240, 120, 100, 120]);
+    }
+
+    for &(x, y) in sim.grid.orders.keys() {
+        square(
+            Tile::new(x.div_euclid(TILE), y.div_euclid(TILE)),
+            [250, 160, 80, 120],
+        );
+    }
+}
+
+fn add_person(village: &mut Village, sim: &Sim, villager: &Villager) {
+    let walker = &villager.walker;
+    let (pose, rate) = if walker.is_moving() {
+        (Pose::Walk, 9.0)
+    } else if villager.is_working() {
+        (Pose::Work, 7.0)
+    } else {
+        (Pose::Stand, 3.0)
+    };
+    let (x, y) = (walker.x.floor() as i64, walker.y.floor() as i64 + FEET);
+    let ground = sim
+        .terrain
+        .world
+        .fields(walker.x / TILE as f64, walker.y / TILE as f64);
+    let lift = mountain_lift(ground.elevation);
+    let mut person = Placed::new(Sprite::Person(villager.job, pose, walker.facing), x, y);
+
+    // Frames follow the game's clock, so that everyone stops when it does.
+    person.variant = (sim.elapsed * rate) as u32 + villager.id;
+    person.lift = lift;
+    village.standing.push(person);
+
+    if let Some(load) = villager.load {
+        let mut bundle = Placed::new(Sprite::Bundle(load.material), x, y);
+
+        // Sorted with its carrier, and drawn above their head.
+        bundle.lift = lift + HEAD;
+        village.standing.push(bundle);
+    }
 }
 
 /// A building about to be placed: its picture and the squares it would cover, green if it may go there and

@@ -1,4 +1,4 @@
-//! What the interface shows of a game. The village, time and stock come from the rules; the people, the sky
+//! What the interface shows of a game. The village, its people, time and stock come from the rules; the sky
 //! and chaos are still made up, until the rules have them.
 
 use std::collections::BTreeMap;
@@ -8,9 +8,6 @@ use civ_sim::{
     Sim,
     calendar::{self, DAYS_PER_SEASON},
 };
-
-/// What everyone is doing until they can walk.
-const WAITING: &str = "Waiting: people do not walk yet";
 
 #[derive(Debug, Clone)]
 pub(crate) struct Villager {
@@ -56,13 +53,6 @@ pub(crate) struct Model {
 impl Model {
     /// A newly founded camp. What follows from the sim is filled in by [`Model::follow`].
     pub(crate) fn new() -> Self {
-        let villager = |name, job| Villager {
-            name,
-            job,
-            level: 1,
-            doing: WAITING,
-        };
-
         Self {
             age: Age::Embers,
             season: Season::Spring,
@@ -74,7 +64,7 @@ impl Model {
             sky: ("Fair weather", "The weather comes later"),
             messages: vec![
                 "Your people make camp. For 3 days nobody will starve or leave.",
-                "Nobody walks or works yet, so building sites wait. People come next.",
+                "Food, the seasons' effects and saving come next.",
             ],
             beds: 0,
             food: 0,
@@ -86,16 +76,7 @@ impl Model {
             artifacts: 0,
             flux: Held { amount: 0, room: 0 },
             chaos: (27.0, 27.0),
-            villagers: vec![
-                villager("Yara", Job::Woodcutter),
-                villager("Dara", Job::Woodcutter),
-                villager("Vera", Job::Stonecutter),
-                villager("Ilse", Job::Forager),
-                villager("Wren", Job::Forager),
-                villager("Ulf", Job::Farmer),
-                villager("Cleo", Job::Fisher),
-                villager("Tamsin", Job::Builder),
-            ],
+            villagers: Vec::new(),
         }
     }
 
@@ -119,6 +100,16 @@ impl Model {
         self.flux.amount = sim.stock.flux;
         self.food = sim.stock.berries + sim.stock.grain;
         self.larder = vec![("Berries", sim.stock.berries), ("Wheat", sim.stock.grain)];
+        self.villagers = sim
+            .people
+            .iter()
+            .map(|villager| Villager {
+                name: villager.name,
+                job: villager.job,
+                level: 1,
+                doing: villager.activity,
+            })
+            .collect();
     }
 
     /// How many hold each job.
@@ -130,15 +121,5 @@ impl Model {
         }
 
         jobs
-    }
-
-    /// Moves one person into a job from the unassigned, or out of it to them.
-    pub(crate) fn reassign(&mut self, job: Job, into: bool) {
-        let (from, to) = if into { (Job::Idle, job) } else { (job, Job::Idle) };
-
-        if let Some(villager) = self.villagers.iter_mut().find(|villager| villager.job == from) {
-            villager.job = to;
-            villager.doing = if to == Job::Idle { "Unassigned" } else { WAITING };
-        }
     }
 }

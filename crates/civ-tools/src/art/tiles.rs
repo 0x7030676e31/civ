@@ -137,3 +137,48 @@ pub(super) fn marker() -> Canvas {
 
     canvas
 }
+
+/// What somebody carries, held over their head: split logs, or lumps of stone.
+pub(super) fn bundle(stone: bool) -> Canvas {
+    let mut canvas = Canvas::new(14, 9, 0, false);
+
+    if stone {
+        canvas.stamp(
+            &[
+                "...hh.....",
+                "..hllm....",
+                ".hhlmmhh..",
+                "hllmmhllm.",
+                "lmmmmllmmm",
+            ],
+            (2, 2),
+            &[
+                ('h', [0xc1, 0xbb, 0xb6]),
+                ('l', [0x98, 0x97, 0x9a]),
+                ('m', [0x71, 0x67, 0x7c]),
+            ],
+            Some(LINE),
+        );
+    } else {
+        canvas.stamp(
+            &[
+                "wpbbbbbbb.",
+                "ppmmmmmmm.",
+                ".wpbbbbbbb",
+                ".ppmmmmmmm",
+                "wpbbbbbbb.",
+                "ppmmmmmmm.",
+            ],
+            (2, 2),
+            &[
+                ('w', [0xf8, 0xe4, 0xc5]),
+                ('p', [0xbb, 0x95, 0x7c]),
+                ('b', [0x8d, 0x67, 0x53]),
+                ('m', [0x6b, 0x4a, 0x4a]),
+            ],
+            Some(LINE),
+        );
+    }
+
+    canvas
+}

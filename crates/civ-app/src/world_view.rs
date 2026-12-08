@@ -28,6 +28,8 @@ pub(crate) struct Things<'a> {
     pub(crate) standing: &'a [Placed],
     /// Which plants are not to be drawn.
     pub(crate) hidden: scene::Hidden<'a>,
+    /// Whether the main button draws with a tool, leaving the others to move the view.
+    pub(crate) paints: bool,
 }
 
 /// What the pointer did over the world.
@@ -36,6 +38,8 @@ pub(crate) struct Pointer {
     /// The spot of the world under it, in art pixels.
     pub(crate) at: Option<(f64, f64)>,
     pub(crate) clicked: bool,
+    /// The main button is down on the world.
+    pub(crate) held: bool,
     /// A click of the other button, which puts down whatever is in hand.
     pub(crate) dropped: bool,
 }
@@ -95,7 +99,14 @@ impl Controls {
             )
         });
 
-        if response.dragged() {
+        let drags = if things.paints {
+            response.dragged_by(egui::PointerButton::Secondary)
+                || response.dragged_by(egui::PointerButton::Middle)
+        } else {
+            response.dragged()
+        };
+
+        if drags {
             let moved = response.drag_delta() * scale;
 
             camera.drag(f64::from(moved.x), f64::from(moved.y));
@@ -153,6 +164,7 @@ impl Controls {
         Pointer {
             at: pointer.map(|(x, y)| view.world_at(x, y)),
             clicked: response.clicked(),
+            held: response.is_pointer_button_down_on() && ui.input(|input| input.pointer.primary_down()),
             dropped: response.secondary_clicked(),
         }
     }

@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use civ_content::{facing::Facing, plant::PlantKind};
+use civ_content::plant::PlantKind;
 use civ_render::{
     Renderer,
     camera::Camera,
@@ -10,7 +10,10 @@ use civ_render::{
     sprites::{Placed, Sprite, Sprites},
     village::{self, Village},
 };
-use civ_sim::{Command, STEP_SECONDS, Sim, Tile, grid::footprint_at};
+use civ_sim::{
+    Command, STEP_SECONDS, Sim, Tile,
+    grid::{Plan, footprint_at},
+};
 use civ_world::TILE;
 use eframe::egui;
 
@@ -34,6 +37,8 @@ pub(crate) struct App {
     model: Model,
     /// Where the pointer last was over the world, in art pixels.
     pointed: Option<(f64, f64)>,
+    /// The stroke being drawn with a tool: the last tile it reached, and whether it takes marks away.
+    stroke: Option<(Tile, bool)>,
     /// Time owed to the sim that does not yet make a whole step.
     owed: f64,
     /// Only the untouched ground is drawn, with no interface. For the tests of the picture.
@@ -71,6 +76,7 @@ impl App {
             sim,
             sprites,
             pointed: None,
+            stroke: None,
             owed: 0.0,
             bare: false,
         })
@@ -120,46 +126,114 @@ impl App {
         ))
     }
 
-    /// What the tool in hand would do where the pointer is: the command, and what to draw for it.
-    fn in_hand(&self) -> (Option<Command>, Village) {
-        let nothing = (None, Village::default());
+    /// What the tool in hand would do on a tile: the command, if it has one there.
+    fn command_at(&self, tile: Tile) -> Option<Command> {
+        let facing = self.interface.state.facing;
+
+        match self.interface.state.tool? {
+            Tool::Build(kind) => Some(Command::Place {
+                kind,
+                area: footprint_at(kind, tile, facing),
+                facing,
+            }),
+            Tool::Lay(surface) => Some(Command::Pave { surface, tile }),
+            Tool::Clear => Some(Command::Mark { tile }),
+            Tool::Remove => Some(match self.sim.grid.building_at(tile) {
+                Some(building) => Command::Remove { id: building.id },
+                None => Command::TakeUp { tile },
+            }),
+        }
+    }
+
+    /// What to draw for the tool where the pointer is.
+    fn in_hand(&self) -> Village {
         let Some(tile) = self.tile_pointed_at() else {
-            return nothing;
+            return Village::default();
         };
-        let facing: Facing = self.interface.state.facing;
+        let facing = self.interface.state.facing;
+        let square = |tile: Tile, tint| {
+            let mut square = Placed::new(Sprite::Marker, tile.x * TILE, tile.y * TILE);
+
+            square.tint = tint;
+
+            square
+        };
+        let on = |tiles: Vec<Placed>| Village {
+            ground: tiles,
+            standing: Vec::new(),
+        };
 
         match self.interface.state.tool {
             Some(Tool::Build(kind)) => {
                 let area = footprint_at(kind, tile, facing);
-                let command = Command::Place { kind, area, facing };
-                let fits = self.sim.check(&command).is_ok();
+                let fits = self.sim.check(&Command::Place { kind, area, facing }).is_ok();
 
-                (Some(command), village::ghost(kind, area, facing, fits))
+                village::ghost(kind, area, facing, fits)
             }
-            Some(Tool::Remove) => {
-                let Some(building) = self.sim.grid.building_at(tile) else {
-                    return nothing;
-                };
-                let marked = building
+            Some(Tool::Remove) => match self.sim.grid.building_at(tile) {
+                Some(building) => on(building
                     .area
                     .tiles()
-                    .map(|tile| {
-                        let mut square = Placed::new(Sprite::Marker, tile.x * TILE, tile.y * TILE);
-
-                        square.tint = [240, 100, 90, 200];
-
-                        square
-                    })
-                    .collect();
-                let shown = Village {
-                    ground: marked,
-                    standing: Vec::new(),
-                };
-
-                (Some(Command::Remove { id: building.id }), shown)
-            }
-            Some(Tool::Lay(_) | Tool::Clear) | None => nothing,
+                    .map(|tile| square(tile, [240, 100, 90, 200]))
+                    .collect()),
+                None => on(vec![square(tile, [240, 100, 90, 200])]),
+            },
+            Some(Tool::Lay(_)) => on(vec![square(tile, [235, 200, 140, 220])]),
+            Some(Tool::Clear) => on(vec![square(tile, [250, 160, 80, 220])]),
+            None => Village::default(),
         }
+    }
+
+    /// Carries the tool along under a held button, a tile at a time.
+    fn draw_stroke(&mut self, tile: Tile) {
+        let (from, lifting) = self
+            .stroke
+            .unwrap_or((tile, self.sim.grid.marked.contains(&tile)));
+        let steps = (tile.x - from.x).abs().max((tile.y - from.y).abs());
+        let first = i64::from(self.stroke.is_some());
+
+        for step in first..=steps {
+            let along = |a: i64, b: i64| {
+                if steps == 0 {
+                    a
+                } else {
+                    a + ((b - a) as f64 * step as f64 / steps as f64).round() as i64
+                }
+            };
+            let tile = Tile::new(along(from.x, tile.x), along(from.y, tile.y));
+
+            // A stroke that began on a mark takes marks away, and otherwise only adds them.
+            if self.interface.state.tool == Some(Tool::Clear)
+                && self.sim.grid.marked.contains(&tile) != lifting
+            {
+                continue;
+            }
+
+            let command = self.command_at(tile);
+
+            // A building is only taken down by a click of its own, never in passing.
+            let ordered = |tile| matches!(self.sim.grid.plans.get(&tile), Some(Plan::TakeUp));
+
+            match command {
+                Some(Command::Remove { .. }) if steps > 0 || self.stroke.is_some() => {}
+                Some(Command::TakeUp { tile }) if ordered(tile) => {}
+                Some(command) => {
+                    // What cannot be done on a tile is simply passed over.
+                    let _ = self.sim.apply(command);
+                }
+                None => {}
+            }
+        }
+
+        self.stroke = Some((tile, lifting));
+    }
+
+    /// Whether the tool in hand is drawn along rather than set down once.
+    fn paints(&self) -> bool {
+        matches!(
+            self.interface.state.tool,
+            Some(Tool::Lay(_) | Tool::Clear | Tool::Remove)
+        )
     }
 
     fn world(&mut self, ui: &mut egui::Ui) -> (egui::Rect, world_view::Pointer) {
@@ -168,12 +242,13 @@ impl App {
         } else {
             village::village(&self.sim)
         };
-        let (_, hand) = self.in_hand();
+        let hand = self.in_hand();
 
         drawn.ground.extend(hand.ground);
         drawn.standing.extend(hand.standing);
 
         let bare = self.bare;
+        let paints = self.paints();
         let grid = &self.sim.grid;
         let hidden = move |kind: PlantKind, x, y| bare || grid.is_plant_removed(kind, x, y);
         let things = world_view::Things {
@@ -181,6 +256,7 @@ impl App {
             ground: &drawn.ground,
             standing: &drawn.standing,
             hidden: &hidden,
+            paints,
         };
 
         egui::CentralPanel::default()
@@ -222,24 +298,44 @@ impl eframe::App for App {
             self.interface.state.tool = None;
         }
 
-        let (command, _) = self.in_hand();
+        match self.tile_pointed_at() {
+            // A click that comes and goes within a frame is drawn as a stroke of one tile.
+            Some(tile) if self.paints() && (pointer.held || pointer.clicked) => {
+                self.draw_stroke(tile);
+                ui.ctx().request_repaint();
+            }
+            Some(tile) if pointer.clicked => {
+                if let Some(command) = self.command_at(tile) {
+                    // What cannot be done is explained under the tool.
+                    let _ = self.sim.apply(command);
+                    ui.ctx().request_repaint();
+                }
+            }
+            _ => {}
+        }
 
-        if pointer.clicked
-            && let Some(command) = command
-            && self.sim.apply(command).is_ok()
-        {
-            ui.ctx().request_repaint();
+        if !pointer.held {
+            self.stroke = None;
         }
 
         // Why the thing in hand cannot go where it is pointed.
-        let note = command.and_then(|command| self.sim.check(&command).err());
+        let note = match self.interface.state.tool {
+            Some(Tool::Build(_)) => self
+                .tile_pointed_at()
+                .and_then(|tile| self.command_at(tile))
+                .and_then(|command| self.sim.check(&command).err()),
+            Some(Tool::Lay(_) | Tool::Clear | Tool::Remove) | None => None,
+        };
         let requests = self
             .interface
             .over(ui.ctx(), area, &self.model, note.map(civ_sim::Blocked::reason));
 
         for request in requests {
             match request {
-                Request::Reassign { job, into } => self.model.reassign(job, into),
+                Request::Reassign { job, into } => {
+                    // The buttons are greyed out when nobody can be moved.
+                    let _ = self.sim.apply(Command::Reassign { job, into });
+                }
                 Request::NewCamp => self.found_camp(),
                 Request::Quit => ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close),
             }

@@ -1,4 +1,7 @@
-use std::time::Duration;
+use std::{
+    sync::{Mutex, MutexGuard, PoisonError},
+    time::Duration,
+};
 
 use civ_content::{
     building::{BuildingKind, Surface},
@@ -58,6 +61,15 @@ fn keep(harness: &mut Harness<'static, App>, name: &str) {
     }
 }
 
+/// Held by each test that opens a window. Several at once have crashed the software graphics driver CI uses
+/// on Linux.
+fn one_at_a_time() -> MutexGuard<'static, ()> {
+    static WINDOWS: Mutex<()> = Mutex::new(());
+
+    // A test that failed while holding it has left nothing behind to protect.
+    WINDOWS.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 fn no_graphics() -> bool {
     std::env::var_os("CIV_SKIP_GPU").is_some()
 }
@@ -67,6 +79,8 @@ fn the_window_shows_the_ground_pixel_for_pixel_at_any_display_scaling() {
     if no_graphics() {
         return;
     }
+
+    let _alone = one_at_a_time();
 
     for scaling in [1.0, 1.25, 1.5] {
         let mut harness = window((640.0, 400.0), scaling, true);
@@ -107,6 +121,8 @@ fn keys_zoom_but_not_while_a_seed_is_being_typed() {
         return;
     }
 
+    let _alone = one_at_a_time();
+
     let mut harness = window((900.0, 600.0), 1.0, false);
 
     harness.key_press(egui::Key::E);
@@ -129,6 +145,8 @@ fn a_tool_is_picked_from_the_build_panel_and_put_away_again() {
     if no_graphics() {
         return;
     }
+
+    let _alone = one_at_a_time();
 
     let mut harness = window((1280.0, 720.0), 1.0, false);
 
@@ -166,6 +184,8 @@ fn jobs_are_given_through_the_people_panel() {
         return;
     }
 
+    let _alone = one_at_a_time();
+
     let mut harness = window((1280.0, 720.0), 1.0, false);
     let woodcutters = |harness: &Harness<'static, App>| {
         harness
@@ -193,6 +213,8 @@ fn every_panel_fits_the_window_at_every_size() {
     if no_graphics() {
         return;
     }
+
+    let _alone = one_at_a_time();
 
     // The last is the room left on the smallest window at the largest interface size.
     for (width, height) in [(1600.0, 900.0), (1000.0, 640.0), (660.0, 480.0), (494.0, 340.0)] {
@@ -248,6 +270,8 @@ fn a_building_is_placed_by_pointing_and_clicking() {
     if no_graphics() {
         return;
     }
+
+    let _alone = one_at_a_time();
 
     let mut harness = window((1280.0, 720.0), 1.0, false);
     let sites = |harness: &Harness<'static, App>| {
@@ -315,6 +339,8 @@ fn time_passes_unless_paused() {
         return;
     }
 
+    let _alone = one_at_a_time();
+
     let mut harness = window((900.0, 600.0), 1.0, false);
 
     harness.run_steps(10);
@@ -336,6 +362,8 @@ fn a_path_is_dragged_out_over_open_ground() {
     if no_graphics() {
         return;
     }
+
+    let _alone = one_at_a_time();
 
     let mut harness = window((1280.0, 720.0), 1.0, false);
 

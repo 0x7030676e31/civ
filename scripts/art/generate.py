@@ -76,18 +76,19 @@ MODELS = {
     "flux3": ("flux3-image-klein-Q8_0.gguf", "Qwen3VL-4B-Instruct-Q4_K_M.gguf", "mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf", 16),
 }
 # Loading a model once ran the machine out of memory and took the editor down with it.
-LIMIT, NEEDED_GIB = "11G", 5
+# What must be free before starting. klein is the smaller model.
+LIMIT, NEEDED_GIB = "11G", {"klein": 4, "flux3": 5}
 
 
-def guarded(command):
+def guarded(command, needed):
     """The command boxed in: refused when memory is short, held to a limit of its own, first to be killed."""
     meminfo = Path("/proc/meminfo")
 
     if meminfo.exists():
         available = next(int(line.split()[1]) for line in meminfo.read_text().splitlines() if line.startswith("MemAvailable"))
 
-        if available < NEEDED_GIB * 1024 * 1024:
-            raise SystemExit(f"only {available / 1024 / 1024:.1f} GiB of memory free, {NEEDED_GIB} needed: close something first")
+        if available < needed * 1024 * 1024:
+            raise SystemExit(f"only {available / 1024 / 1024:.1f} GiB of memory free, {needed} needed: close something first")
 
     prefix = []
 
@@ -129,7 +130,7 @@ def run(references, prompt, seed, out, size=(768, 768), model="klein", lora=None
         command += ["-r", str(reference)]
 
     began = time.time()
-    done = subprocess.run(guarded(command), capture_output=True, text=True)
+    done = subprocess.run(guarded(command, NEEDED_GIB[model]), capture_output=True, text=True)
 
     if done.returncode or not out.exists():
         print(done.stdout[-3000:], done.stderr[-3000:], sep="\n", file=sys.stderr)

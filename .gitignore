@@ -14,3 +14,6 @@ key.txt
 
 # Python caches
 __pycache__/
+
+# Agent skills installed on this machine only
+.claude/skills/

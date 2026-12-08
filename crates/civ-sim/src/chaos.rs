@@ -314,6 +314,11 @@ impl Sim {
         self.people.len() as f64 * insight(self.band())
     }
 
+    /// How much one building of a kind can hold the level down, and how many of them count.
+    pub fn calms(kind: BuildingKind) -> Option<(f64, usize)> {
+        calming(kind).map(|(each, most, _)| (each, most))
+    }
+
     pub fn band(&self) -> Band {
         Band::at(self.chaos.level as f32)
     }

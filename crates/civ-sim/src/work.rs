@@ -270,20 +270,7 @@ impl Context<'_> {
 
     /// The home somebody sleeps in, or the campfire if there is none, with its doorstep.
     pub(crate) fn shelter(&self, who: u32) -> Option<(u32, Tile)> {
-        let of = |wanted: fn(BuildingKind) -> bool| -> Vec<&Building> {
-            self.grid
-                .buildings
-                .values()
-                .filter(|building| wanted(building.kind) && building.site.is_none())
-                .collect()
-        };
-        let mut shelters = of(|kind| kind.beds() > 0);
-
-        if shelters.is_empty() {
-            shelters = of(|kind| kind == BuildingKind::Campfire);
-        }
-
-        let building = shelters.get(who as usize % shelters.len().max(1))?;
+        let building = self.grid.buildings.get(&self.grid.home_of(who)?)?;
 
         Some((building.id, self.stand_by(building, self.site)))
     }

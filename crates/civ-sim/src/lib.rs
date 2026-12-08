@@ -404,6 +404,16 @@ impl Sim {
         )
     }
 
+    /// The home somebody sleeps in, or the campfire if there is none.
+    pub fn home_of(&self, who: u32) -> Option<u32> {
+        self.grid.home_of(who)
+    }
+
+    /// Whether a building could catch fire now.
+    pub fn can_burn(&self, id: u32) -> bool {
+        self.grid.buildings.get(&id).is_some_and(fire::flammable)
+    }
+
     /// Whether an area lies close enough to what already stands to be built on.
     pub fn in_reach(&self, area: Area) -> bool {
         let reach = build_reach(self.age);

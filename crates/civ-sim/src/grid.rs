@@ -320,6 +320,24 @@ impl Grid {
         [0.0, 0.0, 0.25, 0.5][usize::from(self.floor_under(building).min(3))]
     }
 
+    /// Where somebody beds down: homes are shared out by number, and without any it is the campfire.
+    pub(crate) fn home_of(&self, who: u32) -> Option<u32> {
+        let of = |wanted: fn(BuildingKind) -> bool| -> Vec<u32> {
+            self.buildings
+                .values()
+                .filter(|building| wanted(building.kind) && building.site.is_none())
+                .map(|building| building.id)
+                .collect()
+        };
+        let mut shelters = of(|kind| kind.beds() > 0);
+
+        if shelters.is_empty() {
+            shelters = of(|kind| kind == BuildingKind::Campfire);
+        }
+
+        shelters.get(who as usize % shelters.len().max(1)).copied()
+    }
+
     pub(crate) fn remove(&mut self, id: u32) {
         if let Some(building) = self.buildings.remove(&id) {
             for tile in building.area.tiles() {

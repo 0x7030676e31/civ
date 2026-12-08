@@ -553,6 +553,28 @@ impl Sim {
             .count()
     }
 
+    /// Seconds until a rift does its worst if things stay as they are, if it is ripening at all.
+    pub fn ripens_in(&self, id: u32) -> Option<f64> {
+        let rift = self
+            .rift(id)
+            .filter(|rift| !rift.kind.is_visit() && !rift.erupted)?;
+        let skill: f64 = self
+            .people
+            .iter()
+            .filter(|villager| villager.mission == Some(id) && rift.covers(villager.walker.tile()))
+            .map(|villager| villager.job.containing())
+            .sum();
+
+        (skill < 1.0).then(|| (1.0 - rift.strength) / ((1.0 - skill) * self.ripening(rift)))
+    }
+
+    /// How much of its strength an untended rift gains in a second. Where chaos runs high, more.
+    fn ripening(&self, rift: &Rift) -> f64 {
+        let fed = 1.0 + ((self.chaos.level - 45.0) / 90.0).max(0.0) + self.heat.at(rift.tile).max(0.0) * 0.4;
+
+        0.75 * fed / RIPEN
+    }
+
     /// Containing one brings something back. One left to ripen before it is closed is worth more.
     fn contain(&mut self, id: u32) {
         let Some(rift) = self.end_rift(id) else {
@@ -637,12 +659,10 @@ impl Sim {
 
         // A single capable pair of hands is enough to hold it where it is.
         if skill < 1.0 {
-            // Where chaos already runs high, it ripens faster.
-            let fed =
-                1.0 + ((self.chaos.level - 45.0) / 90.0).max(0.0) + self.heat.at(rift.tile).max(0.0) * 0.4;
+            let gained = (1.0 - skill) * seconds * self.ripening(&rift);
             let rift = &mut self.chaos.rifts.list[at];
 
-            rift.strength = (rift.strength + (1.0 - skill) * seconds * 0.75 * fed / RIPEN).min(1.0);
+            rift.strength = (rift.strength + gained).min(1.0);
         }
 
         let rift = &self.chaos.rifts.list[at];

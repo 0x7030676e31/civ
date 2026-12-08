@@ -169,6 +169,7 @@ Windows' own DLLs. **Not yet tried on real Windows.**
 
 ## Log
 
+- **2026-12-08** Side cards laid out afresh: picture and state at the head, a cross in the corner, short sections.
 - **2026-12-08** Side cards for people, buildings and rifts.
 - **2026-12-08** Milestone 4 slice 3: rifts. Hover hints filled in.
 - **2026-12-08** Volcanic ground repainted.

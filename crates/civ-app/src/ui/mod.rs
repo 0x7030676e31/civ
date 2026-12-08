@@ -10,6 +10,7 @@ mod build;
 mod card;
 mod day;
 mod info;
+mod inspect;
 mod layout;
 mod menu;
 mod model;
@@ -27,8 +28,8 @@ use civ_render::sprites::Sprites;
 use civ_sim::{Dealing, chaos::Deed};
 use eframe::egui::{self, Align2, Area, Id, Key, Modifiers, Order, Rect, vec2};
 
-pub(crate) use self::model::{Model, Subject};
 use self::{art::Art, layout::Layout};
+pub(crate) use self::{inspect::Subject, model::Model};
 
 /// The panels the top bar opens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

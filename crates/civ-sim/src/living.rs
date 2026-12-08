@@ -69,6 +69,26 @@ impl Sim {
         room
     }
 
+    /// What a kind of building keeps from spoiling, in words.
+    pub fn keeps(kind: BuildingKind) -> Option<&'static str> {
+        match kind {
+            BuildingKind::Campfire => Some("40 of each good"),
+            BuildingKind::Storehouse => Some("120 wheat"),
+            BuildingKind::Woodpile => Some("40 wood"),
+            BuildingKind::Granary => Some("50 wheat, and less is eaten"),
+            _ => None,
+        }
+    }
+
+    /// Seconds until a field is ripe at this season's pace, if it is growing.
+    pub fn crop_ready_in(&self, id: u32) -> Option<f64> {
+        let building = self.grid.buildings.get(&id)?;
+        let crop = building.crop.filter(|crop| crop.loads == 0)?;
+        let rate = GROWTH[self.season() as usize];
+
+        (building.works(self.elapsed) && rate > 0.0).then(|| (1.0 - crop.growth) / rate * DAY_SECONDS)
+    }
+
     fn granaries(&self) -> f64 {
         self.standing(BuildingKind::Granary).count().min(3) as f64
     }

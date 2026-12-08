@@ -5,7 +5,7 @@ use civ_content::facing::Facing;
 
 use super::{
     canvas::{Canvas, LINE, Rgb},
-    parts::{LOG, SHINGLE, WOOD, lashing, log_end, log_wall, pole, shingles, slanted_log_wall, tuft, window},
+    parts::{LOG, SHINGLE, WOOD, lashing, log_end, log_wall, pole, shingles, tuft, window},
 };
 
 const HEIGHT: i32 = 58;
@@ -135,108 +135,52 @@ const SACK: [&str; 9] = [
     "...t...", "..sSt..", "...t...", "..sSs..", ".sSSSt.", "sSSSSSt", "sSSSStt", "tsSSttt", ".ttttt.",
 ];
 
-/// How far the far end of a turned building goes back: across, and up the picture.
-const DEPTH: (f64, f64) = (11.0, 7.0);
-
-/// A long side, seen with the way in to the west or the east. The far end, which is the back, shows going
-/// away, so that the house has depth and still no door.
+/// A long side, seen with the way in to the west or the east.
 fn side(east: bool) -> Canvas {
     let mut canvas = Canvas::new(70, HEIGHT, 1, east);
-    let (foot, eaves) = (f64::from(FOOT), f64::from(EAVES));
-    // The near corner of the far end, and its far corner.
-    let near = 51.0;
-    let far = near + DEPTH.0;
-    let ridge = (56.0, 9.0);
 
-    ground(&mut canvas, 15.0, far);
+    ground(&mut canvas, 15.0, 62.0);
 
-    // The back gable, lit if the picture's left, shaded if its right.
-    let end = canvas.polygon(&[
-        (near, eaves),
-        ridge,
-        (far, eaves - DEPTH.1),
-        (far, foot - DEPTH.1),
-        (near, foot),
-    ]);
-
-    slanted_log_wall(&mut canvas, &end, (near, FOOT), DEPTH.1 / DEPTH.0, !east);
-
-    let walls = canvas.block(16.0, eaves, near - 16.0, foot - eaves);
+    let walls = canvas.block(16.0, f64::from(EAVES), 44.0, f64::from(FOOT - EAVES));
 
     log_wall(&mut canvas, &walls, FOOT);
-    window(&mut canvas, 34, EAVES + 7, true);
+    window(&mut canvas, 42, EAVES + 6, true);
 
     let roof = canvas.polygon(&[
-        (15.0, ridge.1),
-        ridge,
-        (near + 1.0, eaves + 1.0),
-        (9.0, eaves + 1.0),
+        (15.0, 10.0),
+        (61.0, 10.0),
+        (66.0, f64::from(EAVES) + 1.0),
+        (10.0, f64::from(EAVES) + 1.0),
     ]);
 
-    // The dark under the eave, with the ends of the rafters.
-    canvas.fill(&roof.shifted(0, 5).and(&walls), LOG[0]);
-
-    for x in (19..48).step_by(7) {
-        canvas.stamp(
-            &["pp", "pb"],
-            (x, EAVES + 2),
-            &[('p', LOG[3]), ('b', LOG[1])],
-            Some(LINE),
-        );
-    }
-
+    canvas.fill(&roof.shifted(0, 3).and(&walls), LOG[0]);
     corner(&mut canvas, 13);
-    corner(&mut canvas, 48);
-
-    for course in 0..3 {
-        log_end(&mut canvas, 60, FOOT - 12 - course * 5);
-    }
-
+    corner(&mut canvas, 58);
     shingles(
         &mut canvas,
         &roof,
-        (9.0, eaves + 1.0),
-        (near + 1.0, eaves + 1.0),
+        (10.0, f64::from(EAVES) + 1.0),
+        (66.0, f64::from(EAVES) + 1.0),
         true,
     );
-    // The thickness of the roof along its near edge.
-    canvas.fill(&roof.without(&roof.shifted(0, -2)), SHINGLE[0]);
-    canvas.fill(
-        &roof.shifted(0, -2).without(&roof.shifted(0, -3)).and(&roof),
-        SHINGLE[3],
-    );
-
-    // The boards along both gables, and the far slope's edge going down behind.
-    pole(&mut canvas, (15.0, ridge.1), (9.0, eaves), 2.6, false);
-    pole(
-        &mut canvas,
-        (ridge.0, ridge.1),
-        (near + 1.0, eaves + 1.0),
-        3.0,
-        false,
-    );
-    pole(
-        &mut canvas,
-        (ridge.0, ridge.1),
-        (far + 2.0, eaves - DEPTH.1 + 1.0),
-        3.0,
-        false,
-    );
+    canvas.fill(&roof.filter(|_, y| y == EAVES), SHINGLE[3]);
+    // The end of the roof away from the light, which is the picture's right whichever way it faces.
+    canvas.fill(&roof.without(&roof.shifted(-4, 0)), SHINGLE[0]);
 
     // The ridge log, its cut ends proud of the roof.
-    let beam = canvas.block(13.0, ridge.1 - 3.0, ridge.0 - 11.0, 4.0);
+    let ridge = canvas.block(13.0, 7.0, 50.0, 4.0);
 
-    canvas.part(&beam, LOG[2], LINE);
-    canvas.fill(&beam.filter(|_, y| y == ridge.1 as i32 - 3), LOG[3]);
-    canvas.fill(&beam.filter(|_, y| y == ridge.1 as i32), LOG[1]);
-    log_end(&mut canvas, 10, ridge.1 as i32 - 4);
-    log_end(&mut canvas, 55, ridge.1 as i32 - 4);
+    canvas.part(&ridge, LOG[2], LINE);
+    canvas.fill(&ridge.filter(|_, y| y == 7), LOG[3]);
+    canvas.fill(&ridge.filter(|_, y| y == 10), LOG[1]);
+    log_end(&mut canvas, 10, 6);
+    log_end(&mut canvas, 61, 6);
 
     // The hoist: a beam out of the gable, a brace under it and the sack on its rope.
-    pole(&mut canvas, (3.0, 38.0), (15.0, 38.0), 3.0, false);
-    pole(&mut canvas, (8.0, 40.0), (15.0, 47.0), 2.0, false);
-    lashing(&mut canvas, 3.0, 37.0, 3.0);
-    canvas.stamp(&SACK, (1, 40), &GOODS_COLOURS[..3], Some(LINE));
+    pole(&mut canvas, (3.0, 37.0), (15.0, 37.0), 3.0, false);
+    pole(&mut canvas, (8.0, 39.0), (15.0, 46.0), 2.0, false);
+    lashing(&mut canvas, 3.0, 36.0, 3.0);
+    canvas.stamp(&SACK, (1, 39), &GOODS_COLOURS[..3], Some(LINE));
     tuft(&mut canvas, 20, FOOT - 1);
 
     canvas

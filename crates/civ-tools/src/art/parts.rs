@@ -249,37 +249,20 @@ const COURSE: i32 = 4;
 
 /// A wall of round logs lying one on another, counted up from its foot.
 pub(super) fn log_wall(canvas: &mut Canvas, mask: &Mask, foot: i32) {
-    slanted_log_wall(canvas, mask, (0.0, foot), 0.0, false);
-}
-
-/// A log wall running away from the viewer: its courses rise by `rise` pixels for each pixel across from
-/// `(x, foot)`, in layout positions. A `shaded` wall faces away from the light.
-pub(super) fn slanted_log_wall(
-    canvas: &mut Canvas,
-    mask: &Mask,
-    (x, foot): (f64, i32),
-    rise: f64,
-    shaded: bool,
-) {
-    let corner = canvas.x(x);
-    let rise = if canvas.mirrored { -rise } else { rise };
-    let tone = |level: usize| LOG[level.saturating_sub(usize::from(shaded))];
-
-    canvas.part(mask, tone(2), LINE);
+    canvas.part(mask, LOG[2], LINE);
 
     for (x, y) in mask.pixels() {
-        let climbed = ((f64::from(x) + 0.5 - corner) * rise).floor() as i32;
-        let height = foot - climbed - 1 - y;
-        let level = match height.rem_euclid(COURSE) {
-            3 => 3,
-            0 => 0,
-            1 => 1,
-            _ => 2,
+        let colour = match (foot - 1 - y).rem_euclid(COURSE) {
+            3 => LOG[3],
+            0 => LOG[0],
+            1 => LOG[1],
+            _ => LOG[2],
         };
+        let course = (foot - 1 - y).div_euclid(COURSE);
         // A little grain, so that the logs are not ruled lines.
-        let grain = scatter(x / 3, height.div_euclid(COURSE), 7).is_multiple_of(11) && level == 2;
+        let grain = scatter(x / 3, course, 7).is_multiple_of(11) && colour == LOG[2];
 
-        canvas.dot(x, y, tone(if grain { 1 } else { level }));
+        canvas.dot(x, y, if grain { LOG[1] } else { colour });
     }
 }
 

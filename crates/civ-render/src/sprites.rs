@@ -95,8 +95,8 @@ fn art(sprite: Sprite) -> Art {
         Sprite::Storehouse(Facing::East) => still(file!("buildings/storehouse_e.png"), (34, 56)),
         // Turned about, a woodpile shows its ends again.
         Sprite::Woodpile(Facing::South | Facing::North) => still(file!("buildings/woodpile_s.png"), (21, 35)),
-        Sprite::Woodpile(Facing::West) => still(file!("buildings/woodpile_w.png"), (19, 37)),
-        Sprite::Woodpile(Facing::East) => still(file!("buildings/woodpile_e.png"), (19, 37)),
+        Sprite::Woodpile(Facing::West) => still(file!("buildings/woodpile_w.png"), (13, 36)),
+        Sprite::Woodpile(Facing::East) => still(file!("buildings/woodpile_e.png"), (13, 36)),
         Sprite::Campfire => Art {
             png: file!("buildings/campfire.png"),
             frames: 4,

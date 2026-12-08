@@ -1,7 +1,6 @@
 //! The colour of one pixel of ground.
 
 use civ_content::{
-    biome::Biome,
     colour::{Rgb, hex},
     ground::{GroundColours, ground, rock, water},
     season::Season,
@@ -15,7 +14,14 @@ use crate::{
 };
 
 const FOREST_FLOOR: Rgb = hex(0x2c4a34);
+/// Bare rock of volcanic country, in plates, and the lava in its cracks from the edge of a crack inwards.
+const BASALT_DARK: Rgb = hex(0x5a4350);
+const BASALT_LIGHT: Rgb = hex(0x86707a);
+const LAVA_EDGE: Rgb = hex(0x9c3f3c);
 const LAVA: Rgb = hex(0xe27c40);
+const LAVA_HEART: Rgb = hex(0xfbc955);
+/// The burnt earth around it.
+const SCORCHED: Rgb = hex(0x94775e);
 /// Width of the soft step between neighbouring climates.
 const BLEND: f64 = 0.04;
 
@@ -108,6 +114,42 @@ fn water_colour(body: Water, frozen: f64, grain: f64) -> Rgb {
     out
 }
 
+/// Volcanic ground, which fades in: scorched earth, then basalt with lava in its cracks. The kind of country
+/// is decided by sharp limits, so those are softened and roughened here.
+fn volcanic(out: &mut Rgb, sample: &SurfaceSample, colours: &GroundColours) {
+    let SurfaceSample {
+        fields,
+        variation,
+        grain,
+        crack,
+        ..
+    } = *sample;
+    let rough = grain * 0.025 + variation * 0.02;
+    let reach = smoothstep(0.63, 0.79, fields.rare + rough)
+        * smoothstep(0.52, 0.58, fields.temperature + rough * 0.5)
+        * smoothstep(0.27, 0.34, fields.elevation + rough * 0.5);
+
+    if reach <= 0.0 {
+        return;
+    }
+
+    mix(out, SCORCHED, smoothstep(0.0, 0.45, reach) * 0.8);
+
+    let rock = smoothstep(0.35, 0.65, reach + grain * 0.12);
+    let mut basalt = colours.volcanic;
+
+    mix(&mut basalt, BASALT_LIGHT, smoothstep(0.12, 0.34, grain) * 0.5);
+    mix(&mut basalt, BASALT_DARK, smoothstep(0.08, 0.36, -grain) * 0.7);
+    mix(out, basalt, rock);
+
+    // Lava shows only in the heart, brighter towards the middle of each crack.
+    let molten = smoothstep(0.6, 0.9, reach);
+
+    mix(out, LAVA_EDGE, smoothstep(0.55, 0.68, crack) * molten);
+    mix(out, LAVA, smoothstep(0.76, 0.84, crack) * molten);
+    mix(out, LAVA_HEART, smoothstep(0.93, 0.98, crack) * molten);
+}
+
 /// The final colour of a pixel. `lawn` is how much it belongs to tended ground about a camp, 0 to 1.
 pub(crate) fn terrain_colour(sample: &SurfaceSample, lawn: f64, season: Season) -> Rgb {
     let SurfaceSample {
@@ -116,6 +158,7 @@ pub(crate) fn terrain_colour(sample: &SurfaceSample, lawn: f64, season: Season) 
         slope_y,
         variation,
         grain,
+        ..
     } = *sample;
     let (elevation, temperature, moisture) = (fields.elevation, fields.temperature, fields.moisture);
     let colours = ground(season);
@@ -191,13 +234,7 @@ pub(crate) fn terrain_colour(sample: &SurfaceSample, lawn: f64, season: Season) 
         smoothstep(-0.75, -0.15, fields.lake) * 0.9,
     );
 
-    if biome == Biome::Volcanic {
-        mix(&mut out, colours.volcanic, 0.85);
-
-        if grain > 0.55 {
-            mix(&mut out, LAVA, (grain - 0.55) * 1.4);
-        }
-    }
+    volcanic(&mut out, sample, colours);
 
     // Rock takes over on high ground and steep faces, lit from the north-west. Flat uplands stay green.
     let steepness = libm::hypot(slope_x, slope_y);

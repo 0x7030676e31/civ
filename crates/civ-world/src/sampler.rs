@@ -41,6 +41,8 @@ pub(crate) struct SurfaceSample {
     pub(crate) variation: f64,
     /// Fine rock grain, -1 to 1.
     pub(crate) grain: f64,
+    /// Thin wandering lines, 0 to 1 along their middles.
+    pub(crate) crack: f64,
 }
 
 /// Catmull-Rom weights for an offset between samples, which keeps contours smooth.
@@ -171,6 +173,7 @@ impl FieldSampler {
             slope_y: self.elevation(x, y + 2) - self.elevation(x, y - 2),
             variation: self.value(VARIATION, x, y),
             grain: self.value(GRAIN, x, y),
+            crack: self.value(RIFT, x, y),
         }
     }
 }

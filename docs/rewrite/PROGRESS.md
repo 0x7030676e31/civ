@@ -131,6 +131,9 @@ Later, noted so they are not forgotten:
 
 ## Art notes
 
+- Volcanic ground is painted differently from the web game: it fades in over scorched earth, with mottled basalt
+  and lava in cracks. The web game's flat, hard-edged patch looked like a hole (owner, 2026-12-08). Only the
+  colour differs; which tiles are volcanic is the same.
 - Mirror the layout for east, not the pixels, so the light stays upper left.
 - Turned views: the owner wants more depth than the flat ones, above all the woodpile. Showing the far end going
   away was tried and rejected as weird (2026-12-08). Left flat for now.
@@ -161,6 +164,7 @@ Windows' own DLLs. **Not yet tried on real Windows.**
 
 ## Log
 
+- **2026-12-08** Volcanic ground repainted.
 - **2026-12-08** Milestone 4 slice 2: troubles, fire, surges and district heat.
 - **2026-12-08** Milestone 4 slice 1: the chaos level. Windows build handed to the owner to try.
 - **2026-12-08** Milestone 3 slice 4: weather and saves. The village milestone is playable.

@@ -21,6 +21,21 @@ use crate::{PLAIN, Quad, TextureKey, camera::View, rise, rise::Rise};
 const REACH_ASIDE: i64 = 24;
 const REACH_BELOW: i64 = MAX_LIFT + 40;
 
+/// The view and a chunk's width all round it: what is made ahead, so that it is there before it is looked at.
+fn about(view: &View) -> View {
+    let margin = CHUNK_PX as u32;
+
+    View {
+        left: view.left - CHUNK_PX,
+        top: view.top - CHUNK_PX,
+        scene: (view.scene.0 + 2 * margin, view.scene.1 + 2 * margin),
+        ..*view
+    }
+}
+
+/// Workers left free of making ahead, for what comes into view meanwhile.
+const SPARE: usize = 2;
+
 /// Chunks kept in memory, and on the graphics card.
 pub const KEPT: usize = 64;
 
@@ -199,8 +214,9 @@ impl Ground {
         self.pending.clear();
     }
 
-    /// Takes in what has been made and asks for what the view lacks. Returns whether any is still to come.
-    /// `wake` is called from a worker thread whenever a chunk is ready.
+    /// Takes in what has been made and asks for what the view lacks, then for what lies just outside it.
+    /// Returns whether any of the view is still to come. `wake` is called from a worker thread whenever a
+    /// chunk is ready.
     pub fn update(&mut self, view: &View, wake: &(impl Fn() + Clone + Send + 'static)) -> bool {
         while let Ok(land) = self.receiver.try_recv() {
             if land.epoch == self.epoch {
@@ -212,15 +228,16 @@ impl Ground {
         }
 
         let wanted = chunks_in(view);
-        let room = rayon::current_num_threads().saturating_sub(self.pending.len());
-        let missing: Vec<(i64, i64)> = wanted
-            .iter()
-            .copied()
-            .filter(|chunk| !self.ready.contains_key(chunk) && !self.pending.contains(chunk))
-            .take(room)
-            .collect();
+        let workers = rayon::current_num_threads();
+        let missing = self.to_make(&wanted, workers);
+        // What lies just outside waits for the view to be seen to, and never takes every worker.
+        let ahead = if missing.is_empty() {
+            self.to_make(&chunks_in(&about(view)), workers.saturating_sub(SPARE).max(1))
+        } else {
+            Vec::new()
+        };
 
-        for (cx, cy) in missing {
+        for (cx, cy) in missing.into_iter().chain(ahead) {
             let (sender, wake, seed) = (self.sender.clone(), wake.clone(), self.seed.clone());
             let (epoch, season) = (self.epoch, self.season);
             let clearings = self.clearings.clone();
@@ -242,12 +259,23 @@ impl Ground {
         wanted.iter().any(|chunk| !self.ready.contains_key(chunk))
     }
 
+    /// Those of the chunks that are neither made nor being made, as many as there is room to start with no
+    /// more than `most` under way.
+    fn to_make(&self, chunks: &[(i64, i64)], most: usize) -> Vec<(i64, i64)> {
+        chunks
+            .iter()
+            .copied()
+            .filter(|chunk| !self.ready.contains_key(chunk) && !self.pending.contains(chunk))
+            .take(most.saturating_sub(self.pending.len()))
+            .collect()
+    }
+
     fn forget_far(&mut self, view: &View) {
         let middle = (
             view.left + i64::from(view.scene.0) / 2,
             view.top + i64::from(view.scene.1) / 2,
         );
-        let keep = KEPT.max(chunks_in(view).len());
+        let keep = KEPT.max(chunks_in(&about(view)).len());
 
         while self.ready.len() > keep {
             let farthest = self
@@ -267,5 +295,34 @@ impl Ground {
             .into_iter()
             .filter_map(|place| self.ready.get(&place).cloned())
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use super::*;
+    use crate::camera::Camera;
+
+    #[test]
+    fn what_lies_just_outside_the_view_is_made_before_it_is_looked_at() {
+        let mut ground = Ground::new("civ", Season::Summer);
+        let view = Camera::new(0.0, 0.0, 3).view(640, 360);
+        let started = Instant::now();
+        let around = chunks_in(&about(&view));
+
+        assert!(around.len() > chunks_in(&view).len());
+
+        while !around.iter().all(|chunk| ground.ready.contains_key(chunk)) {
+            ground.update(&view, &|| {});
+            assert!(started.elapsed() < Duration::from_secs(60), "never made");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+
+        // Moving a chunk over finds it all there.
+        let moved = Camera::new(CHUNK_PX as f64, 0.0, 3).view(640, 360);
+
+        assert!(!ground.update(&moved, &|| {}));
     }
 }

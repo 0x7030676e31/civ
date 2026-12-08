@@ -11,7 +11,7 @@ Update this in the same commit as the work. Newest entries first in the log.
 | 2 Look | under way: land, plants, sprites and the interface are in; most art to do |
 | 3 Village | **done** but for the gaps listed below; runs on a real Windows PC |
 | 4 Chaos | **done** but for what waits on beasts, research and later ages |
-| 5 Wild | under way: parts 1 to 4 of 6 |
+| 5 Wild | under way: parts 1 to 5 of 6 |
 | 6 to 8 | not started |
 
 ## What exists
@@ -38,6 +38,7 @@ bun scripts/art/ui.ts                                     # export interface ico
 bun scripts/art/rifts.ts                                  # export the art of chaos broken out
 bun scripts/art/animals.ts                                # export what the great beasts leave
 python3 -I scripts/art/animals3d/paint.py [name ...]      # paint the animals in the round (Blender)
+bun scripts/art/places.ts                                 # export the old places
 python3 scripts/art/fonts.py                              # unpack the interface fonts
 ```
 
@@ -49,7 +50,7 @@ python3 scripts/art/fonts.py                              # unpack the interface
 - [x] Part 2: hunting and carcasses, with the owner's rules (below): body, bones, gone; meat as a food
 - [x] Part 3: marked and great beasts, their cards, wolf raids and maulings
 - [x] Part 4: fish, sharks and whales; birds and butterflies
-- [ ] Part 5: fog and old places
+- [x] Part 5: cloud over the unknown, explorers, old places and their cards
 - [ ] Part 6: expeditions and fights (a party gathers before it strikes, see Decided)
 
 The web game peoples the country the camera looks at. Here the app tells the rules where that is
@@ -57,8 +58,9 @@ The web game peoples the country the camera looks at. Here the app tells the rul
 stream of their own. Carcasses give only meat: there is nothing else to drop yet. A marked beast brought down is
 stripped of its Flux on the spot and left as bones.
 
-Waiting: the wisp stag's followers see no old places until there is fog (part 5); chaos weathers do not hurry the
-turning (milestone 7), nor do the beasts' eyes, sparks and lights glow yet.
+Waiting: chaos weathers do not hurry the turning (milestone 7), nor do the beasts' eyes, sparks and lights glow
+yet. Places cannot be searched, nor emptied ones carted away, until expeditions (part 6). Wild patches of crops come
+with the other crops (milestone 6), and explorers do not yet see farther with practice or wayfinding.
 
 ## Milestone 4, chaos (done)
 
@@ -213,6 +215,7 @@ Windows' own DLLs.
 
 ## Log
 
+- **2026-12-09** Milestone 5 part 5: cloud, explorers and old places. Ground just outside the window is made ahead.
 - **2026-12-09** Every animal and great beast painted in the round, with twice the frames; water life, birds and
   butterflies. Movement is drawn between the rules' steps, at the screen's own rate.
 - **2026-12-08** Deer, reindeer, wolf, boar and sheep repainted in the round, with new walks, also towards and away.

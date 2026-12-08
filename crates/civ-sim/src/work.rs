@@ -16,6 +16,7 @@ use crate::{
     Sim,
     beasts::{Growth, GrowthKind},
     calendar::DAY_SECONDS,
+    frontier::{FOG_CELL, Frontier},
     gather::{self, Shore},
     goods::{Good, Stock},
     grid::{Building, Grid, Material, Plan, PlantAt, Site, doorstep},
@@ -27,7 +28,7 @@ use crate::{
     sky::Sky,
     terrain::Terrain,
     tiles::Tile,
-    walker::{middle_of, search_outward, tile_of},
+    walker::{Walker, middle_of, search_outward, tile_of},
     wildlife::Animal,
 };
 
@@ -101,6 +102,8 @@ pub enum Claim {
     Prey(u32),
     /// Something a great beast left, which somebody is gathering.
     Growth(Tile),
+    /// A square of the unknown, which an explorer is making for or could not get to.
+    Cloud(i64, i64),
 }
 
 /// Where a load is going.
@@ -230,6 +233,7 @@ pub(crate) struct Context<'a> {
     pub(crate) growths: &'a mut Vec<Growth>,
     pub(crate) happened: &'a mut Vec<Happened>,
     pub(crate) sea: &'a Sea,
+    pub(crate) frontier: &'a Frontier,
     /// The chaos level, and how much of it work has drawn off this step.
     pub(crate) chaos: f64,
     pub(crate) eased: &'a mut f64,
@@ -1024,7 +1028,9 @@ pub(crate) fn decide(context: &mut Context<'_>, villager: &Villager) -> Result<T
         Job::Warden => confront(context, WARDING, "Warding off a beast").map_or_else(|| patrol(context), Ok),
         Job::FluxWeaver => draw(context, villager),
         Job::Hunter => hunt(context),
-        Job::Priest | Job::Explorer => Err("This work is not in the game yet"),
+        // Explorers see to themselves on the way.
+        Job::Explorer => Err("Resting between journeys"),
+        Job::Priest => Err("This work is not in the game yet"),
     }
 }
 
@@ -1287,3 +1293,113 @@ fn raze(context: &mut Context<'_>, id: u32) {
     context.grid.remove(id);
     context.grid.refresh_orders(context.terrain);
 }
+
+/// How long a square is another explorer's, and how long one nobody could get to is left alone.
+const SOUGHT: f64 = 240.0;
+const BARRED: f64 = 30.0 * DAY_SECONDS;
+/// The longest leg of a journey planned in one go, in tiles.
+const LEG: f64 = 22.0;
+
+/// How far someone has got on a long way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Progress {
+    Going,
+    Arrived,
+    Lost,
+}
+
+impl Context<'_> {
+    /// A square of the unknown for an explorer to make for: close by, on the edge of what is known.
+    pub(crate) fn unknown_for(&mut self, from: Tile) -> Option<Tile> {
+        let (column, row) = (self.site.x.div_euclid(FOG_CELL), self.site.y.div_euclid(FOG_CELL));
+        let mut best: Option<(f64, Tile, (i64, i64))> = None;
+
+        // Rings out from home; anything much farther than the best found could not score better.
+        for reach in 1..=40_i64 {
+            if best.is_some_and(|(score, _, _)| (reach * 3) as f64 > score) {
+                break;
+            }
+
+            for dy in -reach..=reach {
+                for dx in -reach..=reach {
+                    let (across, down) = (column + dx, row + dy);
+
+                    if dx.abs().max(dy.abs()) != reach
+                        || self.frontier.cell(across, down)
+                        || self.is_claimed(Claim::Cloud(across, down))
+                    {
+                        continue;
+                    }
+
+                    let tile = Tile::new(across * FOG_CELL + FOG_CELL / 2, down * FOG_CELL + FOG_CELL / 2);
+
+                    // Asking only what kind of country it is spares making all of it just to rule it out.
+                    if self.terrain.world.biome_at(tile.x, tile.y).def().water {
+                        continue;
+                    }
+
+                    // Near to hand counts for more than near to home.
+                    let score =
+                        libm::hypot((tile.x - from.x) as f64, (tile.y - from.y) as f64) + (reach * 3) as f64;
+
+                    if best.is_none_or(|(held, _, _)| score < held) {
+                        best = Some((score, tile, (across, down)));
+                    }
+                }
+            }
+        }
+
+        let (_, tile, (across, down)) = best?;
+
+        self.claims.insert(Claim::Cloud(across, down), self.now + SOUGHT);
+
+        Some(tile)
+    }
+
+    /// Leaves a square of the unknown alone for long: no way to it could be found.
+    pub(crate) fn give_up(&mut self, tile: Tile) {
+        let cell = Claim::Cloud(tile.x.div_euclid(FOG_CELL), tile.y.div_euclid(FOG_CELL));
+
+        self.claims.insert(cell, self.now + BARRED);
+    }
+
+    /// Walks somebody a long way, a leg at a time: planning a whole journey at once would be slow, and the
+    /// country has to be seen to be known. `failures` counts legs in a row that could not be planned.
+    pub(crate) fn journey(&self, walker: &mut Walker, goal: Tile, failures: u32) -> Progress {
+        let here = walker.tile();
+        let distance = libm::hypot((goal.x - here.x) as f64, (goal.y - here.y) as f64);
+
+        if distance <= 2.0 && !walker.is_moving() {
+            return Progress::Arrived;
+        }
+
+        if walker.is_moving() || distance <= LEG && walker.go_to(self.grid, self.terrain, goal, JOURNEY) {
+            return Progress::Going;
+        }
+
+        let bearing = libm::atan2((goal.y - here.y) as f64, (goal.x - here.x) as f64);
+        let cost = walk_cost(self.grid, self.terrain);
+
+        // Straight on for choice; failing that, ever wider of the mark.
+        for turn in [0.0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9]
+            .into_iter()
+            .skip(failures.min(4) as usize)
+        {
+            let stride = LEG.min(distance);
+            let aim = here.moved(
+                libm::floor(libm::cos(bearing + turn) * stride + 0.5) as i64,
+                libm::floor(libm::sin(bearing + turn) * stride + 0.5) as i64,
+            );
+            let open = search_outward(aim, 4, |tile| cost(tile).map(|_| tile));
+
+            if open.is_some_and(|open| walker.go_to(self.grid, self.terrain, open, JOURNEY)) {
+                return Progress::Going;
+            }
+        }
+
+        Progress::Lost
+    }
+}
+
+/// The budget for one leg of a journey.
+const JOURNEY: usize = 4500;

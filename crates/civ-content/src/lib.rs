@@ -10,5 +10,6 @@ pub mod colour;
 pub mod facing;
 pub mod ground;
 pub mod job;
+pub mod place;
 pub mod plant;
 pub mod season;

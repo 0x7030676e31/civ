@@ -627,9 +627,23 @@ impl Sim {
             }
 
             let name = self.people[index].name;
+            let here = self.people[index].walker.tile();
 
             self.people[index].come_to();
-            self.tell(format!("{name} is back, remembering nothing."), false);
+
+            // Some come back at daybreak having seen an old place.
+            let seen = (!night && self.rng.chance(0.5))
+                .then(|| self.glimpse(here))
+                .flatten();
+
+            match seen {
+                Some(place) => {
+                    let (found, at) = (place.kind.def().name, self.whereabouts(place.tile));
+
+                    self.tell(format!("{name} is back, having seen a {found} {at}."), false);
+                }
+                None => self.tell(format!("{name} is back, remembering nothing."), false),
+            }
         }
     }
 

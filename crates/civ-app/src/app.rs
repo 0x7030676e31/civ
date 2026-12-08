@@ -271,6 +271,12 @@ impl App {
                 ))
             }),
             Subject::Rift(id) => self.sim.rift(id).map(|rift| middle(rift.tile)),
+            Subject::Place(number) => self
+                .sim
+                .frontier
+                .places
+                .get(number as usize)
+                .map(|place| middle(place.tile)),
             Subject::Beast(id) => self
                 .sim
                 .beast(id)
@@ -295,7 +301,7 @@ impl App {
         let looked = match look {
             Some(Subject::Building(id)) => Some(id),
             Some(Subject::Rift(id)) => return village::reach_ring(&self.sim, id, CHOSEN),
-            Some(Subject::Person(_) | Subject::Beast(_)) | None => None,
+            Some(Subject::Person(_) | Subject::Beast(_) | Subject::Place(_)) | None => None,
         };
         let hand = match (self.interface.state.tool, self.tile_pointed_at()) {
             (Some(Tool::Build(kind)), Some(tile)) => {

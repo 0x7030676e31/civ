@@ -734,3 +734,46 @@ fn a_great_beast_has_a_card_from_which_it_is_set_on() {
             .is_some_and(|(_, mark)| !mark.spared)
     );
 }
+
+#[test]
+fn the_unknown_lies_under_cloud_and_a_place_seen_in_it_has_a_card() {
+    if no_graphics() {
+        return;
+    }
+
+    let _alone = one_at_a_time();
+    let mut harness = window((1600.0, 900.0), 1.0, false);
+    let app = harness.state_mut();
+
+    app.interface.state.speed = 0;
+
+    // Somebody walks up to the nearest old place, which lifts the cloud about it.
+    let site = app.sim.site;
+    let (number, place) = app
+        .sim
+        .frontier
+        .places
+        .iter()
+        .enumerate()
+        .min_by_key(|(_, place)| (place.tile.x - site.x).pow(2) + (place.tile.y - site.y).pow(2))
+        .map(|(number, &place)| (number as u32, place))
+        .expect("the world has places");
+
+    app.sim.people[0].walker = Walker::new(place.tile.moved(0, 3), 20.0);
+
+    for _ in 0..50 {
+        app.sim.step();
+    }
+
+    assert!(app.sim.frontier.knows(place.tile));
+    app.camera = Camera::new((place.tile.x * TILE) as f64, (place.tile.y * TILE) as f64, 2);
+    app.interface.state.look = Some(Subject::Place(number));
+
+    for _ in 0..200 {
+        harness.run_steps(1);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+
+    keep(&mut harness, "place");
+    assert!(harness.query_by_label(place.kind.def().name).is_some());
+}

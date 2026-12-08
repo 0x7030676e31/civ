@@ -66,6 +66,9 @@ impl Sim {
             state.warm_districts();
         }
 
+        // The places are cleared about again, and found for saves from before there was cloud.
+        state.settle_frontier();
+
         if state.sea.life.is_empty() {
             state.settle_sea();
         }

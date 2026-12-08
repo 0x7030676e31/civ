@@ -9,6 +9,7 @@ use civ_render::{
     paving::{Patch, Paving},
     scene,
     sprites::{Placed, Sprites},
+    village,
 };
 use civ_sim::Sim;
 use eframe::{egui, egui_wgpu, wgpu};
@@ -150,6 +151,17 @@ impl Controls {
                 .iter()
                 .map(|&thing| things.sprites.quad(thing, seconds, 0.0)),
         );
+
+        // The unknown lies over everything.
+        if let Some(sim) = things.sim {
+            let heaps = village::cloud(sim, &view, seconds);
+
+            over.extend(
+                heaps
+                    .into_iter()
+                    .map(|thing| things.sprites.quad(thing, seconds, 0.0)),
+            );
+        }
 
         let moves = !over.is_empty();
         let rims = things

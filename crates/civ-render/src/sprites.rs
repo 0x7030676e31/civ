@@ -10,10 +10,11 @@ use civ_content::{
     building::BuildingKind,
     facing::Facing,
     job::Job,
+    place::PlaceKind,
     plant::{PLANT_VARIANTS, PlantKind},
     season::Season,
 };
-use civ_sim::{Good, beasts::GrowthKind, rifts::RiftKind};
+use civ_sim::{Good, beasts::GrowthKind, frontier::Country, rifts::RiftKind};
 
 use crate::{
     PLAIN, Quad, TextureKey, atlas,
@@ -78,6 +79,11 @@ pub enum Sprite {
     Great(Breed, Gait, bool),
     /// Life in the water and a bird, turned to the left or the right.
     Wild(Creature, bool),
+    /// An old place, weathered as the country about it.
+    Place(PlaceKind, Country),
+    /// A heap of the cloud over the unknown, and a square of its thick.
+    Cloud,
+    Thick,
     /// Something a great beast left, in one of its looks.
     Growth(GrowthKind, u8),
     /// What somebody is carrying.
@@ -376,6 +382,12 @@ fn art(sprite: Sprite) -> Art {
         Sprite::Marked(species, gait, left) => animal(species, true, gait, left),
         Sprite::Great(breed, gait, left) => great(breed, gait, left),
         Sprite::Wild(creature, left) => wild(creature, left),
+        Sprite::Place(kind, country) => Art {
+            cell: Some(((64, 55), kind as u32, country as u32)),
+            ..still(file!("places/places.png"), (32, 55))
+        },
+        Sprite::Cloud => moving(file!("buildings/cloud.png"), 4, (176, 152), 0.0),
+        Sprite::Thick => still(file!("buildings/thick.png"), (0, 0)),
         Sprite::Growth(kind, look) => Art {
             cell: Some(((22, 31), kind as u32, u32::from(look))),
             ..still(file!("animals/growths.png"), (11, 31))
@@ -493,6 +505,11 @@ fn every_sprite() -> impl Iterator<Item = Sprite> {
         .chain(animals)
         .chain(great)
         .chain(growths)
+        .chain(PlaceKind::ALL.into_iter().flat_map(|kind| {
+            [Country::Temperate, Country::Arid, Country::Cold, Country::Wet]
+                .map(|country| Sprite::Place(kind, country))
+        }))
+        .chain([Sprite::Cloud, Sprite::Thick])
         .chain(
             Creature::ALL
                 .into_iter()
@@ -761,7 +778,7 @@ mod tests {
                 let solid = |x: usize, y: usize| frame.rgba[(y * width + x) * 4 + 3] == u8::MAX;
 
                 // Tiles of ground are meant to meet their neighbours.
-                if matches!(sprite, Sprite::Wash | Sprite::Dot) {
+                if matches!(sprite, Sprite::Wash | Sprite::Dot | Sprite::Thick) {
                     continue;
                 }
 

@@ -2,6 +2,7 @@
 
 mod campfire;
 mod canvas;
+mod cloud;
 mod flame;
 mod hide_tent;
 mod parts;
@@ -72,6 +73,8 @@ fn paintings() -> impl Iterator<Item = (String, Vec<Canvas>)> {
     // Tiles sit side by side in one row, so they are written as frames are.
     let ground = [
         ("flame.png".to_owned(), flame::paint()),
+        ("cloud.png".to_owned(), cloud::heaps()),
+        ("thick.png".to_owned(), vec![cloud::thick()]),
         ("wash.png".to_owned(), vec![tiles::wash()]),
         ("dot.png".to_owned(), vec![tiles::dot()]),
         ("stake.png".to_owned(), vec![tiles::stake()]),

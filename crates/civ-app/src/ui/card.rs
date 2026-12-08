@@ -135,6 +135,7 @@ pub(crate) fn show(ui: &mut Ui, context: &Facts<'_>, state: &mut State, requests
         Picture::Building(kind) => context.art.building(kind),
         Picture::Rift(kind) => context.art.broken(kind, frame),
         Picture::Beast(species, breed) => context.art.beast(species, breed),
+        Picture::Place(kind, country) => context.art.place(kind, country),
     };
 
     head(ui, state, picture, card);
@@ -170,6 +171,7 @@ pub(crate) fn show(ui: &mut Ui, context: &Facts<'_>, state: &mut State, requests
         }
         Deeds::Rift(broken) => rift(ui, broken, state.speed == 0, requests),
         Deeds::Beast { id, spared } => beast(ui, state, (*id, *spared), requests),
+        Deeds::Place => {}
     }
 }
 

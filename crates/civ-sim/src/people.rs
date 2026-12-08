@@ -7,10 +7,12 @@ use crate::{
     rifts::RiftKind,
     tiles::Tile,
     walker::{Walker, middle_of},
-    work::{self, Context, Load, Task, Work},
+    work::{self, Context, Load, Progress, Task, Work},
 };
 
 /// The founders' trades.
+/// How long an explorer gets no nearer before the goal is given up.
+const PATIENCE: f64 = 60.0;
 const FOUNDERS: [Job; 8] = [
     Job::Woodcutter,
     Job::Woodcutter,
@@ -85,6 +87,13 @@ pub struct Villager {
     /// The beast whose lights they are following.
     #[serde(default)]
     pub lured: Option<u32>,
+    /// What an explorer is making for, the nearest they have got to it, and for how long no nearer.
+    #[serde(default)]
+    pub heading: Option<Tile>,
+    #[serde(default)]
+    closest: f64,
+    #[serde(default)]
+    adrift: f64,
 }
 
 /// The eight who found a camp.
@@ -116,6 +125,9 @@ pub(crate) fn founders(site: Tile, rng: &mut Rng) -> Vec<Villager> {
                 sulking: 0.0,
                 mission: None,
                 lured: None,
+                heading: None,
+                closest: 0.0,
+                adrift: 0.0,
             }
         })
         .collect()
@@ -146,6 +158,9 @@ pub(crate) fn newcomer(id: u32, here: &[Villager], site: Tile, rng: &mut Rng) ->
         sulking: 0.0,
         mission: None,
         lured: None,
+        heading: None,
+        closest: 0.0,
+        adrift: 0.0,
     }
 }
 
@@ -199,8 +214,8 @@ impl Villager {
             return;
         }
 
-        // The flux-weaver works through the night.
-        let asleep = context.night && self.job != Job::FluxWeaver;
+        // The flux-weaver and the explorer keep other hours.
+        let asleep = context.night && !matches!(self.job, Job::FluxWeaver | Job::Explorer);
 
         if self.hurt > 0.0 || asleep || context.sky.is_storm() {
             self.take_cover(context, seconds);
@@ -211,6 +226,12 @@ impl Villager {
         if self.indoors.take().is_some() {
             // People do not all step out of their doors in the same instant.
             self.pause = context.rng.range(0.0, 6.0);
+        }
+
+        if self.job == Job::Explorer && self.load.is_none() && self.task.is_none() {
+            self.explore(context, seconds);
+
+            return;
         }
 
         let here = self.walker.tile();
@@ -286,6 +307,66 @@ impl Villager {
         self.walker.update(context.grid, context.terrain, seconds);
 
         true
+    }
+
+    /// Makes for the edge of what is known, a leg at a time.
+    fn explore(&mut self, context: &mut Context<'_>, seconds: f64) {
+        let here = self.walker.tile();
+
+        self.walker.footing = context.footing(here);
+        self.pause -= seconds;
+
+        if self.heading.is_none() && self.pause <= 0.0 {
+            self.heading = context.unknown_for(here);
+            self.closest = f64::INFINITY;
+            self.failures = 0;
+        }
+
+        let Some(goal) = self.heading else {
+            self.activity = "Has seen all there is to see";
+            self.walker.update(context.grid, context.terrain, seconds);
+
+            if self.pause <= 0.0 {
+                self.pause = 10.0;
+            }
+
+            return;
+        };
+
+        self.activity = "Exploring";
+        self.experience += seconds;
+
+        let away = libm::hypot((goal.x - here.x) as f64, (goal.y - here.y) as f64);
+
+        if away < self.closest - 2.0 {
+            self.closest = away;
+            self.adrift = 0.0;
+        } else {
+            self.adrift += seconds;
+        }
+
+        if self.pause <= 0.0 || self.walker.is_moving() {
+            match context.journey(&mut self.walker, goal, self.failures) {
+                Progress::Arrived => self.heading = None,
+                _ if context.frontier.knows(goal) => self.heading = None,
+                _ if self.adrift > PATIENCE => {
+                    context.give_up(goal);
+                    self.heading = None;
+                }
+                Progress::Lost => {
+                    self.pause = 1.5;
+                    self.failures += 1;
+
+                    if self.failures > 4 {
+                        context.give_up(goal);
+                        self.heading = None;
+                    }
+                }
+                Progress::Going => {}
+            }
+        }
+
+        self.walker.update(context.grid, context.terrain, seconds);
     }
 
     pub(crate) fn sulk(&mut self, context: &mut Context<'_>, seconds: f64) {

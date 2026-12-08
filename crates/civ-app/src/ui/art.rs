@@ -7,12 +7,13 @@ use civ_content::{
     building::{BuildingKind, Category, Surface},
     facing::Facing,
     job::Job,
+    place::PlaceKind,
 };
 use civ_render::{
     picture::{Image, decode},
     sprites::{Gait, Pose, Sprite, Sprites},
 };
-use civ_sim::rifts::RiftKind;
+use civ_sim::{frontier::Country, rifts::RiftKind};
 use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions};
 
 /// The small pictures, in the order of the sheet `scripts/art/ui.ts` makes.
@@ -74,6 +75,8 @@ pub(crate) struct Art {
     hearts: Vec<Vec<TextureHandle>>,
     /// Marked animals by species, then the great beasts.
     beasts: Vec<TextureHandle>,
+    /// The old places, kind by kind in each country.
+    places: Vec<TextureHandle>,
 }
 
 fn texture(context: &egui::Context, name: &str, image: &Image) -> TextureHandle {
@@ -151,6 +154,14 @@ impl Art {
             )
             .collect();
 
+        let places = PlaceKind::ALL
+            .into_iter()
+            .flat_map(|kind| {
+                [Country::Temperate, Country::Arid, Country::Cold, Country::Wet]
+                    .map(|country| standing(Sprite::Place(kind, country)))
+            })
+            .collect();
+
         Self {
             icons,
             buildings,
@@ -158,6 +169,7 @@ impl Art {
             people,
             hearts,
             beasts,
+            places,
         }
     }
 
@@ -187,6 +199,10 @@ impl Art {
         let at = breed.map_or(species as usize, |breed| Species::ALL.len() + breed as usize);
 
         &self.beasts[at]
+    }
+
+    pub(crate) fn place(&self, kind: PlaceKind, country: Country) -> &TextureHandle {
+        &self.places[kind as usize * 4 + country as usize]
     }
 
     pub(crate) fn surface(&self, surface: Surface) -> &TextureHandle {

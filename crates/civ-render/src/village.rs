@@ -10,6 +10,7 @@ use civ_sim::{
     beasts::GrowthKind,
     districts::{centre, reach, serving},
     flux::WARD_REACH,
+    frontier::{FOG_CELL, Place},
     grid::{Building, Plan, doorstep},
     heat::DISTRICT,
     people::Villager,
@@ -21,6 +22,7 @@ use civ_world::{TILE, generator::COLD, land::mountain_lift};
 
 use crate::{
     PLAIN,
+    camera::View,
     sprites::{Creature, GROWTH_LOOKS, Gait, Placed, Pose, STAIN_RADII, Sprite, Sprites, walk_rate},
 };
 
@@ -58,6 +60,8 @@ pub enum Subject {
     Person(u32),
     /// A marked beast. The other animals have nothing to tell.
     Beast(u32),
+    /// An old place, by its number among them.
+    Place(u32),
     Building(u32),
     Rift(u32),
 }
@@ -174,6 +178,7 @@ pub fn village(sim: &Sim, moment: Moment) -> Village {
         add_animal(&mut village, sim, animal, moment);
     }
 
+    add_places(&mut village, sim);
     add_growths(&mut village, sim);
     add_sea(&mut village, sim);
     add_flyers(&mut village, sim, moment);
@@ -446,6 +451,78 @@ fn add_flyers(village: &mut Village, sim: &Sim, moment: Moment) {
     }
 }
 
+fn place_picture(sim: &Sim, place: Place) -> Placed {
+    let tile = place.tile;
+    let mut placed = Placed::new(
+        Sprite::Place(place.kind, sim.country(tile)),
+        tile.x * TILE + TILE / 2,
+        (tile.y + 1) * TILE + 2,
+    );
+
+    placed.lift = lift_at(sim, tile.x as f64 + 0.5, tile.y as f64 + 0.5);
+
+    placed
+}
+
+/// The old places, once the cloud is off them.
+fn add_places(village: &mut Village, sim: &Sim) {
+    let seen = sim
+        .frontier
+        .places
+        .iter()
+        .filter(|place| sim.frontier.knows(place.tile));
+
+    village
+        .ground
+        .extend(seen.map(|&place| place_picture(sim, place)));
+}
+
+/// The cloud over what a view shows of the unknown: heaps of it, one to a square, drifting a little, with the
+/// gaps filled where the unknown runs deep.
+pub fn cloud(sim: &Sim, view: &View, seconds: f64) -> Vec<Placed> {
+    let side = FOG_CELL * TILE;
+    let (right, bottom) = (
+        view.left + i64::from(view.scene.0),
+        view.top + i64::from(view.scene.1),
+    );
+    // Raised ground reaches up the screen, so cloud is drawn a good way below it too.
+    let columns = view.left.div_euclid(side) - 1..=right.div_euclid(side) + 1;
+    let rows = view.top.div_euclid(side) - 1..=bottom.div_euclid(side) + 2;
+    let mut thick = Vec::new();
+    let mut heaps = Vec::new();
+
+    for row in rows {
+        for column in columns.clone() {
+            if sim.frontier.cell(column, row) {
+                continue;
+            }
+
+            let deep = (-1..=1).all(|dy| (-1..=1).all(|dx| !sim.frontier.cell(column + dx, row + dy)));
+
+            if deep {
+                thick.push(Placed::new(Sprite::Thick, column * side, row * side));
+            }
+
+            let scatter = |salt| f64::from(hash3(column, row, salt) % 1000) / 1000.0;
+            let sway = scatter(5) * 7.0;
+            let x = (column * side + side / 2) as f64
+                + (scatter(1) - 0.5) * side as f64 * 0.4
+                + libm::sin(seconds * 0.17 + sway) * 7.0;
+            let y = (row * side + side / 2) as f64
+                + (scatter(2) - 0.5) * side as f64 * 0.4
+                + libm::cos(seconds * 0.13 + sway) * 5.0;
+            let mut heap = Placed::new(Sprite::Cloud, x as i64, y as i64);
+
+            heap.variant = hash3(column, row, 3);
+            heaps.push(heap);
+        }
+    }
+
+    thick.extend(heaps);
+
+    thick
+}
+
 /// What the great beasts leave lying and growing. Pines stand; the rest lies on the ground.
 fn add_growths(village: &mut Village, sim: &Sim) {
     for growth in &sim.beasts.growths {
@@ -516,6 +593,13 @@ pub fn pictures(sim: &Sim, subject: Subject, moment: Moment) -> Vec<Placed> {
             .into_iter()
             .collect(),
         Subject::Building(id) => building(id).into_iter().collect(),
+        Subject::Place(number) => sim
+            .frontier
+            .places
+            .get(number as usize)
+            .map(|&place| place_picture(sim, place))
+            .into_iter()
+            .collect(),
         Subject::Rift(id) => sim
             .rift(id)
             .map_or_else(Vec::new, |rift| rift_pictures(sim, rift)),
@@ -553,7 +637,16 @@ pub fn subject_at(sim: &Sim, sprites: &Sprites, at: (f64, f64), seconds: f64) ->
     let beasts = sim
         .marked()
         .filter(|(animal, _)| near(animal.walker.x as i64, animal.walker.y as i64))
+        .filter(|(animal, _)| sim.frontier.knows(animal.walker.tile()))
         .map(|(animal, _)| Subject::Beast(animal.id))
+        .collect();
+    let places = sim
+        .frontier
+        .places
+        .iter()
+        .enumerate()
+        .filter(|(_, place)| near(place.tile.x * TILE, place.tile.y * TILE) && sim.frontier.knows(place.tile))
+        .map(|(number, _)| Subject::Place(number as u32))
         .collect();
     let rifts = sim
         .chaos
@@ -587,6 +680,7 @@ pub fn subject_at(sim: &Sim, sprites: &Sprites, at: (f64, f64), seconds: f64) ->
     front(people)
         .or_else(|| front(beasts))
         .or_else(|| front(rifts))
+        .or_else(|| front(places))
         .or_else(|| front(buildings))
         .or_else(ground)
 }

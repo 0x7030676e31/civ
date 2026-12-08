@@ -8,6 +8,7 @@ pub mod districts;
 pub mod fire;
 pub mod flux;
 mod founding;
+pub mod frontier;
 mod gather;
 pub mod goods;
 pub mod grid;
@@ -241,6 +242,8 @@ pub struct Sim {
     pub beasts: beasts::Beasts,
     #[serde(default)]
     pub sea: sea::Sea,
+    #[serde(default)]
+    pub frontier: frontier::Frontier,
     /// What work has brought about this step, for the settlement as a whole to take in.
     #[serde(skip)]
     happened: Vec<work::Happened>,
@@ -285,6 +288,7 @@ impl Sim {
             wild: wildlife::Wildlife::default(),
             beasts: beasts::Beasts::default(),
             sea: sea::Sea::default(),
+            frontier: frontier::Frontier::default(),
             happened: Vec::new(),
             people,
             claims: BTreeMap::new(),
@@ -309,6 +313,7 @@ impl Sim {
             elapsed: 0.0,
         };
 
+        sim.settle_frontier();
         sim.settle_animals();
         sim.settle_sea();
         sim.settle_chaos();
@@ -357,6 +362,7 @@ impl Sim {
             growths: &mut self.beasts.growths,
             happened: &mut self.happened,
             sea: &self.sea,
+            frontier: &self.frontier,
             chaos: self.chaos.level,
             eased: &mut self.chaos.eased,
         };
@@ -457,6 +463,7 @@ impl Sim {
         if self.growth_in <= 0.0 {
             self.growth_in += GROWTH_EVERY;
             self.grid.regrow(self.elapsed);
+            self.look();
         }
     }
 

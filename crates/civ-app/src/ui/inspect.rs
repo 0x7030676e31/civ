@@ -6,6 +6,7 @@ use civ_content::{
     breed::Breed,
     building::{BuildingKind, Surface},
     job::Job,
+    place::PlaceKind,
 };
 use civ_render::village::Subject;
 use civ_sim::{
@@ -13,6 +14,7 @@ use civ_sim::{
     calendar::DAY_SECONDS,
     districts::{LEVELS, reach, reach_at, serving},
     flux::{self, FEED_COST, FEED_UPKEEP, SETTLE_COST, WARD_REACH, WARD_UPKEEP},
+    frontier::Country,
     grid::Building,
     rifts::RiftKind,
 };
@@ -33,6 +35,7 @@ pub(crate) enum Picture {
     Building(BuildingKind),
     Rift(RiftKind),
     Beast(Species, Option<Breed>),
+    Place(PlaceKind, Country),
 }
 
 #[derive(Debug, Clone)]
@@ -77,6 +80,7 @@ pub(crate) enum Deeds {
         id: u32,
         spared: bool,
     },
+    Place,
 }
 
 #[derive(Debug, Clone)]
@@ -668,12 +672,38 @@ fn beast(sim: &Sim, id: u32) -> Option<Card> {
     })
 }
 
+/// An old place out in the wild.
+fn place(sim: &Sim, number: u32) -> Option<Card> {
+    let place = *sim.frontier.places.get(number as usize)?;
+    let def = place.kind.def();
+
+    Some(Card {
+        picture: Picture::Place(place.kind, sim.country(place.tile)),
+        name: def.name,
+        sort: "An old place".to_owned(),
+        state: ("Not searched", Tone::Plain),
+        about: def.about,
+        warnings: Vec::new(),
+        meters: Vec::new(),
+        sections: vec![Section {
+            title: "About it",
+            rows: vec![
+                ("Holds", def.promise.to_owned()),
+                ("Where", capital(&sim.whereabouts(place.tile))),
+                ("Searching", "Parties cannot be sent out yet".to_owned()),
+            ],
+        }],
+        deeds: Deeds::Place,
+    })
+}
+
 /// The card of a subject, if it is still there.
 pub(crate) fn card(sim: &Sim, rifts: &[Broken], subject: Subject) -> Option<Card> {
     match subject {
         Subject::Person(id) => person(sim, id),
         Subject::Building(id) => building(sim, id),
         Subject::Beast(id) => beast(sim, id),
+        Subject::Place(number) => place(sim, number),
         Subject::Rift(id) => rifts
             .iter()
             .find(|broken| broken.id == id)

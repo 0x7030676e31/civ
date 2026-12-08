@@ -74,32 +74,78 @@ fn ends() -> Canvas {
     canvas
 }
 
+/// A cut end seen at an angle, narrower than it is tall.
+const SLANT: [&str; 11] = [
+    "..bbb..", ".bpppb.", "bpwwwpb", "bwwrwwb", "bwrwrwb", "bwrdrwb", "bwrwrwb", "bwwrwwb", "bpwwwpb",
+    ".bpppb.", "..bbb..",
+];
+/// The length of a log lying across the picture.
+const LENGTH: f64 = 18.0;
+
+/// One log lying across, its cut end on the left at `(x, y)` and its far end rounded off.
+fn log_across(canvas: &mut Canvas, (x, y): (f64, f64), knot: f64) {
+    let body = canvas
+        .block(x, y - 5.5, LENGTH, 11.0)
+        .or(&canvas.disc((x + LENGTH, y), 3.5, 5.5));
+
+    canvas.part(&body, BARK[1], LINE);
+
+    let top = y as i32 - 5;
+
+    canvas.fill(&body.filter(|_, row| row <= top + 3), BARK[2]);
+    canvas.fill(&body.filter(|_, row| row >= top + 7), BARK[0]);
+    // A bright streak along the roll of the log, and splits in the bark.
+    canvas.fill(
+        &canvas.block(x + 5.0, y - 3.5, LENGTH - 7.0, 1.0).and(&body),
+        GRAIN[0],
+    );
+    canvas.fill(&canvas.block(x + 6.0 + knot, y, 5.0, 1.0).and(&body), BARK[0]);
+    canvas.fill(
+        &canvas.block(x + 12.0 - knot, y + 2.0, 4.0, 1.0).and(&body),
+        LOG[0],
+    );
+
+    canvas.stamp(
+        &SLANT,
+        (x as i32 - 3, top),
+        &[
+            ('b', BARK[0]),
+            ('p', GRAIN[1]),
+            ('w', GRAIN[2]),
+            ('r', GRAIN[0]),
+            ('d', BARK[1]),
+        ],
+        Some(LINE),
+    );
+}
+
+/// The same pile from its side: three logs on the ground one behind another, two on those and one on top.
 fn lengths(east: bool) -> Canvas {
-    let mut canvas = Canvas::new(24, 38, 0, east);
-    let cast = canvas.disc((13.0, 34.0), 11.0, 3.0);
+    let mut canvas = Canvas::new(36, 40, 0, east);
+    let cast = canvas.polygon(&[
+        (2.0, 33.0),
+        (12.0, 22.0),
+        (34.0, 22.0),
+        (34.0, 28.0),
+        (25.0, 37.0),
+        (5.0, 37.0),
+    ]);
 
     canvas.shadow(&cast);
 
-    // Five logs one on another, the cut ends at the side the way in is on.
-    for (course, nudge) in [0.0, 1.0, 0.0, 1.0, 0.0].into_iter().enumerate() {
-        let top = 28.0 - 6.0 * course as f64;
-        let body = canvas.block(5.0 + nudge, top, 15.0, 6.0);
-
-        canvas.part(&body, BARK[1], LINE);
-        canvas.fill(&body.filter(|_, y| y == top as i32), BARK[2]);
-        canvas.fill(&body.filter(|_, y| y >= top as i32 + 4), BARK[0]);
-        // A knot and a split in the bark.
-        canvas.fill(&canvas.block(10.0 + 2.0 * nudge, top + 2.0, 4.0, 1.0), BARK[0]);
-        canvas.fill(&canvas.block(16.0 - nudge, top + 1.0, 2.0, 1.0), LOG[0]);
-
-        let face = canvas.disc((5.0 + nudge, top + 3.0), 3.0, 3.0);
-
-        canvas.part(&face, GRAIN[1], LINE);
-        canvas.fill(&canvas.disc((4.5 + nudge, top + 2.5), 1.8, 1.8), GRAIN[2]);
-        canvas.fill(&canvas.block(4.5 + nudge, top + 2.5, 1.0, 1.0), GRAIN[0]);
+    // Farthest first: each step back goes up the picture and along it.
+    for (x, y, knot) in [
+        (13.0, 19.5, 1.0),
+        (11.0, 15.5, 3.0),
+        (9.0, 25.5, 2.0),
+        (9.0, 10.5, 0.0),
+        (7.0, 21.5, 1.0),
+        (5.0, 31.5, 3.0),
+    ] {
+        log_across(&mut canvas, (x, y), knot);
     }
 
-    tuft(&mut canvas, 17, 32);
+    tuft(&mut canvas, 26, 34);
 
     canvas
 }

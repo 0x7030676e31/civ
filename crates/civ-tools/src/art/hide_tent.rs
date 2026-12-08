@@ -202,17 +202,20 @@ fn side(east: bool, frame: usize) -> Canvas {
     let mut canvas = Canvas::new(70, HEIGHT, 1, east);
     let lean = if east { 1 } else { -1 };
 
-    ground(&mut canvas, [10.0, 14.0, 58.0, 64.0], [18.0, 57.0]);
+    ground(&mut canvas, [10.0, 14.0, 60.0, 66.0], [18.0, 55.0]);
 
-    for (top, foot) in [(21.0, 17.5), (53.0, 57.5)] {
+    for (top, foot) in [(21.0, 17.5), (47.0, 49.0)] {
         pole(&mut canvas, (top, 30.0), (foot, 52.0), 3.6, false);
     }
 
+    // The far end first: the long hide laps over its near edge.
+    far_end(&mut canvas, east);
+
     let wall = canvas.polygon(&[
         (23.0, 11.0),
-        (51.0, 11.0),
-        (58.0, 43.0),
-        (57.0, FLOOR - 2.0),
+        (48.0, 11.0),
+        (50.0, 43.0),
+        (49.0, FLOOR - 2.0),
         (18.0, FLOOR - 2.0),
         (17.0, 43.0),
     ]);
@@ -226,8 +229,8 @@ fn side(east: bool, frame: usize) -> Canvas {
         23,
         &[
             (26.0, 26.0, 4.0, 5.0),
-            (48.0, 35.0, 5.0, 4.0),
-            (40.0, 20.0, 3.0, 3.0),
+            (43.0, 35.0, 5.0, 4.0),
+            (38.0, 20.0, 3.0, 3.0),
         ],
     );
 
@@ -235,9 +238,9 @@ fn side(east: bool, frame: usize) -> Canvas {
     for (from, to, steps) in [
         ((27.0, 16.0), (22.0, 44.0), 1),
         ((38.0, 16.0), (38.0, 44.0), 1),
-        ((48.0, 16.0), (53.0, 44.0), -1),
-        ((33.0, 16.0), (31.0, 44.0), -1),
         ((46.0, 16.0), (50.0, 44.0), -1),
+        ((33.0, 16.0), (31.0, 44.0), -1),
+        ((44.0, 16.0), (47.0, 44.0), -1),
     ] {
         let band = canvas.bar(from, to, 3.0).and(&wall);
 
@@ -249,9 +252,9 @@ fn side(east: bool, frame: usize) -> Canvas {
     relight(&mut canvas, &wall.without(&wall.shifted(3, 0)), 1);
     relight(&mut canvas, &wall.without(&wall.shifted(-3, 0)), -1);
     stitches(&mut canvas, (31.0, 17.0), (28.0, 45.0), LINE, FUR[4]);
-    stitches(&mut canvas, (44.0, 17.0), (48.0, 45.0), LINE, FUR[4]);
+    stitches(&mut canvas, (42.0, 17.0), (45.0, 45.0), LINE, FUR[4]);
 
-    for (x, y) in [(22.0, 36), (33.0, 37), (41.0, 37), (51.0, 36), (36.0, 25)] {
+    for (x, y) in [(22.0, 36), (33.0, 37), (39.0, 37), (45.0, 36), (36.0, 25)] {
         mark(&mut canvas, x, y);
     }
 
@@ -262,16 +265,48 @@ fn side(east: bool, frame: usize) -> Canvas {
     canvas
 }
 
+/// The closed back of the tent, going away from the viewer at the far end: the same pale skin, seam and marks
+/// as on the back view, under the thick edge of the roof hide. It is lit when it is on the picture's left.
+fn far_end(canvas: &mut Canvas, east: bool) {
+    let ridge = (48.0, 11.0);
+    let back = (64.0, 39.0);
+    let near = (48.0, FLOOR - 2.0);
+    let skin = canvas.polygon(&[ridge, back, (back.0 - 1.0, back.1 + 2.0), near]);
+    let skin = ragged(&skin, 5, &TEETH);
+    let (face, fold) = if east {
+        (CREAM[3], CREAM[1])
+    } else {
+        (CREAM[2], CREAM[0])
+    };
+
+    canvas.part(&skin, face, LINE);
+    stitches(canvas, (53.0, 24.0), (57.0, 41.0), fold, fold);
+    mark(canvas, 52.0, 34);
+    mark(canvas, 58.0, 35);
+
+    let hide = canvas.polygon(&[
+        ridge,
+        (back.0 + 2.0, back.1 - 1.0),
+        (back.0 - 1.0, back.1 + 1.0),
+        (48.0, 18.0),
+    ]);
+    let hide = ragged(&hide, 2, &[1, 0, 1, 0, 0, 1, 0, 0, 1, 0]);
+
+    canvas.fill(&hide.shifted(0, 2).and(&skin), fold);
+    fur(canvas, &hide, if east { 2 } else { 1 }, 1, 31, &[]);
+    pole(canvas, (back.0 - 2.0, 36.0), (back.0, 46.0), 3.2, false);
+}
+
 /// The hide folded over the ridge, and the crossed poles of both ends.
 fn ridge(canvas: &mut Canvas, wall: &Mask, lean: i32) {
-    let fold = canvas.polygon(&[(21.0, 9.0), (53.0, 9.0), (54.0, 15.0), (20.0, 15.0)]);
+    let fold = canvas.polygon(&[(21.0, 9.0), (49.0, 9.0), (50.0, 15.0), (20.0, 15.0)]);
     let fold = ragged(&fold, 6, &[1, 2, 1, 0, 0, 1, 0, 1, 2, 0]);
 
     canvas.fill(&fold.shifted(0, 2).and(wall), FUR[1]);
     fur(canvas, &fold, 2, lean, 41, &[]);
     canvas.fill(&fold.filter(|_, y| y <= 10), FUR[4]);
 
-    for end in [25.0, 53.0] {
+    for end in [25.0, 47.0] {
         pole(canvas, (end - 5.0, 2.0), (end + 2.0, 13.0), 2.8, true);
         pole(canvas, (end + 5.0, 2.0), (end - 2.0, 13.0), 2.8, true);
         lashing(canvas, end - 2.0, 8.0, 4.0);

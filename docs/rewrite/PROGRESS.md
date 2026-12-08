@@ -96,6 +96,7 @@ Later, noted so they are not forgotten:
 ## Art notes
 
 - Mirror the layout for east, not the pixels, so the light stays upper left.
+- A turned building must have depth (the owner): show its far end, which has no door, going back and up.
 - The tent is still 5 to 7 px wider than the web one.
 - Image generation once ran the machine out of memory. `generate.py` now caps it and refuses when memory is short.
 
@@ -123,6 +124,7 @@ Windows' own DLLs. **Not yet tried on real Windows.**
 
 ## Log
 
+- **2026-12-08** Turned views of the tent, storehouse and woodpile given depth: the far end shows going away.
 - **2026-12-08** Campfire, storehouse and woodpile redrawn. The hidden third age no longer shows in the ages list.
 - **2026-12-08** The interface: web look, laid out for windows from 1600 points wide down to the smallest.
 - **2026-12-08** Plants with wind, one sprite atlas, and mountains that hide what is behind them.

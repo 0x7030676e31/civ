@@ -1,6 +1,17 @@
 //! Every art pixel must reach the screen as one solid square, wherever the camera stands.
 
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
 use civ_render::{Quad, TextureKey, camera::Camera, headless::Headless};
+
+/// Held by each test while it has a graphics device. Several at once have crashed the software graphics
+/// driver CI uses on Linux.
+fn one_at_a_time() -> MutexGuard<'static, ()> {
+    static DEVICES: Mutex<()> = Mutex::new(());
+
+    // A test that failed while holding it has left nothing behind to protect.
+    DEVICES.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// A picture in which every pixel has its own colour.
 fn checked(width: u32, height: u32) -> Vec<u8> {
@@ -16,6 +27,8 @@ fn art_pixels_are_whole_squares_and_mirroring_is_exact() {
         return;
     }
 
+    // Taken before the device is made, so that it is let go after it.
+    let _alone = one_at_a_time();
     let mut gpu = Headless::new().expect("a graphics adapter (set CIV_SKIP_GPU=1 where there is none)");
     let key = TextureKey::Ground {
         epoch: 0,
@@ -85,6 +98,8 @@ fn a_leaning_picture_moves_whole_rows_and_a_part_of_a_picture_can_be_drawn() {
         return;
     }
 
+    // Taken before the device is made, so that it is let go after it.
+    let _alone = one_at_a_time();
     let mut gpu = Headless::new().expect("a graphics adapter (set CIV_SKIP_GPU=1 where there is none)");
     let key = TextureKey::Atlas;
 
@@ -136,6 +151,8 @@ fn an_outline_rims_the_shape_by_a_pixel_and_washes_over_it() {
         return;
     }
 
+    // Taken before the device is made, so that it is let go after it.
+    let _alone = one_at_a_time();
     let mut gpu = Headless::new().expect("a graphics adapter (set CIV_SKIP_GPU=1 where there is none)");
     let key = TextureKey::Ground {
         epoch: 0,

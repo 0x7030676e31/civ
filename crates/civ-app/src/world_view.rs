@@ -6,10 +6,10 @@ use civ_core::math::smooth;
 use civ_render::{
     Quad, Renderer, TextureKey,
     camera::{Camera, View},
-    ground::{self, Ground, KEPT},
+    ground::{Ground, KEPT, Land},
+    scene,
     sprites::{Placed, Sprites},
 };
-use civ_world::chunk::Chunk;
 use eframe::{egui, egui_wgpu, wgpu};
 
 /// How fast the keys move the view, in screen pixels a second, and how quickly they get up to it.
@@ -24,6 +24,9 @@ const MOVING_FRAME: Duration = Duration::from_millis(33);
 pub(crate) struct Things<'a> {
     pub(crate) sprites: &'a Arc<Sprites>,
     pub(crate) standing: &'a [Placed],
+    pub(crate) plants: bool,
+    /// Spots of the world where no plant is to be drawn.
+    pub(crate) hidden: scene::Hidden<'a>,
 }
 
 #[derive(Debug, Default)]
@@ -100,14 +103,17 @@ impl Controls {
 
         let context = ui.ctx().clone();
         let coming = ground.update(&view, &move || context.request_repaint());
+        let land = ground.visible(&view);
+        let seconds = ui.input(|input| input.time);
+        let hidden = |x, y| !things.plants || (things.hidden)(x, y);
+        let standing = scene::standing(things.sprites, &land, things.standing, &view, seconds, &hidden);
+        let moves = !standing.is_empty();
         let callback = WorldView {
             view,
             origin,
-            chunks: ground.visible(&view),
+            land,
             sprites: Arc::clone(things.sprites),
-            standing: things
-                .sprites
-                .quads(things.standing, ui.input(|input| input.time)),
+            standing,
         };
 
         #[cfg(test)]
@@ -124,7 +130,7 @@ impl Controls {
 
         if moving || coming {
             ui.ctx().request_repaint();
-        } else if !things.standing.is_empty() {
+        } else if moves {
             ui.ctx().request_repaint_after(MOVING_FRAME);
         }
     }
@@ -199,7 +205,7 @@ impl Controls {
 struct WorldView {
     view: View,
     origin: (i32, i32),
-    chunks: Vec<(TextureKey, Arc<Chunk>)>,
+    land: Vec<Land>,
     sprites: Arc<Sprites>,
     /// The things on the ground, farthest first.
     standing: Vec<Quad>,
@@ -217,30 +223,24 @@ impl egui_wgpu::CallbackTrait for WorldView {
         let Some(renderer) = resources.get_mut::<Renderer>() else {
             return Vec::new();
         };
-        let mut quads = Vec::with_capacity(self.chunks.len() + self.standing.len());
+        if !renderer.has(TextureKey::Atlas) {
+            let (size, rgba) = self.sprites.atlas();
 
-        for (key, chunk) in &self.chunks {
-            let quad = ground::quad(*key, chunk);
-
-            if !renderer.has(*key) {
-                renderer.upload(device, queue, *key, (quad.width, quad.height), &chunk.rgba);
-            }
-
-            quads.push(quad);
+            renderer.upload(device, queue, TextureKey::Atlas, size, rgba);
         }
 
-        for quad in &self.standing {
-            if !renderer.has(quad.texture)
-                && let Some(pixels) = self.sprites.pixels(quad.texture)
-            {
-                renderer.upload(device, queue, quad.texture, (quad.width, quad.height), pixels);
+        for (key, size, rgba) in self.land.iter().flat_map(Land::pictures) {
+            if !renderer.has(key) {
+                renderer.upload(device, queue, key, size, rgba);
             }
-
-            quads.push(*quad);
         }
 
+        let mut quads: Vec<Quad> = self.land.iter().map(Land::quad).collect();
+
+        quads.extend_from_slice(&self.standing);
         renderer.draw(device, queue, encoder, &self.view, self.origin, &quads);
-        renderer.trim(KEPT.max(self.chunks.len()) + self.sprites.pictures());
+        // Each chunk has two pictures, and the atlas is one more.
+        renderer.trim(2 * KEPT.max(self.land.len()) + 1);
 
         Vec::new()
     }

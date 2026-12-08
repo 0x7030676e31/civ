@@ -39,8 +39,8 @@ The painting code is `crates/civ-tools/src/art/` (shared parts in `parts.rs`). `
 frames per facing into `assets/sprites/buildings/`; `civ-render::sprites` builds them into the program and holds
 each one's anchor and frame rate. Smoke, sparks and weather are to be drawn by the game, on top.
 
-Walk cycles are the web game's, exported by `scripts/art/people.ts` (so far the forager). Restyling them comes
-after the buildings.
+Walk cycles are the web game's, exported by `scripts/art/people.ts` (so far the forager), and vegetation by
+`scripts/art/plants.ts`. Restyling them comes after the buildings.
 
 The sprites now in `assets/sprites/structures/` came from the pipeline below. **They were rejected** and are to be
 replaced.

@@ -64,24 +64,25 @@ pub(crate) fn run() -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use civ_render::sprites::{Sprite, Sprites};
+    use std::fs::File;
 
     use super::*;
 
     #[test]
     fn the_files_the_game_loads_are_what_the_painters_paint() {
-        let sprites = Sprites::default();
+        for (name, frames) in paintings() {
+            let (width, height, rgba) = strip(&frames);
+            let file = File::open(folder().join(&name)).expect("the sprite has been painted");
+            let mut reader = png::Decoder::new(std::io::BufReader::new(file))
+                .read_info()
+                .expect("a PNG file");
+            let mut held = vec![0; reader.output_buffer_size().expect("a small picture")];
+            let info = reader.next_frame(&mut held).expect("a whole picture");
 
-        for facing in Facing::ALL {
-            let painted = hide_tent::paint(facing);
-            let loaded = &sprites.sheet(Sprite::HideTent(facing)).frames;
-
-            for (index, frame) in painted.iter().enumerate() {
-                assert!(
-                    loaded[index % loaded.len()] == frame.rgba,
-                    "{facing:?} frame {index} is stale: run `cargo run -p civ-tools -- art`"
-                );
-            }
+            assert!(
+                (info.width, info.height) == (width, height) && held == rgba,
+                "{name} is stale: run `cargo run -p civ-tools -- art`"
+            );
         }
     }
 }

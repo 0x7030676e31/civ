@@ -31,19 +31,23 @@ fn walker((x, y): (i64, i64), seconds: f64) -> Placed {
         (Facing::South, -HALF_WIDTH, walked - 2 * across - deep - BEHIND)
     };
 
-    Placed {
-        sprite: Sprite::Forager(facing),
-        x: x + dx,
-        y: y + dy,
-    }
+    Placed::new(Sprite::Forager(facing), x + dx, y + dy)
+}
+
+/// Whether a plant at a spot of the world would crowd the preview about `(x, y)`.
+pub fn crowds((x, y): (i64, i64), plant_x: i64, plant_y: i64) -> bool {
+    let across = (plant_x - x) as f64 / (HALF_WIDTH + 20) as f64;
+    let down = (plant_y - y) as f64 / (IN_FRONT + 30) as f64;
+
+    across * across + down * down < 1.0
 }
 
 /// The preview about a spot of the world, at a moment.
 pub fn placed(spot: (i64, i64), seconds: f64) -> Vec<Placed> {
-    let tents = Facing::ALL.into_iter().enumerate().map(|(index, facing)| Placed {
-        sprite: Sprite::HideTent(facing),
-        x: spot.0 + index as i64 * APART - APART * 3 / 2,
-        y: spot.1,
+    let tents = Facing::ALL.into_iter().enumerate().map(|(index, facing)| {
+        let x = spot.0 + index as i64 * APART - APART * 3 / 2;
+
+        Placed::new(Sprite::HideTent(facing), x, spot.1)
     });
 
     tents.chain([walker(spot, seconds)]).collect()

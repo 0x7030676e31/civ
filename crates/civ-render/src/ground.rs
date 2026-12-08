@@ -10,9 +10,15 @@ use civ_content::season::Season;
 use civ_world::{
     chunk::{CHUNK_PX, Chunk, generate_chunk},
     generator::WorldGen,
+    land::MAX_LIFT,
 };
 
-use crate::{Quad, TextureKey, camera::View};
+use crate::{Quad, TextureKey, camera::View, rise, rise::Rise};
+
+/// How far beyond a view a chunk can stand and still show in it: trees reach up from below and beside, and
+/// raised ground and what grows on it is drawn higher than it lies.
+const REACH_ASIDE: i64 = 24;
+const REACH_BELOW: i64 = MAX_LIFT + 40;
 
 /// Chunks kept in memory, and on the graphics card.
 pub const KEPT: usize = 64;
@@ -24,8 +30,10 @@ pub fn chunks_in(view: &View) -> Vec<(i64, i64)> {
         view.top + i64::from(view.scene.1) - 1,
     );
     let middle = (i64::midpoint(view.left, right), i64::midpoint(view.top, bottom));
-    let mut wanted: Vec<(i64, i64)> = (view.top.div_euclid(CHUNK_PX)..=bottom.div_euclid(CHUNK_PX))
-        .flat_map(|cy| (view.left.div_euclid(CHUNK_PX)..=right.div_euclid(CHUNK_PX)).map(move |cx| (cx, cy)))
+    let columns = (view.left - REACH_ASIDE).div_euclid(CHUNK_PX)..=(right + REACH_ASIDE).div_euclid(CHUNK_PX);
+    let mut wanted: Vec<(i64, i64)> = (view.top.div_euclid(CHUNK_PX)
+        ..=(bottom + REACH_BELOW).div_euclid(CHUNK_PX))
+        .flat_map(|cy| columns.clone().map(move |cx| (cx, cy)))
         .collect();
 
     wanted.sort_by_key(|&chunk| distance(chunk, middle));
@@ -58,6 +66,89 @@ pub fn make_chunk(seed: &str, cx: i64, cy: i64, season: Season) -> Chunk {
     })
 }
 
+/// A chunk made ready for drawing.
+#[derive(Debug, Clone)]
+pub struct Land {
+    pub chunk: Arc<Chunk>,
+    rise: Arc<Rise>,
+    epoch: u64,
+}
+
+impl Land {
+    /// `epoch` names the seed and season the chunk belongs to.
+    pub fn new(chunk: Chunk, epoch: u64) -> Self {
+        let rise = Arc::new(rise::cut(&chunk));
+
+        Self {
+            chunk: Arc::new(chunk),
+            rise,
+            epoch,
+        }
+    }
+
+    /// The pictures this land is drawn from, other than sprites: the name, size and pixels of each.
+    pub fn pictures(&self) -> impl Iterator<Item = (TextureKey, (u32, u32), &[u8])> {
+        let (epoch, cx, cy) = (self.epoch, self.chunk.cx, self.chunk.cy);
+        let side = CHUNK_PX as u32;
+        let ground = (
+            TextureKey::Ground { epoch, cx, cy },
+            (side, side),
+            self.chunk.rgba.as_slice(),
+        );
+        let rise = (!self.rise.slices.is_empty()).then(|| {
+            (
+                TextureKey::Rise { epoch, cx, cy },
+                self.rise.size(),
+                self.rise.rgba.as_slice(),
+            )
+        });
+
+        std::iter::once(ground).chain(rise)
+    }
+
+    /// How the flat ground is drawn.
+    pub fn quad(&self) -> Quad {
+        Quad {
+            texture: TextureKey::Ground {
+                epoch: self.epoch,
+                cx: self.chunk.cx,
+                cy: self.chunk.cy,
+            },
+            source: (0, 0),
+            x: self.chunk.cx * CHUNK_PX,
+            y: self.chunk.cy * CHUNK_PX,
+            width: CHUNK_PX as u32,
+            height: CHUNK_PX as u32,
+            flip: false,
+            lean: 0.0,
+        }
+    }
+
+    /// The slices of raised ground, each with the row of the world it stands on.
+    pub(crate) fn slices(&self) -> impl Iterator<Item = (i64, Quad)> {
+        let texture = TextureKey::Rise {
+            epoch: self.epoch,
+            cx: self.chunk.cx,
+            cy: self.chunk.cy,
+        };
+
+        self.rise.slices.iter().map(move |slice| {
+            let quad = Quad {
+                texture,
+                source: (0, slice.source),
+                x: slice.x,
+                y: slice.y,
+                width: slice.width,
+                height: slice.height,
+                flip: false,
+                lean: 0.0,
+            };
+
+            (slice.depth, quad)
+        })
+    }
+}
+
 /// The ground of one seed in one season.
 #[derive(Debug)]
 pub struct Ground {
@@ -65,10 +156,10 @@ pub struct Ground {
     season: Season,
     /// Counts changes of seed or season, so that late answers to old questions are known.
     epoch: u64,
-    ready: BTreeMap<(i64, i64), Arc<Chunk>>,
+    ready: BTreeMap<(i64, i64), Land>,
     pending: BTreeSet<(i64, i64)>,
-    sender: mpsc::Sender<(u64, Chunk)>,
-    receiver: mpsc::Receiver<(u64, Chunk)>,
+    sender: mpsc::Sender<Land>,
+    receiver: mpsc::Receiver<Land>,
 }
 
 impl Ground {
@@ -102,10 +193,12 @@ impl Ground {
     /// Takes in what has been made and asks for what the view lacks. Returns whether any is still to come.
     /// `wake` is called from a worker thread whenever a chunk is ready.
     pub fn update(&mut self, view: &View, wake: &(impl Fn() + Clone + Send + 'static)) -> bool {
-        while let Ok((epoch, chunk)) = self.receiver.try_recv() {
-            if epoch == self.epoch {
-                self.pending.remove(&(chunk.cx, chunk.cy));
-                self.ready.insert((chunk.cx, chunk.cy), Arc::new(chunk));
+        while let Ok(land) = self.receiver.try_recv() {
+            if land.epoch == self.epoch {
+                let place = (land.chunk.cx, land.chunk.cy);
+
+                self.pending.remove(&place);
+                self.ready.insert(place, land);
             }
         }
 
@@ -126,7 +219,10 @@ impl Ground {
 
             rayon::spawn(move || {
                 // Nobody is left to tell if the game has closed.
-                if sender.send((epoch, make_chunk(&seed, cx, cy, season))).is_ok() {
+                if sender
+                    .send(Land::new(make_chunk(&seed, cx, cy, season), epoch))
+                    .is_ok()
+                {
                     wake();
                 }
             });
@@ -156,34 +252,11 @@ impl Ground {
         }
     }
 
-    /// The chunks of the view that are ready, with the name each has in the renderer.
-    pub fn visible(&self, view: &View) -> Vec<(TextureKey, Arc<Chunk>)> {
+    /// The chunks of the view that are ready.
+    pub fn visible(&self, view: &View) -> Vec<Land> {
         chunks_in(view)
             .into_iter()
-            .filter_map(|(cx, cy)| {
-                let chunk = self.ready.get(&(cx, cy))?;
-
-                Some((
-                    TextureKey::Ground {
-                        epoch: self.epoch,
-                        cx,
-                        cy,
-                    },
-                    Arc::clone(chunk),
-                ))
-            })
+            .filter_map(|place| self.ready.get(&place).cloned())
             .collect()
-    }
-}
-
-/// How a chunk is drawn.
-pub fn quad(key: TextureKey, chunk: &Chunk) -> Quad {
-    Quad {
-        texture: key,
-        x: chunk.cx * CHUNK_PX,
-        y: chunk.cy * CHUNK_PX,
-        width: CHUNK_PX as u32,
-        height: CHUNK_PX as u32,
-        flip: false,
     }
 }

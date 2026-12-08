@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use bytemuck::{Pod, Zeroable};
 use eframe::wgpu;
 
-use crate::{camera::View, sprites::Sprite};
+use crate::camera::View;
 
 const SCENE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
@@ -14,19 +14,26 @@ const SCENE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 pub enum TextureKey {
     /// A chunk of ground. The epoch changes with the seed and the season.
     Ground { epoch: u64, cx: i64, cy: i64 },
-    /// One frame of something standing on the land.
-    Sprite { sprite: Sprite, frame: usize },
+    /// The raised ground of a chunk, cut into slices that stand among the sprites.
+    Rise { epoch: u64, cx: i64, cy: i64 },
+    /// Every sprite, packed together.
+    Atlas,
 }
 
-/// A picture to be drawn with its top left corner on an art pixel. It can be mirrored, and nothing else.
+/// A rectangle of a picture, to be drawn with its top left corner on an art pixel. It can be mirrored, and
+/// its rows can lean sideways by whole pixels, and nothing else.
 #[derive(Debug, Clone, Copy)]
 pub struct Quad {
     pub texture: TextureKey,
+    /// The top left corner of the rectangle within the picture.
+    pub source: (u32, u32),
     pub x: i64,
     pub y: i64,
     pub width: u32,
     pub height: u32,
     pub flip: bool,
+    /// How many pixels the top row is moved to the right; rows below move less, the bottom hardly at all.
+    pub lean: f32,
 }
 
 #[repr(C)]
@@ -34,7 +41,9 @@ pub struct Quad {
 struct Instance {
     at: [i32; 2],
     size: [u32; 2],
+    source: [u32; 2],
     flip: u32,
+    lean: f32,
 }
 
 #[repr(C)]
@@ -150,7 +159,9 @@ fn pipeline(
 impl Renderer {
     /// A renderer that shows its picture on targets of the given format.
     pub fn new(device: &wgpu::Device, target: wgpu::TextureFormat) -> Self {
-        let attributes = wgpu::vertex_attr_array![0 => Sint32x2, 1 => Uint32x2, 2 => Uint32];
+        let attributes = wgpu::vertex_attr_array![
+            0 => Sint32x2, 1 => Uint32x2, 2 => Uint32x2, 3 => Uint32, 4 => Float32
+        ];
         let layout = wgpu::VertexBufferLayout {
             array_stride: size_of::<Instance>() as u64,
             step_mode: wgpu::VertexStepMode::Instance,
@@ -349,7 +360,9 @@ impl Renderer {
             .map(|quad| Instance {
                 at: [(quad.x - view.left) as i32, (quad.y - view.top) as i32],
                 size: [quad.width, quad.height],
+                source: [quad.source.0, quad.source.1],
                 flip: u32::from(quad.flip),
+                lean: quad.lean,
             })
             .collect();
         let bytes = bytemuck::cast_slice(&instances);
@@ -388,11 +401,15 @@ impl Renderer {
         pass.set_bind_group(0, &self.scene_bind, &[]);
         pass.set_vertex_buffer(0, self.instances.slice(..));
 
-        for (index, quad) in held.iter().enumerate() {
-            let index = index as u32;
+        // Neighbours that share a picture go to the card in one call.
+        let mut first = 0;
 
-            pass.set_bind_group(1, &self.pictures[&quad.texture].bind, &[]);
-            pass.draw(0..4, index..index + 1);
+        for run in held.chunk_by(|one, next| one.texture == next.texture) {
+            let end = first + run.len() as u32;
+
+            pass.set_bind_group(1, &self.pictures[&run[0].texture].bind, &[]);
+            pass.draw(0..4, first..end);
+            first = end;
         }
     }
 

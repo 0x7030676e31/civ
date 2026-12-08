@@ -1,11 +1,23 @@
-//! Pictures of things that stand on the land. They are painted ahead of time (`civ-tools art` and
-//! `scripts/art/people.ts`) and built into the program, so a release needs no files beside it.
+//! Pictures of things that stand on the land. They are painted ahead of time (`civ-tools art`,
+//! `scripts/art/people.ts` and `plants.ts`) and built into the program, so a release needs no files beside
+//! it.
 
 use std::collections::BTreeMap;
 
-use civ_content::facing::Facing;
+use civ_content::{
+    facing::Facing,
+    plant::{PLANT_VARIANTS, PlantKind},
+    season::Season,
+};
 
-use crate::{Quad, TextureKey};
+use crate::{
+    Quad, TextureKey,
+    atlas::{self, Image},
+};
+
+/// Side of a cell of a vegetation sheet, and where in it a plant's spot is: as `plants.ts` lays them out.
+const PLANT_CELL: u32 = 42;
+const PLANT_FOOT: (i64, i64) = (21, 37);
 
 /// Everything there is a picture of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -13,18 +25,24 @@ pub enum Sprite {
     HideTent(Facing),
     /// A forager walking.
     Forager(Facing),
+    /// Each variant of the plant is a frame, which stays put.
+    Plant(PlantKind, Season),
 }
 
 /// What is known of a picture file.
 struct Art {
     png: &'static [u8],
-    /// Frames side by side in the file.
+    /// Frames side by side in a row of the file.
     frames: u32,
-    /// The pixel of a frame that stands on the thing's spot: the middle of a footprint's near edge, or the
-    /// ground between somebody's feet.
+    /// The size of a frame and the row it is on, for files of many rows. Otherwise the frames fill the file.
+    cell: Option<(u32, u32)>,
+    /// The pixel of a frame that stands on the thing's spot: the middle of a footprint's near edge, the
+    /// ground between somebody's feet, or a plant's root.
     anchor: (i64, i64),
     frames_a_second: f64,
     mirrored: bool,
+    /// How far the wind moves it, against an oak.
+    sway: f32,
 }
 
 macro_rules! file {
@@ -37,16 +55,20 @@ fn art(sprite: Sprite) -> Art {
     let tent = |png: &'static [u8], frames, anchor_x| Art {
         png,
         frames,
+        cell: None,
         anchor: (anchor_x, 54),
         frames_a_second: 7.0,
         mirrored: false,
+        sway: 0.0,
     };
     let forager = |png: &'static [u8], mirrored| Art {
         png,
         frames: 6,
+        cell: None,
         anchor: (18, 34),
         frames_a_second: 9.0,
         mirrored,
+        sway: 0.0,
     };
 
     match sprite {
@@ -58,26 +80,33 @@ fn art(sprite: Sprite) -> Art {
         Sprite::Forager(Facing::North) => forager(file!("people/forager_walk_up.png"), false),
         Sprite::Forager(Facing::East) => forager(file!("people/forager_walk_side.png"), false),
         Sprite::Forager(Facing::West) => forager(file!("people/forager_walk_side.png"), true),
+        Sprite::Plant(kind, season) => Art {
+            png: match season {
+                Season::Spring => file!("plants/spring.png"),
+                Season::Summer => file!("plants/summer.png"),
+                Season::Autumn => file!("plants/autumn.png"),
+                Season::Winter => file!("plants/winter.png"),
+            },
+            frames: PLANT_VARIANTS,
+            cell: Some((PLANT_CELL, kind as u32)),
+            anchor: PLANT_FOOT,
+            frames_a_second: 0.0,
+            mirrored: false,
+            sway: kind.sway(),
+        },
     }
 }
 
 /// Every sprite, for loading.
 fn every_sprite() -> impl Iterator<Item = Sprite> {
-    Facing::ALL
+    let facings = Facing::ALL
         .into_iter()
-        .flat_map(|facing| [Sprite::HideTent(facing), Sprite::Forager(facing)])
-}
+        .flat_map(|facing| [Sprite::HideTent(facing), Sprite::Forager(facing)]);
+    let plants = Season::ALL
+        .into_iter()
+        .flat_map(|season| PlantKind::ALL.map(|kind| Sprite::Plant(kind, season)));
 
-/// One sprite's pictures, unpacked.
-#[derive(Debug)]
-pub struct Sheet {
-    pub width: u32,
-    pub height: u32,
-    /// Four bytes a pixel for each frame.
-    pub frames: Vec<Vec<u8>>,
-    anchor: (i64, i64),
-    frames_a_second: f64,
-    mirrored: bool,
+    facings.chain(plants)
 }
 
 /// Something standing on a spot of the world, in art pixels.
@@ -86,23 +115,58 @@ pub struct Placed {
     pub sprite: Sprite,
     pub x: i64,
     pub y: i64,
+    /// How far up the screen the ground under it is pushed.
+    pub lift: i64,
+    /// Which frame to start from: the variant of a plant.
+    pub variant: u32,
 }
 
-/// All the pictures.
+impl Placed {
+    /// Something on level ground.
+    pub fn new(sprite: Sprite, x: i64, y: i64) -> Self {
+        Self {
+            sprite,
+            x,
+            y,
+            lift: 0,
+            variant: 0,
+        }
+    }
+}
+
+/// One frame, cut down to what shows of it.
+#[derive(Debug, Clone, Copy)]
+struct Frame {
+    source: (u32, u32),
+    size: (u32, u32),
+    /// From the thing's spot to the top left corner, as drawn.
+    offset: (i64, i64),
+}
+
+#[derive(Debug)]
+struct Sheet {
+    frames: Vec<Frame>,
+    frames_a_second: f64,
+    mirrored: bool,
+    sway: f32,
+}
+
+/// All the pictures, packed into one.
 #[derive(Debug)]
 pub struct Sprites {
+    atlas: Image,
     sheets: BTreeMap<Sprite, Sheet>,
 }
 
-/// Cuts a strip of frames apart.
-fn unpack(art: &Art) -> Sheet {
-    let mut reader = png::Decoder::new(std::io::Cursor::new(art.png))
+/// Unpacks a PNG file built into the program.
+fn decode(png: &[u8]) -> Image {
+    let mut reader = png::Decoder::new(std::io::Cursor::new(png))
         .read_info()
         .expect("a sprite built into the program is a PNG");
-    let size = reader.output_buffer_size().expect("a sprite is small");
-    let mut strip = vec![0; size];
+    let size = reader.output_buffer_size().expect("a sprite sheet is small");
+    let mut rgba = vec![0; size];
     let info = reader
-        .next_frame(&mut strip)
+        .next_frame(&mut rgba)
         .expect("a sprite built into the program is whole");
 
     assert_eq!(
@@ -110,87 +174,102 @@ fn unpack(art: &Art) -> Sheet {
         png::ColorType::Rgba,
         "sprites carry transparency"
     );
-    assert_eq!(info.width % art.frames, 0, "frames share a width");
 
-    let width = info.width / art.frames;
-    let frame_row = width as usize * 4;
-    let frames = (0..art.frames as usize)
-        .map(|frame| {
-            strip
-                .chunks(info.line_size)
-                .flat_map(|row| &row[frame * frame_row..(frame + 1) * frame_row])
-                .copied()
-                .collect()
-        })
-        .collect();
-
-    Sheet {
-        width,
+    Image {
+        width: info.width,
         height: info.height,
-        frames,
-        anchor: art.anchor,
-        frames_a_second: art.frames_a_second,
-        mirrored: art.mirrored,
+        rgba,
     }
+}
+
+/// The whole frames of a sprite, as its file holds them.
+fn frames_of(art: &Art, file: &Image) -> Vec<Image> {
+    let (width, height, row) = match art.cell {
+        Some((side, row)) => (side, side, row),
+        None => (file.width / art.frames, file.height, 0),
+    };
+
+    (0..art.frames)
+        .map(|frame| file.part((frame * width, row * height), (width, height)))
+        .collect()
 }
 
 impl Default for Sprites {
     fn default() -> Self {
-        Self {
-            sheets: every_sprite()
-                .map(|sprite| (sprite, unpack(&art(sprite))))
-                .collect(),
+        // Several sprites share a file, which is unpacked once.
+        let mut files: BTreeMap<*const u8, Image> = BTreeMap::new();
+        let mut images = Vec::new();
+        let mut waiting = Vec::new();
+
+        for sprite in every_sprite() {
+            let art = art(sprite);
+            let file = files.entry(art.png.as_ptr()).or_insert_with(|| decode(art.png));
+            let mut frames = Vec::new();
+
+            for whole in frames_of(&art, file) {
+                let ((left, top), cut) = whole.trimmed();
+                let across = if art.mirrored {
+                    art.anchor.0 - i64::from(whole.width) + i64::from(whole.width - left - cut.width)
+                } else {
+                    i64::from(left) - art.anchor.0
+                };
+
+                frames.push(((across, i64::from(top) - art.anchor.1), images.len()));
+                images.push(cut);
+            }
+
+            waiting.push((sprite, art, frames));
         }
+
+        let (atlas, places) = atlas::pack(&images);
+        let sheets = waiting
+            .into_iter()
+            .map(|(sprite, art, frames)| {
+                let frames = frames
+                    .into_iter()
+                    .map(|(offset, index)| Frame {
+                        source: places[index],
+                        size: (images[index].width, images[index].height),
+                        offset,
+                    })
+                    .collect();
+                let sheet = Sheet {
+                    frames,
+                    frames_a_second: art.frames_a_second,
+                    mirrored: art.mirrored,
+                    sway: art.sway,
+                };
+
+                (sprite, sheet)
+            })
+            .collect();
+
+        Self { atlas, sheets }
     }
 }
 
 impl Sprites {
-    pub fn sheet(&self, sprite: Sprite) -> &Sheet {
-        &self.sheets[&sprite]
+    /// The size and pixels of the one picture all quads of sprites are cut from.
+    pub fn atlas(&self) -> ((u32, u32), &[u8]) {
+        ((self.atlas.width, self.atlas.height), &self.atlas.rgba)
     }
 
-    /// How many pictures there are in all, for keeping them on the graphics card.
-    pub fn pictures(&self) -> usize {
-        self.sheets.values().map(|sheet| sheet.frames.len()).sum()
-    }
+    /// How to draw one thing at a moment. `gust` is how hard the wind pushes it just now, as the fraction of
+    /// its height an oak's top would move.
+    pub fn quad(&self, thing: Placed, seconds: f64, gust: f32) -> Quad {
+        let sheet = &self.sheets[&thing.sprite];
+        let step = (seconds * sheet.frames_a_second) as usize;
+        let frame = sheet.frames[(thing.variant as usize + step) % sheet.frames.len()];
 
-    /// How to draw things at a moment, the farthest first, so that whatever stands nearer covers it.
-    pub fn quads(&self, placed: &[Placed], seconds: f64) -> Vec<Quad> {
-        let mut ordered = placed.to_vec();
-
-        ordered.sort_by_key(|thing| thing.y);
-
-        ordered
-            .into_iter()
-            .map(|thing| {
-                let sheet = self.sheet(thing.sprite);
-                let frame = (seconds * sheet.frames_a_second) as usize % sheet.frames.len();
-                let anchor_x = if sheet.mirrored {
-                    i64::from(sheet.width) - sheet.anchor.0
-                } else {
-                    sheet.anchor.0
-                };
-
-                Quad {
-                    texture: TextureKey::Sprite {
-                        sprite: thing.sprite,
-                        frame,
-                    },
-                    x: thing.x - anchor_x,
-                    y: thing.y - sheet.anchor.1,
-                    width: sheet.width,
-                    height: sheet.height,
-                    flip: sheet.mirrored,
-                }
-            })
-            .collect()
-    }
-
-    /// The pixels behind a name, if it is a sprite's.
-    pub fn pixels(&self, key: TextureKey) -> Option<&[u8]> {
-        match key {
-            TextureKey::Sprite { sprite, frame } => self.sheet(sprite).frames.get(frame).map(Vec::as_slice),
-            TextureKey::Ground { .. } => None,
+        Quad {
+            texture: TextureKey::Atlas,
+            source: frame.source,
+            x: thing.x + frame.offset.0,
+            y: thing.y - thing.lift + frame.offset.1,
+            width: frame.size.0,
+            height: frame.size.1,
+            flip: sheet.mirrored,
+            lean: gust * sheet.sway * frame.size.1 as f32,
         }
     }
 }
@@ -201,14 +280,12 @@ mod tests {
 
     #[test]
     fn nothing_solid_touches_the_top_or_sides_of_a_frame() {
-        let sprites = Sprites::default();
-
         for sprite in every_sprite() {
-            let sheet = sprites.sheet(sprite);
-            let (width, height) = (sheet.width as usize, sheet.height as usize);
+            let art = art(sprite);
 
-            for frame in &sheet.frames {
-                let solid = |x: usize, y: usize| frame[(y * width + x) * 4 + 3] == u8::MAX;
+            for frame in frames_of(&art, &decode(art.png)) {
+                let (width, height) = (frame.width as usize, frame.height as usize);
+                let solid = |x: usize, y: usize| frame.rgba[(y * width + x) * 4 + 3] == u8::MAX;
 
                 assert!((0..width).all(|x| !solid(x, 0)), "{sprite:?} reaches the top");
                 assert!(
@@ -220,22 +297,31 @@ mod tests {
     }
 
     #[test]
-    fn things_stand_on_their_spot_and_the_nearer_is_drawn_last() {
+    fn every_frame_has_something_in_it() {
         let sprites = Sprites::default();
-        let far = Placed {
-            sprite: Sprite::Forager(Facing::West),
-            x: 100,
-            y: 40,
-        };
-        let near = Placed {
-            sprite: Sprite::HideTent(Facing::South),
-            x: 100,
-            y: 50,
-        };
-        let quads = sprites.quads(&[near, far], 0.0);
 
-        assert!(quads[0].flip && !quads[1].flip);
-        assert_eq!((quads[0].x, quads[0].y), (100 - (36 - 18), 40 - 34));
-        assert_eq!((quads[1].x, quads[1].y), (100 - 32, 50 - 54));
+        for (sprite, sheet) in &sprites.sheets {
+            assert!(
+                sheet
+                    .frames
+                    .iter()
+                    .all(|frame| frame.size.0 > 0 && frame.size.1 > 0),
+                "{sprite:?} has an empty frame"
+            );
+        }
+    }
+
+    #[test]
+    fn a_mirrored_sprite_mirrors_about_its_anchor() {
+        let sprites = Sprites::default();
+        let east = sprites.quad(Placed::new(Sprite::Forager(Facing::East), 100, 40), 0.0, 0.0);
+        let west = sprites.quad(Placed::new(Sprite::Forager(Facing::West), 100, 40), 0.0, 0.0);
+
+        assert!(west.flip && !east.flip);
+        assert_eq!(
+            (east.width, east.height, east.y),
+            (west.width, west.height, west.y)
+        );
+        assert_eq!(east.x - 100, 100 - (west.x + i64::from(west.width)));
     }
 }

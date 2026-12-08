@@ -8,7 +8,7 @@ Update this in the same commit as the work. Newest entries first in the log.
 |---|---|
 | 0 Skeleton | **done**. CI passes on Windows and Linux |
 | 1 Land | **done** |
-| 2 Look | started: sprites draw on the land; the hide tent and one walking forager |
+| 2 Look | under way: plants, mountains and sprites on the land; panel and most art to do |
 | 3 to 8 | not started |
 
 ## What exists
@@ -18,7 +18,7 @@ Update this in the same commit as the work. Newest entries first in the log.
 | `civ-core` | JavaScript-compatible arithmetic, hashes, random streams, small maths | unit tests, fixtures |
 | `civ-content` | seasons, biomes and their plants, ground colours, plant kinds | through the world fixtures |
 | `civ-world` | noise, lakes, water, terrain fields, biomes, plant placing, ground chunks | `tests/fixtures.rs`: three whole chunks match the TypeScript byte for byte |
-| `civ-render` | pixel exact scene, camera, chunk streaming, sprites, headless drawing | `tests/pixels.rs`, camera and sprite tests |
+| `civ-render` | pixel exact scene, camera, chunk streaming, sprite atlas, plants and wind, mountains that hide, headless drawing | `tests/pixels.rs`, camera, sprite and slice tests |
 | `civ-app` | the window: seed, season, pan, zoom, what is under the pointer | window drawn headlessly at 100, 125 and 150% scaling |
 | `civ-tools` | `check`, `shot`, `preview`, `art` (painting code) | painted files match the painters |
 
@@ -29,6 +29,7 @@ cargo run -p civ-tools -- shot out.png civ 100 -20 3      # picture of the land:
 cargo run -p civ-tools -- preview out.png 3 3             # the tents and walker: seconds, zoom
 cargo run -p civ-tools -- art                             # repaint building sprites
 bun scripts/art/people.ts                                 # export walk cycles from the web game
+bun scripts/art/plants.ts                                 # export vegetation, a sheet a season
 ```
 
 `CIV_SHOTS=<folder> cargo test -p civ-app` also saves pictures of the window.
@@ -44,16 +45,17 @@ Art ([05](05-art.md)), 16 px tiles:
 - [ ] Redraw the other 25 structures and props that way, replacing the rejected `assets/sprites/structures/`
 - [ ] States: great work stages, flux jar and vault fill, ward lit and dark, crop kinds and growth
 - [ ] Movement: windmill sails, fires, lanterns, the altar's crystal
-- [ ] Trees and plants, each in four seasons with one shape
+- [x] Trees and plants in four seasons: the web game's, exported
+- [ ] Restyle trees and plants after the buildings
 - [ ] People and animals exported from the painters, every job, breed, mark and look; people also in layers
 
 Code:
 
 - [x] Sprite names as an enum (`civ-render::sprites`), so a missing picture is a compile error
 - [ ] Door positions beside each sprite's anchor; footprints from the rules
-- [ ] Renderer: sprite atlas (now one texture a frame), mountains hiding what stands behind them
+- [x] Renderer: sprite atlas, runs of one texture in one call, mountains hiding what stands behind them
 - [ ] Delete the preview (`civ-render::preview`) when building arrives
-- [ ] Plants on the terrain, with wind sway by whole pixel rows
+- [x] Plants on the terrain, with wind sway by whole pixel rows (a fixed wind until there is weather)
 - [ ] Theme module and one real panel; screenshot it for the owner **before building other panels**
 
 Later, noted so they are not forgotten:
@@ -61,7 +63,8 @@ Later, noted so they are not forgotten:
 - [ ] Rift strength, lift and glints are generated but not drawn yet
 - [ ] The chunk's `clearings` (camp lawn) are not passed by the app until founding exists (milestone 3)
 - [ ] The showcase's flat world (used by the Codex) is not ported yet (milestone 6)
-- [ ] Measure frame time with sprites before deciding on a low resolution first pass for chunks
+- [ ] A low resolution first pass for chunks, only if panning shows it is needed
+- [ ] Tree shadows that move with the sun, and the ground fading in (milestone 7)
 - [ ] Replace the web release workflow before the first tag from this branch
 
 ## Open questions for the owner
@@ -88,7 +91,8 @@ Later, noted so they are not forgotten:
 - The web game fails some test subsets because of a circular import (`render/sprites` and the sprite lists).
   The full suite passes. Not worth fixing there; the Rust design does not allow the cycle.
 - Three bugs in the web game that must not be ported are listed in [01](01-decisions.md#bugs-that-must-not-be-ported).
-- The renderer draws one quad per call. Fine for a handful of sprites; batch by atlas before a village.
+- Frame cost, 2026-12-08, 1920×1080 at zoom 1 over forest: 5,300 quads, 0.3 ms to order, 6 ms to draw and read
+  back. A chunk takes about 50 ms to make on one thread.
 - Ground chunks are uploaded the frame they are first seen. If that stutters, spread uploads over frames.
 
 ## Windows from Linux
@@ -106,6 +110,7 @@ Windows' own DLLs. **Not yet tried on real Windows.**
 
 ## Log
 
+- **2026-12-08** Plants with wind, one sprite atlas, and mountains that hide what is behind them.
 - **2026-12-08** Tent painter ported to Rust; sprites drawn and animated on the land; forager walk cycle exported.
 - **2026-12-08** The 65 sprites were rejected. Compared image model, 3D (Blender, TRELLIS.2) and painting code on the
   cottage and tent; agreed on model design redrawn by code.

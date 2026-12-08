@@ -42,11 +42,13 @@ fn art_pixels_are_whole_squares_and_mirroring_is_exact() {
             let view = Camera::new(x, y, zoom).view(101, 77);
             let quad = Quad {
                 texture: key,
+                source: (0, 0),
                 x: -20,
                 y: -13,
                 width,
                 height,
                 flip,
+                lean: 0.0,
             };
             let screen = gpu.render(&view, &[quad]);
 
@@ -71,6 +73,55 @@ fn art_pixels_are_whole_squares_and_mirroring_is_exact() {
                     );
                 }
             }
+        }
+    }
+}
+
+#[test]
+fn a_leaning_picture_moves_whole_rows_and_a_part_of_a_picture_can_be_drawn() {
+    if std::env::var_os("CIV_SKIP_GPU").is_some() {
+        return;
+    }
+
+    let mut gpu = Headless::new().expect("a graphics adapter (set CIV_SKIP_GPU=1 where there is none)");
+    let key = TextureKey::Atlas;
+
+    gpu.renderer
+        .upload(&gpu.device, &gpu.queue, key, (64, 40), &checked(64, 40));
+
+    // A part 8 wide and 10 high, starting at (16, 20), its top row moved 3 pixels right.
+    let quad = Quad {
+        texture: key,
+        source: (16, 20),
+        x: 0,
+        y: 0,
+        width: 8,
+        height: 10,
+        flip: false,
+        lean: 3.0,
+    };
+    let view = Camera::new(8.0, 5.0, 1).view(16, 10);
+    let shown = gpu.render(&view, &[quad]);
+
+    for row in 0..10_i64 {
+        let moved = (3.0 * (10 - row) as f64 / 10.0).round() as i64;
+
+        for x in 0..view.size.0 {
+            let column = view.left + i64::from(x) - moved;
+            let screen_row = row - view.top;
+
+            if !(0..i64::from(view.size.1)).contains(&screen_row) {
+                continue;
+            }
+
+            let index = (screen_row as u32 * view.size.0 + x) as usize * 4;
+            let expected = if (0..8).contains(&column) {
+                [(16 + column) as u8 * 3 + 1, (20 + row) as u8 * 5 + 1, 200]
+            } else {
+                [0, 0, 0]
+            };
+
+            assert_eq!(shown[index..index + 3], expected, "row {row}, screen x {x}");
         }
     }
 }

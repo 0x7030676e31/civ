@@ -584,6 +584,7 @@ dependencies = [
  "civ-content",
  "civ-world",
  "eframe",
+ "libm",
  "png",
  "pollster 0.4.0",
  "rayon",

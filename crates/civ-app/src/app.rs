@@ -25,6 +25,7 @@ pub(crate) struct App {
     sprites: Arc<Sprites>,
     /// Whether the tents and the walker are shown.
     preview: bool,
+    plants: bool,
 }
 
 /// The world position of the first meadow, in art pixels.
@@ -62,6 +63,7 @@ impl App {
             world,
             sprites: Arc::default(),
             preview: true,
+            plants: true,
         })
     }
 
@@ -92,6 +94,7 @@ impl App {
             }
 
             ui.separator();
+            ui.checkbox(&mut self.plants, "Plants");
             ui.checkbox(&mut self.preview, "Preview");
             ui.separator();
             ui.label(format!("Zoom {}×", self.camera.zoom()));
@@ -114,11 +117,14 @@ impl eframe::App for App {
         egui::Panel::top("bar").show(ui, |ui| self.bar(ui));
         self.ground.change(&self.seed, self.season);
 
+        let spot = meadow(&self.world);
         let standing = if self.preview {
-            preview::placed(meadow(&self.world), ui.input(|input| input.time))
+            preview::placed(spot, ui.input(|input| input.time))
         } else {
             Vec::new()
         };
+        let preview_on = self.preview;
+        let hidden = move |x, y| preview_on && preview::crowds(spot, x, y);
 
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
@@ -126,6 +132,8 @@ impl eframe::App for App {
                 let things = world_view::Things {
                     sprites: &self.sprites,
                     standing: &standing,
+                    plants: self.plants,
+                    hidden: &hidden,
                 };
 
                 self.controls
@@ -154,6 +162,7 @@ mod tests {
 
         // These tests compare the window with the ground, so nothing stands on it.
         harness.state_mut().preview = false;
+        harness.state_mut().plants = false;
 
         for _ in 0..600 {
             harness.step();

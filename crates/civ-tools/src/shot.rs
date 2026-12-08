@@ -4,11 +4,11 @@ use std::path::Path;
 
 use civ_content::season::Season;
 use civ_render::{
-    TextureKey,
+    Quad, TextureKey,
     camera::Camera,
-    ground::{chunks_in, make_chunk, quad},
+    ground::{Land, chunks_in, make_chunk},
     headless::Headless,
-    preview as scene,
+    preview as demo, scene,
     sprites::{Placed, Sprites},
 };
 use civ_world::{TILE, generator::WorldGen};
@@ -26,6 +26,7 @@ struct Shot<'a> {
     zoom: u32,
     season: Season,
     standing: &'a [Placed],
+    hidden: scene::Hidden<'a>,
     seconds: f64,
 }
 
@@ -33,39 +34,30 @@ fn take(shot: &Shot<'_>) -> Result<(), String> {
     let mut gpu = Headless::new().ok_or("no graphics adapter")?;
     let camera = Camera::new(shot.middle.0 as f64, shot.middle.1 as f64, shot.zoom);
     let view = camera.view(SIZE.0, SIZE.1);
-    let mut quads: Vec<_> = chunks_in(&view)
+    let land: Vec<Land> = chunks_in(&view)
         .into_iter()
-        .map(|(cx, cy)| {
-            let chunk = make_chunk(shot.seed, cx, cy, shot.season);
-            let key = TextureKey::Ground { epoch: 0, cx, cy };
-            let quad = quad(key, &chunk);
-
-            gpu.renderer.upload(
-                &gpu.device,
-                &gpu.queue,
-                key,
-                (quad.width, quad.height),
-                &chunk.rgba,
-            );
-
-            quad
-        })
+        .map(|(cx, cy)| Land::new(make_chunk(shot.seed, cx, cy, shot.season), 0))
         .collect();
     let sprites = Sprites::default();
+    let (size, rgba) = sprites.atlas();
 
-    for quad in sprites.quads(shot.standing, shot.seconds) {
-        if let Some(pixels) = sprites.pixels(quad.texture) {
-            gpu.renderer.upload(
-                &gpu.device,
-                &gpu.queue,
-                quad.texture,
-                (quad.width, quad.height),
-                pixels,
-            );
-        }
+    gpu.renderer
+        .upload(&gpu.device, &gpu.queue, TextureKey::Atlas, size, rgba);
 
-        quads.push(quad);
+    for (key, size, rgba) in land.iter().flat_map(Land::pictures) {
+        gpu.renderer.upload(&gpu.device, &gpu.queue, key, size, rgba);
     }
+
+    let mut quads: Vec<Quad> = land.iter().map(Land::quad).collect();
+
+    quads.extend(scene::standing(
+        &sprites,
+        &land,
+        shot.standing,
+        &view,
+        shot.seconds,
+        shot.hidden,
+    ));
 
     let pixels = gpu.render(&view, &quads);
 
@@ -83,7 +75,7 @@ pub(crate) fn preview(arguments: &[String]) -> Result<(), String> {
         .get(2)
         .map_or(Ok(3), |text| text.parse())
         .map_err(|error| format!("zoom: {error}"))?;
-    let (tile_x, tile_y) = WorldGen::new("civ").first_meadow(scene::ROOM.0, scene::ROOM.1);
+    let (tile_x, tile_y) = WorldGen::new("civ").first_meadow(demo::ROOM.0, demo::ROOM.1);
     let middle = (tile_x * TILE, tile_y * TILE);
 
     take(&Shot {
@@ -92,7 +84,8 @@ pub(crate) fn preview(arguments: &[String]) -> Result<(), String> {
         middle: (middle.0, middle.1 - TILE),
         zoom,
         season: Season::Summer,
-        standing: &scene::placed(middle, seconds),
+        standing: &demo::placed(middle, seconds),
+        hidden: &|x, y| demo::crowds(middle, x, y),
         seconds,
     })
 }
@@ -121,6 +114,7 @@ pub(crate) fn run(arguments: &[String]) -> Result<(), String> {
         zoom: zoom.max(1) as u32,
         season,
         standing: &[],
+        hidden: &|_, _| false,
         seconds: 0.0,
     })?;
     println!("{out}: seed {seed}, tile {tile_x},{tile_y}, {zoom}x, {wanted}");

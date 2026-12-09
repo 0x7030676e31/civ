@@ -97,9 +97,8 @@ play, on opening the menu and on leaving, with the one before kept as a backup. 
 drawn yet, only its light (milestone 7).
 
 Not yet as the web game: only wheat (other crops come with learning them); a storehouse's goods cannot be chosen
-(its place is wheat); evenings by the fire; repairs; street items wearing without a path; villagers' levels doing
-anything; stumps; urgent sites; storehouse upgrades. Night is a plain tint, without
-the lamps' and fires' light (milestone 7). Paths are found with the same costs but ties break by order of
+(its place is wheat); evenings by the fire; repairs; street items wearing without a path; stumps; urgent sites;
+storehouse upgrades. Paths are found with the same costs but ties break by order of
 discovery, so a seed's paths can differ slightly from the web's.
 
 ## Left of milestone 2
@@ -136,7 +135,7 @@ rules behind it: home screen, ages screen (its list is in the research panel for
 graphics settings, "show reach", the return-to-village button.
 
 Cards open at the right side for people, buildings and rifts, as in the web game (the owner, 2026-12-08). Still
-missing from them: choosing a storehouse's goods and a field's crop, "build first", villagers' levels. The
+missing from them: choosing a storehouse's goods and a field's crop, "build first". The
 storehouse's description already promises the first.
 
 Later, noted so they are not forgotten:
@@ -216,6 +215,8 @@ Windows' own DLLs.
 
 ## Log
 
+- **2026-12-09** New anomalies tear their way out of the ground; their stains thin into it. Old places match their
+  country, with snow in winter.
 - **2026-12-09** Weather and light as in the web game: cloud shadows, fog, rain, snow, lightning, falling leaves,
   fireflies, lamps in the dark and chaos tearing at the picture. Waves, glints and foam on the water.
 - **2026-12-09** Villagers rise in level with work, as in the web game; a card for every animal, living or dead,

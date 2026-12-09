@@ -43,27 +43,48 @@ def smooth(x, y, size, seed):
     return top * (1 - down) + low * down
 
 
+# An ordered pattern: which pixels of a block of sixteen are taken first.
+BAYER = ((0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5))
+# How strong the stain is at each distance from its middle: it thins by degrees, never at an edge.
+FADE = ((0.35, 170), (0.65, 125), (0.9, 70), (1.15, 0))
+
+
+def strength(away, x, y):
+    """The alpha at a distance, dithered between the two steps it lies between."""
+    near, high = 0.0, 195
+
+    for far, low in FADE:
+        if away < far:
+            part = (away - near) / (far - near)
+            return low if part > (BAYER[y % 4][x % 4] + 0.5) / 16 else high
+
+        near, high = far, low
+
+    return 0
+
+
 def patch(kind, tiles, seed):
     dark, body, vein = TONES[kind]
     image = Image.new("RGBA", CELL)
     # Ragged edges reach past the nominal size, and must stay inside the cell.
-    half_x, half_y = tiles * 16 * 0.76, tiles * 16 * 0.6
+    half_x, half_y = tiles * 16 * 0.68, tiles * 16 * 0.54
     middle = (CELL[0] / 2, CELL[1] / 2)
+    # The pit its heart stands in, a little below the middle.
+    pit = (middle[0], middle[1] + 10)
+    core = tuple(int(c * 0.6) for c in dark)
 
     for y in range(CELL[1]):
         for x in range(CELL[0]):
             dx, dy = (x + 0.5 - middle[0]) / half_x, (y + 0.5 - middle[1]) / half_y
-            ragged = (smooth(x, y, 17, seed) - 0.5) * 0.5 + (smooth(x, y, 7, seed + 1) - 0.5) * 0.24
-            away = math.hypot(dx, dy) + ragged
+            ragged = (smooth(x, y, 17, seed) - 0.5) * 0.34 + (smooth(x, y, 7, seed + 1) - 0.5) * 0.18
+            alpha = strength(math.hypot(dx, dy) + ragged, x, y)
+            hollow = math.hypot((x + 0.5 - pit[0]) / 22, (y + 0.5 - pit[1]) / 11) + ragged
 
-            if away >= 1:
-                continue
-
-            # Three steps of thinning towards the edge, flat within each.
-            alpha = 180 if away < 0.55 else 128 if away < 0.78 else 70
-            heart = smooth(x, y, 23, seed + 2) - away * 0.5
-            colour = dark if heart > 0.18 else body
-            image.putpixel((x, y), colour + (alpha,))
+            if hollow < 0.8 or hollow < 1.15 and (x + y) % 2 == 0:
+                image.putpixel((x, y), core + (215,))
+            elif alpha:
+                heart = smooth(x, y, 23, seed + 2) - math.hypot(dx, dy) * 0.5
+                image.putpixel((x, y), (dark if heart > 0.18 else body) + (alpha,))
 
     draw = ImageDraw.Draw(image)
     count = tiles * tiles

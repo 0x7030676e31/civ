@@ -211,6 +211,11 @@ pub struct Rift {
 }
 
 impl Rift {
+    /// Seconds it has lasted.
+    pub fn age(&self) -> f64 {
+        self.age
+    }
+
     /// How far it is felt, in tiles.
     pub fn reach(&self) -> f64 {
         if self.kind.is_visit() {

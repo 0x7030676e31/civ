@@ -16,7 +16,7 @@ use civ_sim::{
     grid::{Building, Plan, doorstep},
     heat::DISTRICT,
     people::Villager,
-    rifts::Rift,
+    rifts::{Rift, RiftKind},
     sea::{RING_SECONDS, Swimmer, Swimming},
     wildlife::{Animal, Life},
 };
@@ -978,18 +978,79 @@ fn stain_for(radius: f64) -> u8 {
         .unwrap_or(0) as u8
 }
 
+/// How long something takes to break out of the ground.
+const BREAKING: f64 = 4.0;
+/// The tallest a heart is drawn.
+const HEART_TALL: f64 = 60.0;
+
+/// The ground stained by a rift, `alpha` strong.
+fn stain(kind: RiftKind, tile: Tile, radius: f64, alpha: f64) -> Placed {
+    let (x, y) = middle(tile);
+    let mut placed = Placed::new(Sprite::Stain(kind, stain_for(radius)), x, y - 3);
+
+    placed.tint = [255, 255, 255, (alpha.clamp(0.0, 1.0) * 255.0) as u8];
+
+    placed
+}
+
+/// Clods thrown up as it tears through, `part` of the way out of the ground.
+fn burst(rift: &Rift, part: f64) -> impl Iterator<Item = Placed> {
+    let (x, y) = middle(rift.tile);
+    let id = i64::from(rift.id);
+
+    (0..36_i64).filter_map(move |clod| {
+        let scatter = hash3(id, clod, 17);
+        // Each leaves the ground at its own moment and falls back.
+        let started = f64::from(scatter % 100) / 160.0;
+        let flight = (part - started) / 0.35;
+
+        (0.0..1.0).contains(&flight).then(|| {
+            let across = f64::from((scatter >> 7) % 61) - 30.0;
+            let high = f64::from((scatter >> 14) % 22) + 10.0;
+            let mut placed = Placed::new(Sprite::Dot, x + (across * (0.4 + flight * 0.6)) as i64, y + 7);
+
+            placed.lift = (libm::sin(flight * std::f64::consts::PI) * high) as i64;
+            placed.tint = if clod % 3 == 0 {
+                [255, 214, 240, 235]
+            } else {
+                [88, 64, 62, 235]
+            };
+
+            placed
+        })
+    })
+}
+
+/// What sprouts about a rift: more the riper it is, each in its own place.
+fn sprouts(rift: &Rift, shown: f64) -> impl Iterator<Item = Placed> {
+    let (x, y) = middle(rift.tile);
+    let reach = rift.reach();
+    let kind = rift.kind;
+    let id = i64::from(rift.id);
+
+    (0..(rift.strength * 18.0 * shown) as i64).filter_map(move |sprout| {
+        let scatter = hash3(id, sprout, 3);
+        // A square, thinned to the circle inside it.
+        let across = f64::from(scatter % 2048) / 1024.0 - 1.0;
+        let down = f64::from((scatter >> 11) % 2048) / 1024.0 - 1.0;
+
+        (across * across + down * down <= 1.0).then(|| {
+            let mut placed = Placed::new(
+                Sprite::Sprout(kind),
+                x + (across * reach * TILE as f64 * 0.85) as i64,
+                y + (down * reach * TILE as f64 * 0.68) as i64,
+            );
+
+            placed.variant = scatter >> 22;
+
+            placed
+        })
+    })
+}
+
 /// The marks of what has broken out: stained ground, things sprouting from it, its heart, and the strangers
-/// waiting.
+/// waiting. What is new tears its way up: the stain spreads, clods fly, the heart rises and then the rest.
 fn add_rifts(village: &mut Village, sim: &Sim) {
-    let stain = |kind, tile: Tile, radius, alpha: f64| {
-        let (x, y) = middle(tile);
-        let mut placed = Placed::new(Sprite::Stain(kind, stain_for(radius)), x, y - 3);
-
-        placed.tint = [255, 255, 255, (alpha.clamp(0.0, 1.0) * 255.0) as u8];
-
-        placed
-    };
-
     for mark in &sim.chaos.rifts.stains {
         let alpha = mark.left(sim.elapsed) * 0.8;
 
@@ -1001,7 +1062,8 @@ fn add_rifts(village: &mut Village, sim: &Sim) {
     for rift in &sim.chaos.rifts.list {
         let (x, y) = middle(rift.tile);
         let lift = lift_at(sim, rift.tile.x as f64 + 0.5, rift.tile.y as f64 + 0.5);
-        let (from_ground, from_standing) = (village.ground.len(), village.standing.len());
+        let (from_ground, from_standing, from_air) =
+            (village.ground.len(), village.standing.len(), village.air.len());
         // It bobs, so that it is noticed.
         let bob = ((sim.elapsed * 3.0) as i64 + i64::from(rift.id)) % 2;
         let mut alert = Placed::new(Sprite::Alert, x, y + 6);
@@ -1017,36 +1079,34 @@ fn add_rifts(village: &mut Village, sim: &Sim) {
             continue;
         }
 
-        let reach = rift.reach();
+        let out = (rift.age() / BREAKING).clamp(0.0, 1.0);
+        // The stain creeps out ahead of what comes up in it.
+        let spread = (out * 1.8).min(1.0);
+        let alpha = (0.45 + rift.strength * 0.35) * spread;
 
         village
             .ground
-            .push(stain(rift.kind, rift.tile, reach, 0.45 + rift.strength * 0.35));
+            .push(stain(rift.kind, rift.tile, rift.reach() * spread, alpha));
+        village
+            .standing
+            .extend(sprouts(rift, ((out - 0.6) / 0.4).max(0.0)));
 
-        // More sprouts the riper it is, each in its own place.
-        for sprout in 0..(rift.strength * 18.0) as i64 {
-            let scatter = hash3(i64::from(rift.id), sprout, 3);
-            // A square, thinned to the circle inside it.
-            let across = f64::from(scatter % 2048) / 1024.0 - 1.0;
-            let down = f64::from((scatter >> 11) % 2048) / 1024.0 - 1.0;
-
-            if across * across + down * down > 1.0 {
-                continue;
-            }
-
-            let mut placed = Placed::new(
-                Sprite::Sprout(rift.kind),
-                x + (across * reach * TILE as f64 * 0.85) as i64,
-                y + (down * reach * TILE as f64 * 0.68) as i64,
-            );
-
-            placed.variant = scatter >> 22;
-            village.standing.push(placed);
+        if out < 1.0 {
+            village.air.extend(burst(rift, out));
         }
 
         raise(&mut village.ground[from_ground..], lift);
         raise(&mut village.standing[from_standing..], lift);
-        village.standing.extend(rift_pictures(sim, rift));
+        raise(&mut village.air[from_air..], lift);
+
+        let rising = ((out - 0.2) / 0.8).clamp(0.0, 1.0);
+        let mut heart = rift_pictures(sim, rift);
+
+        for picture in &mut heart {
+            picture.sunk = ((1.0 - rising) * HEART_TALL) as u32;
+        }
+
+        village.standing.extend(heart);
     }
 }
 

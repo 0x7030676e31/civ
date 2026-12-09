@@ -59,6 +59,7 @@ pub fn standing(
                 lift: plant.lift,
                 variant: plant.variant,
                 tint: PLAIN,
+                sunk: 0,
             };
             let quad = sprites.quad(placed, seconds, gust(plant.x, plant.y, seconds));
 

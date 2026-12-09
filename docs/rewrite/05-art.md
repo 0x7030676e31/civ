@@ -44,7 +44,8 @@ lollipops were rejected). The things the great beasts leave on the ground are st
 
 What has broken out is made the same way: `anomalies.py` builds each kind's heart (24 frames, 60x68) and the
 things sprouting about it (six looks, 20x26) as `heart_<kind>.png` and `sprout_<kind>.png` in `assets/sprites/rifts`.
-`stains.py` paints the stained ground, flat shades in three sizes. Only the mark floating over a rift still comes
+`stains.py` paints the stained ground in three sizes, dithered so that it thins into the land, with a pit under
+the heart. Weather, water and light are not art files: `civ-render::effects` paints and places them. Only the mark floating over a rift still comes
 from the web game (`scripts/art/rifts.ts`).
 
 ## Structures

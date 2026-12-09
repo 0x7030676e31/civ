@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use civ_content::{biome::Biome, job::Job, place::PlaceKind};
+use civ_content::{biome::Biome, job::Job, place::PlaceKind, season::Season};
 use civ_core::rng::{Rng, hash_seed};
 use civ_world::vegetation::Clearing;
 use serde::{Deserialize, Serialize};
@@ -269,10 +269,18 @@ impl Sim {
     /// The look of the country about a place, which says how weathered and overgrown it is.
     pub fn country(&self, tile: Tile) -> Country {
         match self.terrain.world.biome_at(tile.x, tile.y) {
-            Biome::Tundra | Biome::Taiga | Biome::Glacier | Biome::Ice => Country::Cold,
-            Biome::Desert | Biome::Savanna | Biome::Steppe => Country::Arid,
-            Biome::Jungle | Biome::Lake | Biome::Shallows => Country::Wet,
-            _ => Country::Temperate,
+            Biome::Tundra | Biome::Taiga | Biome::Glacier | Biome::Ice | Biome::Mountain => Country::Cold,
+            // Bare ground, where nothing leafy would grow about old stones.
+            Biome::Desert | Biome::Savanna | Biome::Steppe | Biome::Beach | Biome::Volcanic => Country::Arid,
+            Biome::Jungle | Biome::Swamp | Biome::Lake | Biome::Shallows => Country::Wet,
+            // Snow lies on the mild country in winter.
+            Biome::Grassland | Biome::Forest | Biome::Hills | Biome::Ocean | Biome::DeepOcean => {
+                if self.season() == Season::Winter {
+                    Country::Cold
+                } else {
+                    Country::Temperate
+                }
+            }
         }
     }
 }

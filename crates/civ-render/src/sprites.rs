@@ -623,6 +623,8 @@ pub struct Placed {
     /// Which frame to start from: the variant of a plant.
     pub variant: u32,
     pub tint: [u8; 4],
+    /// Rows of it still under the ground, for what is coming up out of it.
+    pub sunk: u32,
 }
 
 impl Placed {
@@ -635,6 +637,7 @@ impl Placed {
             lift: 0,
             variant: 0,
             tint: PLAIN,
+            sunk: 0,
         }
     }
 }
@@ -837,9 +840,9 @@ impl Sprites {
             texture: TextureKey::Atlas,
             source: frame.source,
             x: thing.x + frame.offset.0,
-            y: thing.y - thing.lift + frame.offset.1,
+            y: thing.y - thing.lift + frame.offset.1 + i64::from(thing.sunk.min(frame.size.1)),
             width: frame.size.0,
-            height: frame.size.1,
+            height: frame.size.1.saturating_sub(thing.sunk),
             flip: sheet.mirrored,
             lean: gust * sheet.sway * frame.size.1 as f32,
             tint: thing.tint,

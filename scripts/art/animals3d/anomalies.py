@@ -44,8 +44,16 @@ def chance(i, salt):
     return (math.sin(i * 12.9898 + salt * 78.233) * 43758.5453) % 1.0
 
 
+# The soil heaved up round each one and the grass over its foot are put on by the game in the colour of the ground
+# there, so that they match whatever it grows in. The shapes are not drawn here.
+BAKED = False
+
+
 def rubble(a, x, y, spread, count, tones, salt, size=(1.6, 3.2)):
     """Clods and crumbs strewn about a spot, half sunk in the ground, thickest at the middle: no two the same."""
+    if not BAKED:
+        return
+
     for i in range(count):
         turn = chance(i, salt) * 2 * math.pi
         away = math.sqrt(chance(i, salt + 1)) * spread
@@ -59,6 +67,9 @@ def rubble(a, x, y, spread, count, tones, salt, size=(1.6, 3.2)):
 
 def tufts(a, x, y, spread, count, tones, salt, tall=(2.5, 5.5)):
     """Blades of grass fanned from points along the foot, in front of it, to hide where it meets the ground."""
+    if not BAKED:
+        return
+
     for i in range(count):
         sx = x + (chance(i, salt) * 2 - 1) * spread
         depth = -(2.0 + chance(i, salt + 1) * spread * 0.45)

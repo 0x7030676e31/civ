@@ -44,8 +44,9 @@ lollipops were rejected). The things the great beasts leave on the ground are st
 
 What has broken out is made the same way: `anomalies.py` builds each kind's heart (24 frames, 60x68) and the
 things sprouting about it (six looks, 20x26) as `heart_<kind>.png` and `sprout_<kind>.png` in `assets/sprites/rifts`.
-Each stands in broken ground, with rubble and grass blades over its foot and no base disc or shadow, so that it grows
-out of the land (owner, 2026-12-09: bodies on smooth bases looked set down). `stains.py` paints the stained ground in three sizes, dithered so that it thins into the land, with a pit under
+Each is drawn with no ground at all: the game sinks its foot and puts soil heaved up about it and grass over it
+(`civ-render::effects`: `Mound`, `Blades`, `Tuft`), grey pieces tinted from the colour of the ground there, so that
+it grows out of whatever it is in (owner, 2026-12-09: bodies on bases of their own looked set down). `stains.py` paints the stained ground in three sizes, dithered so that it thins into the land, with a pit under
 the heart. Weather, water and light are not art files: `civ-render::effects` paints and places them. Only the mark floating over a rift still comes
 from the web game (`scripts/art/rifts.ts`).
 

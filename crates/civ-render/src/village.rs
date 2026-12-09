@@ -1080,6 +1080,72 @@ fn sprouts(rift: &Rift, shown: f64) -> impl Iterator<Item = Placed> {
     })
 }
 
+/// The colour of the ground at a tile, from the country it lies in and the season.
+fn ground_colour(sim: &Sim, tile: Tile) -> [f64; 3] {
+    use civ_content::{biome::Biome as B, ground::ground};
+
+    let colours = ground(sim.season());
+    let near_camp = (tile.x - sim.site.x).pow(2) + (tile.y - sim.site.y).pow(2) < 14 * 14;
+
+    match sim.terrain.world.biome_at(tile.x, tile.y) {
+        _ if near_camp => colours.meadow,
+        B::Grassland => colours.grassland,
+        B::Forest => colours.forest,
+        B::Taiga => colours.taiga,
+        B::Tundra => colours.tundra,
+        B::Steppe => colours.steppe,
+        B::Desert => colours.desert,
+        B::Savanna => colours.savanna,
+        B::Jungle => colours.jungle,
+        B::Swamp => colours.swamp,
+        B::Hills | B::Mountain => colours.hills,
+        B::Volcanic => colours.volcanic,
+        B::Beach => colours.beach,
+        B::Glacier | B::Ice | B::DeepOcean | B::Ocean | B::Shallows | B::Lake => colours.snow,
+    }
+}
+
+/// The tints of soil and of grass over it for a ground colour. The pieces are grey, and give a darker colour
+/// the nearer they are to black.
+fn earth_tints(ground: [f64; 3]) -> ([u8; 4], [u8; 4]) {
+    const SOIL: [f64; 3] = [150.0, 112.0, 82.0];
+
+    let soil: [u8; 3] = std::array::from_fn(|i| ((ground[i] * 0.2 + SOIL[i] * 0.8) * 1.35).min(255.0) as u8);
+    let grass: [u8; 3] = std::array::from_fn(|i| (ground[i] * 1.12).min(255.0) as u8);
+
+    (
+        [soil[0], soil[1], soil[2], 255],
+        [grass[0], grass[1], grass[2], 255],
+    )
+}
+
+/// How deep the foot of a body is sunk in the soil about it, in rows.
+const FOOT_SUNK: u32 = 4;
+
+/// The soil heaved up about what has come out of the ground, and the grass over its foot, in the colour of
+/// the ground there. Behind it goes the back of the ring; the front lies over its foot.
+fn earth(sim: &Sim, rift: &Rift, rising: f64) -> (Vec<Placed>, Vec<Placed>) {
+    let (x, y) = middle(rift.tile);
+    let (soil, grass) = earth_tints(ground_colour(sim, rift.tile));
+    // The soil heaves up as the thing climbs out.
+    let heaved = ((1.0 - rising) * 14.0) as u32;
+    let piece = |sprite, dy: i64, tint| {
+        let mut placed = Placed::new(sprite, x, y + dy);
+
+        placed.tint = tint;
+        placed.sunk = heaved;
+
+        placed
+    };
+    let back = vec![piece(Sprite::Effect(Effect::Mound(false)), 7, soil)];
+    let front = vec![
+        piece(Sprite::Effect(Effect::Mound(true)), 11, soil),
+        piece(Sprite::Effect(Effect::Blades), 12, grass),
+    ];
+
+    (back, front)
+}
+
 /// The marks of what has broken out: stained ground, things sprouting from it, its heart, and the strangers
 /// waiting. What is new tears its way up: the stain spreads, clods fly, the heart rises and then the rest.
 fn add_rifts(village: &mut Village, sim: &Sim) {
@@ -1119,9 +1185,20 @@ fn add_rifts(village: &mut Village, sim: &Sim) {
         village
             .ground
             .push(stain(rift.kind, rift.tile, rift.reach() * spread, alpha));
-        village
-            .standing
-            .extend(sprouts(rift, ((out - 0.6) / 0.4).max(0.0)));
+        let rising = ((out - 0.2) / 0.8).clamp(0.0, 1.0);
+        let (back, front) = earth(sim, rift, rising);
+        let (_, grass) = earth_tints(ground_colour(sim, rift.tile));
+
+        village.ground.extend(back);
+        village.standing.extend(front);
+
+        for sprout in sprouts(rift, ((out - 0.6) / 0.4).max(0.0)) {
+            let mut tuft = Placed::new(Sprite::Effect(Effect::Tuft), sprout.x, sprout.y + 1);
+
+            tuft.tint = grass;
+            village.standing.push(sprout);
+            village.standing.push(tuft);
+        }
 
         if out < 1.0 {
             village.air.extend(burst(rift, out));
@@ -1131,11 +1208,10 @@ fn add_rifts(village: &mut Village, sim: &Sim) {
         raise(&mut village.standing[from_standing..], lift);
         raise(&mut village.air[from_air..], lift);
 
-        let rising = ((out - 0.2) / 0.8).clamp(0.0, 1.0);
         let mut heart = rift_pictures(sim, rift);
 
         for picture in &mut heart {
-            picture.sunk = ((1.0 - rising) * HEART_TALL) as u32;
+            picture.sunk = FOOT_SUNK + ((1.0 - rising) * HEART_TALL) as u32;
         }
 
         village.standing.extend(heart);

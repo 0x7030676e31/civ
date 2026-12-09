@@ -30,6 +30,12 @@ pub enum Effect {
     Leaf,
     /// A short crest of water.
     Wave,
+    /// Soil heaved up about something that has come out of the ground, grey so that it can be tinted to the
+    /// ground there: the half behind it and the half in front.
+    Mound(bool),
+    /// Blades of grass over the foot of it, and a single small tuft.
+    Blades,
+    Tuft,
     /// A shark's back fin, which leans back from the way it swims: `true` for leftward.
     Fin(bool),
     /// A round pool of light, falling off in steps.
@@ -48,6 +54,10 @@ impl Effect {
             Self::Wave,
             Self::Fin(false),
             Self::Fin(true),
+            Self::Mound(false),
+            Self::Mound(true),
+            Self::Blades,
+            Self::Tuft,
             Self::Shade,
             Self::Mist,
         ]
@@ -63,6 +73,9 @@ impl Effect {
             Self::Leaf => (2, 1),
             Self::Wave => (5, 1),
             Self::Fin(_) => (6, 11),
+            Self::Mound(_) => (MOUND.0 / 2, MOUND.1 / 2),
+            Self::Blades => (BLADES.0 / 2, BLADES.1 - 2),
+            Self::Tuft => (4, 7),
             Self::Glow(size) => {
                 let radius = GLOW_RADII[usize::from(size)];
 
@@ -100,6 +113,9 @@ impl Effect {
                 _ => 0,
             }),
             Self::Fin(left) => fin(left),
+            Self::Mound(front) => mound(front),
+            Self::Blades => blades(BLADES, 12, 4),
+            Self::Tuft => blades((9, 8), 3, 3),
             Self::Glow(size) => {
                 let radius = GLOW_RADII[usize::from(size)] as u32;
 
@@ -118,6 +134,120 @@ impl Effect {
             Self::Mist => drift(11, 0.25, 0.55),
         }
     }
+}
+
+/// The sizes of the pieces of ground.
+const MOUND: (i64, i64) = (52, 22);
+const BLADES: (i64, i64) = (46, 14);
+
+/// A picture of grey values, with an alpha for each, from a function of the pixel.
+fn grey((width, height): (i64, i64), pixel: impl Fn(i64, i64) -> Option<u8>) -> Image {
+    let mut rgba = vec![0_u8; (width * height * 4) as usize];
+
+    for y in 0..height {
+        for x in 0..width {
+            if let Some(level) = pixel(x, y) {
+                let at = ((y * width + x) * 4) as usize;
+
+                rgba[at..at + 4].copy_from_slice(&[level, level, level, 255]);
+            }
+        }
+    }
+
+    Image {
+        width: width as u32,
+        height: height as u32,
+        rgba,
+    }
+}
+
+/// Lumps of soil heaped in a ring, one half of it: lit from the upper left, outlined, and no two alike.
+fn mound(front: bool) -> Image {
+    let (middle, rise) = ((MOUND.0 / 2) as f64, (MOUND.1 / 2) as f64);
+    let mut lumps: Vec<(f64, f64, f64, f64)> = (0..24_i64)
+        .map(|nth| {
+            let part = (nth as f64 + hash01(nth, 1, 41) * 0.8) / 24.0;
+            // One half of the ring: the front runs from east round by south to west.
+            let turn = (if front { 0.0 } else { PI }) + part * PI;
+            let (across, deep) = (19.0 + hash01(nth, 2, 41) * 3.0, 5.5 + hash01(nth, 3, 41) * 2.0);
+            let size = 2.4 + hash01(nth, 4, 41) * 2.4;
+
+            (
+                middle + libm::cos(turn) * across,
+                rise + libm::sin(turn) * deep,
+                size * (0.9 + hash01(nth, 5, 41) * 0.5),
+                size * 0.72,
+            )
+        })
+        .collect();
+
+    // Behind the foot the ground is broken up all the way in, and not only at the rim.
+    if !front {
+        lumps.extend((0..14_i64).map(|nth| {
+            let turn = PI + hash01(nth, 6, 41) * PI;
+            let within = 0.25 + hash01(nth, 7, 41) * 0.65;
+            let size = 2.0 + hash01(nth, 8, 41) * 2.0;
+
+            (
+                middle + libm::cos(turn) * 19.0 * within,
+                rise + libm::sin(turn) * 6.0 * within,
+                size * 1.2,
+                size * 0.8,
+            )
+        }));
+    }
+
+    // Farther ones first, so that nearer ones lie over them.
+    lumps.sort_by(|a, b| a.1.total_cmp(&b.1));
+
+    let level = |x: i64, y: i64| -> Option<u8> {
+        lumps.iter().rev().find_map(|&(cx, cy, rx, ry)| {
+            let (dx, dy) = ((x as f64 + 0.5 - cx) / rx, (y as f64 + 0.5 - cy) / ry);
+
+            (dx * dx + dy * dy <= 1.0).then(|| {
+                // How much it faces the light.
+                let lit = 0.5 - (dx * 0.55 + dy * 0.85) * 0.5;
+
+                [88, 134, 184, 226][(lit * 4.0).clamp(0.0, 3.0) as usize]
+            })
+        })
+    };
+
+    grey(MOUND, |x, y| {
+        level(x, y).or_else(|| {
+            [(1, 0), (-1, 0), (0, 1), (0, -1)]
+                .into_iter()
+                .any(|(dx, dy)| level(x + dx, y + dy).is_some())
+                .then_some(34)
+        })
+    })
+}
+
+/// Blades of grass along a line, which lean this way and that and are lighter at the tip.
+fn blades((width, height): (i64, i64), count: i64, tallest: i64) -> Image {
+    let mut level = vec![None::<u8>; (width * height) as usize];
+
+    for nth in 0..count {
+        let across = (nth as f64 + 0.5) / count as f64;
+        let x = (across * (width - 6) as f64) as i64 + 3 + (hash01(nth, 1, 43) * 3.0) as i64 - 1;
+        // The line bows a little: the middle is nearer the viewer.
+        let base = height - 2 - (libm::sin(across * PI) * 2.0) as i64;
+        let high = 2 + (hash01(nth, 2, 43) * tallest as f64) as i64;
+        let lean = (hash01(nth, 3, 43) * 4.0 - 2.0) as i64;
+
+        for row in 0..high {
+            let part = row as f64 / high as f64;
+            let at = (x + (part * part * lean as f64) as i64, base - row);
+
+            if (0..width).contains(&at.0) && (0..height).contains(&at.1) {
+                let shade = [120, 176, 220, 255][(part * 3.99) as usize];
+
+                level[(at.1 * width + at.0) as usize] = Some(shade);
+            }
+        }
+    }
+
+    grey((width, height), |x, y| level[(y * width + x) as usize])
 }
 
 /// A dorsal fin, light along its leading edge and dark at the foot, outlined, with water gathered at its

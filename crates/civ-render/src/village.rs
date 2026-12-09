@@ -442,15 +442,20 @@ fn add_flyers(village: &mut Village, sim: &Sim, moment: Moment) {
         let x = centre_x - 120 + i64::from(i * 52) + (libm::sin(time * 0.7 + turn * 2.0) * 22.0) as i64;
         let y = centre_y + 90 + (libm::cos(time * 0.9 + turn) * 20.0) as i64 - i64::from(i % 3 * 60);
         let lift = 8 + (libm::sin(time * 3.0 + turn) * 4.0) as i64;
-        // Two wings that open and close about the body.
-        let spread = 1 + i64::from((time * 9.0 + turn) as i64 % 2 == 0);
-        let colour = [[250, 190, 90, 255], [240, 240, 250, 255], [230, 130, 190, 255]][i as usize % 3];
+        // Two wings: spread wide on the beat and raised together between beats.
+        let open = (time * 9.0 + turn) as i64 % 2 == 0;
+        let colour = [[250, 170, 60, 255], [250, 222, 90, 255], [235, 120, 190, 255]][i as usize % 3];
+        let wings = if open {
+            [(-2, 0), (1, 0)]
+        } else {
+            [(-1, 2), (0, 2)]
+        };
 
-        for (dx, tint) in [(-spread, colour), (spread, colour), (0, [60, 36, 50, 255])] {
+        for (dx, up) in wings {
             let mut wing = Placed::new(Sprite::Dot, x + dx, y);
 
-            wing.lift = lift;
-            wing.tint = tint;
+            wing.lift = lift + up;
+            wing.tint = colour;
             village.air.push(wing);
         }
     }

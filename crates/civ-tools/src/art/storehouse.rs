@@ -130,9 +130,14 @@ fn end(door: bool) -> Canvas {
     canvas
 }
 
-/// A sack hanging from the hoist, which tells west from east.
-const SACK: [&str; 9] = [
-    "...t...", "..sSt..", "...t...", "..sSs..", ".sSSSt.", "sSSSSSt", "sSSSStt", "tsSSttt", ".ttttt.",
+/// A lantern hanging from a bracket at the doorway end, lit: it tells west from east.
+const LANTERN: [&str; 9] = [
+    "...i...", "..iii..", ".iyyyi.", ".iyYyi.", ".iyYyi.", ".iyYyi.", ".iyyyi.", "..iii..", "...i...",
+];
+const LANTERN_COLOURS: [(char, Rgb); 3] = [
+    ('i', [0x3a, 0x36, 0x44]),
+    ('y', [0xe0, 0x7a, 0x2c]),
+    ('Y', [0xfc, 0xd0, 0x58]),
 ];
 
 /// A long side, seen with the way in to the west or the east.
@@ -176,11 +181,11 @@ fn side(east: bool) -> Canvas {
     log_end(&mut canvas, 10, 6);
     log_end(&mut canvas, 61, 6);
 
-    // The hoist: a beam out of the gable, a brace under it and the sack on its rope.
+    // The bracket: a beam out of the gable with a brace under it, and the lantern on its chain.
     pole(&mut canvas, (3.0, 37.0), (15.0, 37.0), 3.0, false);
     pole(&mut canvas, (8.0, 39.0), (15.0, 46.0), 2.0, false);
     lashing(&mut canvas, 3.0, 36.0, 3.0);
-    canvas.stamp(&SACK, (1, 39), &GOODS_COLOURS[..3], Some(LINE));
+    canvas.stamp(&LANTERN, (1, 38), &LANTERN_COLOURS, Some(LINE));
     tuft(&mut canvas, 20, FOOT - 1);
 
     canvas

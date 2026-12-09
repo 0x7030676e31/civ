@@ -121,6 +121,75 @@ class Builder:
             tones,
         )
 
+    def thatch(self, centre, base, top, rows, tones, salt=0):
+        """A roof of straw, cone-shaped, laid as rows of single bundles each hanging past the one above, so
+        that the edge is ragged and every bundle takes the light for itself. `base` and `top` are (radius, height)."""
+        (r0, z0), (r1, z1) = base, top
+        run = math.hypot(r0 - r1, z0 - z1)
+        # The way down the slope, outwards and downwards.
+        dr, dz = (r0 - r1) / run, (z0 - z1) / run
+
+        for row in range(rows):
+            part = row / max(1, rows - 1)
+            # The rows run from the eave up to just short of the top.
+            radius = r0 + (r1 - r0) * part * 0.9
+            height = z0 + (z1 - z0) * part * 0.9
+            count = max(5, int(2 * math.pi * radius / 2.9))
+
+            for i in range(count):
+                luck = ((math.sin((salt + row * 131 + i * 17) * 12.9898) * 43758.5453) % 1.0)
+                turn = (i + (row % 2) * 0.5 + (luck - 0.5) * 0.5) / count * 2 * math.pi
+                length = (6.0 + luck * 3.6) if row == 0 else (5.4 + luck * 2.0)
+                start = (radius - dr * 1.2, height - dz * 1.2)
+                end = (start[0] + dr * length, start[1] + dz * length)
+                c, s = math.cos(turn), math.sin(turn)
+                p = (centre[0] + c * start[0], centre[1] + s * start[0], centre[2] + start[1])
+                q = (centre[0] + c * end[0], centre[1] + s * end[0], centre[2] + end[1])
+                self.cyl(p, q, 1.5, tones[int(luck * 3.99) % len(tones)], 5, top=0.8)
+
+    def shingles(self, eave, width, length, rise, tones, rows=7, gable=None):
+        """A gable roof of single shingles: rows laid up each slope, each shingle a little different in colour and
+        set, and each row a little proud of the one below."""
+        x, y, z = eave
+        tilt = math.degrees(math.atan2(rise, width / 2))
+        slope = math.hypot(width / 2, rise)
+        row = slope / rows
+        wide = 4.2
+
+        for side in (-1, 1):
+            # A solid roof under the shingles, so that nothing shows between them.
+            for r in range(rows):
+                along = (r + 0.5) * row
+                cx = x + side * (width / 2 - along * math.cos(math.radians(tilt)))
+                cz = z + along * math.sin(math.radians(tilt)) + 0.4
+                self._slab((cx, y, cz), (row + 1.8, length + 0.6, 2.2), side * tilt, tones[1])
+
+            for r in range(rows):
+                along = (r + 0.5) * row
+                cx = x + side * (width / 2 - along * math.cos(math.radians(tilt)))
+                cz = z + along * math.sin(math.radians(tilt)) + 1.0
+                count = int(length / wide) + 1
+
+                for i in range(count):
+                    seed = (r * 53 + i * 29 + (7 if side > 0 else 0)) * 0.37
+                    luck = (math.sin(seed * 12.9898) * 43758.5453) % 1.0
+                    off = (i + (r % 2) * 0.5) * wide - length / 2 + wide / 2
+                    # Row ends are cut where the roof ends.
+                    if abs(off) > length / 2 + 0.5:
+                        continue
+                    # Mostly one colour, with a darker one and a paler one here and there.
+                    tone = tones[0] if luck < 0.55 else tones[1] if luck < 0.8 else tones[2]
+                    self._slab(
+                        (cx, y + off, cz + r * 0.25),
+                        (row + 1.5, wide - 0.35, 1.5),
+                        side * (tilt + 5.0 + (luck - 0.5) * 4.0), tone,
+                    )
+
+        filling = gable or tones[0]
+        self._triangle(x, y - length / 2 + 2.4, z - 0.5, width - 5.0, rise - 2.4, filling)
+        self._triangle(x, y + length / 2 - 3.2, z - 0.5, width - 5.0, rise - 2.4, filling)
+        self.box((x, y, z + rise + 0.8), (2.6, length + 1.0, 2.0), tones[0])
+
     def ball(self, centre, rx, rz, tones):
         matrix = Matrix.Translation(self.at(centre)) @ Matrix.Diagonal((rx, rx, rz, 1.0))
         place(lambda shape: bmesh.ops.create_icosphere(shape, subdivisions=2, radius=1.0, matrix=matrix), tones)

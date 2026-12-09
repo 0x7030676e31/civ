@@ -376,14 +376,14 @@ fn building(kind: BuildingKind, facing: Facing) -> Art {
         (Kind::Well, _) => modelled(file!("buildings/well.png"), (48, 58), facing),
         (Kind::Lantern, _) => modelled(file!("buildings/lantern.png"), (30, 60), facing),
         (Kind::Signpost, _) => modelled(file!("buildings/signpost.png"), (40, 52), facing),
+        (Kind::Granary, _) => modelled(file!("buildings/granary.png"), (72, 76), facing),
+        (Kind::Smithy, _) => modelled(file!("buildings/smithy.png"), (96, 78), facing),
+        (Kind::Workshop, _) => modelled(file!("buildings/workshop.png"), (116, 94), facing),
+        (Kind::Cairn, _) => modelled(file!("buildings/cairn.png"), (72, 86), facing),
+        (Kind::GreatHall, _) => modelled(file!("buildings/great_hall.png"), (100, 104), facing),
         (
             Kind::CropPlot
-            | Kind::Granary
             | Kind::Windmill
-            | Kind::Smithy
-            | Kind::Workshop
-            | Kind::Cairn
-            | Kind::GreatHall
             | Kind::FluxJar
             | Kind::FluxVault
             | Kind::WardStone

@@ -52,8 +52,9 @@ from the web game (`scripts/art/rifts.ts`).
 
 ## Structures in the round
 
-Tried 2026-12-09 on five structures (thatched hut, cottage, well, lantern, signpost), pending the owner's verdict
-before the other 17: `scripts/art/structures3d/`. `models.py` builds each from boxes, cylinders, cones and rows of
+Ten so far (hut, cottage, well, lantern, signpost, granary, smithy, workshop, cairn, great hall); the owner wanted
+more texture and nothing hanging, so texture is modelled (single shingles, straw bundles, stone courses, logs,
+brick) and the direction mark stands on the ground: `scripts/art/structures3d/`. `models.py` builds each from boxes, cylinders, cones and rows of
 shingles; `render.py` renders the four ways it can face in Blender in flat tones, the near edge of the footprint
 always at the same pixel; `paint.py` outlines them and lays the shadow, one sheet a structure (south, north, west,
 east). Footprints turned sideways are the rules' own. The way in is on the front only, so it is hidden from the

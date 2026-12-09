@@ -30,6 +30,12 @@ PLASTER_AGED = ("8c7a6c", "b0a08c", "cdbda4", "e2d4bc")
 BLOOM_RED = ("7a2230", "b03c42", "d85c54", "f08c78")
 BLOOM_GOLD = ("a8641c", "d8962c", "f4c444", "fce480")
 LEAF = ("2c4a30", "44703e", "649048", "88b45a")
+MORTAR = ("7a4a40", "9a6252", "b8806c", "cc9882")
+BRICK_RED = ("6a3228", "8e4838", "b2624c", "d4806a")
+BRICK_RED_DARK = ("5a2a24", "7a3c30", "9c5240", "bc6e58")
+GRAIN = ("a8782c", "cca048", "ecc864", "fce890")
+SACK = ("8a7458", "b09876", "d4bc98", "ecdcbc")
+EMBER = ("c8441c", "e8681c", "f89c2c", "fcd860")
 MOSS = ("2c4a30", "44703e", "649048", "88b45a")
 
 # The size of one tile.
@@ -263,6 +269,282 @@ def signpost(b, width, depth):
     b.cone((0, 0, 30.6), 2.4, 0.5, 2.2, LOG, 8)
 
 
+def logwalls(b, w, d, z0, rows, radius=2.1, tones=LOG):
+    """Walls of stacked logs, the ends of them showing at the corners, row on row."""
+    step = radius * 1.86
+
+    for row in range(rows):
+        z = z0 + radius + row * step
+        over = 2.6 if row % 2 == 0 else 0.0
+        tone = tones if row % 3 else PLANK
+        # Front and back logs run across and stick out past the corners; the sides run between them.
+        for y in (-d / 2, d / 2):
+            b.cyl((-w / 2 - over, y, z), (w / 2 + over, y, z), radius, tone, 8)
+
+        for x in (-w / 2, w / 2):
+            b.cyl((x, -d / 2 + 1.5 + over * 0.0, z + (0 if row % 2 else 0)), (x, d / 2 - 1.5, z), radius, tone, 8)
+
+        if row % 2 == 1:
+            for x in (-w / 2, w / 2):
+                b.cyl((x, -d / 2 - 2.4, z), (x, d / 2 + 2.4, z), radius, tone, 8)
+
+
+def brickwall(b, w, d, z0, h, front=True, tones=BRICK_RED):
+    """A brick wall: courses with light mortar lines between them and the odd darker brick."""
+    b.box((0, 0, z0 + h / 2), (w, d, h), tones)
+    courses = int(h / 2.8)
+
+    for c in range(courses):
+        z = z0 + 1.4 + c * 2.8
+        faces = [(-d / 2 - 0.15, w, True), (d / 2 + 0.15, w, True)]
+
+        for y, length, _ in faces:
+            b.box((0, y, z + 1.4), (length - 0.4, 0.35, 0.55), MORTAR)
+
+        for x in (-w / 2 - 0.15, w / 2 + 0.15):
+            b.box((x, 0, z + 1.4), (0.35, d - 0.4, 0.55), MORTAR)
+
+        # Bricks in a darker tone, a few to a course.
+        for k in range(3):
+            luck = ((math.sin((c * 17 + k * 5) * 12.9898) * 43758.5453) % 1.0)
+            b.box((-w / 2 + luck * (w - 6) + 3, -d / 2 - 0.2, z), (4.4, 0.5, 2.2), BRICK_RED_DARK)
+
+
+def stones_round(b, radius, z0, rows, step=3.6, squeeze=0.0, tones=(STONE, STONE_WARM), salt=0):
+    """Stacked stones in rings, every one a different size, each ring a little smaller than the last."""
+    for row in range(rows):
+        r = radius - row * squeeze
+        count = max(6, int(2 * math.pi * r / 5.2))
+
+        for i in range(count):
+            luck = ((math.sin((salt + row * 23 + i * 9) * 12.9898) * 43758.5453) % 1.0)
+            turn = (i + 0.5 * (row % 2)) / count * 2 * math.pi
+            size = 2.9 + luck * 1.6
+            b.ball((math.cos(turn) * r, math.sin(turn) * r, z0 + row * step), size * 1.05, size * 0.72, tones[int(luck * 2) % 2])
+
+
+def granary(b, width, depth):
+    """A raised granary: planks on stilts over stone pads, a roof of single shingles, a hatch and a ramp of grain."""
+    w, d, h = width - 8, depth - 4, 14
+    lift = 8
+
+    # Stone pads, posts, and the beams that carry the floor.
+    for x in (-w / 2 + 3, 0, w / 2 - 3):
+        for y in (-d / 2 + 3, d / 2 - 3):
+            b.cone((x, y, 0), 2.4, 3.4, 4.0, STONE, 8)
+            b.box((x, y, lift / 2 + 1.2), (2.6, 2.6, lift), LOG)
+
+    b.box((0, 0, lift + 0.8), (w + 2, d + 2, 2.0), LOG)
+
+    # Upright boards, each a little different, with gaps of dark between and a rail at the top.
+    count = int(w / 3.0)
+
+    for i in range(count):
+        x = -w / 2 + (i + 0.5) * w / count
+        luck = ((math.sin(i * 12.9898) * 43758.5453) % 1.0)
+        tone = PLANK if luck > 0.35 else DAUB
+        b.box((x, -d / 2, lift + 2 + h / 2), (w / count - 0.5, 1.8, h), tone)
+        b.box((x, d / 2, lift + 2 + h / 2), (w / count - 0.5, 1.8, h), tone)
+        # Darker nail-lines.
+        b.box((x, -d / 2 - 0.95, lift + 2 + 3.0), (0.5, 0.3, 0.5), IRON)
+        b.box((x, -d / 2 - 0.95, lift + 2 + h - 3.0), (0.5, 0.3, 0.5), IRON)
+
+    cross = int(d / 3.0)
+
+    for i in range(cross):
+        y = -d / 2 + (i + 0.5) * d / cross
+        for side in (-1, 1):
+            b.box((side * w / 2, y, lift + 2 + h / 2), (1.8, d / cross - 0.4, h), PLANK if i % 2 else LOG)
+
+    b.box((0, 0, lift + 1.5 + h / 2), (w - 1, d - 1, h), LOG)
+    b.box((0, -d / 2 - 0.9, lift + 2 + h - 0.8), (w + 2, 2.2, 2.0), LOG)
+    b.box((0, -d / 2 - 0.9, lift + 3.0), (w + 2, 2.2, 2.0), LOG)
+
+    # Slatted vents.
+    for i in range(3):
+        b.box((-10 + i * 10, -d / 2 - 1.2, lift + 2 + h * 0.65), (1.0, 0.8, 5.0), DARK)
+
+    # The door, with a ramp up to it.
+    b.box((6, -d / 2 - 1.1, lift + 2 + 4.8), (7.4, 1.6, 9.6), DARK)
+    b.box((6, -d / 2 - 1.8, lift + 2 + 9.9), (9.4, 2.0, 1.8), LOG)
+    b.rbox((6, -d / 2 - 5.2, lift / 2 + 0.6), (8.0, 9.0, 1.6), (-math.degrees(math.atan2(lift, 8)), 0, 0), PLANK)
+
+    b.shingles((0, 0, lift + 2 + h), w + 8, d + 6, 13, (SHINGLE, SHINGLE_DARK, SHINGLE_PALE, SHINGLE), gable=PLANK)
+
+    # Sacks of grain stacked at the end by the ramp: what says which way it faces.
+    for i, (dx, dy, dz) in enumerate(((-w / 2 + 1.0, -d / 2 - 4.4, 2.4), (-w / 2 + 6.0, -d / 2 - 4.4, 2.4), (-w / 2 + 3.4, -d / 2 - 4.0, 5.4))):
+        b.ball((dx, dy, dz), 2.8, 2.6, SACK if i != 2 else GRAIN)
+
+
+def smithy(b, width, depth):
+    """A forge: walls of rubble stone, a wide open front with the fire lit inside, a great stone chimney, a roof of
+    single shingles, and an anvil on its block."""
+    w, d, h = width - 6, depth - 4, 20
+
+    # Rubble walls: courses of stones, big and small, on every side.
+    rows = 5
+
+    for row in range(rows):
+        z = 2.2 + row * 3.7
+        count = int(w / 4.6)
+
+        for i in range(count):
+            luck = ((math.sin((row * 31 + i * 7) * 12.9898) * 43758.5453) % 1.0)
+            t = (i + 0.5 * (row % 2) + 0.5) / count * w - w / 2
+            size = 3.2 + luck * 1.4
+            tone = STONE_WARM if luck > 0.5 else STONE
+            b.ball((t, -d / 2, z), size * 1.2, size * 0.78, tone)
+            b.ball((t, d / 2, z), size * 1.2, size * 0.78, tone)
+
+        for i in range(int(d / 4.6)):
+            luck = ((math.sin((row * 13 + i * 11) * 12.9898) * 43758.5453) % 1.0)
+            t = (i + 0.5 * (row % 2) + 0.5) / int(d / 4.6) * d - d / 2
+            b.ball((-w / 2, t, z), 3.4, 2.4, STONE_WARM if luck > 0.5 else STONE)
+            b.ball((w / 2, t, z), 3.4, 2.4, STONE_WARM if luck > 0.5 else STONE)
+
+    b.box((0, 0, h / 2), (w - 2, d - 2, h), STONE)
+
+    # The open front: a dark bay with the forge's glow in it, and an anvil.
+    b.box((-2, -d / 2 - 3.2, 8.6), (22, 2.0, 13.4), DARK)
+    b.box((-2, -d / 2 - 4.4, 3.6), (18, 1.0, 3.4), EMBER)
+    b.box((-2, -d / 2 - 4.4, 7.0), (12, 1.0, 1.4), EMBER)
+    b.box((-12.4, -d / 2 - 4.0, 9), (3.0, 3.4, 16), LOG)
+    b.box((8.4, -d / 2 - 4.0, 9), (3.0, 3.4, 16), LOG)
+    b.box((-2, -d / 2 - 4.0, 17.4), (26, 3.6, 3.0), LOG)
+    b.box((20, -d / 2 - 0.2, 8), (9, 1.4, 12), DARK)
+
+    # The great chimney at the left end, in stone, with a hot throat.
+    for row in range(9):
+        b.box((-w / 2 + 3, 0, 4 + row * 3.4), (7.6 - (row > 5) * 0.8, 9.0, 3.6), STONE_WARM if row % 2 else STONE)
+
+    b.box((-w / 2 + 3, 0, 4 + 9 * 3.4), (9.0, 10.4, 2.4), STONE_WARM)
+
+    b.shingles((w / 6, 0, h), w + 4, d + 6, 12, (SHINGLE, SHINGLE_DARK, SHINGLE_PALE, SHINGLE), gable=STONE)
+
+    # The anvil on its block, beside the way in, which says which way it faces.
+    ax = w / 2 - 3.0
+    b.cyl((ax, -d / 2 - 5.4, 0), (ax, -d / 2 - 5.4, 6.4), 3.6, LOG, 9)
+    b.box((ax, -d / 2 - 5.4, 7.4), (8.6, 3.4, 2.6), IRON)
+    b.box((ax, -d / 2 - 5.4, 9.4), (4.6, 3.0, 2.0), IRON)
+    b.box((ax - 4.8, -d / 2 - 5.4, 9.6), (3.6, 1.8, 1.4), IRON)
+
+
+def workshop(b, width, depth):
+    """A workshop: two floors of brick with big lit windows, a plank door, two chimneys and a roof of shingles."""
+    w, d, h = width - 6, depth - 4, 26
+    b.box((0, 0, 2.0), (w + 2, d + 2, 4.0), STONE)
+    brickwall(b, w, d, 4.0, h)
+
+    # Courses of darker brick at the middle and the foot, and the timber beam between the floors.
+    b.box((0, -d / 2 - 0.5, 4 + h / 2), (w + 1.2, 1.8, 2.2), LOG)
+    b.box((0, -d / 2 - 0.5, 5.4), (w + 1.2, 1.6, 2.0), BRICK_RED_DARK)
+
+    # Windows: three above, with stone sills and lintels, lit, and two below beside the door.
+    for x in (-w / 2 + 11, 0, w / 2 - 11):
+        b.box((x, -d / 2 - 0.2, 4 + h * 0.74), (8.4, 1.6, 7.6), PANE)
+        b.box((x, -d / 2 - 0.9, 4 + h * 0.74 + 4.4), (11.0, 2.0, 1.8), STONE_WARM)
+        b.box((x, -d / 2 - 0.9, 4 + h * 0.74 - 4.4), (11.0, 2.4, 1.6), STONE_WARM)
+
+        for k in (-1, 1):
+            b.box((x + k * 2.2, -d / 2 - 0.9, 4 + h * 0.74), (0.7, 0.8, 7.6), LOG)
+
+        b.box((x, -d / 2 - 0.9, 4 + h * 0.74), (8.4, 0.8, 0.7), LOG)
+
+    for x in (-w / 2 + 11, w / 2 - 11):
+        b.box((x, -d / 2 - 0.2, 4 + h * 0.3), (7.4, 1.6, 6.6), PANE)
+        b.box((x, -d / 2 - 0.9, 4 + h * 0.3 - 4.0), (10.0, 2.4, 1.6), STONE_WARM)
+        b.box((x, -d / 2 - 0.9, 4 + h * 0.3 + 4.0), (10.0, 2.0, 1.8), STONE_WARM)
+
+    # The door at the right of the middle, as the rules have it, planked and under a stone lintel.
+    dx = 2
+    b.box((dx, -d / 2 - 0.2, 4 + 7.4), (9.0, 1.8, 14.4), DARK)
+
+    for k in range(3):
+        b.box((dx - 3.0 + k * 3.0, -d / 2 - 1.2, 4 + 6.8), (2.7, 1.2, 13.4), PLANK)
+
+    b.box((dx, -d / 2 - 1.0, 4 + 15.4), (12.4, 2.6, 2.2), STONE_WARM)
+    b.box((dx, -d / 2 - 3.0, 4.8), (12, 4.0, 1.8), STONE)
+
+    # Side windows.
+    for side in (-1, 1):
+        b.box((side * (w / 2 + 0.2), 0, 4 + h * 0.74), (1.6, 8.4, 7.6), PANE)
+        b.box((side * (w / 2 + 0.2), 0, 4 + h * 0.3), (1.6, 8.4, 6.6), PANE)
+
+    b.shingles((0, 0, 4 + h), w + 6, d + 6, 14, (SHINGLE_DARK, SHINGLE, SHINGLE_PALE, SHINGLE_DARK), gable=BRICK_RED)
+
+    # Two chimneys in brick, with caps.
+    for x in (-w / 2 + 12, w / 2 - 12):
+        b.box((x, d / 4, 4 + h + 12), (6.0, 6.0, 14), BRICK_RED)
+        b.box((x, d / 4, 4 + h + 19.6), (7.8, 7.8, 2.4), STONE_WARM)
+
+    # Boards stacked at the door end: what says which way it faces.
+    for k in range(4):
+        b.box((-w / 2 - 4.4 + (k % 2) * 0.4, -d / 2 - 3.4, 1.2 + k * 1.8), (6.6, 9.0, 1.7), PLANK if k % 2 else LOG)
+
+
+def cairn(b, width, depth):
+    """A cairn: stones heaped in rings, narrowing to a top where a fire burns."""
+    stones_round(b, 17.0, 1.8, 8, step=3.4, squeeze=1.55, salt=1)
+    b.cone((0, 0, 2), 24, 4.0, 13.0, STONE, 14)
+    stones_round(b, 6.2, 26.5, 2, step=2.6, squeeze=1.2, salt=9)
+
+    # A low doorway in the heap, dark under a lintel.
+    b.box((0, -15.2, 6.2), (6.4, 4.0, 8.4), DARK)
+    b.box((0, -16.4, 11.0), (9.4, 4.0, 2.6), STONE_WARM)
+
+    # The fire in the bowl at the top.
+    b.cone((0, 0, 30), 3.4, 5.2, 6.4, STONE_WARM, 10)
+
+    for i, (dx, dz, big) in enumerate(((-1.6, 0, 3.0), (1.8, 0.4, 2.6), (0, 3.4, 2.8), (-0.4, 6.4, 1.8))):
+        b.ball((dx, 0.0, 34 + dz), big * 0.8, big * 1.5, EMBER)
+
+    # Standing stones about the foot, each leaning a little.
+    for i in range(5):
+        turn = 0.5 + i * 1.25
+        b.box((math.cos(turn) * 22, math.sin(turn) * 22, 5.0), (3.4, 3.0, 10.0 + i % 2 * 3), STONE if i % 2 else STONE_WARM)
+
+
+def great_hall(b, width, depth):
+    """A great hall: a long log hall on a stone footing, a double door, a steep roof of single shingles, tall crossed
+    gable beams and a brazier burning at the door end."""
+    w, d, h = width - 10, depth - 6, 20
+    b.box((0, 0, 2.0), (w + 3, d + 3, 4.0), STONE)
+    b.box((0, 0, 4 + h / 2), (w - 1, d - 1, h), DARK)
+    logwalls(b, w, d, 4.0, 5, 2.1)
+
+    # A door of two leaves, a window each side, and the posts that frame them.
+    b.box((0, -d / 2 - 1.2, 4 + 7.4), (11.0, 1.6, 14.0), DARK)
+
+    for k in (-1, 1):
+        b.box((k * 2.8, -d / 2 - 2.0, 4 + 7.0), (5.0, 1.2, 13.0), PLANK)
+        b.box((k * 17, -d / 2 - 1.2, 4 + 10.0), (8.0, 1.4, 6.0), PANE)
+        b.box((k * 17, -d / 2 - 2.0, 4 + 13.4), (10.0, 1.8, 1.6), LOG)
+        b.box((k * 17, -d / 2 - 2.0, 4 + 6.6), (10.0, 1.8, 1.6), LOG)
+
+    for k in (-1, 1):
+        b.box((k * 7.4, -d / 2 - 1.8, 4 + 7.4), (2.4, 2.4, 14.8), LOG)
+
+    b.box((0, -d / 2 - 2.0, 4 + 15.0), (17.0, 2.6, 2.4), LOG)
+
+    b.shingles((0, 0, 4 + h), w + 8, d + 6, 22, (SHINGLE, SHINGLE_DARK, SHINGLE_PALE, SHINGLE), gable=DAUB)
+
+    # Crossed beams at the top of the gable, as the web game has them, and a ridge pole.
+    for side in (-1, 1):
+        b.rbox((side * 1.8, -d / 2 - 2.6, 4 + h + 24), (1.8, 1.8, 11.0), (0, side * 28, 0), LOG)
+
+    # A window up in the gable.
+    b.box((0, -d / 2 - 2.2, 4 + h + 7), (5.6, 1.0, 5.6), LOG)
+    b.box((0, -d / 2 - 2.8, 4 + h + 7), (3.6, 1.0, 3.6), PANE)
+
+    # A brazier on a stone stand at the door end: what says which way it faces.
+    bx, by = -w / 2 - 3.0, -d / 2 - 4.0
+    b.cyl((bx, by, 0), (bx, by, 6.0), 2.4, STONE, 8)
+    b.cone((bx, by, 6.0), 3.0, 4.4, 2.6, IRON, 10)
+
+    for dx, dz, big in ((-0.8, 0.0, 1.9), (1.0, 0.6, 1.6), (0.0, 2.8, 1.5)):
+        b.ball((bx + dx, by, 10.0 + dz), big * 0.8, big * 1.4, EMBER)
+
+
 # For each: the model, the footprint in tiles seen from the front and from the side, the size of the thing itself
 # from the front and from the side (across, then deep), and the size of a picture of it.
 MODELS = {
@@ -271,4 +553,9 @@ MODELS = {
     "well": (well, (2, 1), (1, 2), (24, 24), (24, 24), (48, 58)),
     "lantern": (lantern, (1, 1), (1, 1), (12, 12), (12, 12), (30, 60)),
     "signpost": (signpost, (1, 1), (1, 1), (12, 12), (12, 12), (40, 52)),
+    "granary": (granary, (3, 2), (3, 2), (42, 28), (28, 42), (72, 76)),
+    "smithy": (smithy, (4, 2), (3, 3), (58, 30), (30, 50), (96, 78)),
+    "workshop": (workshop, (5, 2), (3, 3), (74, 30), (30, 48), (116, 94)),
+    "cairn": (cairn, (3, 2), (2, 3), (40, 40), (40, 40), (72, 86)),
+    "great_hall": (great_hall, (4, 3), (3, 4), (60, 44), (44, 60), (100, 104)),
 }

@@ -215,6 +215,8 @@ Windows' own DLLs.
 
 ## Log
 
+- **2026-12-09** Granary, smithy, workshop, cairn and great hall as solid models too (ten in all), each with real
+  texture in the model: single shingles, courses of stone, brick, logs with their ends showing. Twelve left.
 - **2026-12-09** Nothing hangs from a building (owner): the storehouse's marker is a barrel at the doorway end, the
   cottage's a rain barrel. Hut thatch is thick bundles in bands over visible wattle; the cottage has rubble
   footing, brick showing through plaster, timber framing, shuttered windows with a flower box, and a back window.

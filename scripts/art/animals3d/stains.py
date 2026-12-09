@@ -45,13 +45,14 @@ def smooth(x, y, size, seed):
 
 # An ordered pattern: which pixels of a block of sixteen are taken first.
 BAYER = ((0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5))
-# How strong the stain is at each distance from its middle: it thins by degrees, never at an edge.
-FADE = ((0.35, 170), (0.65, 125), (0.9, 70), (1.15, 0))
+# How strong the stain is at each distance from its middle. It is never strong enough to hide the grass, which
+# shows through everywhere, and it thins by degrees into patches and then specks.
+FADE = ((0.3, 135), (0.6, 100), (0.85, 60), (1.1, 0))
 
 
 def strength(away, x, y):
     """The alpha at a distance, dithered between the two steps it lies between."""
-    near, high = 0.0, 195
+    near, high = 0.0, 150
 
     for far, low in FADE:
         if away < far:
@@ -67,21 +68,28 @@ def patch(kind, tiles, seed):
     dark, body, vein = TONES[kind]
     image = Image.new("RGBA", CELL)
     # Ragged edges reach past the nominal size, and must stay inside the cell.
-    half_x, half_y = tiles * 16 * 0.68, tiles * 16 * 0.54
+    half_x, half_y = tiles * 16 * 0.76, tiles * 16 * 0.6
     middle = (CELL[0] / 2, CELL[1] / 2)
     # The pit its heart stands in, a little below the middle.
     pit = (middle[0], middle[1] + 10)
-    core = tuple(int(c * 0.6) for c in dark)
+    core = tuple(int(c * 0.7) for c in dark)
 
     for y in range(CELL[1]):
         for x in range(CELL[0]):
             dx, dy = (x + 0.5 - middle[0]) / half_x, (y + 0.5 - middle[1]) / half_y
-            ragged = (smooth(x, y, 17, seed) - 0.5) * 0.34 + (smooth(x, y, 7, seed + 1) - 0.5) * 0.18
-            alpha = strength(math.hypot(dx, dy) + ragged, x, y)
-            hollow = math.hypot((x + 0.5 - pit[0]) / 22, (y + 0.5 - pit[1]) / 11) + ragged
+            ragged = (smooth(x, y, 17, seed) - 0.5) * 0.5 + (smooth(x, y, 7, seed + 1) - 0.5) * 0.3
+            away = math.hypot(dx, dy) + ragged
+            alpha = strength(away, x, y)
+            # Bare patches: the stain is broken up by noise, the more so farther out.
+            holes = smooth(x, y, 9, seed + 3) + away * 0.35
 
-            if hollow < 0.8 or hollow < 1.15 and (x + y) % 2 == 0:
-                image.putpixel((x, y), core + (215,))
+            if holes > 0.72:
+                alpha = 0 if holes > 0.85 else alpha // 2
+
+            hollow = math.hypot((x + 0.5 - pit[0]) / 22, (y + 0.5 - pit[1]) / 11) + ragged * 0.6
+
+            if hollow < 0.7 or hollow < 1.0 and (x + y) % 2 == 0:
+                image.putpixel((x, y), core + (150,))
             elif alpha:
                 heart = smooth(x, y, 23, seed + 2) - math.hypot(dx, dy) * 0.5
                 image.putpixel((x, y), (dark if heart > 0.18 else body) + (alpha,))

@@ -251,12 +251,9 @@ impl Grid {
             .and_then(|id| self.buildings.get(id))
     }
 
-    /// The building that blocks a tile, if any. A seat is stepped over, not walked round.
+    /// The building that blocks a tile, if any.
     pub fn obstacle_at(&self, tile: Tile) -> Option<&Building> {
-        self.solid
-            .get(&tile)
-            .and_then(|id| self.buildings.get(id))
-            .filter(|building| building.kind != BuildingKind::LogSeat)
+        self.solid.get(&tile).and_then(|id| self.buildings.get(id))
     }
 
     pub fn is_paved(&self, tile: Tile) -> bool {

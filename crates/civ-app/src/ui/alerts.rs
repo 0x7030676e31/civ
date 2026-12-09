@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use eframe::egui::{self, Align2, Color32, CornerRadius, Rect, RichText, Sense, Ui, pos2, vec2};
+use eframe::egui::{self, Align2, Color32, CornerRadius, Rect, Sense, Ui, pos2, vec2};
 
 use super::{
     Facts, Request, Subject,
@@ -20,8 +20,8 @@ const PLAIN: f32 = 64.0;
 const FRAME: f32 = 46.0;
 const STRIPE: f32 = 4.0;
 const CROSS: f32 = 18.0;
-/// The room about what a note says.
-const PADDING: i8 = 10;
+/// The room above and below what a note says.
+const AIR: f32 = 6.0;
 /// Pictures of what moves go through their frames this fast, a second.
 const FRAMES_A_SECOND: f64 = 7.0;
 
@@ -99,7 +99,7 @@ pub(crate) fn anomaly(
     let words = if pictured {
         framed(ui, context, broken, inner)
     } else {
-        inner.left() + f32::from(PADDING) + STRIPE
+        inner.left() + 10.0 + STRIPE
     };
     let painter = ui.painter().with_clip_rect(inner);
 
@@ -164,30 +164,28 @@ fn stripe(ui: &Ui, card: Rect, tone: Color32) {
     ui.painter().rect_filled(edge, CornerRadius::ZERO, tone);
 }
 
-/// A piece of news: the words, with a stripe that says whether they are good or bad.
+/// A piece of news: the words, with a stripe that says whether they are good or bad. It is as tall as its
+/// words and a little air above and below them.
 fn note(ui: &mut Ui, message: &Message, width: f32) -> bool {
-    let shown = widgets::panel(ui, |ui| {
-        ui.set_width(width);
-        egui::Frame::new()
-            .inner_margin(egui::Margin::symmetric(0, PADDING / 2))
-            .show(ui, |ui| {
-                // Narrower than the panel, to leave the corner to the cross. A row is only as tall as what is
-                // in it; a layout that centres would take all the height there is.
-                ui.horizontal(|ui| {
-                    ui.add_space(STRIPE);
-                    ui.vertical(|ui| {
-                        ui.set_width(width - STRIPE - CROSS - 8.0);
-                        ui.add(egui::Label::new(RichText::new(&message.text)).wrap());
-                    });
-                });
-            });
-    });
-    let card = shown.response.rect.shrink(2.0 * LINE);
+    let words = ui.painter().layout(
+        message.text.clone(),
+        theme::body(theme::BODY),
+        BONE,
+        width - 2.0 * (STRIPE + 2.0 * LINE) - CROSS - 12.0,
+    );
+    let (rect, _) = ui.allocate_exact_size(
+        vec2(width + 2.0 * (theme::MARGIN + LINE), words.size().y + 2.0 * AIR),
+        Sense::hover(),
+    );
+    let inner = rect.shrink(LINE);
 
-    stripe(ui, card, if message.bad { EMBER } else { GRASS });
+    ui.painter().extend(widgets::bevel(inner, PANEL, BEVEL, INK));
+    stripe(ui, inner, if message.bad { EMBER } else { GRASS });
+    ui.painter()
+        .galley(pos2(inner.left() + STRIPE + 10.0, inner.top() + AIR), words, BONE);
 
     let corner = Rect::from_min_size(
-        pos2(card.right() - CROSS - 6.0, card.top() + 6.0),
+        pos2(inner.right() - CROSS - 4.0, inner.top() + 2.0),
         vec2(CROSS, CROSS),
     );
 

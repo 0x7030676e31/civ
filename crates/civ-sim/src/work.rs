@@ -389,6 +389,23 @@ impl Context<'_> {
     }
 }
 
+/// Where to look to face a thing from a spot: the nearest point of the building at the middle `at`, so that
+/// somebody beside a long field faces the field and not its far end.
+pub(crate) fn aim(grid: &Grid, stand: Tile, at: (f64, f64)) -> (f64, f64) {
+    let tile = Tile::new((at.0 as i64).div_euclid(TILE), (at.1 as i64).div_euclid(TILE));
+    let Some(building) = grid.building_at(tile) else {
+        return at;
+    };
+    let (area, (x, y)) = (building.area, middle_of(stand));
+    let (left, top) = ((area.x * TILE) as f64, (area.y * TILE) as f64);
+    let (right, bottom) = (
+        left + (area.width * TILE) as f64,
+        top + (area.height * TILE) as f64,
+    );
+
+    (x.clamp(left, right), y.clamp(top, bottom))
+}
+
 pub(crate) fn centre(building: &Building) -> (f64, f64) {
     let area = building.area;
 
@@ -1405,3 +1422,27 @@ impl Context<'_> {
 
 /// The budget for one leg of a journey.
 const JOURNEY: usize = 4500;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Sim;
+
+    #[test]
+    fn somebody_by_a_long_building_faces_the_part_beside_them() {
+        let sim = Sim::new("civ");
+        let building = sim
+            .grid
+            .buildings
+            .values()
+            .max_by_key(|building| building.area.width)
+            .expect("the camp has buildings");
+        let area = building.area;
+        // Below its left end, where the middle of it is far to the side.
+        let stand = Tile::new(area.x, area.y + area.height);
+        let (x, y) = aim(&sim.grid, stand, centre(building));
+
+        assert_eq!(y, ((area.y + area.height) * TILE) as f64);
+        assert!((x - middle_of(stand).0).abs() < 1.0, "{x}");
+    }
+}

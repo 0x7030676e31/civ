@@ -33,6 +33,9 @@ pub struct Terrain {
     /// Ground that was never overgrown, such as the founding site.
     pub clearings: Vec<Clearing>,
     known: RefCell<BTreeMap<Tile, Rc<TileTerrain>>>,
+    /// Whether the middle of a tile is water: all that is wanted to look about for a shore, and cheap to
+    /// ask.
+    wet_tiles: RefCell<BTreeMap<Tile, bool>>,
 }
 
 impl Terrain {
@@ -41,6 +44,7 @@ impl Terrain {
             world,
             clearings: Vec::new(),
             known: RefCell::default(),
+            wet_tiles: RefCell::default(),
         }
     }
 
@@ -48,6 +52,16 @@ impl Terrain {
     pub fn clear(&mut self, clearing: Clearing) {
         self.clearings.push(clearing);
         self.known.borrow_mut().clear();
+    }
+
+    /// Whether the middle of a tile is water.
+    pub fn wet_tile(&self, tile: Tile) -> bool {
+        *self.wet_tiles.borrow_mut().entry(tile).or_insert_with(|| {
+            self.wet(
+                (tile.x * TILE + TILE / 2) as f64,
+                (tile.y * TILE + TILE / 2) as f64,
+            )
+        })
     }
 
     /// Whether there is water at a spot of the world, in pixels, and not just somewhere on its tile.

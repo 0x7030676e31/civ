@@ -579,7 +579,9 @@ impl Villager {
             }
 
             // People turn to whatever they are working on.
-            if let Some((x, y)) = task.look {
+            if let Some(at) = task.look {
+                let (x, y) = work::aim(context.grid, task.stand, at);
+
                 self.walker.look_at(x, y);
             }
         }

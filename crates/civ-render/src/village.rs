@@ -24,6 +24,7 @@ use civ_world::{TILE, generator::COLD, land::mountain_lift};
 
 use crate::{
     camera::View,
+    effects::Effect,
     people::Outfit,
     sprites::{Creature, GROWTH_LOOKS, Gait, Placed, Pose, STAIN_RADII, Sprite, Sprites, walk_rate},
 };
@@ -501,6 +502,36 @@ fn spout(swimmer: &Swimming, part: f64) -> Vec<Placed> {
         .collect()
 }
 
+/// The V of white water behind something that cuts through the sea, spreading as it falls away.
+fn wake(swimmer: &Swimming, time: f64) -> impl Iterator<Item = Placed> {
+    let heading = f64::from(swimmer.point()) * std::f64::consts::FRAC_PI_4;
+    let (along, across) = (
+        (libm::cos(heading), libm::sin(heading)),
+        (-libm::sin(heading), libm::cos(heading)),
+    );
+    let (x, y) = (swimmer.x, swimmer.y);
+
+    (1..=9_i64).flat_map(move |step| {
+        let back = step as f64 * 3.2 + 2.0;
+        let spread = step as f64 * 1.3;
+        // The crests drift outwards as they age.
+        let drift = (time * 3.0 + step as f64 * 0.7).rem_euclid(1.0) * 0.8;
+
+        [-1.0, 1.0].into_iter().map(move |side| {
+            let out = side * (spread + drift);
+            let mut spot = Placed::new(
+                Sprite::Dot,
+                (x - along.0 * back + across.0 * out) as i64,
+                (y - along.1 * back + across.1 * out) as i64,
+            );
+
+            spot.tint = [235, 248, 252, (200.0 - step as f64 * 20.0) as u8];
+
+            spot
+        })
+    })
+}
+
 /// Fish, whales and sharks: soft shapes under the water, and now and then a leap, a spout or a fin.
 fn add_sea(village: &mut Village, sim: &Sim) {
     for swimmer in &sim.sea.life {
@@ -546,12 +577,13 @@ fn add_sea(village: &mut Village, sim: &Sim) {
                 village.ground.push(below);
                 village.air.extend(spout(swimmer, up));
             }
+            // A shark's back fin cuts the water and leaves a wake behind it, along the way it swims.
             (Swimmer::Shark, _) if swimmer.finned => {
-                let mut fin = Placed::new(Sprite::Wild(Creature::SharkFin, left), x, y);
-
-                fin.variant = (swimmer.travelled * 0.9) as u32;
                 village.ground.push(below);
-                village.ground.push(fin);
+                village
+                    .ground
+                    .push(Placed::new(Sprite::Effect(Effect::Fin(left)), x, y));
+                village.ground.extend(wake(swimmer, sim.elapsed));
             }
             (Swimmer::Fish | Swimmer::Whale | Swimmer::Shark, _) => village.ground.push(below),
         }

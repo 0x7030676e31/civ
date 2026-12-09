@@ -7,7 +7,7 @@ use std::f64::consts::{PI, TAU};
 
 use civ_content::{building::BuildingKind, season::Season};
 use civ_core::rng::{hash01, hash3};
-use civ_sim::{Sim, rifts::RiftKind, wildlife::Life};
+use civ_sim::{Sim, Tile, rifts::RiftKind, wildlife::Life};
 use civ_world::{TILE, generator::COLD, land::mountain_lift};
 
 use crate::{
@@ -30,6 +30,8 @@ pub enum Effect {
     Leaf,
     /// A short crest of water.
     Wave,
+    /// A shark's back fin, which leans back from the way it swims: `true` for leftward.
+    Fin(bool),
     /// A round pool of light, falling off in steps.
     Glow(u8),
     /// Soft drifting shapes: thin ones for the shadows of clouds, thick ones for fog.
@@ -44,6 +46,8 @@ impl Effect {
             Self::Splash,
             Self::Leaf,
             Self::Wave,
+            Self::Fin(false),
+            Self::Fin(true),
             Self::Shade,
             Self::Mist,
         ]
@@ -58,6 +62,7 @@ impl Effect {
             Self::Splash => (3, 1),
             Self::Leaf => (2, 1),
             Self::Wave => (5, 1),
+            Self::Fin(_) => (6, 11),
             Self::Glow(size) => {
                 let radius = GLOW_RADII[usize::from(size)];
 
@@ -94,6 +99,7 @@ impl Effect {
                 (0 | 9, 2) => 120,
                 _ => 0,
             }),
+            Self::Fin(left) => fin(left),
             Self::Glow(size) => {
                 let radius = GLOW_RADII[usize::from(size)] as u32;
 
@@ -112,6 +118,64 @@ impl Effect {
             Self::Mist => drift(11, 0.25, 0.55),
         }
     }
+}
+
+/// A dorsal fin, light along its leading edge and dark at the foot, outlined, with water gathered at its
+/// foot.
+fn fin(left: bool) -> Image {
+    const ROWS: [&str; 10] = [
+        "...ll......",
+        "...lll.....",
+        "..llll.....",
+        "..llmm.....",
+        ".llmmm.....",
+        ".llmmmm....",
+        "llmmmmmm...",
+        "llmmmmmmm..",
+        "lmmmmmmmmd.",
+        "mmmmmmmdddd",
+    ];
+    // Padded, so that the outline and the foam have room.
+    let (width, height) = (13_u32, 13_u32);
+    let at = |x: i64, y: i64| -> Option<[u8; 4]> {
+        let column = if left { 10 - (x - 1) } else { x - 1 };
+        let row = ROWS.get(usize::try_from(y - 1).ok()?)?;
+        let letter = row.as_bytes().get(usize::try_from(column).ok()?)?;
+
+        match letter {
+            b'l' => Some([0x7c, 0x8c, 0xa2, 255]),
+            b'm' => Some([0x56, 0x64, 0x7a, 255]),
+            b'd' => Some([0x42, 0x4e, 0x60, 255]),
+            _ => None,
+        }
+    };
+    let mut rgba = vec![0_u8; (width * height * 4) as usize];
+
+    for y in 0..i64::from(height) {
+        for x in 0..i64::from(width) {
+            let colour = at(x, y).or_else(|| {
+                let beside = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+                    .into_iter()
+                    .any(|(dx, dy)| at(x + dx, y + dy).is_some());
+
+                if beside {
+                    Some([0x33, 0x19, 0x2f, 255])
+                } else if y == 11 && (2..=10).contains(&x) {
+                    Some([235, 248, 252, 150])
+                } else {
+                    None
+                }
+            });
+
+            if let Some(colour) = colour {
+                let from = ((y as u32 * width + x as u32) * 4) as usize;
+
+                rgba[from..from + 4].copy_from_slice(&colour);
+            }
+        }
+    }
+
+    Image { width, height, rgba }
 }
 
 /// A white picture with the alpha a function gives each pixel.
@@ -248,9 +312,13 @@ fn sheets(
     }
 }
 
-/// Waves that roll across open water, glints on it by day, and foam where it meets the land.
+/// Waves that roll across open water, glints on it by day, and foam where it meets the land. Water is found a
+/// tile at a time and only looked at closely where something is to go, and the wider the view the fewer tiles
+/// are looked at, so that the cost does not grow with it.
 fn water(frame: &Frame<'_>, air: &mut Air) {
     let sim = frame.sim;
+    let wet = |x: f64, y: f64| sim.terrain.wet(x, y);
+    let wet_tile = |x: i64, y: i64| sim.terrain.wet_tile(Tile::new(x, y));
     let frozen = |x: f64, y: f64| {
         sim.season() == Season::Winter
             && sim
@@ -260,62 +328,92 @@ fn water(frame: &Frame<'_>, air: &mut Air) {
                 .temperature
                 < COLD
     };
-    let wet = |x: f64, y: f64| sim.terrain.wet(x, y);
-    let time = frame.seconds;
-    let light = 0.35 + frame.sunlight * 0.65;
+    let (time, light) = (frame.seconds, 0.35 + frame.sunlight * 0.65);
+    let view = frame.view;
+    let stride = match view.scene.0 {
+        0..=800 => 1,
+        801..=1400 => 2,
+        _ => 4,
+    };
+    let (first_x, first_y) = (view.left.div_euclid(TILE), view.top.div_euclid(TILE));
+    let (last_x, last_y) = (
+        (view.left + i64::from(view.scene.0)) / TILE + 1,
+        (view.top + i64::from(view.scene.1)) / TILE + 1,
+    );
+    // Each look stands for this many tiles.
+    let share = f64::from(stride * stride);
 
-    frame.over_world(44, 1.0, |roll, left, top| {
-        let part = (time * (0.16 + roll(4) * 0.1) + roll(5)).rem_euclid(1.0);
-        let (x, y) = (left + roll(1) * 44.0 + part * 9.0, top + roll(2) * 44.0);
+    for ty in (first_y..=last_y).step_by(stride as usize) {
+        for tx in (first_x..=last_x).step_by(stride as usize) {
+            if !wet_tile(tx, ty) {
+                continue;
+            }
 
-        // Only well out on the water, so that no crest rides up the beach.
-        if wet(x - 10.0, y) && wet(x + 10.0, y) && wet(x, y - 7.0) && wet(x, y + 7.0) && !frozen(x, y) {
-            let alpha = libm::sin(part * PI) * 0.4 * light;
+            let side: [(i32, i32); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+            let dry = side
+                .into_iter()
+                .find(|&(dx, dy)| !wet_tile(tx + i64::from(dx), ty + i64::from(dy)));
+            let (left, top) = ((tx * TILE) as f64, (ty * TILE) as f64);
+            let roll = |salt: i64| hash01(tx, ty, salt);
 
-            air.water.push(placed(Effect::Wave, x, y, [215, 245, 250], alpha));
-        }
-    });
+            if let Some((dx, dy)) = dry {
+                // Foam runs up to the sand and draws back.
+                if stride <= 2 {
+                    let along = roll(1) * 12.0 + 2.0;
+                    let (x, y) = (
+                        left + 8.0 + f64::from(dx) * 8.0 + f64::from(dy.abs()) * (along - 8.0),
+                        top + 8.0 + f64::from(dy) * 8.0 + f64::from(dx.abs()) * (along - 8.0),
+                    );
+                    let reach = 0.5 + 0.5 * libm::sin(time * 1.4 + (left + top) * 0.045);
+                    let (fx, fy) = (
+                        x - f64::from(dx) * (1.0 + (1.0 - reach) * 5.0),
+                        y - f64::from(dy) * (1.0 + (1.0 - reach) * 5.0),
+                    );
 
-    frame.over_world(32, 0.8, |roll, left, top| {
-        let pulse = libm::sin(time * (1.2 + roll(3)) + roll(4) * TAU);
-        let (x, y) = (left + roll(1) * 32.0, top + roll(2) * 32.0);
+                    if wet(fx, fy) && !frozen(fx, fy) {
+                        let alpha = (0.25 + reach * 0.5) * light;
 
-        if pulse > 0.9 && frame.sunlight > 0.5 && wet(x, y) && !frozen(x, y) {
-            let alpha = (pulse - 0.9) * 10.0;
+                        air.water.push(speck(Sprite::Dot, fx, fy, [240, 250, 252], alpha));
+                        air.water.push(speck(
+                            Sprite::Dot,
+                            fx + f64::from(dy.abs()) * 2.0,
+                            fy + f64::from(dx.abs()) * 2.0,
+                            [240, 250, 252],
+                            alpha * 0.6,
+                        ));
+                    }
+                }
 
-            air.water.push(speck(Sprite::Dot, x, y, [255, 255, 240], alpha));
-        }
-    });
+                continue;
+            }
 
-    // Foam is looked for along the shore: where a spot of water has dry land within a few pixels.
-    frame.over_world(8, 1.0, |roll, left, top| {
-        let (x, y) = (left + roll(1) * 8.0, top + roll(2) * 8.0);
+            // Only well out on the water, so that no crest rides up the beach.
+            if roll(2) < 0.22 * share {
+                let part = (time * (0.16 + roll(4) * 0.1) + roll(5)).rem_euclid(1.0);
+                let (x, y) = (
+                    left + roll(3) * TILE as f64 + part * 9.0,
+                    top + roll(6) * TILE as f64,
+                );
 
-        if !wet(x, y) || frozen(x, y) {
-            return;
-        }
+                if wet(x, y) && !frozen(x, y) {
+                    let alpha = libm::sin(part * PI) * 0.4 * light;
 
-        let near = [(7.0, 0.0), (-7.0, 0.0), (0.0, 6.0), (0.0, -6.0)];
+                    air.water.push(placed(Effect::Wave, x, y, [215, 245, 250], alpha));
+                }
+            }
 
-        if let Some((dx, dy)) = near.into_iter().find(|&(dx, dy)| !wet(x + dx, y + dy)) {
-            // It runs up to the sand and draws back.
-            let reach = 0.5 + 0.5 * libm::sin(time * 1.4 + (left + top) * 0.045);
-            let (fx, fy) = (x + dx * reach * 0.6, y + dy * reach * 0.6);
+            let pulse = libm::sin(time * (1.2 + roll(7)) + roll(8) * TAU);
 
-            if wet(fx, fy) {
-                let alpha = (0.25 + reach * 0.5) * light;
+            if pulse > 0.9 && frame.sunlight > 0.5 && roll(9) < 0.35 * share {
+                let (x, y) = (left + roll(10) * TILE as f64, top + roll(11) * TILE as f64);
 
-                air.water.push(speck(Sprite::Dot, fx, fy, [240, 250, 252], alpha));
-                air.water.push(speck(
-                    Sprite::Dot,
-                    fx + dy.abs() * 0.4,
-                    fy + dx.abs() * 0.4,
-                    [240, 250, 252],
-                    alpha * 0.6,
-                ));
+                if wet(x, y) && !frozen(x, y) {
+                    air.water
+                        .push(speck(Sprite::Dot, x, y, [255, 255, 240], (pulse - 0.9) * 10.0));
+                }
             }
         }
-    });
+    }
 }
 
 /// How the wind blows: distance carried so far is the time by this.

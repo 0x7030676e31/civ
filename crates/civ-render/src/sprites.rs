@@ -216,18 +216,16 @@ impl Gait {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Creature {
     FishLeap,
-    SharkFin,
     Bird,
 }
 
 impl Creature {
-    pub const ALL: [Self; 3] = [Self::FishLeap, Self::SharkFin, Self::Bird];
+    pub const ALL: [Self; 2] = [Self::FishLeap, Self::Bird];
 
     /// How many frames it has.
     pub const fn frames(self) -> u32 {
         match self {
             Self::FishLeap | Self::Bird => 12,
-            Self::SharkFin => 16,
         }
     }
 }
@@ -236,7 +234,6 @@ impl Creature {
 fn wild(creature: Creature, left: bool) -> Art {
     let (png, cell, ground, first): (&'static [u8], (u32, u32), u32, u32) = match creature {
         Creature::FishLeap => (file!("animals/fish.png"), (20, 18), 10, 0),
-        Creature::SharkFin => (file!("animals/shark.png"), (52, 30), 18, 16),
         Creature::Bird => (file!("animals/bird.png"), (20, 20), 11, 0),
     };
 

@@ -215,6 +215,10 @@ Windows' own DLLs.
 
 ## Log
 
+- **2026-12-09** Compact notes; people face the part of a long building nearest them; log seats block the way
+  (the owner found walking through them odd); water effects work from tiles and thin out as the view widens (they
+  cost 40 ms a frame zoomed out); a shark's fin is its own picture with a wake; rift stains let the grass show
+  through.
 - **2026-12-09** New anomalies tear their way out of the ground; their stains thin into it. Old places match their
   country, with snow in winter.
 - **2026-12-09** Weather and light as in the web game: cloud shadows, fog, rain, snow, lightning, falling leaves,

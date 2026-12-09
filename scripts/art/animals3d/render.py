@@ -503,23 +503,6 @@ class Animal:
             self.capsule(at(-5.5), at(-7.2, 2.4 - wave), 0.7, 0.5, coat)
             self.capsule(at(-1, 1.4), at(2.5, 1.5), 1.0, 0.8, pale)
             self.marks["eyes"] = [(*at(3.4, -0.6), -2.4)]
-        elif kind in ("swim", "fin") and m["size"][0] < 60:
-            bend = lambda along: math.sin(t * 2 * math.pi - along * 0.14) * max(0.0, (6 - along) * 0.12)
-
-            if kind == "swim":
-                self.capsule((x - 6, y + bend(-6)), (x + 6, y), 3.6, 4.6, coat)
-                self.capsule((x + 6, y), (x + 17, y + 1), 4.6, 1.2, coat)
-                self.capsule((x - 6, y + bend(-6)), (x - 17, y + bend(-17) * 1.6), 3.4, 1.0, coat)
-                self.capsule((x - 17, y + bend(-17) * 1.6), (x - 22, y - 6 + bend(-20) * 2), 1.4, 0.4, coat)
-                self.capsule((x - 17, y + bend(-17) * 1.6), (x - 21, y + 4 + bend(-20) * 2), 1.2, 0.4, coat)
-                self.capsule((x - 1, y - 3), (x - 5, y - 10), 2.4, 0.4, coat)
-                self.capsule((x + 3, y + 3), (x - 2, y + 8), 1.4, 0.4, coat)
-            else:
-                lean = wave * 0.8
-                self.capsule((x + 1, y), (x - 3 + lean, y - 9), 3.2, 0.4, coat)
-                self.capsule((x - 3, y), (x - 2 + lean, y - 5), 1.6, 0.8, coat)
-
-                self.marks["foam"] = [(x + dx - wave, y + 1, -4.0) for dx in (7, 3, -6, -8, -10, -13, -18, -20)]
         else:
             flap = math.sin(t * 2 * math.pi)
             self.capsule((x - 2.5, y), (x + 2, y - 0.3), 1.4, 1.9, coat)

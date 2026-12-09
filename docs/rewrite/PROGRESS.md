@@ -215,6 +215,8 @@ Windows' own DLLs.
 
 ## Log
 
+- **2026-12-09** Five structures (thatched hut, cottage, well, lantern, signpost) rebuilt as solid models in
+  Blender, four facings each, to see whether this suits the other 17. Waiting for the owner's verdict.
 - **2026-12-09** Compact notes; people face the part of a long building nearest them; log seats block the way
   (the owner found walking through them odd); water effects work from tiles and thin out as the view widens (they
   cost 40 ms a frame zoomed out); a shark's fin is its own picture with a wake; rift stains let the grass show

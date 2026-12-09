@@ -50,6 +50,15 @@ it grows out of whatever it is in (owner, 2026-12-09: bodies on bases of their o
 the heart. Weather, water and light are not art files: `civ-render::effects` paints and places them. Only the mark floating over a rift still comes
 from the web game (`scripts/art/rifts.ts`).
 
+## Structures in the round
+
+Tried 2026-12-09 on five structures (thatched hut, cottage, well, lantern, signpost), pending the owner's verdict
+before the other 17: `scripts/art/structures3d/`. `models.py` builds each from boxes, cylinders, cones and rows of
+shingles; `render.py` renders the four ways it can face in Blender in flat tones, the near edge of the footprint
+always at the same pixel; `paint.py` outlines them and lays the shadow, one sheet a structure (south, north, west,
+east). Footprints turned sideways are the rules' own. The way in is on the front only, so it is hidden from the
+sides; a small thing by the door (reeds, a bucket) tells west from east.
+
 ## Structures
 
 Agreed 2026-12-08, tried on the hide tent:

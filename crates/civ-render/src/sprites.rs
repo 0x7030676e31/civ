@@ -334,6 +334,23 @@ pub fn walk_rate(species: Species) -> f64 {
     species.def().speed * 24.0 / stride
 }
 
+/// A structure rendered in the round by `scripts/art/structures3d`: its four ways of facing side by side,
+/// south, north, west, east, with the middle of the near edge of its footprint across the middle and four
+/// rows up.
+fn modelled(png: &'static [u8], cell: (u32, u32), facing: Facing) -> Art {
+    let column = match facing {
+        Facing::South => 0,
+        Facing::North => 1,
+        Facing::West => 2,
+        Facing::East => 3,
+    };
+
+    Art {
+        cell: Some((cell, 0, column)),
+        ..still(png, (i64::from(cell.0 / 2), i64::from(cell.1 - 4)))
+    }
+}
+
 fn building(kind: BuildingKind, facing: Facing) -> Art {
     use BuildingKind as Kind;
 
@@ -354,10 +371,13 @@ fn building(kind: BuildingKind, facing: Facing) -> Art {
         (Kind::Woodpile, Facing::East) => still(file!("buildings/woodpile_e.png"), (13, 36)),
         // The hearth looks the same from every side.
         (Kind::Campfire, _) => moving(file!("buildings/campfire.png"), 4, (27, 60), 7.0),
+        (Kind::RoundHut, _) => modelled(file!("buildings/round_hut.png"), (64, 62), facing),
+        (Kind::Cottage, _) => modelled(file!("buildings/cottage.png"), (72, 74), facing),
+        (Kind::Well, _) => modelled(file!("buildings/well.png"), (48, 58), facing),
+        (Kind::Lantern, _) => modelled(file!("buildings/lantern.png"), (30, 60), facing),
+        (Kind::Signpost, _) => modelled(file!("buildings/signpost.png"), (40, 52), facing),
         (
-            Kind::RoundHut
-            | Kind::Cottage
-            | Kind::CropPlot
+            Kind::CropPlot
             | Kind::Granary
             | Kind::Windmill
             | Kind::Smithy
@@ -370,12 +390,9 @@ fn building(kind: BuildingKind, facing: Facing) -> Art {
             | Kind::LogSeat
             | Kind::CookPot
             | Kind::Totem
-            | Kind::Lantern
-            | Kind::Well
             | Kind::Shrine
             | Kind::Temple
             | Kind::FluxAltar
-            | Kind::Signpost
             | Kind::MarketStall,
             _,
         ) => Art {

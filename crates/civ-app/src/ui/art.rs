@@ -142,6 +142,11 @@ impl Art {
             BuildingKind::Storehouse,
             BuildingKind::Woodpile,
             BuildingKind::Campfire,
+            BuildingKind::RoundHut,
+            BuildingKind::Cottage,
+            BuildingKind::Well,
+            BuildingKind::Lantern,
+            BuildingKind::Signpost,
         ] {
             let image = sprites.image(Sprite::Building(kind, Facing::South)).trimmed().1;
 

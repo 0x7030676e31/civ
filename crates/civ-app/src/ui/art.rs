@@ -86,6 +86,24 @@ fn texture(context: &egui::Context, name: &str, image: &Image) -> TextureHandle 
     context.load_texture(name, colours, TextureOptions::NEAREST)
 }
 
+/// The frames of something moving, all cut to the one box that holds every one of them, so that it does not
+/// jump about and has no empty margin.
+fn together(context: &egui::Context, frames: &[Image]) -> Vec<TextureHandle> {
+    let (mut left, mut top, mut right, mut bottom) = (u32::MAX, u32::MAX, 0, 0);
+
+    for ((x, y), image) in frames.iter().map(Image::trimmed) {
+        (left, top) = (left.min(x), top.min(y));
+        (right, bottom) = (right.max(x + image.width), bottom.max(y + image.height));
+    }
+
+    let (corner, size) = ((left, top), (right - left, bottom - top));
+
+    frames
+        .iter()
+        .map(|image| texture(context, "heart", &image.part(corner, size)))
+        .collect()
+}
+
 fn sheet(context: &egui::Context, name: &str, png: &[u8], cell: u32) -> Vec<TextureHandle> {
     decode(png)
         .cells(cell)
@@ -140,7 +158,7 @@ impl Art {
             .collect();
         let hearts = RiftKind::BREAKS
             .into_iter()
-            .map(|kind| moving(Sprite::Heart(kind)))
+            .map(|kind| together(context, &sprites.images(Sprite::Heart(kind))))
             .collect();
 
         let standing = |sprite| texture(context, "beast", &sprites.image(sprite).trimmed().1);

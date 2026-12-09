@@ -42,6 +42,11 @@ ground each walk covers. Growths on the great beasts must root in the body and f
 lollipops were rejected). The things the great beasts leave on the ground are still the web game's
 (`scripts/art/animals.ts`).
 
+What has broken out is made the same way: `anomalies.py` builds each kind's heart (24 frames, 60x68) and the
+things sprouting about it (six looks, 20x26) as `heart_<kind>.png` and `sprout_<kind>.png` in `assets/sprites/rifts`.
+`stains.py` paints the stained ground, flat shades in three sizes. Only the mark floating over a rift still comes
+from the web game (`scripts/art/rifts.ts`).
+
 ## Structures
 
 Agreed 2026-12-08, tried on the hide tent:

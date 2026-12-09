@@ -887,7 +887,8 @@ fn add_rifts(village: &mut Village, sim: &Sim) {
         let bob = ((sim.elapsed * 3.0) as i64 + i64::from(rift.id)) % 2;
         let mut alert = Placed::new(Sprite::Alert, x, y + 6);
 
-        alert.lift = 36 + bob * 2;
+        // Clear of whatever is under it: people are shorter than a heart.
+        alert.lift = if rift.kind.is_visit() { 36 } else { 58 } + bob * 2;
         village.standing.push(alert);
 
         if rift.kind.is_visit() {

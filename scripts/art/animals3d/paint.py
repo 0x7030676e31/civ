@@ -17,7 +17,12 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from species import SPECIES  # noqa: E402
 
-OUT = HERE.parents[2] / "assets/sprites/animals"
+SPRITES = HERE.parents[2] / "assets/sprites"
+# The specks that drift up from each anomaly.
+MOTES = {
+    "leak": (0xFF, 0x90, 0xD4), "blight": (0xBC, 0xC0, 0x78), "embers": (0xFC, 0xC8, 0x44), "timepocket": (0xF2, 0xFC, 0xFF),
+    "bloom": (0xFC, 0xDC, 0x74), "hollow": (0xBC, 0x6C, 0xD6), "echo": (0x9C, 0xE0, 0xDC),
+}
 PLUM = (0x33, 0x19, 0x2F, 255)
 SHADOW = (0x33, 0x19, 0x2F, 70)
 EYE = (0x24, 0x14, 0x20, 255)
@@ -159,13 +164,21 @@ def frame(folder, species, index, marks, marked):
     if marked and marks["pose"] != "bones":
         veins(image, sum(species.encode()))
 
-    sunk(image, marks, SPECIES[species]["ground"])
+    measures = SPECIES[species]
+    sunk(image, marks, measures["ground"])
     face(image, marks, species, marked or SPECIES[species].get("great", False))
     image = outlined(image)
     wisps(image, marks)
     foam(image, marks)
+
+    for x, y in marks.get("motes", []):
+        x, y = int(x), int(y)
+
+        if 0 < x < image.width - 1 and 0 < y < image.height - 1:
+            image.putpixel((x, y), MOTES[measures["heart"]] + (255,))
     ground = SPECIES[species]["ground"]
-    half = HALF[species] if marks["azimuth"] == 0 else HALF[species] * 0.6
+    wide = HALF.get(species, 20 if measures.get("heart") else 4 if measures.get("sprout") else 0)
+    half = wide if marks["azimuth"] == 0 else wide * 0.6
     under = Image.new("RGBA", image.size)
 
     if half:
@@ -207,7 +220,8 @@ def main():
             for index, marks in enumerate(poses):
                 sheet.paste(frame(folder, species, index, marks, marked), (index * width, 0))
 
-            sheet.save(OUT / file, optimize=True)
+            folder_of = SPRITES / SPECIES[species].get("folder", "animals")
+            sheet.save(folder_of / file, optimize=True)
 
         print(f"{species}: {width}x{height}, {len(poses)} frames")
 

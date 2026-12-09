@@ -140,3 +140,10 @@ SPECIES.update(
         "bird": dict(size=(20, 20), ground=11, water=True, poses=[("fly", 12)], coat=("33242e", "524048", "6e5a60", "8c767a")),
     }
 )
+
+# What chaos breaks out as. Their sheets go with the anomalies, not the animals.
+for kind in ("leak", "blight", "whispers", "embers", "timepocket", "bloom", "hollow", "echo", "silence"):
+    SPECIES[f"heart_{kind}"] = dict(size=(60, 68), ground=60, water=True, heart=kind, poses=[("beat", 24)], folder="rifts")
+    SPECIES[f"sprout_{kind}"] = dict(
+        size=(20, 26), ground=23, water=True, sprout=kind, folder="rifts", poses=[(str(look), 1) for look in range(6)]
+    )

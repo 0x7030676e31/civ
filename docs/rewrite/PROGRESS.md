@@ -215,6 +215,7 @@ Windows' own DLLs.
 
 ## Log
 
+- **2026-12-09** What breaks out redrawn in the round: nine moving hearts, their sprouts and stains.
 - **2026-12-09** Tiles picked out follow the lie of the land, with the grid's corners dotted, and what is in hand shows
   over mountains. Cards for what has broken out, notes that can be waved away. Swimmers seen from above, and kept off
   the shore.

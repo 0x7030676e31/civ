@@ -16,8 +16,8 @@ use super::{
 };
 
 /// How tall an anomaly's card is, the frame about its picture, and the cross that waves a thing away.
-const HEIGHT: f32 = 66.0;
-const FRAME: f32 = 46.0;
+const HEIGHT: f32 = 72.0;
+const FRAME: f32 = 58.0;
 const CROSS: f32 = 18.0;
 /// The room about what a note says.
 const PADDING: i8 = 10;

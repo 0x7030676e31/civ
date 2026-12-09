@@ -407,7 +407,7 @@ fn building(
 }
 
 /// How tall a choice about something broken out is.
-const ACTION: f32 = 44.0;
+const ACTION: f32 = 32.0;
 
 /// A choice laid out as a line: what it does, a word on what comes of it, and what it costs at the end.
 fn action(
@@ -417,31 +417,33 @@ fn action(
     blocked: Option<&str>,
 ) -> bool {
     ui.add_enabled_ui(blocked.is_none(), |ui| {
-        let size = vec2(ui.available_width() - 4.0, ACTION);
+        let width = ui.available_width() - 4.0;
+        // What it does takes as many lines as it needs, and the row grows to hold them.
+        let told = ui
+            .painter()
+            .layout(about.to_owned(), theme::body(theme::SMALL), DIM, width - 24.0);
+        let size = vec2(width, ACTION + told.size().y);
         let response = widgets::row(ui, size, false, name, |painter, rect, colour| {
             let painter = painter.with_clip_rect(rect);
             let costly = if colour == BONE { AMBER } else { DIM };
             let end = painter.text(
-                egui::pos2(rect.right() - 10.0, rect.center().y),
+                egui::pos2(rect.right() - 12.0, rect.top() + 14.0),
                 Align2::RIGHT_CENTER,
                 price,
                 theme::bold(theme::SMALL),
                 costly,
             );
-            let words = painter.with_clip_rect(rect.with_max_x(end.left() - 8.0));
 
-            words.text(
-                egui::pos2(rect.left() + 12.0, rect.top() + 13.0),
+            painter.with_clip_rect(rect.with_max_x(end.left() - 8.0)).text(
+                egui::pos2(rect.left() + 12.0, rect.top() + 14.0),
                 Align2::LEFT_CENTER,
                 title,
                 theme::bold(theme::BODY),
                 colour,
             );
-            words.text(
-                egui::pos2(rect.left() + 12.0, rect.bottom() - 12.0),
-                Align2::LEFT_CENTER,
-                about,
-                theme::body(theme::SMALL),
+            painter.galley(
+                egui::pos2(rect.left() + 12.0, rect.top() + 25.0),
+                told.clone(),
                 DIM,
             );
         });

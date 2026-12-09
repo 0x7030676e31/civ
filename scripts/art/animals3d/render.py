@@ -17,6 +17,7 @@ from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import anomalies  # noqa: E402
 from species import DUTY, GRAZE, OFFSET, SLEEP, SPECIES, WALK  # noqa: E402
 
 CREAM = ("a8866c", "cda982", "eed5aa", "f8e8c6")
@@ -665,6 +666,14 @@ class Animal:
             self.fowl(kind, t)
             return
 
+        if m.get("heart"):
+            anomalies.heart(self, m["heart"], t)
+            return
+
+        if m.get("sprout"):
+            anomalies.sprout(self, m["sprout"], int(kind))
+            return
+
         if m.get("above"):
             self.from_above(int(kind), t)
             return
@@ -754,7 +763,9 @@ def main():
             poses = [(str(heading), i / 12, 0) for heading in range(8) for i in range(12)]
 
         if measures.get("poses"):
-            poses = [(kind, i / (count - (kind == "leap")), 0) for kind, count in measures["poses"] for i in range(count)]
+            poses = [
+                (kind, i / max(1, count - (kind == "leap")), 0) for kind, count in measures["poses"] for i in range(count)
+            ]
 
         for index, (kind, t, azimuth) in enumerate(poses):
             turn = math.radians(azimuth)

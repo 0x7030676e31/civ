@@ -98,9 +98,10 @@ pub enum Sprite {
 /// `placeholders.ts` lays them out.
 const STAND_IN_CELL: u32 = 120;
 const STAND_IN_FOOT: (i64, i64) = (60, 117);
-/// Cells of the sheets of rifts, as `rifts.ts` lays them out, and the half widths of the stains, in tiles.
-const HEART: (u32, u32) = (36, 37);
-const SPROUT: (u32, u32) = (14, 17);
+/// The hearts and sprouts of rifts, as `animals3d/species.py` lays them out; the stains, as
+/// `animals3d/stains.py` does, with their half widths in tiles.
+const HEART_BEATS: u32 = 24;
+const SPROUT_LOOKS: u32 = 6;
 const STAIN: (u32, u32) = (226, 182);
 pub const STAIN_RADII: [f64; 3] = [3.0, 5.0, 7.0];
 /// How many frames a beat of a swimmer's tail has.
@@ -357,12 +358,45 @@ fn building(kind: BuildingKind, facing: Facing) -> Art {
     }
 }
 
-/// The row of a kind in the sheets of rifts. The last kind, the visit, borrows the first.
+/// The row of a kind in the sheet of stains. The last kind, the visit, borrows the first.
 const fn rift_row(kind: RiftKind) -> u32 {
     if matches!(kind, RiftKind::Strangers) {
         0
     } else {
         kind as u32
+    }
+}
+
+/// The files of a kind's heart and sprouts. The last kind, the visit, is drawn as people and borrows the
+/// first.
+fn rift_files(kind: RiftKind) -> (&'static [u8], &'static [u8]) {
+    macro_rules! both {
+        ($name:literal) => {
+            (
+                include_bytes!(concat!(
+                    "../../../assets/sprites/rifts/heart_",
+                    $name,
+                    ".png"
+                )),
+                include_bytes!(concat!(
+                    "../../../assets/sprites/rifts/sprout_",
+                    $name,
+                    ".png"
+                )),
+            )
+        };
+    }
+
+    match kind {
+        RiftKind::Leak | RiftKind::Strangers => both!("leak"),
+        RiftKind::Blight => both!("blight"),
+        RiftKind::Whispers => both!("whispers"),
+        RiftKind::Embers => both!("embers"),
+        RiftKind::TimePocket => both!("timepocket"),
+        RiftKind::Bloom => both!("bloom"),
+        RiftKind::Hollow => both!("hollow"),
+        RiftKind::Echo => both!("echo"),
+        RiftKind::Silence => both!("silence"),
     }
 }
 
@@ -398,15 +432,13 @@ fn art(sprite: Sprite) -> Art {
         },
         // Strangers are drawn as people, so they have no row in these sheets.
         Sprite::Heart(kind) => Art {
-            frames: 8,
-            cell: Some((HEART, rift_row(kind), 0)),
-            frames_a_second: 6.0,
-            ..still(file!("rifts/hearts.png"), (18, 36))
+            frames: HEART_BEATS,
+            frames_a_second: 12.0,
+            ..still(rift_files(kind).0, (30, 60))
         },
         Sprite::Sprout(kind) => Art {
-            frames: 6,
-            cell: Some((SPROUT, rift_row(kind), 0)),
-            ..still(file!("rifts/sprouts.png"), (7, 16))
+            frames: SPROUT_LOOKS,
+            ..still(rift_files(kind).1, (10, 23))
         },
         Sprite::Stain(kind, size) => Art {
             cell: Some((STAIN, rift_row(kind), u32::from(size))),

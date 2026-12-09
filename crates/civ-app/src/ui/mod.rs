@@ -111,6 +111,8 @@ pub(crate) const SPEEDS: [u8; 4] = [0, 1, 2, 4];
 /// What the player has set about the interface itself.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct State {
+    /// Seconds of real time in which the world was not held still. All that moves for show goes by it.
+    pub(crate) clock: f64,
     pub(crate) panel: Option<Panel>,
     /// What has been clicked, whose card is open at the side.
     pub(crate) look: Option<Subject>,
@@ -133,6 +135,7 @@ pub(crate) struct State {
 impl Default for State {
     fn default() -> Self {
         Self {
+            clock: 0.0,
             panel: None,
             look: None,
             follow: false,
@@ -192,6 +195,8 @@ pub(crate) enum Request {
 pub(crate) struct Facts<'a> {
     pub(crate) art: &'a Art,
     pub(crate) model: &'a Model,
+    /// The seconds the world has been moving, which pictures animate by.
+    pub(crate) clock: f64,
 }
 
 /// How long something put away takes to go, in seconds. It is the time egui takes to bring one up.
@@ -336,6 +341,7 @@ impl Interface {
         let context = Facts {
             art: &self.art,
             model,
+            clock: self.state.clock,
         };
 
         top_bar::show(ui, &context, &mut self.state);
@@ -373,6 +379,7 @@ impl Interface {
         let context = Facts {
             art: &self.art,
             model,
+            clock: self.state.clock,
         };
         let state = &mut self.state;
         let mut places = layout::layout(world);

@@ -138,7 +138,7 @@ pub(crate) fn show(
     state: &mut State,
     requests: &mut Vec<Request>,
 ) {
-    let frame = (ui.input(|input| input.time) * FRAMES_A_SECOND) as usize;
+    let frame = (context.clock * FRAMES_A_SECOND) as usize;
     let picture = match card.picture {
         Picture::Person(job) => context.art.person(job, frame),
         Picture::Building(kind) => context.art.building(kind),

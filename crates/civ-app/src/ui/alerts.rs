@@ -4,9 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use eframe::egui::{
-    self, Align, Align2, Color32, CornerRadius, Layout, Rect, RichText, Sense, Ui, pos2, vec2,
-};
+use eframe::egui::{self, Align2, Color32, CornerRadius, Rect, RichText, Sense, Ui, pos2, vec2};
 
 use super::{
     Facts, Request, Subject,
@@ -15,9 +13,12 @@ use super::{
     widgets,
 };
 
-/// How tall an anomaly's card is, the frame about its picture, and the cross that waves a thing away.
-const HEIGHT: f32 = 72.0;
-const FRAME: f32 = 58.0;
+/// How tall an anomaly's card is, with its picture and without, the frame about the picture, the stripe down
+/// the left that says what sort of thing a card is, and the cross that waves it away.
+const PICTURED: f32 = 66.0;
+const PLAIN: f32 = 64.0;
+const FRAME: f32 = 46.0;
+const STRIPE: f32 = 4.0;
 const CROSS: f32 = 18.0;
 /// The room about what a note says.
 const PADDING: i8 = 10;
@@ -49,9 +50,39 @@ fn cross(ui: &mut Ui, at: Rect, id: egui::Id, name: &str) -> bool {
     response.clicked()
 }
 
-/// One thing broken out: its picture, what and where it is, and how ripe it has grown or how many are at it.
-pub(crate) fn anomaly(ui: &mut Ui, context: &Facts<'_>, broken: &Broken, width: f32) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(width, HEIGHT), Sense::click());
+/// The picture of what broke out, in a frame at the left of its card. Gives where the words may start.
+fn framed(ui: &Ui, context: &Facts<'_>, broken: &Broken, inner: Rect) -> f32 {
+    let frame = Rect::from_min_size(
+        pos2(inner.left() + 12.0, inner.center().y - FRAME / 2.0),
+        vec2(FRAME, FRAME),
+    );
+
+    ui.painter().extend(widgets::bevel(frame, BEVEL, INK, INK));
+
+    let step = (context.clock * FRAMES_A_SECOND) as usize;
+    let picture = context.art.broken(broken.kind, step);
+    let shown = widgets::enlarged(ui, picture, frame.size() - vec2(6.0, 6.0));
+
+    widgets::draw(
+        &ui.painter().with_clip_rect(frame),
+        picture,
+        Rect::from_center_size(frame.center(), shown),
+        Color32::WHITE,
+    );
+
+    frame.right() + 10.0
+}
+
+/// One thing broken out: what and where it is, and how ripe it has grown or how many are at it. In a list of
+/// them it is `pictured`; as news it is as plain as the notes beneath.
+pub(crate) fn anomaly(
+    ui: &mut Ui,
+    context: &Facts<'_>,
+    broken: &Broken,
+    (width, pictured): (f32, bool),
+) -> egui::Response {
+    let height = if pictured { PICTURED } else { PLAIN };
+    let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
     let name = format!("{} · {}", broken.name, broken.whereabouts);
     let response = widgets::named(response, &name).on_hover_cursor(egui::CursorIcon::PointingHand);
 
@@ -63,31 +94,13 @@ pub(crate) fn anomaly(ui: &mut Ui, context: &Facts<'_>, broken: &Broken, width: 
     let inner = rect.shrink(LINE);
 
     ui.painter().extend(widgets::bevel(inner, face, BEVEL, INK));
+    stripe(ui, inner, if broken.visit { SAND } else { RIFT });
 
-    let edge = Rect::from_min_size(inner.min, vec2(4.0, inner.height()));
-    let tone = if broken.visit { SAND } else { RIFT };
-
-    ui.painter().rect_filled(edge, CornerRadius::ZERO, tone);
-
-    let frame = Rect::from_min_size(
-        pos2(inner.left() + 12.0, inner.center().y - FRAME / 2.0),
-        vec2(FRAME, FRAME),
-    );
-
-    ui.painter().extend(widgets::bevel(frame, BEVEL, INK, INK));
-
-    let step = (ui.input(|input| input.time) * FRAMES_A_SECOND) as usize;
-    let picture = context.art.broken(broken.kind, step);
-    let shown = widgets::enlarged(ui, picture, frame.size() - vec2(6.0, 6.0));
-
-    widgets::draw(
-        &ui.painter().with_clip_rect(frame),
-        picture,
-        Rect::from_center_size(frame.center(), shown),
-        Color32::WHITE,
-    );
-
-    let words = frame.right() + 10.0;
+    let words = if pictured {
+        framed(ui, context, broken, inner)
+    } else {
+        inner.left() + f32::from(PADDING) + STRIPE
+    };
     let painter = ui.painter().with_clip_rect(inner);
 
     painter.text(
@@ -145,37 +158,36 @@ pub(crate) fn anomaly(ui: &mut Ui, context: &Facts<'_>, broken: &Broken, width: 
     response
 }
 
-/// A piece of news: a mark of whether it is good or bad, and the words.
+fn stripe(ui: &Ui, card: Rect, tone: Color32) {
+    let edge = Rect::from_min_size(card.min, vec2(STRIPE, card.height()));
+
+    ui.painter().rect_filled(edge, CornerRadius::ZERO, tone);
+}
+
+/// A piece of news: the words, with a stripe that says whether they are good or bad.
 fn note(ui: &mut Ui, message: &Message, width: f32) -> bool {
-    let tone = if message.bad { EMBER } else { GRASS };
     let shown = widgets::panel(ui, |ui| {
         ui.set_width(width);
         egui::Frame::new()
             .inner_margin(egui::Margin::symmetric(0, PADDING / 2))
             .show(ui, |ui| {
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    let (badge, _) = ui.allocate_exact_size(vec2(20.0, 20.0), Sense::hover());
-                    let mark = if message.bad { "!" } else { "+" };
-
-                    ui.painter().extend(widgets::bevel(badge, tone, tone, INK));
-                    ui.painter().text(
-                        badge.center(),
-                        Align2::CENTER_CENTER,
-                        mark,
-                        theme::bold(theme::BODY),
-                        BONE,
-                    );
-                    ui.add_space(4.0);
+                // Narrower than the panel, to leave the corner to the cross. A row is only as tall as what is
+                // in it; a layout that centres would take all the height there is.
+                ui.horizontal(|ui| {
+                    ui.add_space(STRIPE);
                     ui.vertical(|ui| {
-                        ui.set_width(width - 56.0);
+                        ui.set_width(width - STRIPE - CROSS - 8.0);
                         ui.add(egui::Label::new(RichText::new(&message.text)).wrap());
                     });
                 });
             });
     });
-    let rect = shown.response.rect;
+    let card = shown.response.rect.shrink(2.0 * LINE);
+
+    stripe(ui, card, if message.bad { EMBER } else { GRASS });
+
     let corner = Rect::from_min_size(
-        pos2(rect.right() - CROSS - 8.0, rect.top() + 8.0),
+        pos2(card.right() - CROSS - 6.0, card.top() + 6.0),
         vec2(CROSS, CROSS),
     );
 
@@ -210,8 +222,9 @@ pub(crate) fn show(
             continue;
         }
 
-        let outer = width + 2.0 * (theme::MARGIN + 2.0 * LINE);
-        let card = anomaly(ui, context, broken, outer);
+        // As wide as a note, frame and all.
+        let outer = width + 2.0 * (theme::MARGIN + LINE);
+        let card = anomaly(ui, context, broken, (outer, false));
         let corner = Rect::from_min_size(
             pos2(card.rect.right() - CROSS - 8.0, card.rect.top() + 6.0),
             vec2(CROSS, CROSS),

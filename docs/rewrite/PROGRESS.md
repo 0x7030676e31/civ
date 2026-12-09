@@ -216,6 +216,9 @@ Windows' own DLLs.
 
 ## Log
 
+- **2026-12-09** Notes no longer stretch, and match the anomaly cards, which lost their pictures; pause holds
+  everything still; a whale surfaces facing its way; the hearth is round and no longer offered in the build menu;
+  building cards do not repeat the cost.
 - **2026-12-09** Villagers redrawn in layers that the game dresses: clothes, hair, hats and tools can be swapped.
   Work looks like the tool in hand.
 - **2026-12-09** What breaks out redrawn in the round: nine moving hearts, their sprouts and stains.

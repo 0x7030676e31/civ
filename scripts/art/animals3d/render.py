@@ -520,31 +520,6 @@ class Animal:
                 self.capsule((x - 3, y), (x - 2 + lean, y - 5), 1.6, 0.8, coat)
 
                 self.marks["foam"] = [(x + dx - wave, y + 1, -4.0) for dx in (7, 3, -6, -8, -10, -13, -18, -20)]
-        elif kind in ("swim", "blow"):
-            rise = math.sin(t * math.pi) if kind == "blow" else 1.0
-            sink = 0.0 if kind == "swim" else (1 - rise) * 12 + 3
-            beat = math.sin(t * 2 * math.pi) * 3.0 if kind == "swim" else math.sin(t * 2 * math.pi) * 1.0
-            self.ball((x + 4, y + sink), 24, 10, 11, coat)
-            self.ball((x + 18, y + 1 + sink), 14, 8, 9, coat)
-            self.ball((x + 8, y + 6 + sink), 20, 5, 9, pale)
-            self.capsule((x - 12, y + sink), (x - 30, y + beat + sink), 7.0, 2.2, coat)
-            self.capsule((x - 30, y + beat + sink), (x - 39, y - 6 + beat * 1.6 + sink), 2.4, 0.6, coat)
-            self.capsule((x - 30, y + beat + sink), (x - 38, y + 5 + beat * 1.6 + sink), 2.0, 0.6, coat)
-            self.capsule((x + 10, y + 5 + sink), (x + 2, y + 12 + beat * 0.5 + sink), 3.0, 0.8, coat)
-            self.marks["eyes"] = [(x + 24, y + sink - 3, -9.0)] if kind == "swim" else []
-
-            if kind == "blow":
-                reach = 26 * (0.4 + 0.6 * rise)
-                self.marks["foam"] = [(x + 4 + dx, y + 1, -11.0) for dx in range(-int(reach), int(reach), 3)]
-
-            if kind == "blow" and 0.25 < t < 0.8:
-                high = math.sin((t - 0.25) / 0.55 * math.pi)
-                top = y - 10 - high * 18
-
-                for dx, dy, size in ((0, 0, 1.6), (-3.5, 2.5, 1.3), (3.5, 2.5, 1.3), (-6, 6, 0.9), (6, 6, 0.9), (0, 5, 1.0)):
-                    self.ball((x + 14 + dx * high, top + dy), size, size, size, pale)
-
-                self.capsule((x + 14, y - 8), (x + 14, top + 3), 0.9, 0.6, pale)
         else:
             flap = math.sin(t * 2 * math.pi)
             self.capsule((x - 2.5, y), (x + 2, y - 0.3), 1.4, 1.9, coat)

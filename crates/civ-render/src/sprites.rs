@@ -206,19 +206,17 @@ impl Gait {
 pub enum Creature {
     FishLeap,
     SharkFin,
-    WhaleBlow,
     Bird,
 }
 
 impl Creature {
-    pub const ALL: [Self; 4] = [Self::FishLeap, Self::SharkFin, Self::WhaleBlow, Self::Bird];
+    pub const ALL: [Self; 3] = [Self::FishLeap, Self::SharkFin, Self::Bird];
 
     /// How many frames it has.
     pub const fn frames(self) -> u32 {
         match self {
             Self::FishLeap | Self::Bird => 12,
             Self::SharkFin => 16,
-            Self::WhaleBlow => 20,
         }
     }
 }
@@ -228,7 +226,6 @@ fn wild(creature: Creature, left: bool) -> Art {
     let (png, cell, ground, first): (&'static [u8], (u32, u32), u32, u32) = match creature {
         Creature::FishLeap => (file!("animals/fish.png"), (20, 18), 10, 0),
         Creature::SharkFin => (file!("animals/shark.png"), (52, 30), 18, 16),
-        Creature::WhaleBlow => (file!("animals/whale.png"), (92, 52), 34, 16),
         Creature::Bird => (file!("animals/bird.png"), (20, 20), 11, 0),
     };
 
@@ -348,7 +345,7 @@ fn building(kind: BuildingKind, facing: Facing) -> Art {
         (Kind::Woodpile, Facing::West) => still(file!("buildings/woodpile_w.png"), (13, 36)),
         (Kind::Woodpile, Facing::East) => still(file!("buildings/woodpile_e.png"), (13, 36)),
         // The hearth looks the same from every side.
-        (Kind::Campfire, _) => moving(file!("buildings/campfire.png"), 4, (27, 53), 7.0),
+        (Kind::Campfire, _) => moving(file!("buildings/campfire.png"), 4, (27, 60), 7.0),
         (
             Kind::RoundHut
             | Kind::Cottage

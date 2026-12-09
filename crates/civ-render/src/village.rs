@@ -376,11 +376,53 @@ fn ripples(sim: &Sim, swimmer: &Swimming) -> Vec<Placed> {
         .collect()
 }
 
+/// What shows through the water, and the same come up into the air.
+const SUNK: [u8; 4] = [70, 110, 150, 125];
+const SURFACED: [u8; 4] = [235, 245, 255, 255];
+
+/// A tint part of the way from sunk to surfaced.
+fn rising(part: f64) -> [u8; 4] {
+    std::array::from_fn(|i| {
+        let (from, to) = (f64::from(SUNK[i]), f64::from(SURFACED[i]));
+
+        (from + (to - from) * part.clamp(0.0, 1.0)) as u8
+    })
+}
+
+/// The spray a whale blows, `part` of the way through the blow: drops thrown up from the blowhole, which lies
+/// ahead of its middle whichever way it heads.
+fn spout(swimmer: &Swimming, part: f64) -> Vec<Placed> {
+    const DROPS: u32 = 26;
+    let high = libm::sin((part - 0.25) / 0.55 * std::f64::consts::PI);
+
+    if !(0.25..0.8).contains(&part) {
+        return Vec::new();
+    }
+
+    let heading = f64::from(swimmer.point()) * std::f64::consts::FRAC_PI_4;
+    let x = swimmer.x + libm::cos(heading) * 20.0;
+    let y = swimmer.y + libm::sin(heading) * 20.0;
+
+    (0..DROPS)
+        .map(|drop| {
+            let scatter = hash3(i64::from(drop), 7, 2);
+            let up = f64::from(drop) / f64::from(DROPS);
+            let side = f64::from(scatter % 100) / 50.0 - 1.0;
+            // A column that opens out at the top and falls away a little there.
+            let across = side * (1.0 + up * up * 8.0);
+            let lift = high * (up * 24.0 - up * up * side.abs() * 8.0);
+            let mut placed = Placed::new(Sprite::Dot, (x + across) as i64, y as i64);
+
+            placed.lift = lift as i64;
+            placed.tint = [225, 245, 255, (230.0 - up * 90.0) as u8];
+
+            placed
+        })
+        .collect()
+}
+
 /// Fish, whales and sharks: soft shapes under the water, and now and then a leap, a spout or a fin.
 fn add_sea(village: &mut Village, sim: &Sim) {
-    // What shows through the water.
-    const SUNK: [u8; 4] = [70, 110, 150, 125];
-
     for swimmer in &sim.sea.life {
         let (x, y) = (swimmer.x as i64, swimmer.y as i64);
         let left = swimmer.leftward();
@@ -408,41 +450,31 @@ fn add_sea(village: &mut Village, sim: &Sim) {
         below.variant = (swimmer.travelled * beat) as u32;
         below.tint = SUNK;
 
-        let frame_of = |part: f64, creature: Creature| {
-            ((part * f64::from(creature.frames())) as u32).min(creature.frames() - 1)
-        };
-        let above = match (swimmer.kind, swimmer.up) {
+        match (swimmer.kind, swimmer.up) {
+            // A fish in the air has left the water.
             (Swimmer::Fish, Some(up)) => {
+                let frames = Creature::FishLeap.frames();
                 let mut leap = Placed::new(Sprite::Wild(Creature::FishLeap, left), x, y);
 
-                leap.variant = frame_of(up, Creature::FishLeap);
+                leap.variant = ((up * f64::from(frames)) as u32).min(frames - 1);
                 leap.lift = (libm::sin(up * std::f64::consts::PI) * 15.0) as i64;
-
-                Some(leap)
+                village.ground.push(leap);
             }
+            // A whale comes up as it is, headed as it was, and blows.
             (Swimmer::Whale, Some(up)) => {
-                let mut blow = Placed::new(Sprite::Wild(Creature::WhaleBlow, left), x, y);
-
-                blow.variant = frame_of(up, Creature::WhaleBlow);
-
-                Some(blow)
+                below.tint = rising(libm::sin(up * std::f64::consts::PI) * 1.5);
+                village.ground.push(below);
+                village.air.extend(spout(swimmer, up));
             }
             (Swimmer::Shark, _) if swimmer.finned => {
                 let mut fin = Placed::new(Sprite::Wild(Creature::SharkFin, left), x, y);
 
                 fin.variant = (swimmer.travelled * 0.9) as u32;
-
-                Some(fin)
+                village.ground.push(below);
+                village.ground.push(fin);
             }
-            _ => None,
-        };
-
-        // A fish in the air has left the water; the others are still under what shows of them.
-        if !(swimmer.kind == Swimmer::Fish && swimmer.up.is_some()) {
-            village.ground.push(below);
+            (Swimmer::Fish | Swimmer::Whale | Swimmer::Shark, _) => village.ground.push(below),
         }
-
-        village.ground.extend(above);
     }
 }
 

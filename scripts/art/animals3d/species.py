@@ -135,8 +135,6 @@ SPECIES.update(
         "swim_whale": dict(size=(104, 104), ground=52, water=True, above=5.0, coat=("22344e", "344a68", "4c6484", "6c84a0")),
         "shark": dict(size=(52, 30), ground=18, water=True, poses=[("swim", 16), ("fin", 16)],
                       coat=("3a4556", "566478", "74849a", "9cacbc")),
-        "whale": dict(size=(92, 52), ground=34, water=True, poses=[("swim", 16), ("blow", 20)],
-                      coat=("22344e", "344a68", "4c6484", "6c84a0")),
         "bird": dict(size=(20, 20), ground=11, water=True, poses=[("fly", 12)], coat=("33242e", "524048", "6e5a60", "8c767a")),
     }
 )

@@ -37,6 +37,8 @@ pub(crate) struct Things<'a> {
     pub(crate) paints: bool,
     /// Whether time is passing, when the picture is drawn afresh every time the screen is.
     pub(crate) running: bool,
+    /// What everything that moves for show goes by. It stands still while the game does.
+    pub(crate) seconds: f64,
     /// Whether the cloud over the unknown is drawn.
     pub(crate) cloud: bool,
     /// Tiles picked out, and with a tool in hand the tile about which the grid's corners are dotted.
@@ -242,7 +244,7 @@ impl Controls {
         let context = ui.ctx().clone();
         let coming = ground.update(&view, &move || context.request_repaint());
         let land = ground.visible(&view);
-        let seconds = ui.input(|input| input.time);
+        let seconds = things.seconds;
         let paving = things
             .sim
             .map_or_else(Vec::new, |sim| things.paving.visible(sim, &view));

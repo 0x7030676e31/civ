@@ -36,7 +36,7 @@ VEIN = (0x6B, 0x2F, 0x6E, 255)
 HALF = {
     "deer": 15, "reindeer": 15, "wolf": 14, "boar": 14, "sheep": 11, "hare": 8, "snowfox": 11, "polarbear": 18,
     "mammoth": 22, "chicken": 6, "mossback": 22, "pineridge": 22, "oldoak": 22, "burntip": 15, "wisp": 15,
-    "lanternfruit": 15, "fish": 0, "shark": 0, "whale": 0, "bird": 0, "swim_fish": 0, "swim_shark": 0,
+    "lanternfruit": 15, "fish": 0, "shark": 0, "bird": 0, "swim_fish": 0, "swim_shark": 0,
     "swim_whale": 0,
 }
 WISP = ((0xBE, 0xF0, 0xFF, 255), (0x6E, 0xB4, 0xE6, 255))
@@ -130,7 +130,7 @@ def wisps(image, marks):
 
 def sunk(image, marks, ground):
     """What is under the surface is not seen: everything below the waterline goes, before the outline is drawn."""
-    if marks["pose"] in ("blow", "fin"):
+    if marks["pose"] == "fin":
         for y in range(ground + 1, image.height):
             for x in range(image.width):
                 image.putpixel((x, y), (0, 0, 0, 0))

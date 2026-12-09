@@ -225,7 +225,7 @@ pub(crate) fn chaos(ui: &mut Ui, context: &Facts<'_>, paused: bool, requests: &m
     }
 
     for broken in &context.model.rifts {
-        let response = alerts::anomaly(ui, context, broken, ui.available_width() - 4.0);
+        let response = alerts::anomaly(ui, context, broken, (ui.available_width() - 4.0, true));
 
         if widgets::tip(response, broken.name, &[broken.threat, "Click to see to it"]).clicked() {
             requests.push(Request::Look(Subject::Rift(broken.id)));

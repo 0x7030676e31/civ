@@ -56,26 +56,48 @@ fn stone(canvas: &mut Canvas, big: bool, x: i32, y: i32) {
     }
 }
 
+/// The ring seen from above and before: its middle row, and how far it reaches across and down the picture.
+const RING: f64 = 43.0;
+const ACROSS: f64 = 21.0;
+const DEEP: f64 = 13.0;
+/// Stones about the ring.
+const AROUND: usize = 18;
+
+/// The stones of one half of the ring, farthest first so that nearer ones lie over them.
+fn half_ring(canvas: &mut Canvas, near: bool) {
+    let mut stones: Vec<(f64, f64)> = (0..AROUND)
+        .map(|at| {
+            let turn = (at as f64 + 0.5) / AROUND as f64 * std::f64::consts::TAU;
+
+            (turn.cos(), turn.sin())
+        })
+        .filter(|&(_, down)| (down > 0.0) == near)
+        .collect();
+
+    stones.sort_by(|a, b| a.1.total_cmp(&b.1));
+
+    for (across, down) in stones {
+        // Those at the back look smaller.
+        let big = down > -0.35;
+        let (wide, tall) = if big { (8.0, 7.0) } else { (5.0, 5.0) };
+        let x = MIDDLE + across * ACROSS - wide / 2.0;
+        let y = RING + down * DEEP - tall / 2.0;
+
+        stone(canvas, big, x.round() as i32, y.round() as i32);
+    }
+}
+
 fn frame_of(frame: usize) -> Canvas {
-    let mut canvas = Canvas::new(52, 54, 0, false);
-    let cast = canvas.disc((MIDDLE + 1.0, 44.0), 24.0, 9.0);
+    let mut canvas = Canvas::new(52, 61, 0, false);
+    let cast = canvas.disc((MIDDLE + 1.0, RING + 1.0), ACROSS + 4.0, DEEP + 3.0);
 
     canvas.shadow(&cast);
 
-    // The far side of the ring, and the dark bed inside it.
-    let bed = canvas.disc((MIDDLE, 43.0), 17.0, 6.5);
+    // The dark bed inside the ring, and the ring's far side.
+    let bed = canvas.disc((MIDDLE, RING), ACROSS - 2.0, DEEP - 1.0);
 
     canvas.part(&bed, [0x44, 0x1f, 0x35], LINE);
-
-    for (big, x, y) in [
-        (false, 9, 36),
-        (false, 15, 33),
-        (false, 32, 33),
-        (false, 38, 36),
-        (false, 23, 32),
-    ] {
-        stone(&mut canvas, big, x, y);
-    }
+    half_ring(&mut canvas, false);
 
     // The pole of the tripod that stands behind the pot.
     pole(&mut canvas, (MIDDLE, 7.0), (MIDDLE + 3.0, 35.0), 2.6, false);
@@ -105,32 +127,25 @@ fn frame_of(frame: usize) -> Canvas {
     canvas.stamp(&KETTLE, (19, 24), &POT, Some(LINE));
     canvas.dot(23 + 3 * (frame as i32 % 3), 25, POT[4].1);
 
-    pole(&mut canvas, (MIDDLE - 1.0, 7.0), (11.0, 47.0), 2.8, false);
-    pole(&mut canvas, (MIDDLE + 1.0, 7.0), (41.0, 47.0), 2.8, false);
+    pole(&mut canvas, (MIDDLE - 1.0, 7.0), (11.0, 49.0), 2.8, false);
+    pole(&mut canvas, (MIDDLE + 1.0, 7.0), (41.0, 49.0), 2.8, false);
     pole(&mut canvas, (MIDDLE - 4.0, 3.0), (MIDDLE + 1.0, 11.0), 2.8, true);
     pole(&mut canvas, (MIDDLE + 4.0, 3.0), (MIDDLE - 1.0, 11.0), 2.8, true);
     lashing(&mut canvas, MIDDLE - 3.0, 9.0, 6.0);
 
-    // The near side of the ring.
-    for (big, x, y) in [(true, 4, 40), (false, 2, 38), (true, 40, 40), (false, 46, 38)] {
-        stone(&mut canvas, big, x, y);
-    }
-
-    for (x, y) in [(10, 45), (34, 45), (18, 47), (26, 47)] {
-        stone(&mut canvas, true, x, y);
-    }
+    half_ring(&mut canvas, true);
 
     // The fire lights the faces of the near stones.
     let warm = [0xbc, 0x72, 0x4f];
 
-    for (x, y) in [(20, 47), (22, 47), (28, 47), (30, 47), (13, 45), (37, 45)] {
+    for (x, y) in [(20, 54), (22, 54), (29, 54), (31, 54), (13, 51), (38, 51)] {
         if (x + frame as i32) % 3 != 0 {
             canvas.dot(x, y, warm);
         }
     }
 
-    tuft(&mut canvas, 2, 47);
-    tuft(&mut canvas, 44, 47);
+    tuft(&mut canvas, 2, 52);
+    tuft(&mut canvas, 44, 52);
 
     canvas
 }

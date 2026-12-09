@@ -454,11 +454,6 @@ fn building(sim: &Sim, id: u32) -> Option<Card> {
         .into_iter()
         .find(|surface| !surface.is_road() && surface.grade() == floor)
         .map_or("Bare ground", |surface| surface.def().name);
-    let cost: Vec<String> = [(def.cost.wood, "wood"), (def.cost.stone, "stone")]
-        .into_iter()
-        .filter(|&(amount, _)| amount > 0)
-        .map(|(amount, name)| format!("{amount} {name}"))
-        .collect();
     let burns = if sim.can_burn(id) {
         "Can catch fire"
     } else {
@@ -496,14 +491,6 @@ fn building(sim: &Sim, id: u32) -> Option<Card> {
             ("Floor", ground.to_owned()),
             ("District", warmth(sim.heat.at(corner))),
             ("Fire", burns.to_owned()),
-            (
-                "Cost",
-                if cost.is_empty() {
-                    "Free".to_owned()
-                } else {
-                    cost.join(", ")
-                },
-            ),
         ],
     });
 

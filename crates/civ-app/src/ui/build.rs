@@ -78,7 +78,8 @@ fn entries(shelf: Shelf) -> Vec<Entry> {
         Shelf::Of(category) => {
             let mut kinds: Vec<BuildingKind> = BuildingKind::ALL
                 .into_iter()
-                .filter(|kind| kind.def().category == category)
+                // The hearth is there from the founding and can be neither lost nor doubled.
+                .filter(|&kind| kind.def().category == category && kind != BuildingKind::Campfire)
                 .collect();
 
             kinds.sort_by_key(|kind| kind.def().age);

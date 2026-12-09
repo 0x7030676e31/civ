@@ -227,6 +227,10 @@ impl App {
 
         self.owed += seconds * f64::from(speed);
 
+        if speed > 0 {
+            self.interface.state.clock += seconds;
+        }
+
         let mut taken = 0;
 
         while self.owed >= STEP_SECONDS && taken < MOST_STEPS {
@@ -486,7 +490,7 @@ impl App {
             }
             // With nothing in hand, a click opens the card of what is there, or closes the one open.
             Some(_) if pointer.clicked => {
-                let seconds = ui.input(|input| input.time);
+                let seconds = self.interface.state.clock;
                 let found = self
                     .pointed
                     .and_then(|at| village::subject_at(&self.sim, &self.sprites, at, seconds, self.moment()));
@@ -569,7 +573,7 @@ impl App {
             drawn.ground.extend(village::heat(&self.sim));
         }
 
-        let (outlines, hovered) = self.outlines(&hand, ui.input(|input| input.time));
+        let (outlines, hovered) = self.outlines(&hand, self.interface.state.clock);
 
         drawn.ground.extend(self.rings());
 
@@ -607,6 +611,7 @@ impl App {
             marks: &drawn.marks,
             grid: pointed,
             running: self.interface.state.speed > 0 && self.interface.state.panel != Some(Panel::Menu),
+            seconds: self.interface.state.clock,
             light,
         };
 

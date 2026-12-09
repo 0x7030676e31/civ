@@ -253,6 +253,33 @@ class Builder:
 
         place(make, tones)
 
+    def gable_end(self, x, y, z, span, rise, tones):
+        """A triangle of wall, filling the end of a roof whose ridge runs along x. `span` is across it, along y."""
+        a, b2, c = self.at((x, y - span / 2, z)), self.at((x, y + span / 2, z)), self.at((x, y, z + rise))
+
+        def make(shape):
+            thin = self.at((1.6, 0, 0)) - self.at((0, 0, 0))
+            verts = [shape.verts.new(v) for v in (a, b2, c, a + thin, b2 + thin, c + thin)]
+            shape.faces.new((verts[0], verts[1], verts[2]))
+            shape.faces.new((verts[5], verts[4], verts[3]))
+
+            for i, j in ((0, 1), (1, 2), (2, 0)):
+                shape.faces.new((verts[i], verts[j], verts[j + 3], verts[i + 3]))
+
+        place(make, tones)
+
+    def dormer_roof(self, centre, length, span, rise, tones):
+        """A little roof with its ridge along y, over a dormer: two planes and a triangle of tile at the front."""
+        cx, cy, z = centre
+        half = span / 2
+        slope = math.hypot(half, rise)
+        tilt = math.degrees(math.atan2(rise, half))
+
+        for side in (-1, 1):
+            self.rbox((cx + side * half / 2, cy, z + rise / 2 + 0.4), (slope, length, 1.4), (0, side * tilt, 0), tones)
+
+        self.box((cx, cy, z + rise + 0.8), (2.0, length + 0.4, 1.8), tones)
+
     def board(self, z, turn, length, tones):
         """A signboard with a pointed end, fixed to the post and pointing a way that turns with the thing."""
         direction = Vector((math.cos(turn), math.sin(turn), 0.0))
@@ -352,4 +379,5 @@ def main():
     (folder / "grounds.json").write_text(json.dumps(grounds))
 
 
-main()
+if __name__ == "__main__":
+    main()

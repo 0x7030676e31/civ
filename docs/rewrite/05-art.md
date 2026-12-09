@@ -50,6 +50,15 @@ it grows out of whatever it is in (owner, 2026-12-09: bodies on bases of their o
 the heart. Weather, water and light are not art files: `civ-render::effects` paints and places them. Only the mark floating over a rift still comes
 from the web game (`scripts/art/rifts.ts`).
 
+## Structures in the round, painted (the new direction, 2026-12-09)
+
+The owner liked the look of experiment D (painting code with depth: rounded tiles, lit windows, bushes at the foot).
+`scripts/art/structures3d/` now has a second pipeline for it: `models2.py` builds plain shapes with a material each,
+`render2.py` has Blender write, for every pixel, the material, the light and where along its surface the pixel lies,
+`textures.py` paints each surface from that (tile, plaster, brick, stone, boards), and `paint2.py` adds eave shadow,
+bushes at the foot, the outline and the ground shadow. Only the cottage is done this way so far; the owner's verdict
+decides whether the rest follow.
+
 ## Structures in the round
 
 Ten so far (hut, cottage, well, lantern, signpost, granary, smithy, workshop, cairn, great hall); the owner wanted

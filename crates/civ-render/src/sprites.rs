@@ -372,7 +372,7 @@ fn building(kind: BuildingKind, facing: Facing) -> Art {
         // The hearth looks the same from every side.
         (Kind::Campfire, _) => moving(file!("buildings/campfire.png"), 4, (27, 60), 7.0),
         (Kind::RoundHut, _) => modelled(file!("buildings/round_hut.png"), (64, 62), facing),
-        (Kind::Cottage, _) => modelled(file!("buildings/cottage.png"), (72, 74), facing),
+        (Kind::Cottage, _) => modelled(file!("buildings/cottage.png"), (72, 76), facing),
         (Kind::Well, _) => modelled(file!("buildings/well.png"), (48, 58), facing),
         (Kind::Lantern, _) => modelled(file!("buildings/lantern.png"), (30, 60), facing),
         (Kind::Signpost, _) => modelled(file!("buildings/signpost.png"), (40, 52), facing),

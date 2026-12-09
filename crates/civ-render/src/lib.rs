@@ -4,6 +4,7 @@
 
 mod atlas;
 pub mod camera;
+pub mod effects;
 pub mod ground;
 pub mod headless;
 pub mod paving;
@@ -16,4 +17,4 @@ pub mod sprites;
 pub mod village;
 
 pub use eframe::wgpu;
-pub use renderer::{PLAIN, Quad, Renderer, TextureKey};
+pub use renderer::{Lamps, PLAIN, Quad, Renderer, TextureKey};

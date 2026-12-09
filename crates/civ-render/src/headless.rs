@@ -2,7 +2,7 @@
 
 use eframe::wgpu;
 
-use crate::{Quad, Renderer, camera::View};
+use crate::{Lamps, Quad, Renderer, camera::View};
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
@@ -67,8 +67,14 @@ impl Headless {
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
 
-        self.renderer
-            .draw(&self.device, &self.queue, &mut encoder, view, (0, 0), quads);
+        self.renderer.draw(
+            &self.device,
+            &self.queue,
+            &mut encoder,
+            (view, (0, 0)),
+            quads,
+            &Lamps::default(),
+        );
 
         {
             let target = screen.create_view(&wgpu::TextureViewDescriptor::default());

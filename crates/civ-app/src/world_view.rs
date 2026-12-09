@@ -3,8 +3,9 @@
 use std::{sync::Arc, time::Duration};
 
 use civ_render::{
-    Quad, Renderer, TextureKey,
+    Lamps, Quad, Renderer, TextureKey,
     camera::{Camera, View},
+    effects,
     ground::{Ground, KEPT, Land},
     paving::{Patch, Paving},
     scene,
@@ -46,6 +47,8 @@ pub(crate) struct Things<'a> {
     pub(crate) grid: Option<Tile>,
     /// The colour of the light on everything.
     pub(crate) light: [u8; 3],
+    /// How badly chaos tears at the picture, from 0 to 1.
+    pub(crate) chaos: f32,
 }
 
 /// How far from the pointer the corners of the grid are dotted, in tiles.
@@ -244,56 +247,24 @@ impl Controls {
         let context = ui.ctx().clone();
         let coming = ground.update(&view, &move || context.request_repaint());
         let land = ground.visible(&view);
-        let seconds = things.seconds;
         let paving = things
             .sim
             .map_or_else(Vec::new, |sim| things.paving.visible(sim, &view));
-        let mut over: Vec<Quad> = things
-            .ground
-            .iter()
-            .map(|&thing| things.sprites.quad(thing, seconds, 0.0))
-            .collect();
-
-        over.extend(scene::standing(
-            things.sprites,
-            &land,
-            things.standing,
-            &view,
-            seconds,
-            things.hidden,
-        ));
-
-        over.extend(
-            things
-                .air
-                .iter()
-                .map(|&thing| things.sprites.quad(thing, seconds, 0.0)),
-        );
-
-        // The unknown lies over everything.
-        if let Some(sim) = things.sim.filter(|_| things.cloud) {
-            let heaps = village::cloud(sim, &view, seconds);
-
-            over.extend(
-                heaps
-                    .into_iter()
-                    .map(|thing| things.sprites.quad(thing, seconds, 0.0)),
-            );
-        }
-
+        let Lit {
+            over,
+            rims,
+            glows,
+            ambient,
+        } = compose(things, &view, &land);
         let moves = !over.is_empty();
-        let rims = things
-            .outlines
-            .iter()
-            .map(|&thing| Quad {
-                outline: true,
-                ..things.sprites.quad(thing, seconds, 0.0)
-            })
-            .collect();
+
         let callback = WorldView {
             view,
             origin,
-            light: things.light,
+            light: ambient,
+            glows,
+            chaos: things.chaos,
+            seconds: things.seconds as f32,
             land,
             paving,
             sprites: Arc::clone(things.sprites),
@@ -385,6 +356,71 @@ impl Controls {
 }
 
 /// What the graphics card is asked to draw this frame.
+/// What is drawn over the land, and the light on it.
+struct Lit {
+    over: Vec<Quad>,
+    rims: Vec<Quad>,
+    glows: Vec<Quad>,
+    ambient: [u8; 3],
+}
+
+/// Everything over the land at this moment, back to front: what lies on it, water, what stands, the air, the
+/// weather and the unknown.
+fn compose(things: &Things<'_>, view: &View, land: &[Land]) -> Lit {
+    let seconds = things.seconds;
+    let quad = |thing: Placed| things.sprites.quad(thing, seconds, 0.0);
+    let air = things
+        .sim
+        .map(|sim| effects::air(sim, view, seconds, things.light));
+    let (water, weather, lamps, ambient) = match air {
+        Some(air) => (air.water, air.over, air.glows, air.ambient),
+        None => (Vec::new(), Vec::new(), Vec::new(), things.light),
+    };
+    let mut over: Vec<Quad> = water.into_iter().map(quad).collect();
+
+    over.extend(things.ground.iter().map(|&thing| quad(thing)));
+    over.extend(scene::standing(
+        things.sprites,
+        land,
+        things.standing,
+        view,
+        seconds,
+        things.hidden,
+    ));
+    over.extend(things.air.iter().map(|&thing| quad(thing)));
+    over.extend(weather.into_iter().map(quad));
+
+    // The unknown lies over everything.
+    if let Some(sim) = things.sim.filter(|_| things.cloud) {
+        over.extend(village::cloud(sim, view, seconds).into_iter().map(quad));
+    }
+
+    let rims: Vec<Quad> = things
+        .outlines
+        .iter()
+        .map(|&thing| Quad {
+            outline: true,
+            ..quad(thing)
+        })
+        .collect();
+    // An outline is lit however dark it is, or what is picked out would be lost in the night.
+    let glows = lamps
+        .into_iter()
+        .map(quad)
+        .chain(rims.iter().map(|&rim| Quad {
+            tint: [255; 4],
+            ..rim
+        }))
+        .collect();
+
+    Lit {
+        over,
+        rims,
+        glows,
+        ambient,
+    }
+}
+
 struct WorldView {
     view: View,
     origin: (i32, i32),
@@ -395,6 +431,9 @@ struct WorldView {
     over: Vec<Quad>,
     rims: Vec<Quad>,
     light: [u8; 3],
+    glows: Vec<Quad>,
+    chaos: f32,
+    seconds: f32,
 }
 
 impl egui_wgpu::CallbackTrait for WorldView {
@@ -428,14 +467,21 @@ impl egui_wgpu::CallbackTrait for WorldView {
         quads.extend(self.paving.iter().map(Patch::quad));
         quads.extend_from_slice(&self.over);
 
-        for quad in &mut quads {
-            for (tint, light) in quad.tint.iter_mut().zip(self.light) {
-                *tint = (u16::from(*tint) * u16::from(light) / 255) as u8;
-            }
-        }
-
         quads.extend_from_slice(&self.rims);
-        renderer.draw(device, queue, encoder, &self.view, self.origin, &quads);
+        renderer.draw(
+            device,
+            queue,
+            encoder,
+            (&self.view, self.origin),
+            &quads,
+            &Lamps {
+                ambient: self.light,
+                glows: &self.glows,
+                chaos: self.chaos,
+                // Long sessions would wear down the precision.
+                seconds: self.seconds % 600.0,
+            },
+        );
         // Each chunk has two pictures, the paving one a block, and the atlas is one more.
         renderer.trim(2 * KEPT.max(self.land.len()) + self.paving.len() + 1);
 

@@ -46,6 +46,30 @@ pub struct Quad {
 /// The tint that changes nothing.
 pub const PLAIN: [u8; 4] = [255; 4];
 
+/// How the finished picture is lit and shaken.
+#[derive(Debug, Clone, Copy)]
+pub struct Lamps<'a> {
+    /// The light on everything, from the sky.
+    pub ambient: [u8; 3],
+    /// Pictures of light, each added where it lies in the colour of its tint, as strong as its alpha.
+    pub glows: &'a [Quad],
+    /// How badly chaos tears at the picture, from 0 to 1, and the seconds it goes by.
+    pub chaos: f32,
+    pub seconds: f32,
+}
+
+impl Default for Lamps<'_> {
+    /// Plain daylight.
+    fn default() -> Self {
+        Self {
+            ambient: [255; 3],
+            glows: &[],
+            chaos: 0.0,
+            seconds: 0.0,
+        }
+    }
+}
+
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct Instance {
@@ -72,7 +96,8 @@ struct CompositeUniform {
     origin: [i32; 2],
     zoom: f32,
     linearise: u32,
-    padding: [u32; 2],
+    chaos: f32,
+    seconds: f32,
 }
 
 struct Picture {
@@ -82,12 +107,15 @@ struct Picture {
 
 struct Scene {
     view: wgpu::TextureView,
+    light: wgpu::TextureView,
     size: (u32, u32),
     composite: wgpu::BindGroup,
 }
 
 pub struct Renderer {
     quads: wgpu::RenderPipeline,
+    /// Like `quads`, but adding what it draws to what is there.
+    lights: wgpu::RenderPipeline,
     composite: wgpu::RenderPipeline,
     scene_uniform: wgpu::Buffer,
     scene_bind: wgpu::BindGroup,
@@ -131,7 +159,8 @@ fn pipeline(
     source: &str,
     format: wgpu::TextureFormat,
     buffers: &[Option<wgpu::VertexBufferLayout>],
-    topology: wgpu::PrimitiveTopology,
+    (topology, blend): (wgpu::PrimitiveTopology, wgpu::BlendState),
+    layout: Option<&wgpu::PipelineLayout>,
 ) -> wgpu::RenderPipeline {
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: None,
@@ -140,7 +169,7 @@ fn pipeline(
 
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: None,
-        layout: None,
+        layout,
         vertex: wgpu::VertexState {
             module: &module,
             entry_point: Some("vertex"),
@@ -159,13 +188,60 @@ fn pipeline(
             compilation_options: wgpu::PipelineCompilationOptions::default(),
             targets: &[Some(wgpu::ColorTargetState {
                 format,
-                blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                blend: Some(blend),
                 write_mask: wgpu::ColorWrites::ALL,
             })],
         }),
         multiview_mask: None,
         cache: None,
     })
+}
+
+/// What the pipelines of quads are given: the size of the scene, and a picture.
+fn quad_layouts(device: &wgpu::Device) -> (wgpu::BindGroupLayout, wgpu::BindGroupLayout) {
+    let one = |label, visibility, ty| {
+        device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some(label),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility,
+                ty,
+                count: None,
+            }],
+        })
+    };
+
+    (
+        one(
+            "scene",
+            wgpu::ShaderStages::VERTEX,
+            wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Uniform,
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+        ),
+        one(
+            "picture",
+            wgpu::ShaderStages::FRAGMENT,
+            wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+        ),
+    )
+}
+
+fn instance(quad: &Quad, view: &View) -> Instance {
+    Instance {
+        at: [(quad.x - view.left) as i32, (quad.y - view.top) as i32],
+        size: [quad.width, quad.height],
+        source: [quad.source.0, quad.source.1],
+        flags: u32::from(quad.flip) | u32::from(quad.outline) << 1,
+        lean: quad.lean,
+        tint: quad.tint,
+    }
 }
 
 impl Renderer {
@@ -179,19 +255,51 @@ impl Renderer {
             step_mode: wgpu::VertexStepMode::Instance,
             attributes: &attributes,
         };
+        let strip = wgpu::PrimitiveTopology::TriangleStrip;
+        // The two that draw quads share their bind groups, so the layout of them is spelt out.
+        let (scene_layout, picture_layout) = quad_layouts(device);
+        let shared = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("quads"),
+            bind_group_layouts: &[Some(&scene_layout), Some(&picture_layout)],
+            immediate_size: 0,
+        });
         let quads = pipeline(
             device,
             include_str!("shaders/quads.wgsl"),
             SCENE_FORMAT,
+            &[Some(layout.clone())],
+            (strip, wgpu::BlendState::ALPHA_BLENDING),
+            Some(&shared),
+        );
+        let add = wgpu::BlendComponent {
+            src_factor: wgpu::BlendFactor::SrcAlpha,
+            dst_factor: wgpu::BlendFactor::One,
+            operation: wgpu::BlendOperation::Add,
+        };
+        let lights = pipeline(
+            device,
+            include_str!("shaders/quads.wgsl"),
+            SCENE_FORMAT,
             &[Some(layout)],
-            wgpu::PrimitiveTopology::TriangleStrip,
+            (
+                strip,
+                wgpu::BlendState {
+                    color: add,
+                    alpha: add,
+                },
+            ),
+            Some(&shared),
         );
         let composite = pipeline(
             device,
             include_str!("shaders/composite.wgsl"),
             target,
             &[],
-            wgpu::PrimitiveTopology::TriangleList,
+            (
+                wgpu::PrimitiveTopology::TriangleList,
+                wgpu::BlendState::ALPHA_BLENDING,
+            ),
+            None,
         );
         let scene_uniform = uniform_buffer(device, size_of::<SceneUniform>());
         let scene_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -211,6 +319,7 @@ impl Renderer {
             scene: None,
             frame: 0,
             quads,
+            lights,
             composite,
             scene_uniform,
             scene_bind,
@@ -297,21 +406,25 @@ impl Renderer {
         }
 
         self.scene.get_or_insert_with(|| {
-            let texture = device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("scene"),
-                size: wgpu::Extent3d {
-                    width: size.0,
-                    height: size.1,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: SCENE_FORMAT,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-                view_formats: &[],
-            });
-            let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+            let target = |label| {
+                let texture = device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some(label),
+                    size: wgpu::Extent3d {
+                        width: size.0,
+                        height: size.1,
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: SCENE_FORMAT,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                    view_formats: &[],
+                });
+
+                texture.create_view(&wgpu::TextureViewDescriptor::default())
+            };
+            let (view, light) = (target("scene"), target("light"));
             let composite = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("composite"),
                 layout: &self.composite.get_bind_group_layout(0),
@@ -324,27 +437,33 @@ impl Renderer {
                         binding: 1,
                         resource: wgpu::BindingResource::TextureView(&view),
                     },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::TextureView(&light),
+                    },
                 ],
             });
 
             Scene {
                 view,
+                light,
                 size,
                 composite,
             }
         })
     }
 
-    /// Draws the pictures into the scene, back to front. `origin` is where the window's top left corner is on
-    /// the target it will be shown on. Pictures that have not been uploaded are left out.
+    /// Draws the pictures into the scene, back to front, and the light on them. `origin` is where the
+    /// window's top left corner is on the target it will be shown on. Pictures that have not been
+    /// uploaded are left out.
     pub fn draw(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
-        view: &View,
-        origin: (i32, i32),
+        (view, origin): (&View, (i32, i32)),
         quads: &[Quad],
+        lamps: &Lamps<'_>,
     ) {
         self.frame += 1;
 
@@ -357,26 +476,21 @@ impl Renderer {
             origin: [origin.0, origin.1],
             zoom: view.zoom as f32,
             linearise: u32::from(self.linearise),
-            padding: [0; 2],
+            chaos: lamps.chaos,
+            seconds: lamps.seconds,
         };
 
         queue.write_buffer(&self.scene_uniform, 0, bytemuck::bytes_of(&uniform));
         queue.write_buffer(&self.composite_uniform, 0, bytemuck::bytes_of(&shown));
 
-        let held: Vec<&Quad> = quads
-            .iter()
-            .filter(|quad| self.pictures.contains_key(&quad.texture))
-            .collect();
+        // The pictures and then the lights, in one buffer.
+        let ready = |quad: &&Quad| self.pictures.contains_key(&quad.texture);
+        let held: Vec<&Quad> = quads.iter().filter(ready).collect();
+        let glows: Vec<&Quad> = lamps.glows.iter().filter(ready).collect();
         let instances: Vec<Instance> = held
             .iter()
-            .map(|quad| Instance {
-                at: [(quad.x - view.left) as i32, (quad.y - view.top) as i32],
-                size: [quad.width, quad.height],
-                source: [quad.source.0, quad.source.1],
-                flags: u32::from(quad.flip) | u32::from(quad.outline) << 1,
-                lean: quad.lean,
-                tint: quad.tint,
-            })
+            .chain(&glows)
+            .map(|quad| instance(quad, view))
             .collect();
         let bytes = bytemuck::cast_slice(&instances);
 
@@ -386,21 +500,49 @@ impl Renderer {
 
         queue.write_buffer(&self.instances, 0, bytes);
 
-        for quad in &held {
+        for quad in held.iter().chain(&glows) {
             if let Some(picture) = self.pictures.get_mut(&quad.texture) {
                 picture.last_used = self.frame;
             }
         }
 
-        let target = self.scene_for(device, view.scene).view.clone();
+        let scene = self.scene_for(device, view.scene);
+        let (target, light) = (scene.view.clone(), scene.light.clone());
+        let [red, green, blue] = lamps.ambient.map(|part| f64::from(part) / 255.0);
+        let ambient = wgpu::Color {
+            r: red,
+            g: green,
+            b: blue,
+            a: 1.0,
+        };
+
+        self.fill(encoder, (&target, wgpu::Color::BLACK), &self.quads, &held, 0);
+        self.fill(
+            encoder,
+            (&light, ambient),
+            &self.lights,
+            &glows,
+            held.len() as u32,
+        );
+    }
+
+    /// One pass of quads onto a target cleared to a colour. `first` is where they begin in the buffer.
+    fn fill(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        (target, clear): (&wgpu::TextureView, wgpu::Color),
+        pipeline: &wgpu::RenderPipeline,
+        quads: &[&Quad],
+        mut first: u32,
+    ) {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("scene"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &target,
+                view: target,
                 depth_slice: None,
                 resolve_target: None,
                 ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                    load: wgpu::LoadOp::Clear(clear),
                     store: wgpu::StoreOp::Store,
                 },
             })],
@@ -410,14 +552,12 @@ impl Renderer {
             multiview_mask: None,
         });
 
-        pass.set_pipeline(&self.quads);
+        pass.set_pipeline(pipeline);
         pass.set_bind_group(0, &self.scene_bind, &[]);
         pass.set_vertex_buffer(0, self.instances.slice(..));
 
         // Neighbours that share a picture go to the card in one call.
-        let mut first = 0;
-
-        for run in held.chunk_by(|one, next| one.texture == next.texture) {
+        for run in quads.chunk_by(|one, next| one.texture == next.texture) {
             let end = first + run.len() as u32;
 
             pass.set_bind_group(1, &self.pictures[&run[0].texture].bind, &[]);

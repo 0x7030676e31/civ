@@ -18,6 +18,7 @@ use civ_sim::{Good, beasts::GrowthKind, frontier::Country, rifts::RiftKind, sea:
 
 use crate::{
     PLAIN, Quad, TextureKey, atlas,
+    effects::Effect,
     people::{self, Outfit, Wardrobe},
     picture::{Image, decode},
 };
@@ -70,6 +71,8 @@ pub enum Sprite {
     Cross,
     /// Drifts up from whoever is asleep.
     Zed,
+    /// Weather, water and light: see [`crate::effects`].
+    Effect(Effect),
     /// Somebody of a trade, doing something, turned a way. The variant picks the frame.
     Person(Outfit, Pose, Facing),
     /// An animal doing something, turned to the left or the right. The variant picks the frame.
@@ -117,6 +120,8 @@ enum Source {
     File(&'static [u8]),
     /// A sheet made by dressing somebody.
     Worn(Outfit),
+    /// A picture painted for the effects.
+    Painted(Effect),
 }
 
 /// The same, to tell one from another.
@@ -124,6 +129,7 @@ enum Source {
 enum Key {
     File(*const u8),
     Worn(Outfit),
+    Painted(Effect),
 }
 
 impl Source {
@@ -131,6 +137,7 @@ impl Source {
         match self {
             Self::File(png) => Key::File(png.as_ptr()),
             Self::Worn(outfit) => Key::Worn(outfit),
+            Self::Painted(effect) => Key::Painted(effect),
         }
     }
 }
@@ -470,6 +477,10 @@ fn art(sprite: Sprite) -> Art {
         Sprite::Alert => still(file!("rifts/alert.png"), (5, 10)),
         Sprite::Flame => moving(file!("buildings/flame.png"), 4, (8, 15), 9.0),
         Sprite::Dot => still(file!("buildings/dot.png"), (1, 1)),
+        Sprite::Effect(effect) => Art {
+            source: Source::Painted(effect),
+            ..still(&[], effect.anchor())
+        },
         Sprite::Wash => still(file!("buildings/wash.png"), (0, 0)),
         Sprite::Stake => still(file!("buildings/stake.png"), (3, 10)),
         Sprite::Cross => still(file!("buildings/cross.png"), (7, 7)),
@@ -584,6 +595,7 @@ fn every_sprite() -> impl Iterator<Item = Sprite> {
         .chain(people)
         .chain(carried)
         .chain(plants)
+        .chain(Effect::all().map(Sprite::Effect))
         .chain(RiftKind::BREAKS.into_iter().flat_map(|kind| {
             [Sprite::Heart(kind), Sprite::Sprout(kind)]
                 .into_iter()
@@ -683,6 +695,7 @@ impl Default for Sprites {
             let file = files.entry(art.source.key()).or_insert_with(|| match art.source {
                 Source::File(png) => decode(png),
                 Source::Worn(outfit) => wardrobe.dress(outfit),
+                Source::Painted(effect) => effect.paint(),
             });
             let mut frames = Vec::new();
 
@@ -847,6 +860,7 @@ mod tests {
             let whole = match art.source {
                 Source::File(png) => decode(png),
                 Source::Worn(outfit) => Wardrobe::default().dress(outfit),
+                Source::Painted(effect) => effect.paint(),
             };
 
             for frame in frames_of(&art, &whole) {
@@ -854,7 +868,10 @@ mod tests {
                 let solid = |x: usize, y: usize| frame.rgba[(y * width + x) * 4 + 3] == u8::MAX;
 
                 // Tiles of ground are meant to meet their neighbours.
-                if matches!(sprite, Sprite::Wash | Sprite::Dot | Sprite::Thick) {
+                if matches!(
+                    sprite,
+                    Sprite::Wash | Sprite::Dot | Sprite::Thick | Sprite::Effect(_)
+                ) {
                     continue;
                 }
 

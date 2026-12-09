@@ -124,6 +124,18 @@ impl Sky {
         self.now[1]
     }
 
+    pub fn snow(&self) -> f64 {
+        self.now[2]
+    }
+
+    pub fn fog(&self) -> f64 {
+        self.now[3]
+    }
+
+    pub fn storm(&self) -> f64 {
+        self.now[4]
+    }
+
     pub fn is_wet(&self) -> bool {
         self.now[1] > 0.3
     }

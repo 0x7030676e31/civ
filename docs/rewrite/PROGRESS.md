@@ -216,6 +216,8 @@ Windows' own DLLs.
 
 ## Log
 
+- **2026-12-09** Weather and light as in the web game: cloud shadows, fog, rain, snow, lightning, falling leaves,
+  fireflies, lamps in the dark and chaos tearing at the picture. Waves, glints and foam on the water.
 - **2026-12-09** Villagers rise in level with work, as in the web game; a card for every animal, living or dead,
   with what is on it; crosses on trees and boulders that are to go; z's over whoever sleeps.
 - **2026-12-09** Notes no longer stretch, and match the anomaly cards, which lost their pictures; pause holds

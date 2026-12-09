@@ -612,6 +612,11 @@ impl App {
             grid: pointed,
             running: self.interface.state.speed > 0 && self.interface.state.panel != Some(Panel::Menu),
             seconds: self.interface.state.clock,
+            chaos: if bare {
+                0.0
+            } else {
+                (self.sim.chaos.level / 100.0) as f32
+            },
             light,
         };
 

@@ -215,6 +215,8 @@ Windows' own DLLs.
 
 ## Log
 
+- **2026-12-09** Panels fade away as they come; one face for headings, the blackletter kept for the name; chaos panel
+  laid out afresh. A switch in the menu hides the cloud, **to be taken out before release**.
 - **2026-12-09** Milestone 5 part 5: cloud, explorers and old places. Ground just outside the window is made ahead.
 - **2026-12-09** Every animal and great beast painted in the round, with twice the frames; water life, birds and
   butterflies. Movement is drawn between the rules' steps, at the screen's own rate.

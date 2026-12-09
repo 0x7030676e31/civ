@@ -213,6 +213,7 @@ impl App {
     fn moment(&self) -> Moment {
         Moment {
             between: (self.owed / STEP_SECONDS).clamp(0.0, 1.0),
+            revealed: !self.interface.state.cloud,
         }
     }
 
@@ -342,7 +343,7 @@ impl App {
             None => {
                 let pointed = self
                     .pointed
-                    .and_then(|at| village::subject_at(&self.sim, &self.sprites, at, seconds));
+                    .and_then(|at| village::subject_at(&self.sim, &self.sprites, at, seconds, self.moment()));
 
                 if let Some(subject) = pointed {
                     hovered = true;
@@ -494,7 +495,7 @@ impl App {
                 let seconds = ui.input(|input| input.time);
                 let found = self
                     .pointed
-                    .and_then(|at| village::subject_at(&self.sim, &self.sprites, at, seconds));
+                    .and_then(|at| village::subject_at(&self.sim, &self.sprites, at, seconds, self.moment()));
 
                 self.interface.state.look = found;
                 self.interface.state.follow = false;
@@ -604,6 +605,7 @@ impl App {
             outlines: &outlines,
             hidden: &hidden,
             paints,
+            cloud: self.interface.state.cloud,
             running: self.interface.state.speed > 0 && self.interface.state.panel != Some(Panel::Menu),
             light,
         };

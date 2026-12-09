@@ -220,7 +220,7 @@ fn mystery(ui: &mut Ui) {
                 rect.center() - vec2(0.0, 16.0),
                 Align2::CENTER_CENTER,
                 "?",
-                theme::title(theme::LOGO),
+                theme::bold(theme::TITLE),
                 DIM,
             );
             painter.text(

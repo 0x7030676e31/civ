@@ -178,7 +178,7 @@ pub fn village(sim: &Sim, moment: Moment) -> Village {
         add_animal(&mut village, sim, animal, moment);
     }
 
-    add_places(&mut village, sim);
+    add_places(&mut village, sim, moment);
     add_growths(&mut village, sim);
     add_sea(&mut village, sim);
     add_flyers(&mut village, sim, moment);
@@ -226,11 +226,16 @@ fn lift_at(sim: &Sim, x: f64, y: f64) -> i64 {
 #[derive(Debug, Clone, Copy)]
 pub struct Moment {
     pub between: f64,
+    /// Everything is shown, seen or not: for trying the game with the cloud off.
+    pub revealed: bool,
 }
 
 impl Moment {
     /// The step as it stands.
-    pub const NOW: Self = Self { between: 1.0 };
+    pub const NOW: Self = Self {
+        between: 1.0,
+        revealed: false,
+    };
 
     /// The game's clock at this moment, for frames of animation.
     fn clock(self, sim: &Sim) -> f64 {
@@ -465,12 +470,12 @@ fn place_picture(sim: &Sim, place: Place) -> Placed {
 }
 
 /// The old places, once the cloud is off them.
-fn add_places(village: &mut Village, sim: &Sim) {
+fn add_places(village: &mut Village, sim: &Sim, moment: Moment) {
     let seen = sim
         .frontier
         .places
         .iter()
-        .filter(|place| sim.frontier.knows(place.tile));
+        .filter(|place| moment.revealed || sim.frontier.knows(place.tile));
 
     village
         .ground
@@ -609,7 +614,13 @@ pub fn pictures(sim: &Sim, subject: Subject, moment: Moment) -> Vec<Placed> {
 /// What is under a spot of the world, in art pixels: somebody out of doors, something broken out, or a
 /// building, in that order, and of several the one in front. The pictures themselves are what is hit; a
 /// building also answers on the ground it stands on.
-pub fn subject_at(sim: &Sim, sprites: &Sprites, at: (f64, f64), seconds: f64) -> Option<Subject> {
+pub fn subject_at(
+    sim: &Sim,
+    sprites: &Sprites,
+    at: (f64, f64),
+    seconds: f64,
+    moment: Moment,
+) -> Option<Subject> {
     // The depth of the front of what is under the spot, if anything of the subject is.
     let hit = |subject: Subject| {
         pictures(sim, subject, Moment::NOW)
@@ -637,7 +648,7 @@ pub fn subject_at(sim: &Sim, sprites: &Sprites, at: (f64, f64), seconds: f64) ->
     let beasts = sim
         .marked()
         .filter(|(animal, _)| near(animal.walker.x as i64, animal.walker.y as i64))
-        .filter(|(animal, _)| sim.frontier.knows(animal.walker.tile()))
+        .filter(|(animal, _)| moment.revealed || sim.frontier.knows(animal.walker.tile()))
         .map(|(animal, _)| Subject::Beast(animal.id))
         .collect();
     let places = sim
@@ -645,7 +656,10 @@ pub fn subject_at(sim: &Sim, sprites: &Sprites, at: (f64, f64), seconds: f64) ->
         .places
         .iter()
         .enumerate()
-        .filter(|(_, place)| near(place.tile.x * TILE, place.tile.y * TILE) && sim.frontier.knows(place.tile))
+        .filter(|(_, place)| {
+            near(place.tile.x * TILE, place.tile.y * TILE)
+                && (moment.revealed || sim.frontier.knows(place.tile))
+        })
         .map(|(number, _)| Subject::Place(number as u32))
         .collect();
     let rifts = sim

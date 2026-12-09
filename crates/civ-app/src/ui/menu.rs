@@ -23,38 +23,69 @@ const KEYS: [(&str, &str); 10] = [
     ("Esc", "Put away the tool, then the panel"),
 ];
 
+/// The width of the menu and how tall it may be before it scrolls.
+fn room(context: &egui::Context) -> (f32, f32) {
+    let screen = context.content_rect();
+
+    (
+        (screen.width() - 4.0 * theme::MARGIN).min(420.0),
+        screen.height() - 6.0 * theme::MARGIN,
+    )
+}
+
+fn body(ui: &mut Ui, state: &mut State, seed: &mut String, requests: &mut Vec<Request>) {
+    let (width, height) = room(ui.ctx());
+
+    widgets::panel(ui, |ui| {
+        ui.set_width(width);
+        egui::ScrollArea::vertical()
+            .max_height(height)
+            .auto_shrink([false, true])
+            .show(ui, |ui| contents(ui, state, seed, requests));
+    });
+}
+
 pub(crate) fn show(
     context: &egui::Context,
     state: &mut State,
     seed: &mut String,
     requests: &mut Vec<Request>,
 ) {
-    let screen = context.content_rect();
-    let width = (screen.width() - 4.0 * theme::MARGIN).min(420.0);
-    let height = screen.height() - 6.0 * theme::MARGIN;
     let modal = egui::Modal::new(egui::Id::unique("menu"))
         .frame(egui::Frame::new())
         .backdrop_color(Color32::from_black_alpha(150))
-        .show(context, |ui| {
-            widgets::panel(ui, |ui| {
-                ui.set_width(width);
-                egui::ScrollArea::vertical()
-                    .max_height(height)
-                    .auto_shrink([false, true])
-                    .show(ui, |ui| contents(ui, state, seed, requests));
-            });
-        });
+        .show(context, |ui| body(ui, state, seed, requests));
 
     if modal.should_close() {
         state.panel = None;
     }
 }
 
+/// The menu on its way out, `solid` of the way from gone: nothing on it can be touched any more.
+pub(crate) fn leaving(context: &egui::Context, state: &mut State, seed: &mut String, solid: f32) {
+    let dark = Color32::from_black_alpha((150.0 * solid) as u8);
+
+    egui::Area::new(egui::Id::unique("menu leaving"))
+        .order(egui::Order::Foreground)
+        .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+        .interactable(false)
+        .show(context, |ui| {
+            let screen = ui.ctx().content_rect();
+
+            ui.painter()
+                .clone()
+                .with_clip_rect(screen)
+                .rect_filled(screen, egui::CornerRadius::ZERO, dark);
+            ui.multiply_opacity(solid);
+            body(ui, state, seed, &mut Vec::new());
+        });
+}
+
 fn contents(ui: &mut Ui, state: &mut State, seed: &mut String, requests: &mut Vec<Request>) {
     ui.horizontal(|ui| {
         ui.label(
             RichText::new("Menu")
-                .font(theme::title(theme::TITLE))
+                .font(theme::bold(theme::HEADLINE))
                 .color(AMBER),
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -70,6 +101,20 @@ fn contents(ui: &mut Ui, state: &mut State, seed: &mut String, requests: &mut Ve
             if widgets::button(ui, name, (state.scale - scale).abs() < 0.01).clicked() {
                 state.scale = scale;
             }
+        }
+    });
+
+    ui.separator();
+    widgets::heading(ui, "For trying the game");
+    ui.horizontal(|ui| {
+        let label = if state.cloud {
+            "Hide the cloud"
+        } else {
+            "Show the cloud"
+        };
+
+        if widgets::button(ui, label, !state.cloud).clicked() {
+            state.cloud = !state.cloud;
         }
     });
 

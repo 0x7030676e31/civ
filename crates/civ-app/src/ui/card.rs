@@ -125,10 +125,13 @@ fn section(ui: &mut Ui, section: &Section) {
     });
 }
 
-pub(crate) fn show(ui: &mut Ui, context: &Facts<'_>, state: &mut State, requests: &mut Vec<Request>) {
-    let Some(card) = &context.model.card else {
-        return;
-    };
+pub(crate) fn show(
+    ui: &mut Ui,
+    context: &Facts<'_>,
+    card: &Card,
+    state: &mut State,
+    requests: &mut Vec<Request>,
+) {
     let frame = (ui.input(|input| input.time) * FRAMES_A_SECOND) as usize;
     let picture = match card.picture {
         Picture::Person(job) => context.art.person(job, frame),

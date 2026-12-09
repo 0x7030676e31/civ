@@ -36,6 +36,8 @@ pub(crate) const LINE: f32 = 2.0;
 pub(crate) const SMALL: f32 = 13.0;
 pub(crate) const BODY: f32 = 15.0;
 pub(crate) const LARGE: f32 = 17.0;
+/// The name of an age, a band of chaos or a screen.
+pub(crate) const HEADLINE: f32 = 21.0;
 pub(crate) const TITLE: f32 = 28.0;
 pub(crate) const LOGO: f32 = 48.0;
 
@@ -49,7 +51,7 @@ pub(crate) fn bold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("bold".into()))
 }
 
-/// The blackletter face of headings.
+/// The blackletter face, of the game's name.
 pub(crate) fn title(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("title".into()))
 }

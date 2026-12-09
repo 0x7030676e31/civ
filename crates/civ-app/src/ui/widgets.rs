@@ -16,10 +16,12 @@ pub(crate) fn bevel(rect: Rect, face: Color32, lit: Color32, shaded: Color32) ->
     vec![
         fill(rect.expand(LINE), INK),
         fill(rect, face),
-        fill(band(left, top, right, top + LINE), lit),
-        fill(band(left, top, left + LINE, bottom), lit),
-        fill(band(left, bottom - LINE, right, bottom), shaded),
-        fill(band(right - LINE, top, right, bottom), shaded),
+        // No edge reaches into the two corners where light meets shade, or a speck of one shows past the
+        // other.
+        fill(band(left, top, right - LINE, top + LINE), lit),
+        fill(band(left, top, left + LINE, bottom - LINE), lit),
+        fill(band(left + LINE, bottom - LINE, right, bottom), shaded),
+        fill(band(right - LINE, top + LINE, right, bottom), shaded),
     ]
 }
 

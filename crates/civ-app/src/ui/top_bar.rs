@@ -2,7 +2,7 @@
 
 use civ_content::band::Band;
 use eframe::egui::{
-    self, Align, Align2, Color32, CornerRadius, Layout, Rect, Response, Sense, Ui, pos2, vec2,
+    self, Align, Align2, Color32, CornerRadius, Layout, Rect, Response, Sense, Ui, Vec2, pos2, vec2,
 };
 
 use super::{
@@ -301,8 +301,8 @@ pub(crate) fn band_colour(band: Band) -> Color32 {
 }
 
 /// The bar of the four bands, with a mark at the level and a smaller one where it is drifting.
-pub(crate) fn band_bar(ui: &mut Ui, (level, target): (f32, f32), width: f32) -> Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(width, 10.0), Sense::hover());
+pub(crate) fn band_bar(ui: &mut Ui, (level, target): (f32, f32), size: Vec2) -> Response {
+    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
     let at = |percent: f32| rect.left() + rect.width() * percent / 100.0;
 
     ui.painter()
@@ -341,7 +341,7 @@ fn gauge(ui: &mut Ui, context: &Facts<'_>, state: &mut State, width: f32) {
                     ui.label(egui::RichText::new(percent).font(theme::bold(theme::SMALL)));
                 });
             });
-            band_bar(ui, (level, target), width);
+            band_bar(ui, (level, target), vec2(width, 10.0));
         })
         .response
         .interact(Sense::click());

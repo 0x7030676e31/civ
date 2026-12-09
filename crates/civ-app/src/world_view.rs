@@ -37,6 +37,8 @@ pub(crate) struct Things<'a> {
     pub(crate) paints: bool,
     /// Whether time is passing, when the picture is drawn afresh every time the screen is.
     pub(crate) running: bool,
+    /// Whether the cloud over the unknown is drawn.
+    pub(crate) cloud: bool,
     /// The colour of the light on everything.
     pub(crate) light: [u8; 3],
 }
@@ -153,7 +155,7 @@ impl Controls {
         );
 
         // The unknown lies over everything.
-        if let Some(sim) = things.sim {
+        if let Some(sim) = things.sim.filter(|_| things.cloud) {
             let heaps = village::cloud(sim, &view, seconds);
 
             over.extend(

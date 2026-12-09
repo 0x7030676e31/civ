@@ -10,7 +10,10 @@ use civ_content::{
     facing::Facing,
     job::Job,
 };
-use civ_render::{ground::make_chunk, village};
+use civ_render::{
+    ground::make_chunk,
+    village::{self, Moment},
+};
 use civ_sim::{Command, beasts::GrowthKind, grid::footprint_at, rifts::RiftKind, walker::Walker};
 use civ_world::{TILE, chunk::CHUNK_PX};
 use egui_kittest::{Harness, kittest::Queryable};
@@ -23,6 +26,8 @@ fn window((width, height): (f32, f32), scaling: f32, bare: bool) -> Harness<'sta
     let mut harness = Harness::builder()
         .with_size(egui::vec2(width, height))
         .with_pixels_per_point(scaling)
+        // Frames as short as a screen's, so that what eases or fades can be caught on the way.
+        .with_step_dt(1.0 / 30.0)
         .wgpu()
         .build_eframe(|context| App::new(context, None).expect("a graphics adapter"));
 
@@ -498,7 +503,13 @@ fn clicking_a_building_or_a_person_opens_their_card_at_the_right() {
 
     // The roof stands well above the ground the tent is on, and is still the tent.
     assert!(matches!(
-        village::subject_at(&harness.state().sim, &harness.state().sprites, roof, 0.0),
+        village::subject_at(
+            &harness.state().sim,
+            &harness.state().sprites,
+            roof,
+            0.0,
+            Moment::NOW
+        ),
         Some(Subject::Building(_))
     ));
 
@@ -776,4 +787,42 @@ fn the_unknown_lies_under_cloud_and_a_place_seen_in_it_has_a_card() {
 
     keep(&mut harness, "place");
     assert!(harness.query_by_label(place.kind.def().name).is_some());
+}
+
+#[test]
+fn what_is_put_away_fades_and_the_cloud_can_be_switched_off() {
+    if no_graphics() {
+        return;
+    }
+
+    let _alone = one_at_a_time();
+    let mut harness = window((1600.0, 900.0), 1.0, false);
+    let up = |harness: &Harness<'static, App>, name: &str| {
+        harness
+            .state()
+            .interface
+            .drawn
+            .iter()
+            .any(|(part, _)| *part == name)
+    };
+
+    harness.state_mut().interface.state.panel = Some(Panel::Chaos);
+    harness.run_steps(5);
+    keep(&mut harness, "chaos-panel");
+    harness.state_mut().interface.state.panel = None;
+    harness.run_steps(1);
+    assert!(up(&harness, "panel"), "gone at once");
+
+    harness.run_steps(30);
+    assert!(!up(&harness, "panel"), "never went");
+
+    harness.state_mut().interface.state.panel = Some(Panel::Menu);
+    harness.run_steps(5);
+    harness.get_by_label("Hide the cloud").click();
+    harness.run_steps(3);
+    keep(&mut harness, "menu");
+    assert!(!harness.state().interface.state.cloud);
+    harness.get_by_label("Resume").click();
+    harness.run_steps(30);
+    assert!(harness.query_by_label("Resume").is_none());
 }

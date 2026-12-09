@@ -81,7 +81,7 @@ impl Panel {
             Self::Build => 940.0,
             Self::People => 580.0,
             Self::Stores | Self::Research => 500.0,
-            Self::Chaos => 420.0,
+            Self::Chaos => 460.0,
             Self::Menu => 440.0,
         }
     }
@@ -125,6 +125,8 @@ pub(crate) struct State {
     /// Whether the day's details are folded away. `None` until the player chooses: then the window decides.
     pub(crate) folded: Option<bool>,
     pub(crate) scale: f32,
+    /// Whether the cloud over the unknown is drawn. A switch for trying the game, to go before release.
+    pub(crate) cloud: bool,
 }
 
 impl Default for State {
@@ -140,6 +142,7 @@ impl Default for State {
             resumes: 1,
             folded: None,
             scale: 1.0,
+            cloud: true,
         }
     }
 }
@@ -190,11 +193,51 @@ pub(crate) struct Facts<'a> {
     pub(crate) model: &'a Model,
 }
 
+/// How long something put away takes to go, in seconds. It is the time egui takes to bring one up.
+const FADE: f32 = 0.1;
+
+/// Keeps what was open a moment after it is put away, fading.
+#[derive(Debug)]
+struct Fading<T> {
+    last: Option<T>,
+}
+
+impl<T> Default for Fading<T> {
+    fn default() -> Self {
+        Self { last: None }
+    }
+}
+
+impl<T: Clone> Fading<T> {
+    /// What to draw, how solidly, and whether it is on its way out, when it can no longer be touched.
+    fn show(&mut self, context: &egui::Context, name: &str, now: Option<T>) -> Option<(T, f32, bool)> {
+        let solid = context.animate_bool_with_time(Id::unique(name), now.is_some(), FADE);
+
+        match now {
+            Some(now) => {
+                self.last = Some(now.clone());
+
+                Some((now, 1.0, false))
+            }
+            None if solid > 0.0 => self.last.clone().map(|last| (last, solid, true)),
+            None => {
+                self.last = None;
+
+                None
+            }
+        }
+    }
+}
+
 pub(crate) struct Interface {
     art: Art,
     pub(crate) state: State,
     /// What is typed in the menu's seed box.
     pub(crate) seed: String,
+    /// What was last open, which is still drawn while it fades away.
+    panel: Fading<Panel>,
+    card: Fading<inspect::Card>,
+    menu: Fading<()>,
     /// Where the parts over the world were last drawn, for the tests.
     #[cfg(test)]
     pub(crate) drawn: Vec<(&'static str, Rect)>,
@@ -217,6 +260,9 @@ impl Interface {
             art: Art::load(context, sprites),
             state: State::default(),
             seed: String::new(),
+            panel: Fading::default(),
+            card: Fading::default(),
+            menu: Fading::default(),
             #[cfg(test)]
             drawn: Vec::new(),
         }
@@ -292,6 +338,27 @@ impl Interface {
         top_bar::show(ui, &context, &mut self.state);
     }
 
+    /// Keeps where things were drawn, which only the tests ask.
+    fn remember(&mut self, drawn: Vec<(&'static str, Rect)>) {
+        #[cfg(test)]
+        {
+            self.drawn = drawn;
+        }
+        #[cfg(not(test))]
+        let _ = (self, drawn);
+    }
+
+    /// The menu over everything, or the last of it going.
+    fn menu(&mut self, egui: &egui::Context, requests: &mut Vec<Request>) {
+        let open = (self.state.panel == Some(Panel::Menu)).then_some(());
+
+        match self.menu.show(egui, "menu fades", open) {
+            Some(((), solid, true)) => menu::leaving(egui, &mut self.state, &mut self.seed, solid),
+            Some(_) => menu::show(egui, &mut self.state, &mut self.seed, requests),
+            None => {}
+        }
+    }
+
     /// Everything that lies over the world, which fills `world`. `note` is said under the tool in hand.
     pub(crate) fn over(
         &mut self,
@@ -327,18 +394,24 @@ impl Interface {
 
         // The card stands at the right. Panels make room for it, or where there is none, go over its place.
         let beside_card = places.panel.width() - card::WIDTH - theme::MARGIN >= layout::BESIDE;
+        let looked = model
+            .card
+            .clone()
+            .filter(|_| state.look.is_some() && (open.is_none() || beside_card));
 
-        if state.look.is_some() && (open.is_none() || beside_card) {
+        if let Some((card, solid, leaving)) = self.card.show(egui, "card fades", looked) {
             let corner = egui::pos2(world.max.x - theme::MARGIN, places.panel.min.y);
             let width = card::WIDTH.min(world.width() - 2.0 * theme::MARGIN);
             let rect = Area::new(Id::unique("card"))
                 .order(Order::Middle)
+                .interactable(!leaving)
                 .pivot(Align2::RIGHT_TOP)
                 .fixed_pos(corner)
                 .constrain_to(world)
                 .show(egui, |ui| {
+                    ui.multiply_opacity(solid);
                     panel_of(ui, width, places, |ui| {
-                        card::show(ui, &context, state, &mut requests);
+                        card::show(ui, &context, &card, state, &mut requests);
                     });
                 })
                 .response
@@ -346,17 +419,19 @@ impl Interface {
 
             drawn.push(("card", rect));
 
-            if beside_card {
+            if beside_card && !leaving {
                 places.panel.max.x -= card::WIDTH + theme::MARGIN;
             }
         }
 
-        if let Some(panel) = open {
+        if let Some((panel, solid, leaving)) = self.panel.show(egui, "panel fades", open) {
             let rect = Area::new(Id::unique("panel"))
                 .order(Order::Middle)
+                .interactable(!leaving)
                 .fixed_pos(places.panel.min)
                 .constrain_to(world)
                 .show(egui, |ui| {
+                    ui.multiply_opacity(solid);
                     drop_panel(ui, panel, places, |ui| match panel {
                         Panel::Build => build::show(ui, &context, state),
                         Panel::People => people::show(ui, &context, &mut requests),
@@ -401,16 +476,9 @@ impl Interface {
             drawn.push(("hint", rect));
         }
 
-        if state.panel == Some(Panel::Menu) {
-            menu::show(egui, state, &mut self.seed, &mut requests);
-        }
+        self.menu(egui, &mut requests);
 
-        #[cfg(test)]
-        {
-            self.drawn = drawn;
-        }
-        #[cfg(not(test))]
-        drop(drawn);
+        self.remember(drawn);
 
         requests
     }

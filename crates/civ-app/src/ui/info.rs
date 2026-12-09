@@ -2,13 +2,13 @@
 
 use civ_content::{age::Age, band::Band};
 use civ_sim::chaos::{Deed, Force};
-use eframe::egui::{Align, Label, Layout, RichText, Sense, Ui};
+use eframe::egui::{Align, Label, Layout, RichText, Sense, Ui, vec2};
 
 use super::{
     Facts, Request, Subject,
     art::Icon,
     model::Held,
-    theme::{self, AMBER, DIM, EMBER, MEADOW, SAND},
+    theme::{self, AMBER, DIM, EMBER, MEADOW, RIFT, SAND},
     top_bar::{band_bar, band_colour},
     widgets,
 };
@@ -28,7 +28,7 @@ fn forces(ui: &mut Ui, heading: &str, forces: &[Force], colour: eframe::egui::Co
     let mut ordered = forces.to_vec();
 
     ordered.sort_by(|a, b| b.value.total_cmp(&a.value));
-    ui.spacing_mut().item_spacing.y = 1.0;
+    ui.spacing_mut().item_spacing.y = 4.0;
     widgets::heading(ui, heading);
 
     for Force { name, value, hint } in ordered {
@@ -99,8 +99,8 @@ pub(crate) fn research(ui: &mut Ui, context: &Facts<'_>) {
         ui.horizontal(|ui| {
             widgets::picture(ui, context.art.icon(Icon::of_age(age)), 3.0);
             ui.vertical(|ui| {
-                let name =
-                    RichText::new(format!("{}  {}", def.numeral, def.name)).font(theme::title(theme::TITLE));
+                let name = RichText::new(format!("{}  {}", def.numeral, def.name))
+                    .font(theme::bold(theme::HEADLINE));
 
                 ui.label(name.color(if reached { AMBER } else { DIM }));
                 widgets::dim(ui, def.summary);
@@ -113,22 +113,26 @@ pub(crate) fn research(ui: &mut Ui, context: &Facts<'_>) {
     widgets::dim(ui, "Discoveries come with the rules.");
 }
 
-pub(crate) fn chaos(ui: &mut Ui, context: &Facts<'_>, paused: bool, requests: &mut Vec<Request>) {
+/// The level: the band it is in and the number, the bar of all the bands, and what this one means.
+fn level_now(ui: &mut Ui, context: &Facts<'_>) {
     let (level, target) = context.model.chaos;
     let now = Band::at(level);
 
     ui.horizontal(|ui| {
         ui.label(
-            RichText::new(format!("{} · {level:.0}%", now.def().name))
-                .font(theme::title(theme::TITLE))
+            RichText::new(now.def().name)
+                .font(theme::bold(theme::HEADLINE))
                 .color(AMBER),
         );
+        ui.add_space(theme::GAP);
+        ui.label(RichText::new(format!("{level:.0}%")).font(theme::bold(theme::HEADLINE)));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            widgets::dim(ui, &format!("towards {target:.0}%"));
+            widgets::dim(ui, &format!("drifting towards {target:.0}%"));
         });
     });
+    ui.add_space(theme::GAP);
 
-    let bar = band_bar(ui, (level, target), ui.available_width() - 4.0);
+    let bar = band_bar(ui, (level, target), vec2(ui.available_width() - 4.0, 14.0));
 
     // The other stretches are told of on the bar.
     bar.on_hover_ui(|ui| {
@@ -142,29 +146,34 @@ pub(crate) fn chaos(ui: &mut Ui, context: &Facts<'_>, paused: bool, requests: &m
             ui.label(RichText::new(def.summary).font(theme::body(theme::SMALL)));
         }
     });
+    ui.add_space(theme::GAP);
     widgets::dim(ui, now.def().summary);
+}
 
-    if let Some(surge) = &context.model.surge {
-        ui.label(RichText::new(format!("A surge breaks in {surge}.")).color(EMBER));
-    }
-
-    for broken in &context.model.rifts {
-        let held = if broken.anchored { " · held" } else { "" };
-        let words = format!("{} · {}{held}", broken.name, broken.whereabouts);
-        let response = widgets::button(ui, &words, false);
-
-        if widgets::tip(response, broken.name, &[broken.threat, "Click to see to it"]).clicked() {
-            requests.push(Request::Look(Subject::Rift(broken.id)));
-        }
-    }
-
-    ui.separator();
-    ui.columns(2, |columns| {
-        forces(&mut columns[0], "Stirring it", &context.model.sources, EMBER);
-        forces(&mut columns[1], "Calming it", &context.model.sinks, MEADOW);
+/// How far the clock to the Grand Chaos has run.
+fn grand(ui: &mut Ui, doom: f32) {
+    let all = ui.vertical(|ui| {
+        ui.horizontal(|ui| {
+            widgets::heading(ui, "The Grand Chaos");
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.label(RichText::new(format!("{doom:.0}%")).font(theme::bold(theme::BODY)));
+            });
+        });
+        widgets::meter(ui, ui.available_width() - 4.0, doom / 100.0, RIFT);
     });
-    ui.separator();
 
+    widgets::tip(
+        all.response.interact(Sense::hover()),
+        "The Grand Chaos",
+        &[
+            "It draws nearer all the time, faster the wilder things are.",
+            "When the bar fills, a day of omens begins, then three trials that end the run.",
+        ],
+    );
+}
+
+/// The two deeds that move the level, and why one cannot be done.
+fn deeds(ui: &mut Ui, context: &Facts<'_>, paused: bool, requests: &mut Vec<Request>) {
     let mut held_back = None;
 
     ui.horizontal_wrapped(|ui| {
@@ -191,21 +200,47 @@ pub(crate) fn chaos(ui: &mut Ui, context: &Facts<'_>, paused: bool, requests: &m
     if let Some(why) = held_back {
         widgets::dim(ui, &why);
     }
+}
 
-    let clock = ui.label(
-        RichText::new(format!(
-            "The Grand Chaos draws nearer: {:.0}%",
-            context.model.doom
-        ))
-        .color(DIM),
-    );
+pub(crate) fn chaos(ui: &mut Ui, context: &Facts<'_>, paused: bool, requests: &mut Vec<Request>) {
+    /// Room between one part of the panel and the next.
+    const APART: f32 = 8.0;
 
-    widgets::tip(
-        clock,
-        "The Grand Chaos",
-        &[
-            "The clock runs faster the wilder things are.",
-            "When it fills, a day of omens begins, then three trials that end the run.",
-        ],
-    );
+    let part = |ui: &mut Ui| {
+        ui.add_space(APART);
+        ui.separator();
+        ui.add_space(APART);
+    };
+
+    level_now(ui, context);
+    ui.add_space(APART * 2.0);
+    grand(ui, context.model.doom);
+
+    if context.model.surge.is_some() || !context.model.rifts.is_empty() {
+        part(ui);
+    }
+
+    if let Some(surge) = &context.model.surge {
+        ui.label(RichText::new(format!("A surge breaks in {surge}.")).color(EMBER));
+    }
+
+    for broken in &context.model.rifts {
+        let held = if broken.anchored { " · held" } else { "" };
+        let words = format!("{} · {}{held}", broken.name, broken.whereabouts);
+        let response = widgets::button(ui, &words, false);
+
+        if widgets::tip(response, broken.name, &[broken.threat, "Click to see to it"]).clicked() {
+            requests.push(Request::Look(Subject::Rift(broken.id)));
+        }
+    }
+
+    part(ui);
+    ui.spacing_mut().item_spacing.x = theme::MARGIN * 1.5;
+    ui.columns(2, |columns| {
+        forces(&mut columns[0], "Stirring it", &context.model.sources, EMBER);
+        forces(&mut columns[1], "Calming it", &context.model.sinks, MEADOW);
+    });
+    ui.spacing_mut().item_spacing.x = theme::GAP;
+    part(ui);
+    deeds(ui, context, paused, requests);
 }

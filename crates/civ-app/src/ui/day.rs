@@ -108,7 +108,7 @@ fn age_banner(ui: &mut Ui, context: &Facts<'_>, state: &mut State, folded: bool,
         pos2(words, rect.top() + 13.0),
         Align2::LEFT_CENTER,
         age.name,
-        theme::title(theme::TITLE),
+        theme::bold(theme::HEADLINE),
         AMBER,
     );
     painter.text(

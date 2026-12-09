@@ -28,6 +28,20 @@ pub struct JobDef {
 }
 
 impl Job {
+    /// Whether the work brings goods home.
+    pub const fn gathers(self) -> bool {
+        match self {
+            Self::Woodcutter
+            | Self::Stonecutter
+            | Self::Forager
+            | Self::Farmer
+            | Self::Fisher
+            | Self::Hunter
+            | Self::FluxWeaver => true,
+            Self::Builder | Self::Warden | Self::Priest | Self::Explorer | Self::Idle => false,
+        }
+    }
+
     pub const ALL: [Self; 12] = [
         Self::Woodcutter,
         Self::Stonecutter,

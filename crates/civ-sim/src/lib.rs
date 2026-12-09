@@ -13,6 +13,7 @@ mod gather;
 pub mod goods;
 pub mod grid;
 pub mod heat;
+pub mod levels;
 mod living;
 mod orders;
 mod pairs;
@@ -75,6 +76,8 @@ pub struct News {
 /// How many pieces of news are kept, and for how long.
 const NEWS_KEPT: usize = 3;
 const NEWS_SECONDS: f64 = 60.0;
+/// How long a rise in level shows above somebody's head.
+const RISEN_SECONDS: f64 = 4.0;
 /// Seconds of rest an injury takes.
 const HEALING: f64 = 1.5 * calendar::DAY_SECONDS;
 
@@ -335,6 +338,33 @@ impl Sim {
         !(rise..set).contains(&calendar::hour(self.elapsed))
     }
 
+    /// Everybody's turn, and word of whoever has grown better at their trade by it.
+    fn work(&mut self, seconds: f64) {
+        let cap = levels::cap(self.age);
+        let (mut context, people) = self.split();
+        let mut risen = Vec::new();
+
+        for villager in people {
+            let was = villager.level(cap);
+
+            villager.update(&mut context, seconds);
+
+            let now = villager.level(cap);
+
+            if now > was {
+                villager.risen = RISEN_SECONDS;
+                risen.push((villager.name, villager.job, now));
+            }
+        }
+
+        for (name, job, level) in risen {
+            let trade = job.def().name.to_lowercase();
+            let title = levels::title(level).to_lowercase();
+
+            self.tell(format!("{name} is now level {level} as {trade}: {title}."), false);
+        }
+    }
+
     /// The parts of the run a villager's turn works on, and the villagers.
     fn split(&mut self) -> (Context<'_>, &mut Vec<Villager>) {
         let stonecutters = self
@@ -344,6 +374,7 @@ impl Sim {
             .count();
         let night = self.is_night();
         let context = Context {
+            age: self.age,
             terrain: &self.terrain,
             grid: &mut self.grid,
             stock: &mut self.stock,
@@ -452,11 +483,7 @@ impl Sim {
             walker.settle();
         }
 
-        let (mut context, people) = self.split();
-
-        for villager in people {
-            villager.update(&mut context, STEP_SECONDS);
-        }
+        self.work(STEP_SECONDS);
 
         self.take_in();
         self.run_wild(STEP_SECONDS);

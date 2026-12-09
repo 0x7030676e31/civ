@@ -2,13 +2,13 @@
 //! thing fill the same shape, so that they are laid out alike.
 
 use civ_content::{
-    animal::Species,
+    animal::{Sleeps, Species},
     breed::Breed,
     building::{BuildingKind, Surface},
     job::Job,
     place::PlaceKind,
 };
-use civ_render::village::Subject;
+use civ_render::{sprites::Gait, village::Subject};
 use civ_sim::{
     Blocked, Command, Sim, Tile,
     calendar::DAY_SECONDS,
@@ -16,7 +16,10 @@ use civ_sim::{
     flux::{self, FEED_COST, FEED_UPKEEP, SETTLE_COST, WARD_REACH, WARD_UPKEEP},
     frontier::Country,
     grid::Building,
+    levels,
+    people::Villager,
     rifts::RiftKind,
+    wildlife::Life,
 };
 
 use super::model::Broken;
@@ -35,6 +38,8 @@ pub(crate) enum Picture {
     Building(BuildingKind),
     Rift(RiftKind),
     Beast(Species, Option<Breed>),
+    /// An animal chaos has not touched, or what is left of one: grazing, a body or bones.
+    Animal(Species, Gait),
     Place(PlaceKind, Country),
 }
 
@@ -130,7 +135,7 @@ fn warmth(heat: f64) -> String {
     format!("{word} ({heat:+.1})")
 }
 
-fn names<'a>(people: impl Iterator<Item = &'a civ_sim::people::Villager>) -> String {
+fn names<'a>(people: impl Iterator<Item = &'a Villager>) -> String {
     let names: Vec<&str> = people.map(|villager| villager.name).collect();
 
     if names.is_empty() {
@@ -138,6 +143,29 @@ fn names<'a>(people: impl Iterator<Item = &'a civ_sim::people::Villager>) -> Str
     } else {
         names.join(", ")
     }
+}
+
+/// How good somebody is at their trade, and how far on towards being better. The idle have none.
+fn practice(sim: &Sim, villager: &Villager) -> Option<Meter> {
+    if villager.job == Job::Idle {
+        return None;
+    }
+
+    let cap = levels::cap(sim.age);
+    let level = villager.level(cap);
+    let title = levels::title(level);
+    let on = levels::progress(villager.experience, cap);
+    let held = if on.is_none() && level < 10 {
+        " · all this age allows"
+    } else {
+        ""
+    };
+
+    Some(Meter {
+        label: format!("Level {level} · {title}{held}"),
+        at: on.unwrap_or(1.0),
+        tone: Tone::Good,
+    })
 }
 
 fn person(sim: &Sim, id: u32) -> Option<Card> {
@@ -169,13 +197,6 @@ fn person(sim: &Sim, id: u32) -> Option<Card> {
         .home_of(id)
         .and_then(|home| sim.grid.buildings.get(&home))
         .map_or("None", |home| home.kind.def().name);
-    let practice = if villager.job == Job::Idle {
-        "None".to_owned()
-    } else if villager.experience < DAY_SECONDS * 0.05 {
-        "New to it".to_owned()
-    } else {
-        format!("{:.1} days at it", villager.experience / DAY_SECONDS)
-    };
     let sendable = if villager.job.containing() > 0.0 {
         "Can be sent"
     } else {
@@ -198,7 +219,7 @@ fn person(sim: &Sim, id: u32) -> Option<Card> {
         state,
         about: job.hint,
         warnings,
-        meters: Vec::new(),
+        meters: practice(sim, villager).into_iter().collect(),
         sections: vec![
             Section {
                 title: "Now",
@@ -213,7 +234,6 @@ fn person(sim: &Sim, id: u32) -> Option<Card> {
                 rows: vec![
                     ("Health", health),
                     ("Sleeps", home.to_owned()),
-                    ("Practice", practice),
                     ("Rifts", sendable.to_owned()),
                 ],
             },
@@ -659,6 +679,98 @@ fn beast(sim: &Sim, id: u32) -> Option<Card> {
     })
 }
 
+/// A kind's name standing alone.
+fn called(species: Species) -> &'static str {
+    match species {
+        Species::Deer => "Deer",
+        Species::Sheep => "Sheep",
+        Species::Boar => "Boar",
+        Species::Wolf => "Wolf",
+        Species::Hare => "Hare",
+        Species::Mammoth => "Mammoth",
+        Species::Reindeer => "Reindeer",
+        Species::SnowFox => "Snow fox",
+        Species::PolarBear => "Polar bear",
+        Species::Chicken => "Chicken",
+    }
+}
+
+/// Any animal, living or dead: what it is up to, and what there is to be had from it.
+fn animal(sim: &Sim, id: u32) -> Option<Card> {
+    let animal = sim.animal(id)?;
+    let species = animal.species;
+    let def = species.def();
+    let here = capital(&sim.whereabouts(animal.walker.tile()));
+    let kind = if animal.is_kept() {
+        "One of the camp's"
+    } else if def.game {
+        "Game for hunters"
+    } else {
+        "Wild"
+    };
+    let left = |until: f64| time((until - sim.elapsed).max(0.0));
+    let (state, gait, about, section) = match animal.life {
+        Life::Alive => {
+            let state = if animal.resting {
+                "Asleep"
+            } else if animal.walker.is_moving() {
+                "On the move"
+            } else {
+                "At ease"
+            };
+            let habit = match def.sleeps {
+                Sleeps::Night => "Sleeps by night",
+                Sleeps::Day => "Sleeps by day",
+                Sleeps::Between(..) => "Naps at its own hours",
+            };
+            let rows = vec![
+                ("Meat on it", def.meat.to_string()),
+                ("Habit", habit.to_owned()),
+                ("Where", here),
+            ];
+
+            ((state, Tone::Good), Gait::Graze, kind, ("About it", rows))
+        }
+        Life::Body { meat, until } => {
+            let rows = vec![
+                ("Meat", meat.to_string()),
+                ("Bare bones in", left(until)),
+                ("Where", here),
+            ];
+            let about = "Hunters will carry off what is on it before it spoils.";
+
+            (("Dead", Tone::Bad), Gait::Body, about, ("On the body", rows))
+        }
+        Life::Bones { until, .. } => {
+            let rows = vec![
+                ("Meat", "Nothing left".to_owned()),
+                ("Gone in", left(until)),
+                ("Where", here),
+            ];
+
+            let about = "Picked clean.";
+
+            (("Bones", Tone::Plain), Gait::Bones, about, ("On the bones", rows))
+        }
+        Life::Gone { .. } => return None,
+    };
+
+    Some(Card {
+        picture: Picture::Animal(species, gait),
+        name: called(species),
+        sort: "Animal".to_owned(),
+        state,
+        about,
+        warnings: Vec::new(),
+        meters: Vec::new(),
+        sections: vec![Section {
+            title: section.0,
+            rows: section.1,
+        }],
+        deeds: Deeds::Place,
+    })
+}
+
 /// An old place out in the wild.
 fn place(sim: &Sim, number: u32) -> Option<Card> {
     let place = *sim.frontier.places.get(number as usize)?;
@@ -689,7 +801,7 @@ pub(crate) fn card(sim: &Sim, rifts: &[Broken], subject: Subject) -> Option<Card
     match subject {
         Subject::Person(id) => person(sim, id),
         Subject::Building(id) => building(sim, id),
-        Subject::Beast(id) => beast(sim, id),
+        Subject::Beast(id) => beast(sim, id).or_else(|| animal(sim, id)),
         Subject::Place(number) => place(sim, number),
         Subject::Rift(id) => rifts
             .iter()

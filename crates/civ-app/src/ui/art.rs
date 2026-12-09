@@ -76,6 +76,8 @@ pub(crate) struct Art {
     hearts: Vec<Vec<TextureHandle>>,
     /// Marked animals by species, then the great beasts.
     beasts: Vec<TextureHandle>,
+    /// Every species grazing, as a body and as bones.
+    animals: Vec<TextureHandle>,
     /// The old places, kind by kind in each country.
     places: Vec<TextureHandle>,
 }
@@ -173,6 +175,14 @@ impl Art {
             )
             .collect();
 
+        let animals = Species::ALL
+            .into_iter()
+            .flat_map(|species| {
+                [Gait::Graze, Gait::Body, Gait::Bones]
+                    .map(|gait| standing(Sprite::Animal(species, gait, false)))
+            })
+            .collect();
+
         let places = PlaceKind::ALL
             .into_iter()
             .flat_map(|kind| {
@@ -188,6 +198,7 @@ impl Art {
             people,
             hearts,
             beasts,
+            animals,
             places,
         }
     }
@@ -218,6 +229,17 @@ impl Art {
         let at = breed.map_or(species as usize, |breed| Species::ALL.len() + breed as usize);
 
         &self.beasts[at]
+    }
+
+    /// An animal chaos has not touched; any gait but body and bones shows it grazing.
+    pub(crate) fn animal(&self, species: Species, gait: Gait) -> &TextureHandle {
+        let lies = match gait {
+            Gait::Body => 1,
+            Gait::Bones => 2,
+            Gait::Walk | Gait::Graze | Gait::Sleep | Gait::Coming | Gait::Going => 0,
+        };
+
+        &self.animals[species as usize * 3 + lies]
     }
 
     pub(crate) fn place(&self, kind: PlaceKind, country: Country) -> &TextureHandle {

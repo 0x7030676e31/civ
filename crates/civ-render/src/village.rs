@@ -1,5 +1,7 @@
 //! The village as things to draw: what lies on the ground, and what stands on it.
 
+use std::collections::BTreeSet;
+
 use civ_content::{animal::Species, building::BuildingKind, facing::Facing, job::Job, season::Season};
 use civ_core::{
     math::{lerp, smoothstep},
@@ -196,6 +198,7 @@ pub fn village(sim: &Sim, moment: Moment) -> Village {
     add_growths(&mut village, sim);
     add_sea(&mut village, sim);
     add_flyers(&mut village, sim, moment);
+    add_snores(&mut village, sim, moment);
 
     village
 }
@@ -217,11 +220,13 @@ fn add_orders(village: &mut Village, sim: &Sim) {
         mark(tile, [226, 124, 64, 40]);
     }
 
-    for &(x, y) in sim.grid.orders.keys() {
-        mark(
-            Tile::new(x.div_euclid(TILE), y.div_euclid(TILE)),
-            [243, 170, 81, 40],
-        );
+    // Struck on the trunk or the face of the stone, and over everything, or a thick wood would hide most.
+    for (&(x, y), order) in &sim.grid.orders {
+        let mut cross = Placed::new(Sprite::Cross, x, y + 1);
+
+        cross.lift =
+            lift_at(sim, x as f64 / TILE as f64, y as f64 / TILE as f64) + if order.tree { 13 } else { 7 };
+        village.air.push(cross);
     }
 }
 
@@ -276,10 +281,85 @@ fn person_picture(sim: &Sim, villager: &Villager, moment: Moment) -> Placed {
     person
 }
 
+/// Little gold lights that climb about somebody who has just risen a level.
+fn sparkle(person: Placed, time: f64) -> impl Iterator<Item = Placed> {
+    (0..10_u32).map(move |spark| {
+        let part = (time * 0.9 + f64::from(spark) * 0.37).rem_euclid(1.0);
+        let across = i64::from(hash3(i64::from(spark), 3, 1) % 23) - 11;
+        let mut light = Placed::new(Sprite::Dot, person.x + across, person.y);
+
+        light.lift = person.lift + 6 + (part * 32.0) as i64;
+        light.tint = [255, 224, 110, (255.0 * (1.0 - part * 0.8)) as u8];
+
+        light
+    })
+}
+
+/// Three z's, one after another, climbing from a spot.
+fn snore(x: i64, y: i64, lift: i64, time: f64, whose: u32) -> impl Iterator<Item = Placed> {
+    (0..3_u32).map(move |nth| {
+        let part = (time * 0.35 + f64::from(nth) / 3.0 + f64::from(whose % 7) / 7.0).rem_euclid(1.0);
+        let mut zed = Placed::new(Sprite::Zed, x + (part * 11.0) as i64, y);
+
+        zed.lift = lift + (part * 18.0) as i64;
+        zed.tint = [
+            255,
+            255,
+            255,
+            (libm::sin(part * std::f64::consts::PI) * 255.0) as u8,
+        ];
+
+        zed
+    })
+}
+
+/// Who is asleep: over each roof with people under it at night, and over animals lying down.
+fn add_snores(village: &mut Village, sim: &Sim, moment: Moment) {
+    let time = moment.clock(sim);
+
+    if sim.is_night() {
+        let under: BTreeSet<u32> = sim
+            .people
+            .iter()
+            .filter_map(|villager| villager.indoors)
+            .collect();
+
+        for building in under.iter().filter_map(|id| sim.grid.buildings.get(id)) {
+            let roof = building_picture(building);
+            let lift = roof.lift + building.area.height * TILE + 14;
+
+            village.air.extend(snore(roof.x, roof.y, lift, time, building.id));
+        }
+    }
+
+    for animal in &sim.wild.animals {
+        if !animal.resting || animal.mark.is_some() || !matches!(animal.life, Life::Alive) {
+            continue;
+        }
+
+        if let Some(picture) = animal_picture(sim, animal, moment) {
+            let lift = picture.lift
+                + if animal.species == Species::Mammoth {
+                    38
+                } else {
+                    18
+                };
+
+            village
+                .air
+                .extend(snore(picture.x + 4, picture.y, lift, time, animal.id));
+        }
+    }
+}
+
 fn add_person(village: &mut Village, sim: &Sim, villager: &Villager, moment: Moment) {
     let person = person_picture(sim, villager, moment);
 
     village.standing.push(person);
+
+    if villager.risen > 0.0 {
+        village.air.extend(sparkle(person, moment.clock(sim)));
+    }
 
     if let Some(load) = villager.load {
         let mut bundle = Placed::new(Sprite::Bundle(load.good), person.x, person.y);
@@ -663,8 +743,8 @@ pub fn pictures(sim: &Sim, subject: Subject, moment: Moment) -> Vec<Placed> {
             .into_iter()
             .collect(),
         Subject::Beast(id) => sim
-            .beast(id)
-            .and_then(|(animal, _)| animal_picture(sim, animal, moment))
+            .animal(id)
+            .and_then(|animal| animal_picture(sim, animal, moment))
             .into_iter()
             .collect(),
         Subject::Building(id) => building(id).into_iter().collect(),
@@ -716,10 +796,12 @@ pub fn subject_at(
         .map(|villager| Subject::Person(villager.id))
         .collect();
     let beasts = sim
-        .marked()
-        .filter(|(animal, _)| near(animal.walker.x as i64, animal.walker.y as i64))
-        .filter(|(animal, _)| moment.revealed || sim.frontier.knows(animal.walker.tile()))
-        .map(|(animal, _)| Subject::Beast(animal.id))
+        .wild
+        .animals
+        .iter()
+        .filter(|animal| near(animal.walker.x as i64, animal.walker.y as i64))
+        .filter(|animal| moment.revealed || sim.frontier.knows(animal.walker.tile()))
+        .map(|animal| Subject::Beast(animal.id))
         .collect();
     let places = sim
         .frontier

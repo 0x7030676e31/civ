@@ -21,6 +21,49 @@ pub(super) fn stake() -> Canvas {
     canvas
 }
 
+/// Struck on a tree or a boulder that is to go.
+pub(super) fn cross() -> Canvas {
+    let mut canvas = Canvas::new(15, 15, 0, false);
+
+    canvas.stamp(
+        &[
+            ".hh.....hh.",
+            "hhmm...hhmm",
+            ".hmmm.hmmm.",
+            "..hmmmmmm..",
+            "...hmmmm...",
+            "...hmmmm...",
+            "..hmmmmmm..",
+            ".hmmm.hmmm.",
+            "hmmm...hmmd",
+            ".dd.....dd.",
+        ],
+        (2, 2),
+        &[
+            ('h', [0xf2, 0x7a, 0x5c]),
+            ('m', [0xc8, 0x3c, 0x3c]),
+            ('d', [0x8c, 0x28, 0x34]),
+        ],
+        Some(LINE),
+    );
+
+    canvas
+}
+
+/// A letter z, which drifts up from whoever is asleep.
+pub(super) fn zed() -> Canvas {
+    let mut canvas = Canvas::new(9, 9, 0, false);
+
+    canvas.stamp(
+        &["wwwww", "...ww", "..ww.", ".ww..", "wwwww"],
+        (2, 2),
+        &[('w', [0xe8, 0xf2, 0xff])],
+        Some(LINE),
+    );
+
+    canvas
+}
+
 /// An even square, for washing a colour over the land.
 pub(super) fn wash() -> Canvas {
     let mut canvas = Canvas::new(SIDE, SIDE, 0, false);

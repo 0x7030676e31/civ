@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use civ_content::{
+    age::Age,
     building::{BuildingKind, Cost},
     job::Job,
     season::Season,
@@ -207,6 +208,7 @@ pub(crate) enum Happened {
 /// Everything a villager's turn can touch, apart from the villager.
 #[derive(Debug)]
 pub(crate) struct Context<'a> {
+    pub(crate) age: Age,
     pub(crate) terrain: &'a Terrain,
     pub(crate) grid: &'a mut Grid,
     pub(crate) stock: &'a mut Stock,

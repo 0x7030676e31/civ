@@ -38,9 +38,11 @@ fn head(ui: &mut Ui, state: &mut State, picture: &TextureHandle, card: &Card) {
         // Somebody is always shown twice their size: what they carry may run off the frame.
         let shown = match card.picture {
             Picture::Person(_) => widgets::pixels(ui, picture, 2.0),
-            Picture::Building(_) | Picture::Rift(_) | Picture::Beast(..) | Picture::Place(..) => {
-                widgets::enlarged(ui, picture, FRAME - vec2(8.0, 8.0))
-            }
+            Picture::Building(_)
+            | Picture::Rift(_)
+            | Picture::Beast(..)
+            | Picture::Animal(..)
+            | Picture::Place(..) => widgets::enlarged(ui, picture, FRAME - vec2(8.0, 8.0)),
         };
         let (frame, _) = ui.allocate_exact_size(FRAME, egui::Sense::hover());
 
@@ -144,6 +146,7 @@ pub(crate) fn show(
         Picture::Building(kind) => context.art.building(kind),
         Picture::Rift(kind) => context.art.broken(kind, frame),
         Picture::Beast(species, breed) => context.art.beast(species, breed),
+        Picture::Animal(species, gait) => context.art.animal(species, gait),
         Picture::Place(kind, country) => context.art.place(kind, country),
     };
 

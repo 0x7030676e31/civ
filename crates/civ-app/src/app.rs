@@ -284,8 +284,8 @@ impl App {
                 .map(|place| middle(place.tile)),
             Subject::Beast(id) => self
                 .sim
-                .beast(id)
-                .map(|(animal, _)| animal.walker.shown(self.moment().between)),
+                .animal(id)
+                .map(|animal| animal.walker.shown(self.moment().between)),
         }
     }
 

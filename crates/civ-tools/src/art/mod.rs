@@ -78,6 +78,8 @@ fn paintings() -> impl Iterator<Item = (String, Vec<Canvas>)> {
         ("wash.png".to_owned(), vec![tiles::wash()]),
         ("dot.png".to_owned(), vec![tiles::dot()]),
         ("stake.png".to_owned(), vec![tiles::stake()]),
+        ("cross.png".to_owned(), vec![tiles::cross()]),
+        ("zed.png".to_owned(), vec![tiles::zed()]),
         ("bundle_wood.png".to_owned(), vec![tiles::bundle(false)]),
         ("bundle_stone.png".to_owned(), vec![tiles::bundle(true)]),
         (

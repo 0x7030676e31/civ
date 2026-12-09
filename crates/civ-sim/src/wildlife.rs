@@ -113,6 +113,11 @@ impl Animal {
         self.life == Life::Alive
     }
 
+    /// Whether it is one of the camp's own, which belong to no stretch of country.
+    pub fn is_kept(&self) -> bool {
+        self.cell.is_none() && self.mark.is_none()
+    }
+
     /// Chaos takes hold of it. It leaves its herd and its stretch of country, and is never forgotten.
     pub(crate) fn take_mark(&mut self, breed: Option<Breed>, now: f64) {
         self.mark = Some(Mark {
@@ -276,6 +281,14 @@ impl Wildlife {
 }
 
 impl Sim {
+    /// An animal there is still something of, living or dead.
+    pub fn animal(&self, id: u32) -> Option<&Animal> {
+        self.wild
+            .animals
+            .iter()
+            .find(|animal| animal.id == id && !matches!(animal.life, Life::Gone { .. }))
+    }
+
     /// Moves the player's attention, whose country comes to life.
     pub(crate) fn watch(&mut self, tile: Tile) {
         self.wild.watched = Some(tile);

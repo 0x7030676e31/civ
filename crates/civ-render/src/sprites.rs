@@ -66,6 +66,10 @@ pub enum Sprite {
     Wash,
     /// A corner post of a building site.
     Stake,
+    /// Struck on what is to be felled or broken.
+    Cross,
+    /// Drifts up from whoever is asleep.
+    Zed,
     /// Somebody of a trade, doing something, turned a way. The variant picks the frame.
     Person(Outfit, Pose, Facing),
     /// An animal doing something, turned to the left or the right. The variant picks the frame.
@@ -468,6 +472,8 @@ fn art(sprite: Sprite) -> Art {
         Sprite::Dot => still(file!("buildings/dot.png"), (1, 1)),
         Sprite::Wash => still(file!("buildings/wash.png"), (0, 0)),
         Sprite::Stake => still(file!("buildings/stake.png"), (3, 10)),
+        Sprite::Cross => still(file!("buildings/cross.png"), (7, 7)),
+        Sprite::Zed => still(file!("buildings/zed.png"), (4, 7)),
         Sprite::Bundle(good) => still(
             match good {
                 Good::Wood => file!("buildings/bundle_wood.png"),
@@ -589,6 +595,8 @@ fn every_sprite() -> impl Iterator<Item = Sprite> {
             Sprite::Wash,
             Sprite::Dot,
             Sprite::Stake,
+            Sprite::Cross,
+            Sprite::Zed,
         ])
 }
 

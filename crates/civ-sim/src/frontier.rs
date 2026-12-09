@@ -8,7 +8,7 @@ use civ_world::vegetation::Clearing;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Sim, Tile,
+    Sim, Tile, levels,
     path::{find_path, walk_cost},
     walker::middle_of,
 };
@@ -215,7 +215,12 @@ impl Sim {
         for index in 0..self.people.len() {
             let villager = &self.people[index];
             let (tile, scout) = (villager.walker.tile(), villager.job == Job::Explorer);
-            let sight = if scout { SCOUT_SIGHT } else { PERSON_SIGHT };
+            let practised = f64::from((villager.level(levels::cap(self.age)) - 1) / levels::SIGHT);
+            let sight = if scout {
+                SCOUT_SIGHT + practised
+            } else {
+                PERSON_SIGHT
+            };
 
             if self.frontier.reveal(tile, sight) && scout {
                 self.notice(tile, sight);

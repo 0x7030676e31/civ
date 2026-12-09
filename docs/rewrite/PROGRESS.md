@@ -216,6 +216,8 @@ Windows' own DLLs.
 
 ## Log
 
+- **2026-12-09** Villagers rise in level with work, as in the web game; a card for every animal, living or dead,
+  with what is on it; crosses on trees and boulders that are to go; z's over whoever sleeps.
 - **2026-12-09** Notes no longer stretch, and match the anomaly cards, which lost their pictures; pause holds
   everything still; a whale surfaces facing its way; the hearth is round and no longer offered in the build menu;
   building cards do not repeat the cost.

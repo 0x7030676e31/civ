@@ -4,10 +4,11 @@ use civ_content::job::Job;
 use civ_core::rng::Rng;
 
 use crate::{
+    levels,
     rifts::RiftKind,
     tiles::Tile,
     walker::{Walker, middle_of},
-    work::{self, Context, Load, Progress, Task, Work},
+    work::{self, Context, Goal, Load, Progress, Task, Work},
 };
 
 /// The founders' trades.
@@ -71,6 +72,9 @@ pub struct Villager {
     lost: u32,
     /// Seconds spent working at the present trade.
     pub experience: f64,
+    /// Seconds left of showing that they have just risen a level.
+    #[serde(default)]
+    pub risen: f64,
     /// What they are up to, in words.
     #[serde(skip, default = "resumed")]
     pub activity: Text,
@@ -119,6 +123,7 @@ pub(crate) fn founders(site: Tile, rng: &mut Rng) -> Vec<Villager> {
                 failures: 0,
                 lost: 0,
                 experience: 0.0,
+                risen: 0.0,
                 activity: "Looking around",
                 indoors: None,
                 hurt: 0.0,
@@ -152,6 +157,7 @@ pub(crate) fn newcomer(id: u32, here: &[Villager], site: Tile, rng: &mut Rng) ->
         failures: 0,
         lost: 0,
         experience: 0.0,
+        risen: 0.0,
         activity: "Looking around",
         indoors: None,
         hurt: 0.0,
@@ -166,6 +172,11 @@ pub(crate) fn newcomer(id: u32, here: &[Villager], site: Tile, rng: &mut Rng) ->
 
 impl Villager {
     /// Whether they are at their work just now, tool in hand.
+    /// Their level in the present trade, held back by what the age allows.
+    pub fn level(&self, cap: u8) -> u8 {
+        levels::level_of(self.experience, cap)
+    }
+
     pub fn is_working(&self) -> bool {
         let containing = self.mission.is_some() && !self.walker.is_moving();
 
@@ -194,6 +205,8 @@ impl Villager {
     }
 
     pub(crate) fn update(&mut self, context: &mut Context<'_>, seconds: f64) {
+        self.risen = (self.risen - seconds).max(0.0);
+
         self.hurt = (self.hurt - seconds).max(0.0);
 
         if self.respond(context, seconds) {
@@ -571,7 +584,14 @@ impl Villager {
             }
         }
 
-        let remaining = self.remaining.unwrap_or(task.seconds) - seconds;
+        // The practised work faster, and work teaches.
+        let past_first = f64::from(self.level(levels::cap(context.age)) - 1);
+        let pace = if task.busy {
+            1.0 + levels::SPEED * past_first
+        } else {
+            1.0
+        };
+        let remaining = self.remaining.unwrap_or(task.seconds) - seconds * pace;
 
         if task.busy {
             self.experience += seconds;
@@ -591,7 +611,19 @@ impl Villager {
             context.claims.remove(&claim);
         }
 
+        let empty_handed = self.load.is_none();
+
         work::finish(context, self, task.work);
+
+        // And now and then bring home a little more.
+        if empty_handed
+            && self.job.gathers()
+            && let Some(load) = self.load.as_mut()
+            && matches!(load.goal, Goal::Store)
+            && context.rng.chance(levels::EXTRA * past_first)
+        {
+            load.amount += 1;
+        }
     }
 
     /// Heads for a home, or the campfire, goes in on arrival and stays there.

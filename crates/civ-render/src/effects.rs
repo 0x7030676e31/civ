@@ -206,7 +206,7 @@ fn mound(front: bool) -> Image {
 
             (dx * dx + dy * dy <= 1.0).then(|| {
                 // How much it faces the light.
-                let lit = 0.5 - (dx * 0.55 + dy * 0.85) * 0.5;
+                let lit = 0.5 - f64::midpoint(dx * 0.55, dy * 0.85);
 
                 [88, 134, 184, 226][(lit * 4.0).clamp(0.0, 3.0) as usize]
             })

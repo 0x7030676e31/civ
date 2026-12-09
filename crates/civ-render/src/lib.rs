@@ -7,6 +7,7 @@ pub mod camera;
 pub mod ground;
 pub mod headless;
 pub mod paving;
+pub mod people;
 pub mod picture;
 mod renderer;
 mod rise;

@@ -524,13 +524,14 @@ fn clicking_a_building_or_a_person_opens_their_card_at_the_right() {
     harness.run_steps(3);
     keep(&mut harness, "card-building");
 
-    // Someone standing where no card or panel covers them.
+    // Whoever stands nearest the front, so that nobody else covers them.
     let (id, x, y) = harness
         .state()
         .sim
         .people
         .iter()
-        .find(|villager| villager.indoors.is_none())
+        .filter(|villager| villager.indoors.is_none())
+        .max_by(|a, b| a.walker.y.total_cmp(&b.walker.y))
         .map(|villager| (villager.id, villager.walker.x, villager.walker.y))
         .expect("somebody is about");
 

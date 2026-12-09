@@ -10,6 +10,7 @@ use civ_content::{
     place::PlaceKind,
 };
 use civ_render::{
+    people::Outfit,
     picture::{Image, decode},
     sprites::{Gait, Pose, Sprite, Sprites},
 };
@@ -154,7 +155,7 @@ impl Art {
         };
         let people = Job::ALL
             .into_iter()
-            .map(|job| moving(Sprite::Person(job, Pose::Walk, Facing::South)))
+            .map(|job| moving(Sprite::Person(Outfit::of(job), Pose::Walk, Facing::South)))
             .collect();
         let hearts = RiftKind::BREAKS
             .into_iter()

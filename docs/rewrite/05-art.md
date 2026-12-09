@@ -62,8 +62,14 @@ each one's anchor and frame rate. Smoke, sparks and weather are to be drawn by t
 Buildings not yet redrawn are the web game's pictures, exported by `scripts/art/placeholders.ts`. Paths, floors,
 site stakes and the placing marker are painted in `art/tiles.rs`.
 
-The villagers (every job: walking, standing, working) are the web game's, exported by `scripts/art/people.ts`,
-and vegetation by `scripts/art/plants.ts`. Restyling them comes after the buildings.
+The villagers are rendered in layers by `scripts/art/people3d/`: body, clothes (tunic or robe), hair, hat and
+tool, each walking, standing and at five kinds of work, seen from before, behind and the side. A layer holds no
+colour: each pixel says its material, how lit it is and how near. `civ-render::people` takes the nearest at every
+spot, colours it from an `Outfit` and adds the outline and shadow, so clothes and tools can be changed without
+rendering anything. A new hat or tool is a method in `render.py`, a name in `layout.py` and a variant in
+`people.rs`.
+
+Vegetation is the web game's, exported by `scripts/art/plants.ts`.
 
 The sprites now in `assets/sprites/structures/` came from the pipeline below. **They were rejected** and are to be
 replaced.

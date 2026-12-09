@@ -22,6 +22,7 @@ use civ_world::{TILE, generator::COLD, land::mountain_lift};
 
 use crate::{
     camera::View,
+    people::Outfit,
     sprites::{Creature, GROWTH_LOOKS, Gait, Placed, Pose, STAIN_RADII, Sprite, Sprites, walk_rate},
 };
 
@@ -43,7 +44,7 @@ const FOOT_RISE: i64 = 2;
 const FEET: i64 = 4;
 /// The same for an animal's.
 const HOOVES: i64 = 3;
-const HEAD: i64 = 28;
+const HEAD: i64 = 31;
 /// A site shows its building this faintly when nothing is done, and this much more when all but finished.
 const FAINT: f64 = 80.0;
 const BUILT_UP: f64 = 150.0;
@@ -254,15 +255,19 @@ impl Moment {
 fn person_picture(sim: &Sim, villager: &Villager, moment: Moment) -> Placed {
     let walker = &villager.walker;
     let (pose, rate) = if walker.is_moving() {
-        (Pose::Walk, 9.0)
+        (Pose::Walk, 18.0)
     } else if villager.is_working() {
-        (Pose::Work, 7.0)
+        (Pose::Work, 10.0)
     } else {
-        (Pose::Stand, 3.0)
+        (Pose::Stand, 5.0)
     };
     let (at_x, at_y) = walker.shown(moment.between);
     let (x, y) = (at_x.floor() as i64, at_y.floor() as i64 + FEET);
-    let mut person = Placed::new(Sprite::Person(villager.job, pose, walker.facing), x, y);
+    let mut person = Placed::new(
+        Sprite::Person(Outfit::of(villager.job), pose, walker.facing),
+        x,
+        y,
+    );
 
     // Frames follow the game's clock, so that everyone stops when it does.
     person.variant = (moment.clock(sim) * rate) as u32 + villager.id;
@@ -593,7 +598,7 @@ fn rift_pictures(sim: &Sim, rift: &Rift) -> Vec<Placed> {
     let mut pictures = if rift.kind.is_visit() {
         [(-1, Job::Idle), (1, Job::Hunter)]
             .map(|(side, job)| {
-                let sprite = Sprite::Person(job, Pose::Stand, Facing::South);
+                let sprite = Sprite::Person(Outfit::of(job), Pose::Stand, Facing::South);
                 let mut stranger = Placed::new(sprite, x + side * 7, y + 5 + side);
 
                 stranger.variant = (sim.elapsed * 3.0) as u32 + (side + 2) as u32;

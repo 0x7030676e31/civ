@@ -35,13 +35,19 @@ fn colour(tone: Tone) -> egui::Color32 {
 /// The framed picture, with the name, the sort of thing and its state beside it, and the cross in the corner.
 fn head(ui: &mut Ui, state: &mut State, picture: &TextureHandle, card: &Card) {
     ui.horizontal_top(|ui| {
-        let shown = widgets::enlarged(ui, picture, FRAME - vec2(8.0, 8.0));
+        // Somebody is always shown twice their size: what they carry may run off the frame.
+        let shown = match card.picture {
+            Picture::Person(_) => widgets::pixels(ui, picture, 2.0),
+            Picture::Building(_) | Picture::Rift(_) | Picture::Beast(..) | Picture::Place(..) => {
+                widgets::enlarged(ui, picture, FRAME - vec2(8.0, 8.0))
+            }
+        };
         let (frame, _) = ui.allocate_exact_size(FRAME, egui::Sense::hover());
 
         ui.painter()
             .extend(widgets::bevel(frame.shrink(theme::LINE), BEVEL, INK, INK));
         widgets::draw(
-            ui.painter(),
+            &ui.painter().with_clip_rect(frame.shrink(2.0 * theme::LINE)),
             picture,
             egui::Rect::from_center_size(frame.center(), shown),
             egui::Color32::WHITE,

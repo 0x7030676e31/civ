@@ -32,10 +32,11 @@ cargo run -p civ-tools -- check                           # before every commit
 cargo run -p civ-tools -- shot out.png civ 100 -20 3      # picture of the land: seed, tile x, tile y, zoom
 cargo run -p civ-tools -- camp out.png civ 3              # the camp a seed founds: seed, zoom, season
 cargo run -p civ-tools -- art                             # repaint building sprites
-bun scripts/art/people.ts                                 # export the villagers from the web game
+python3 -I scripts/art/people3d/paint.py                  # render the villagers' layers (Blender)
 bun scripts/art/plants.ts                                 # export vegetation, a sheet a season
 bun scripts/art/ui.ts                                     # export interface icons and building pictures
-bun scripts/art/rifts.ts                                  # export the art of chaos broken out
+bun scripts/art/rifts.ts                                  # export the mark over what wants seeing to
+python3 -I scripts/art/animals3d/stains.py                # paint the stained ground of rifts
 bun scripts/art/animals.ts                                # export what the great beasts leave
 python3 -I scripts/art/animals3d/paint.py [name ...]      # paint the animals in the round (Blender)
 bun scripts/art/places.ts                                 # export the old places
@@ -215,6 +216,8 @@ Windows' own DLLs.
 
 ## Log
 
+- **2026-12-09** Villagers redrawn in layers that the game dresses: clothes, hair, hats and tools can be swapped.
+  Work looks like the tool in hand.
 - **2026-12-09** What breaks out redrawn in the round: nine moving hearts, their sprouts and stains.
 - **2026-12-09** Tiles picked out follow the lie of the land, with the grid's corners dotted, and what is in hand shows
   over mountains. Cards for what has broken out, notes that can be waved away. Swimmers seen from above, and kept off

@@ -1,5 +1,5 @@
 //! Pictures of things that stand on the land. They are painted ahead of time (`civ-tools art`,
-//! `scripts/art/people.ts` and `plants.ts`) and built into the program, so a release needs no files beside
+//! `scripts/art/people3d/` and `plants.ts`) and built into the program, so a release needs no files beside
 //! it.
 
 use std::collections::BTreeMap;
@@ -18,6 +18,7 @@ use civ_sim::{Good, beasts::GrowthKind, frontier::Country, rifts::RiftKind, sea:
 
 use crate::{
     PLAIN, Quad, TextureKey, atlas,
+    people::{self, Outfit, Wardrobe},
     picture::{Image, decode},
 };
 
@@ -36,18 +37,15 @@ pub enum Pose {
 impl Pose {
     pub const ALL: [Self; 3] = [Self::Walk, Self::Stand, Self::Work];
 
-    /// Frames of the pose, and the column of the villagers' sheet its front view starts at.
-    const fn frames(self) -> (u32, u32) {
+    /// Frames of the pose for somebody dressed so, and where along their sheet they begin.
+    const fn frames(self, outfit: Outfit) -> (u32, u32) {
         match self {
-            Pose::Walk => (6, 0),
-            Pose::Stand => (4, 18),
-            Pose::Work => (4, 30),
+            Pose::Walk => people::WALK,
+            Pose::Stand => people::STAND,
+            Pose::Work => outfit.work(),
         }
     }
 }
-
-/// The size of a cell of the villagers' sheet: as `people.ts` lays them out.
-const PERSON_CELL: (u32, u32) = (36, 35);
 
 /// Everything there is a picture of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -69,7 +67,7 @@ pub enum Sprite {
     /// A corner post of a building site.
     Stake,
     /// Somebody of a trade, doing something, turned a way. The variant picks the frame.
-    Person(Job, Pose, Facing),
+    Person(Outfit, Pose, Facing),
     /// An animal doing something, turned to the left or the right. The variant picks the frame.
     Animal(Species, Gait, bool),
     /// The same for one chaos has marked, and for one of the great beasts.
@@ -109,9 +107,33 @@ const SWIM_BEATS: u32 = 12;
 /// How many looks each thing the great beasts leave has.
 pub const GROWTH_LOOKS: u8 = 6;
 
+/// Where a picture's pixels come from.
+#[derive(Debug, Clone, Copy)]
+enum Source {
+    File(&'static [u8]),
+    /// A sheet made by dressing somebody.
+    Worn(Outfit),
+}
+
+/// The same, to tell one from another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Key {
+    File(*const u8),
+    Worn(Outfit),
+}
+
+impl Source {
+    fn key(self) -> Key {
+        match self {
+            Self::File(png) => Key::File(png.as_ptr()),
+            Self::Worn(outfit) => Key::Worn(outfit),
+        }
+    }
+}
+
 /// What is known of a picture file.
 struct Art {
-    png: &'static [u8],
+    source: Source,
     /// Frames side by side in a row of the file.
     frames: u32,
     /// For files of many rows: the size of a cell, and the row and column the first frame is at. Otherwise
@@ -135,7 +157,7 @@ macro_rules! file {
 /// A picture that does not move, filling its file.
 fn still(png: &'static [u8], anchor: (i64, i64)) -> Art {
     Art {
-        png,
+        source: Source::File(png),
         frames: 1,
         cell: None,
         anchor,
@@ -465,9 +487,9 @@ fn art(sprite: Sprite) -> Art {
             cell: Some(((STAND_IN_CELL, STAND_IN_CELL), 0, u32::from(stage))),
             ..still(file!("buildings/field.png"), STAND_IN_FOOT)
         },
-        Sprite::Person(job, pose, facing) => {
-            let (frames, first) = pose.frames();
-            // The front, back and side views follow one another; west is the side view mirrored.
+        Sprite::Person(outfit, pose, facing) => {
+            let (frames, first) = pose.frames(outfit);
+            // From before, from behind and from the side; west is the side view mirrored.
             let view = match facing {
                 Facing::South => 0,
                 Facing::North => 1,
@@ -475,10 +497,11 @@ fn art(sprite: Sprite) -> Art {
             };
 
             Art {
+                source: Source::Worn(outfit),
                 frames,
-                cell: Some((PERSON_CELL, job as u32, first + view * frames)),
+                cell: Some((people::CELL, view, first)),
                 mirrored: facing == Facing::West,
-                ..still(file!("people/villagers.png"), (18, 34))
+                ..still(&[], people::ANCHOR)
             }
         }
         Sprite::Plant(kind, season) => Art {
@@ -503,10 +526,10 @@ fn every_sprite() -> impl Iterator<Item = Sprite> {
     let buildings = BuildingKind::ALL
         .into_iter()
         .flat_map(|kind| Facing::ALL.map(|facing| Sprite::Building(kind, facing)));
-    let people = Job::ALL.into_iter().flat_map(|job| {
+    let people = Job::ALL.into_iter().map(Outfit::of).flat_map(|outfit| {
         Pose::ALL
             .into_iter()
-            .flat_map(move |pose| Facing::ALL.map(|facing| Sprite::Person(job, pose, facing)))
+            .flat_map(move |pose| Facing::ALL.map(|facing| Sprite::Person(outfit, pose, facing)))
     });
     let carried = Good::ALL
         .into_iter()
@@ -624,7 +647,7 @@ pub struct Sprites {
 }
 
 /// A frame of a file: the file, the row and the column.
-type Cell = (*const u8, u32, u32);
+type Cell = (Key, u32, u32);
 /// Where in its cell what shows of a frame begins, and which picture of the atlas it is.
 type Packed = ((u32, u32), usize);
 
@@ -643,7 +666,8 @@ fn frames_of(art: &Art, file: &Image) -> Vec<Image> {
 impl Default for Sprites {
     fn default() -> Self {
         // Several sprites share a file, which is unpacked once.
-        let mut files: BTreeMap<*const u8, Image> = BTreeMap::new();
+        let mut files: BTreeMap<Key, Image> = BTreeMap::new();
+        let mut wardrobe = Wardrobe::default();
         // A frame turned both ways is packed once and drawn mirrored.
         let mut packed: BTreeMap<Cell, Packed> = BTreeMap::new();
         let mut images = Vec::new();
@@ -651,13 +675,16 @@ impl Default for Sprites {
 
         for sprite in every_sprite() {
             let art = art(sprite);
-            let file = files.entry(art.png.as_ptr()).or_insert_with(|| decode(art.png));
+            let file = files.entry(art.source.key()).or_insert_with(|| match art.source {
+                Source::File(png) => decode(png),
+                Source::Worn(outfit) => wardrobe.dress(outfit),
+            });
             let mut frames = Vec::new();
 
             let (row, column) = art.cell.map_or((0, 0), |(_, row, column)| (row, column));
 
             for (step, whole) in frames_of(&art, file).into_iter().enumerate() {
-                let key = (art.png.as_ptr(), row, column + step as u32);
+                let key = (art.source.key(), row, column + step as u32);
                 let (left, index) = packed.entry(key).or_insert_with(|| {
                     let (corner, cut) = whole.trimmed();
 
@@ -812,7 +839,12 @@ mod tests {
         for sprite in every_sprite() {
             let art = art(sprite);
 
-            for frame in frames_of(&art, &decode(art.png)) {
+            let whole = match art.source {
+                Source::File(png) => decode(png),
+                Source::Worn(outfit) => Wardrobe::default().dress(outfit),
+            };
+
+            for frame in frames_of(&art, &whole) {
                 let (width, height) = (frame.width as usize, frame.height as usize);
                 let solid = |x: usize, y: usize| frame.rgba[(y * width + x) * 4 + 3] == u8::MAX;
 
@@ -849,12 +881,20 @@ mod tests {
     fn a_mirrored_sprite_mirrors_about_its_anchor() {
         let sprites = Sprites::default();
         let east = sprites.quad(
-            Placed::new(Sprite::Person(Job::Forager, Pose::Walk, Facing::East), 100, 40),
+            Placed::new(
+                Sprite::Person(Outfit::of(Job::Forager), Pose::Walk, Facing::East),
+                100,
+                40,
+            ),
             0.0,
             0.0,
         );
         let west = sprites.quad(
-            Placed::new(Sprite::Person(Job::Forager, Pose::Walk, Facing::West), 100, 40),
+            Placed::new(
+                Sprite::Person(Outfit::of(Job::Forager), Pose::Walk, Facing::West),
+                100,
+                40,
+            ),
             0.0,
             0.0,
         );

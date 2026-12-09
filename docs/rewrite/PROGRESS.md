@@ -215,8 +215,9 @@ Windows' own DLLs.
 
 ## Log
 
-- **2026-12-09** Storehouse: a lit lantern on a bracket replaces the hanging sack. Hut thatch is single bundles
-  over visible wattle; cottage roof single shingles, half-timbered sides and a gable window.
+- **2026-12-09** Nothing hangs from a building (owner): the storehouse's marker is a barrel at the doorway end, the
+  cottage's a rain barrel. Hut thatch is thick bundles in bands over visible wattle; the cottage has rubble
+  footing, brick showing through plaster, timber framing, shuttered windows with a flower box, and a back window.
 - **2026-12-09** Five structures (thatched hut, cottage, well, lantern, signpost) rebuilt as solid models in
   Blender, four facings each, to see whether this suits the other 17. Waiting for the owner's verdict.
 - **2026-12-09** Compact notes; people face the part of a long building nearest them; log seats block the way

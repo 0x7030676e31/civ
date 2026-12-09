@@ -97,6 +97,19 @@ class Builder:
         matrix = self.turn @ Matrix.Translation(Vector(centre)) @ local @ Matrix.Diagonal((*(s / 2 for s in size), 1.0))
         place(lambda shape: bmesh.ops.create_cube(shape, size=2.0, matrix=matrix), tones)
 
+    def rbox(self, centre, size, euler, tones):
+        """A box turned by angles about x, y and z in turn."""
+        angles = tuple(math.radians(a) for a in euler)
+        matrix = (
+            self.turn
+            @ Matrix.Translation(Vector(centre))
+            @ Matrix.Rotation(angles[2], 4, "Z")
+            @ Matrix.Rotation(angles[1], 4, "Y")
+            @ Matrix.Rotation(angles[0], 4, "X")
+            @ Matrix.Diagonal((*(v / 2 for v in size), 1.0))
+        )
+        place(lambda shape: bmesh.ops.create_cube(shape, size=2.0, matrix=matrix), tones)
+
     def cyl(self, a, b, radius, tones, segments=10, top=None):
         p, q = self.at(a), self.at(b)
         along = q - p
@@ -122,8 +135,8 @@ class Builder:
         )
 
     def thatch(self, centre, base, top, rows, tones, salt=0):
-        """A roof of straw, cone-shaped, laid as rows of single bundles each hanging past the one above, so
-        that the edge is ragged and every bundle takes the light for itself. `base` and `top` are (radius, height)."""
+        """A roof of straw, cone-shaped, laid in rows of thick bundles each hanging past the one above: the rows show
+        as bands and the edge is a little ragged. `base` and `top` are (radius, height)."""
         (r0, z0), (r1, z1) = base, top
         run = math.hypot(r0 - r1, z0 - z1)
         # The way down the slope, outwards and downwards.
@@ -131,21 +144,22 @@ class Builder:
 
         for row in range(rows):
             part = row / max(1, rows - 1)
-            # The rows run from the eave up to just short of the top.
             radius = r0 + (r1 - r0) * part * 0.9
             height = z0 + (z1 - z0) * part * 0.9
-            count = max(5, int(2 * math.pi * radius / 2.9))
+            count = max(6, int(2 * math.pi * radius / 4.2))
+            # A row is one tone and the next another, so that the bands show.
+            band = tones[0] if row % 2 == 0 else tones[1]
 
             for i in range(count):
                 luck = ((math.sin((salt + row * 131 + i * 17) * 12.9898) * 43758.5453) % 1.0)
-                turn = (i + (row % 2) * 0.5 + (luck - 0.5) * 0.5) / count * 2 * math.pi
-                length = (6.0 + luck * 3.6) if row == 0 else (5.4 + luck * 2.0)
-                start = (radius - dr * 1.2, height - dz * 1.2)
+                turn = (i + (row % 2) * 0.5) / count * 2 * math.pi
+                length = (7.4 + luck * 1.4) if row == 0 else 6.8
+                start = (radius - dr * 1.4, height - dz * 1.4)
                 end = (start[0] + dr * length, start[1] + dz * length)
                 c, s = math.cos(turn), math.sin(turn)
                 p = (centre[0] + c * start[0], centre[1] + s * start[0], centre[2] + start[1])
                 q = (centre[0] + c * end[0], centre[1] + s * end[0], centre[2] + end[1])
-                self.cyl(p, q, 1.5, tones[int(luck * 3.99) % len(tones)], 5, top=0.8)
+                self.cyl(p, q, 2.3, tones[2] if luck > 0.9 else band, 6, top=1.4)
 
     def shingles(self, eave, width, length, rise, tones, rows=7, gable=None):
         """A gable roof of single shingles: rows laid up each slope, each shingle a little different in colour and

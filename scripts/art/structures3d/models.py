@@ -24,6 +24,12 @@ DARK = ("1c1220", "241828", "30243a", "3c3048")
 PANE = ("e07a2c", "f4a038", "fcc858", "fff0a0")
 IRON = ("2c2a34", "46424e", "6a6676", "8e8a9a")
 ROPE = ("6e5430", "94763e", "bc9c54", "dcc078")
+SHUTTER = ("2a4a4a", "3c6a66", "58908a", "88bab0")
+BRICK = ("5a3030", "7e4a40", "a26452", "c88470")
+PLASTER_AGED = ("8c7a6c", "b0a08c", "cdbda4", "e2d4bc")
+BLOOM_RED = ("7a2230", "b03c42", "d85c54", "f08c78")
+BLOOM_GOLD = ("a8641c", "d8962c", "f4c444", "fce480")
+LEAF = ("2c4a30", "44703e", "649048", "88b45a")
 MOSS = ("2c4a30", "44703e", "649048", "88b45a")
 
 # The size of one tile.
@@ -56,7 +62,7 @@ def hut(b, width, depth):
     # The thatch: a dark cone underneath, and over it bundle after bundle.
     top = 17 + 21
     b.cone((0, 0, 17), 21, 1.5, radius + 3.0, THATCH_DARK, 20)
-    b.thatch((0, 0, 0), (radius + 4.4, 19.5), (1.8, top), 8, (THATCH, THATCH_DARK, THATCH_PALE, THATCH), salt=3)
+    b.thatch((0, 0, 0), (radius + 4.4, 19.5), (1.8, top), 6, (THATCH, THATCH_DARK, THATCH_PALE), salt=3)
     b.cone((0, 0, top - 2), 4, 0.4, 3.0, THATCH, 10)
     b.cyl((0, 0, top + 1), (0, 0, top + 7), 0.9, LOG, 6)
 
@@ -74,49 +80,136 @@ def hut(b, width, depth):
 
 
 def cottage(b, width, depth):
-    """A cottage with a stone footing, plastered walls, a steep roof of shingles and a warm lit window."""
+    """A cottage: a footing of rubble, plaster walls with patches of brick showing through and timber framing, a
+    shuttered window with a flower box, a plank door on a stone step, and a steep roof of single shingles."""
     w, d, h = width - 8, depth - 4, 17
-    b.box((0, 0, 3), (w + 2, d + 2, 6), STONE_WARM)
-    b.box((0, 0, 6 + h / 2), (w, d, h), PLASTER)
+    base = 6
 
-    # Timber framing over the plaster, on every wall, with braces.
-    for x in (-w / 2, w / 2, -w / 6, w / 6 + 4):
-        b.box((x, -d / 2 - 0.3, 6 + h / 2), (2.0, 2.0, h), LOG)
+    # Rubble footing: courses of single stones of every size, all the way round.
+    for side, length, along in (("front", w, 0), ("back", w, 0), ("left", d, 1), ("right", d, 1)):
+        count = int(length / 4.4) + 1
 
-    b.box((0, -d / 2 - 0.3, 6 + h - 0.5), (w + 1, 2.2, 2.2), LOG)
-    b.box((0, -d / 2 - 0.3, 6.6), (w + 1, 2.2, 1.8), LOG)
+        for course in range(2):
+            for i in range(count):
+                luck = ((math.sin((i * 7 + course * 31 + length) * 12.9898) * 43758.5453) % 1.0)
+                t = (i + 0.5 * course) / count * length - length / 2 + 1.5
+                z = 1.8 + course * 2.8
+                stone = STONE_WARM if luck > 0.5 else STONE
 
-    # The sides are framed with posts and rails, with the plaster showing between them.
+                if side == "front":
+                    b.ball((t, -d / 2 - 0.6, z), 2.7, 1.6, stone)
+                elif side == "back":
+                    b.ball((t, d / 2 + 0.6, z), 2.7, 1.6, stone)
+                elif side == "left":
+                    b.ball((-w / 2 - 0.6, t, z), 2.7, 1.6, stone)
+                else:
+                    b.ball((w / 2 + 0.6, t, z), 2.7, 1.6, stone)
+
+    b.box((0, 0, base / 2 + 0.2), (w, d, base), STONE_WARM)
+    b.box((0, 0, base + h / 2), (w, d, h), PLASTER)
+
+    # The plaster has fallen away in places, showing brick and the wattle under it.
+    patches = (
+        (-w / 2 + 6, -1, 9, 5, 5.0), (w / 2 - 8, -1, 13, 6, 4.0), (-2, -1, 6.5, 4.4, 3.4),
+    )
+
+    for x, _, z, wide, high in patches:
+        b.box((x, -d / 2 - 0.25, base + z), (wide, 0.8, high), BRICK)
+
+        for k in range(2):
+            b.box((x + (k - 0.5) * wide * 0.5, -d / 2 - 0.75, base + z + (k - 0.5) * 1.4), (wide * 0.4, 0.4, 1.0), PLASTER_AGED)
+
+    for side in (-1, 1):
+        for z, wide, high in ((6.0, 7, 5), (13.0, 5, 4.4)):
+            b.box((side * (w / 2 + 0.25), -d / 6 + side * 3, base + z), (0.8, wide, high), BRICK)
+
+    # Timber framing on every wall: posts, rails and braces, standing proud of the plaster.
+    for x in (-w / 2, -w / 6, w / 6, w / 2):
+        b.box((x, -d / 2 - 0.4, base + h / 2), (2.2, 2.4, h), LOG)
+
+    b.box((0, -d / 2 - 0.4, base + h - 0.6), (w + 1, 2.4, 2.4), LOG)
+    b.box((0, -d / 2 - 0.4, base + 0.8), (w + 1, 2.4, 2.0), LOG)
+
+    # Braces, each a post laid slantwise.
+    run = math.hypot(w / 3 - 2, h - 5)
+    lean = math.degrees(math.atan2(h - 5, w / 3 - 2))
+
+    b.rbox((w / 3 + 1, -d / 2 - 0.5, base + h / 2), (run, 1.8, 2.0), (0, lean, 0), LOG)
+
+    # The back has posts and a window of its own, so that it is not bare.
+    for x in (-w / 2, -w / 6, w / 6, w / 2):
+        b.box((x, d / 2 + 0.4, base + h / 2), (2.2, 2.4, h), LOG)
+
+    b.box((0, d / 2 + 0.4, base + h - 0.6), (w + 1, 2.4, 2.4), LOG)
+    b.box((0, d / 2 + 0.4, base + 0.8), (w + 1, 2.4, 2.0), LOG)
+    b.box((-6, d / 2 + 0.3, base + 9.5), (7.4, 2.0, 6.4), PANE)
+    b.box((-6, d / 2 + 1.0, base + 12.9), (10.0, 1.8, 1.6), LOG)
+    b.box((-6, d / 2 + 1.0, base + 6.1), (10.0, 1.8, 1.6), LOG)
+
+    for dx in (-5.6, 5.6):
+        b.box((-6 + dx, d / 2 + 1.0, base + 9.5), (2.8, 1.8, 8.2), SHUTTER)
+
+    b.box((9, d / 2 + 0.25, base + 8), (7, 0.8, 5), BRICK)
+
     for side in (-1, 1):
         for y in (-d / 2, -d / 6, d / 6, d / 2):
-            b.box((side * (w / 2 + 0.3), y, 6 + h / 2), (2.0, 2.0, h), LOG)
+            b.box((side * (w / 2 + 0.4), y, base + h / 2), (2.4, 2.2, h), LOG)
 
-        b.box((side * (w / 2 + 0.3), 0, 6 + h - 0.5), (2.2, d + 1, 2.0), LOG)
-        b.box((side * (w / 2 + 0.3), 0, 6.8), (2.2, d + 1, 1.8), LOG)
+        b.box((side * (w / 2 + 0.4), 0, base + h - 0.6), (2.4, d + 1, 2.4), LOG)
+        b.box((side * (w / 2 + 0.4), 0, base + 0.8), (2.4, d + 1, 2.0), LOG)
 
-    # Stone quoins at the corners of the footing.
-    for side in (-1, 1):
-        for k in range(3):
-            b.box((side * (w / 2 + 0.8), -d / 2 - 0.6, 7.5 + k * 4.4), (3.4 if k % 2 else 4.6, 2.6, 3.2), STONE_WARM if k % 2 else STONE)
-    b.shingles((0, 0, 6 + h), w + 10, d + 8, 17, (SHINGLE, SHINGLE_DARK, SHINGLE_PALE, SHINGLE), gable=PLASTER)
+        # A shuttered window on each side too, with its box of flowers.
+        wy = d / 6 * 0 + 0.0
+        b.box((side * (w / 2 + 0.3), wy, base + 9.5), (0.8, 7.4, 6.4), PANE)
+        b.box((side * (w / 2 + 0.9), wy, base + 12.8), (1.6, 9.8, 1.6), LOG)
+        b.box((side * (w / 2 + 0.9), wy, base + 6.2), (1.6, 9.8, 1.6), LOG)
+
+        for dy in (-5.2, 5.2):
+            b.box((side * (w / 2 + 0.9), wy + dy, base + 9.5), (1.6, 2.6, 7.4), SHUTTER)
+
+    # The way in: planks in a frame, on a stone step, under a lintel.
+    b.box((-5, -d / 2 - 0.3, base + 7), (8.4, 2.0, 14), DARK)
+
+    for x in (-7.6, -5.0, -2.4):
+        b.box((x, -d / 2 - 1.2, base + 6.4), (2.3, 1.2, 12.8), PLANK)
+
+    b.box((-5, -d / 2 - 1.0, base + 14.8), (11.4, 2.6, 2.2), LOG)
+    b.box((-5, -d / 2 - 3.2, base + 0.8), (11, 4.4, 2.0), STONE)
+    b.box((-5, -d / 2 - 2.8, base + 1.7), (9, 3.0, 0.8), STONE_WARM)
+
+    # A window with shutters, and under it a box of flowers.
+    b.box((9, -d / 2 - 0.3, base + 9.5), (7.4, 2.0, 6.4), PANE)
+    b.box((9, -d / 2 - 1.0, base + 12.9), (10.0, 1.8, 1.6), LOG)
+    b.box((9, -d / 2 - 1.0, base + 6.1), (10.0, 1.8, 1.6), LOG)
+    b.box((9, -d / 2 - 1.0, base + 9.5), (1.0, 1.8, 6.4), LOG)
+
+    for dx in (-5.6, 5.6):
+        b.box((9 + dx, -d / 2 - 1.0, base + 9.5), (2.8, 1.8, 8.2), SHUTTER)
+
+    b.box((9, -d / 2 - 2.4, base + 4.4), (10.4, 3.0, 2.6), PLANK)
+
+    for i in range(6):
+        x = 9 - 4.2 + i * 1.7
+        b.ball((x, -d / 2 - 2.6, base + 6.4 + (i % 2) * 0.8), 1.3, 1.3, BLOOM_RED if i % 2 else BLOOM_GOLD)
+        b.ball((x + 0.4, -d / 2 - 2.4, base + 5.6), 1.4, 1.0, LEAF)
+
+    b.shingles((0, 0, base + h), w + 10, d + 8, 17, (SHINGLE, SHINGLE_DARK, SHINGLE_PALE, SHINGLE), gable=PLASTER)
     # A little window in the gable.
-    b.box((0, -d / 2 - 4.4, 6 + h + 6.0), (6.4, 1.0, 6.4), LOG)
-    b.box((0, -d / 2 - 5.0, 6 + h + 6.0), (4.2, 1.0, 4.2), PANE)
+    b.box((0, -d / 2 - 4.4, base + h + 6.0), (6.4, 1.0, 6.4), LOG)
+    b.box((0, -d / 2 - 5.0, base + h + 6.0), (4.2, 1.0, 4.2), PANE)
 
-    # The door and a window, with shutters, on the front; and one on the side.
-    b.box((-5, -d / 2 - 0.2, 6 + 7), (8, 2.4, 14), DARK)
+    # The chimney, in courses of stone.
+    for course in range(5):
+        b.box((w / 4, d / 4, base + h + 9 + course * 2.6), (6.4 - (course % 2) * 0.6, 6.4, 2.8), STONE if course % 2 else STONE_WARM)
 
-    for x in (-7.4, -5.0, -2.6):
-        b.box((x, -d / 2 - 1.0, 6 + 6.2), (2.2, 1.4, 12.4), PLANK)
-    b.box((-5, -d / 2 - 0.9, 6 + 14.6), (10.4, 2.4, 2.0), LOG)
-    b.box((8, -d / 2 - 0.3, 6 + 9), (7, 2.4, 6.4), PANE)
-    b.box((8, -d / 2 - 0.9, 6 + 12.4), (9, 2.0, 1.6), LOG)
-    b.box((8, -d / 2 - 0.9, 6 + 5.6), (9, 2.0, 1.6), LOG)
+    b.box((w / 4, d / 4, base + h + 22.6), (8.0, 8.0, 2.4), STONE_WARM)
 
-    # The chimney, in stone, at the back, and a bucket hung by the door to say which way it faces.
-    b.box((w / 4, d / 4, 6 + h + 15), (6, 6, 12), STONE)
-    b.box((w / 4, d / 4, 6 + h + 21.4), (7.4, 7.4, 2.4), STONE_WARM)
-    b.cyl((-12, -d / 2 - 1.6, 6 + 12), (-12, -d / 2 - 1.6, 6 + 7), 1.6, IRON, 8)
+    # A rain barrel at the corner by the door, close to the wall, which tells west from east.
+    bx, by = -w / 2 + 1.0, -d / 2 - 3.6
+    b.cyl((bx, by, 0), (bx, by, 7.4), 2.9, PLANK, 10)
+
+    for z in (1.4, 3.6, 5.8):
+        b.cyl((bx, by, z), (bx, by, z + 0.8), 3.2, IRON, 10)
 
 
 def well(b, width, depth):

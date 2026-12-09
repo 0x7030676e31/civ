@@ -5,7 +5,7 @@ use civ_content::facing::Facing;
 
 use super::{
     canvas::{Canvas, LINE, Rgb},
-    parts::{LOG, SHINGLE, WOOD, lashing, log_end, log_wall, pole, shingles, tuft, window},
+    parts::{LOG, SHINGLE, WOOD, log_end, log_wall, pole, shingles, tuft, window},
 };
 
 const HEIGHT: i32 = 58;
@@ -130,14 +130,25 @@ fn end(door: bool) -> Canvas {
     canvas
 }
 
-/// A lantern hanging from a bracket at the doorway end, lit: it tells west from east.
-const LANTERN: [&str; 9] = [
-    "...i...", "..iii..", ".iyyyi.", ".iyYyi.", ".iyYyi.", ".iyYyi.", ".iyyyi.", "..iii..", "...i...",
+/// A barrel standing at the doorway end, which tells west from east.
+const BARREL: [&str; 11] = [
+    ".hhhhhhh.",
+    "hwwwmmmmd",
+    "hhhhhhhhh",
+    "wwwmmmmmd",
+    "wwmmmmmdd",
+    "wwmmmmmdd",
+    "wwwmmmmmd",
+    "hhhhhhhhh",
+    "wwmmmmmdd",
+    "hdddddddh",
+    ".ddddddd.",
 ];
-const LANTERN_COLOURS: [(char, Rgb); 3] = [
-    ('i', [0x3a, 0x36, 0x44]),
-    ('y', [0xe0, 0x7a, 0x2c]),
-    ('Y', [0xfc, 0xd0, 0x58]),
+const BARREL_COLOURS: [(char, Rgb); 4] = [
+    ('w', [0xc9, 0x9a, 0x6a]),
+    ('m', [0xa5, 0x76, 0x4c]),
+    ('d', [0x7a, 0x52, 0x3a]),
+    ('h', [0x4a, 0x42, 0x54]),
 ];
 
 /// A long side, seen with the way in to the west or the east.
@@ -181,11 +192,7 @@ fn side(east: bool) -> Canvas {
     log_end(&mut canvas, 10, 6);
     log_end(&mut canvas, 61, 6);
 
-    // The bracket: a beam out of the gable with a brace under it, and the lantern on its chain.
-    pole(&mut canvas, (3.0, 37.0), (15.0, 37.0), 3.0, false);
-    pole(&mut canvas, (8.0, 39.0), (15.0, 46.0), 2.0, false);
-    lashing(&mut canvas, 3.0, 36.0, 3.0);
-    canvas.stamp(&LANTERN, (1, 38), &LANTERN_COLOURS, Some(LINE));
+    canvas.stamp(&BARREL, (3, FOOT - 11), &BARREL_COLOURS, Some(LINE));
     tuft(&mut canvas, 20, FOOT - 1);
 
     canvas

@@ -67,6 +67,9 @@ pub struct News {
     pub bad: bool,
     /// When it happened, in seconds of play.
     pub at: f64,
+    /// What broke out, if that is what it tells of.
+    #[serde(default)]
+    pub about: Option<u32>,
 }
 
 /// How many pieces of news are kept, and for how long.
@@ -371,10 +374,15 @@ impl Sim {
     }
 
     pub(crate) fn tell(&mut self, text: String, bad: bool) {
+        self.tell_about(text, bad, None);
+    }
+
+    pub(crate) fn tell_about(&mut self, text: String, bad: bool, about: Option<u32>) {
         self.news.push(News {
             text,
             bad,
             at: self.elapsed,
+            about,
         });
 
         if self.news.len() > NEWS_KEPT {

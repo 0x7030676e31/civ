@@ -5,6 +5,7 @@
 //! - `layout`: where things go at each window size.
 //! - `top_bar`, `day`, `build`, `people`, `info`, `menu`: one part of the screen each.
 
+mod alerts;
 mod art;
 mod build;
 mod card;
@@ -29,7 +30,7 @@ pub(crate) use civ_render::village::Subject;
 use civ_sim::{Command, Dealing, chaos::Deed};
 use eframe::egui::{self, Align2, Area, Id, Key, Modifiers, Order, Rect, vec2};
 
-pub(crate) use self::model::Model;
+pub(crate) use self::model::{Message, Model};
 use self::{art::Art, layout::Layout};
 
 /// The panels the top bar opens.
@@ -234,6 +235,7 @@ pub(crate) struct Interface {
     pub(crate) state: State,
     /// What is typed in the menu's seed box.
     pub(crate) seed: String,
+    dismissed: alerts::Dismissed,
     /// What was last open, which is still drawn while it fades away.
     panel: Fading<Panel>,
     card: Fading<inspect::Card>,
@@ -260,6 +262,7 @@ impl Interface {
             art: Art::load(context, sprites),
             state: State::default(),
             seed: String::new(),
+            dismissed: alerts::Dismissed::default(),
             panel: Fading::default(),
             card: Fading::default(),
             menu: Fading::default(),
@@ -385,7 +388,11 @@ impl Interface {
             let rect = Area::new(Id::unique("day"))
                 .order(Order::Middle)
                 .fixed_pos(world.min + vec2(theme::MARGIN, theme::MARGIN))
-                .show(egui, |ui| day::show(ui, &context, state, places))
+                .show(egui, |ui| {
+                    let alerts = (&mut self.dismissed, &mut requests);
+
+                    day::show(ui, &context, state, places, alerts);
+                })
                 .response
                 .rect;
 

@@ -557,6 +557,37 @@ class Animal:
 
             self.marks["eyes"] = [(x + 3.8, y - 1.5, -1.8)]
 
+    def from_above(self, heading, t):
+        """A swimmer seen from straight above, headed one of eight ways, its tail beating from side to side."""
+        m = self.m
+        size, coat = m["above"], m["coat"]
+        x, y = m["size"][0] / 2, m["ground"]
+        # Looking straight down the camera comes out turned half round, so the creature is turned to meet it.
+        turn = heading * math.pi / 4 + math.pi
+        ahead = (math.cos(turn), math.sin(turn))
+        beat = math.sin(t * 2 * math.pi)
+
+        def at(along, across):
+            # Across swings more the farther back it is.
+            back = max(0.0, -along - 1.0)
+            across = across + math.sin(t * 2 * math.pi - back * 0.35) * back * 0.32
+            along, across = along * size, across * size
+            return (x + ahead[0] * along - ahead[1] * across, y, -(ahead[1] * along + ahead[0] * across))
+
+        def limb(a, b, ra, rb):
+            p, q = at(*a), at(*b)
+            self.capsule((p[0], p[1]), (q[0], q[1]), ra * size, rb * size, coat, p[2], q[2])
+
+        limb((0.5, 0), (4.0, 0), 2.3, 2.4)
+        limb((4.0, 0), (7.0, 0), 2.4, 0.8)
+        limb((0.5, 0), (-3.0, 0), 2.2, 1.3)
+        limb((-3.0, 0), (-5.8, 0), 1.3, 0.5)
+        limb((-5.8, 0), (-8.4, 2.4 + beat * 0.3), 0.7, 0.4)
+        limb((-5.8, 0), (-8.4, -2.4 + beat * 0.3), 0.7, 0.4)
+
+        for side in (-1, 1):
+            limb((2.0, side * 1.6), (-0.6, side * (4.2 + beat * 0.4 * side)), 0.8, 0.35)
+
     def fowl(self, kind, t):
         """A chicken: two legs, a round body, and a head that darts as it walks and pecks."""
         m = self.m
@@ -634,6 +665,10 @@ class Animal:
             self.fowl(kind, t)
             return
 
+        if m.get("above"):
+            self.from_above(int(kind), t)
+            return
+
         if m.get("water"):
             self.water(kind, t)
             return
@@ -708,16 +743,23 @@ def main():
         camera.ortho_scale = max(width, height)
         scene.render.resolution_x, scene.render.resolution_y = width, height
         middle = height / 2 - (height - measures["ground"])
+        # From above, the creature lies level at the height the picture's middle shows.
+        if measures.get("above"):
+            middle = 0.0
         marks = []
 
         poses = POSES
+
+        if measures.get("above"):
+            poses = [(str(heading), i / 12, 0) for heading in range(8) for i in range(12)]
 
         if measures.get("poses"):
             poses = [(kind, i / (count - (kind == "leap")), 0) for kind, count in measures["poses"] for i in range(count)]
 
         for index, (kind, t, azimuth) in enumerate(poses):
             turn = math.radians(azimuth)
-            back = Vector((math.sin(turn) * math.cos(down), -math.cos(turn) * math.cos(down), math.sin(down)))
+            tip = math.radians(90) if measures.get("above") else down
+            back = Vector((math.sin(turn) * math.cos(tip), -math.cos(turn) * math.cos(tip), math.sin(tip)))
             eye.location = Vector((0, 0, middle)) + back * 200
             eye.rotation_euler = (-back).to_track_quat("-Z", "Y").to_euler()
             LIGHT[:] = (eye.rotation_euler.to_matrix() @ Vector((-0.45, 0.72, 0.52))).normalized()

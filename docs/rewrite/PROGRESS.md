@@ -215,6 +215,9 @@ Windows' own DLLs.
 
 ## Log
 
+- **2026-12-09** Tiles picked out follow the lie of the land, with the grid's corners dotted, and what is in hand shows
+  over mountains. Cards for what has broken out, notes that can be waved away. Swimmers seen from above, and kept off
+  the shore.
 - **2026-12-09** Panels fade away as they come; one face for headings, the blackletter kept for the name; chaos panel
   laid out afresh. A switch in the menu hides the cloud, **to be taken out before release**.
 - **2026-12-09** Milestone 5 part 5: cloud, explorers and old places. Ground just outside the window is made ahead.

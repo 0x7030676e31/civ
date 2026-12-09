@@ -8,8 +8,8 @@ use civ_render::{
     camera::Camera,
     ground::Ground,
     paving::Paving,
-    sprites::{Placed, Sprite, Sprites},
-    village::{self, Moment, Village},
+    sprites::{Placed, Sprites},
+    village::{self, Mark, Moment, Village},
 };
 use civ_sim::{
     Command, STEP_SECONDS, Sim, Tile,
@@ -22,7 +22,7 @@ use self::route::Route;
 use crate::{
     report::Report,
     saves::{Found, Saves},
-    ui::{Interface, Model, Panel, Request, Subject, Tool},
+    ui::{Interface, Message, Model, Panel, Request, Subject, Tool},
     world_view,
 };
 
@@ -36,8 +36,8 @@ const CHOSEN: [u8; 4] = [251, 217, 117, 255];
 const PUT: [u8; 4] = [190, 240, 150, 255];
 const TAKEN: [u8; 4] = [255, 138, 122, 255];
 /// The squares under a road or floor in hand: where it will go, and where it cannot.
-const LAID: [u8; 4] = [235, 200, 140, 220];
-const REFUSED: [u8; 4] = [240, 100, 90, 200];
+const LAID: [u8; 4] = [251, 217, 117, 130];
+const REFUSED: [u8; 4] = [220, 80, 70, 130];
 /// The most steps one frame will catch up, so that a stall does not become a longer one.
 const MOST_STEPS: u32 = 40;
 
@@ -370,7 +370,7 @@ impl App {
             }
             Some(Tool::Build(_)) => {
                 // The building in hand glows green where it may go and red where it may not.
-                for &picture in &hand.standing {
+                for &picture in &hand.air {
                     let tint = if picture.tint[1] == 255 { PUT } else { TAKEN };
 
                     outlines.extend(rimmed(vec![picture], tint));
@@ -407,20 +407,14 @@ impl App {
             return Village::default();
         };
         let facing = self.interface.state.facing;
-        let square = |tile: Tile, tint| {
-            let mut square = Placed::new(Sprite::Marker, tile.x * TILE, tile.y * TILE);
-
-            square.tint = tint;
-
-            square
-        };
-        let on = |tiles: Vec<Placed>| Village {
-            ground: tiles,
+        let square = |tile: Tile, colour| Mark { tile, colour };
+        let on = |marks: Vec<Mark>| Village {
+            marks,
             ..Village::default()
         };
 
         if let (Some(route), Some(Tool::Lay(_))) = (&self.route, self.interface.state.tool) {
-            let mut squares: Vec<Placed> = route.tiles.iter().map(|&tile| square(tile, LAID)).collect();
+            let mut squares: Vec<Mark> = route.tiles.iter().map(|&tile| square(tile, LAID)).collect();
 
             // No way leads to where the pointer is.
             if route.tiles.last() != Some(&tile) {
@@ -435,7 +429,7 @@ impl App {
                 let area = footprint_at(kind, tile, facing);
                 let fits = self.sim.check(&Command::Place { kind, area, facing }).is_ok();
 
-                village::ghost(kind, area, facing, fits)
+                village::ghost(&self.sim, kind, area, facing, fits)
             }
             // A building to be taken down is outlined instead.
             Some(Tool::Remove) => match self.sim.grid.building_at(tile) {
@@ -443,7 +437,7 @@ impl App {
                 None => on(vec![square(tile, REFUSED)]),
             },
             Some(Tool::Lay(_)) => on(vec![square(tile, LAID)]),
-            Some(Tool::Clear) => on(vec![square(tile, [250, 160, 80, 220])]),
+            Some(Tool::Clear) => on(vec![square(tile, [243, 170, 81, 110])]),
             None => Village::default(),
         }
     }
@@ -581,6 +575,10 @@ impl App {
 
         drawn.ground.extend(hand.ground);
         drawn.standing.extend(hand.standing);
+        drawn.air.extend(hand.air);
+        drawn.marks.extend(hand.marks);
+
+        let pointed = self.interface.state.tool.and_then(|_| self.tile_pointed_at());
 
         let bare = self.bare;
         let paints = self.paints();
@@ -606,6 +604,8 @@ impl App {
             hidden: &hidden,
             paints,
             cloud: self.interface.state.cloud,
+            marks: &drawn.marks,
+            grid: pointed,
             running: self.interface.state.speed > 0 && self.interface.state.panel != Some(Panel::Menu),
             light,
         };
@@ -669,7 +669,12 @@ impl eframe::App for App {
         }
 
         if let Some(trouble) = self.trouble {
-            self.model.messages.push((trouble.to_owned(), true));
+            self.model.messages.push(Message {
+                text: trouble.to_owned(),
+                bad: true,
+                at: 0,
+                about: None,
+            });
         }
 
         self.interface.top(ui, &self.model);

@@ -1,5 +1,4 @@
-//! Things that lie on the ground by the tile: the stakes of a building site, and
-//! the square that marks where something is being placed.
+//! Things that lie on the ground by the tile: and the stakes of a building site.
 
 use super::canvas::{Canvas, LINE, Rgb};
 
@@ -18,18 +17,6 @@ pub(super) fn stake() -> Canvas {
         ],
         Some(LINE),
     );
-
-    canvas
-}
-
-/// A square of one tile, to be tinted: where something is about to be put.
-pub(super) fn marker() -> Canvas {
-    let mut canvas = Canvas::new(SIDE, SIDE, 0, false);
-    let all = canvas.block(0.0, 0.0, f64::from(SIDE), f64::from(SIDE));
-    let inner = canvas.block(1.0, 1.0, f64::from(SIDE - 2), f64::from(SIDE - 2));
-
-    canvas.wash(&all, [0xff, 0xff, 0xff], 160);
-    canvas.wash(&inner, [0xff, 0xff, 0xff], 70);
 
     canvas
 }

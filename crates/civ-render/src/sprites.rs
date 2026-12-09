@@ -14,7 +14,7 @@ use civ_content::{
     plant::{PLANT_VARIANTS, PlantKind},
     season::Season,
 };
-use civ_sim::{Good, beasts::GrowthKind, frontier::Country, rifts::RiftKind};
+use civ_sim::{Good, beasts::GrowthKind, frontier::Country, rifts::RiftKind, sea::Swimmer};
 
 use crate::{
     PLAIN, Quad, TextureKey, atlas,
@@ -68,8 +68,6 @@ pub enum Sprite {
     Wash,
     /// A corner post of a building site.
     Stake,
-    /// A square of one tile showing where something is being put.
-    Marker,
     /// Somebody of a trade, doing something, turned a way. The variant picks the frame.
     Person(Job, Pose, Facing),
     /// An animal doing something, turned to the left or the right. The variant picks the frame.
@@ -79,6 +77,8 @@ pub enum Sprite {
     Great(Breed, Gait, bool),
     /// Life in the water and a bird, turned to the left or the right.
     Wild(Creature, bool),
+    /// What swims, seen from above, headed one of eight ways: 0 east, then round by way of the south.
+    Swim(Swimmer, u8),
     /// An old place, weathered as the country about it.
     Place(PlaceKind, Country),
     /// A heap of the cloud over the unknown, and a square of its thick.
@@ -103,6 +103,8 @@ const HEART: (u32, u32) = (36, 37);
 const SPROUT: (u32, u32) = (14, 17);
 const STAIN: (u32, u32) = (226, 182);
 pub const STAIN_RADII: [f64; 3] = [3.0, 5.0, 7.0];
+/// How many frames a beat of a swimmer's tail has.
+const SWIM_BEATS: u32 = 12;
 /// How many looks each thing the great beasts leave has.
 pub const GROWTH_LOOKS: u8 = 6;
 
@@ -180,28 +182,19 @@ impl Gait {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Creature {
     FishLeap,
-    SharkSwim,
     SharkFin,
-    WhaleSwim,
     WhaleBlow,
     Bird,
 }
 
 impl Creature {
-    pub const ALL: [Self; 6] = [
-        Self::FishLeap,
-        Self::SharkSwim,
-        Self::SharkFin,
-        Self::WhaleSwim,
-        Self::WhaleBlow,
-        Self::Bird,
-    ];
+    pub const ALL: [Self; 4] = [Self::FishLeap, Self::SharkFin, Self::WhaleBlow, Self::Bird];
 
     /// How many frames it has.
     pub const fn frames(self) -> u32 {
         match self {
             Self::FishLeap | Self::Bird => 12,
-            Self::SharkSwim | Self::SharkFin | Self::WhaleSwim => 16,
+            Self::SharkFin => 16,
             Self::WhaleBlow => 20,
         }
     }
@@ -211,9 +204,7 @@ impl Creature {
 fn wild(creature: Creature, left: bool) -> Art {
     let (png, cell, ground, first): (&'static [u8], (u32, u32), u32, u32) = match creature {
         Creature::FishLeap => (file!("animals/fish.png"), (20, 18), 10, 0),
-        Creature::SharkSwim => (file!("animals/shark.png"), (52, 30), 18, 0),
         Creature::SharkFin => (file!("animals/shark.png"), (52, 30), 18, 16),
-        Creature::WhaleSwim => (file!("animals/whale.png"), (92, 52), 34, 0),
         Creature::WhaleBlow => (file!("animals/whale.png"), (92, 52), 34, 16),
         Creature::Bird => (file!("animals/bird.png"), (20, 20), 11, 0),
     };
@@ -382,6 +373,19 @@ fn art(sprite: Sprite) -> Art {
         Sprite::Marked(species, gait, left) => animal(species, true, gait, left),
         Sprite::Great(breed, gait, left) => great(breed, gait, left),
         Sprite::Wild(creature, left) => wild(creature, left),
+        Sprite::Swim(swimmer, point) => {
+            let (png, side): (&'static [u8], u32) = match swimmer {
+                Swimmer::Fish => (file!("animals/swim_fish.png"), 22),
+                Swimmer::Shark => (file!("animals/swim_shark.png"), 56),
+                Swimmer::Whale => (file!("animals/swim_whale.png"), 104),
+            };
+
+            Art {
+                frames: SWIM_BEATS,
+                cell: Some(((side, side), 0, u32::from(point) * SWIM_BEATS)),
+                ..still(png, (i64::from(side / 2), i64::from(side / 2)))
+            }
+        }
         Sprite::Place(kind, country) => Art {
             cell: Some(((64, 55), kind as u32, country as u32)),
             ..still(file!("places/places.png"), (32, 55))
@@ -413,7 +417,6 @@ fn art(sprite: Sprite) -> Art {
         Sprite::Dot => still(file!("buildings/dot.png"), (1, 1)),
         Sprite::Wash => still(file!("buildings/wash.png"), (0, 0)),
         Sprite::Stake => still(file!("buildings/stake.png"), (3, 10)),
-        Sprite::Marker => still(file!("buildings/marker.png"), (0, 0)),
         Sprite::Bundle(good) => still(
             match good {
                 Good::Wood => file!("buildings/bundle_wood.png"),
@@ -511,6 +514,11 @@ fn every_sprite() -> impl Iterator<Item = Sprite> {
         }))
         .chain([Sprite::Cloud, Sprite::Thick])
         .chain(
+            [Swimmer::Fish, Swimmer::Shark, Swimmer::Whale]
+                .into_iter()
+                .flat_map(|swimmer| (0..8).map(move |point| Sprite::Swim(swimmer, point))),
+        )
+        .chain(
             Creature::ALL
                 .into_iter()
                 .flat_map(|creature| [false, true].map(|left| Sprite::Wild(creature, left))),
@@ -529,7 +537,6 @@ fn every_sprite() -> impl Iterator<Item = Sprite> {
             Sprite::Wash,
             Sprite::Dot,
             Sprite::Stake,
-            Sprite::Marker,
         ])
 }
 

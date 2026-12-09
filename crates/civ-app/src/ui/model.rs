@@ -7,13 +7,28 @@ use civ_sim::{
     Blocked, Command, Dealing, Good, Sim,
     calendar::{self, DAYS_PER_SEASON},
     chaos::{Deed, Force},
+    rifts::RiftKind,
     sky,
 };
+
+/// A piece of news.
+#[derive(Debug, Clone)]
+pub(crate) struct Message {
+    pub(crate) text: String,
+    pub(crate) bad: bool,
+    /// The moment it happened, which tells it from others.
+    pub(crate) at: u64,
+    /// The thing broken out that it announces.
+    pub(crate) about: Option<u32>,
+}
 
 /// Something broken out, as its card tells it.
 #[derive(Debug, Clone)]
 pub(crate) struct Broken {
     pub(crate) id: u32,
+    pub(crate) kind: RiftKind,
+    /// How ripe it has grown, from 0 to 1.
+    pub(crate) strength: f32,
     pub(crate) name: &'static str,
     pub(crate) whereabouts: String,
     pub(crate) threat: &'static str,
@@ -64,8 +79,8 @@ pub(crate) struct Model {
     /// Minutes and seconds to the surge that has been told of.
     pub(crate) surge: Option<String>,
     pub(crate) sky: (&'static str, &'static str),
-    /// News, newest last, and whether each is bad.
-    pub(crate) messages: Vec<(String, bool)>,
+    /// News, newest last.
+    pub(crate) messages: Vec<Message>,
     pub(crate) beds: u32,
     /// What the food in store is worth.
     pub(crate) food: u32,
@@ -116,6 +131,8 @@ fn broken(sim: &Sim) -> Vec<Broken> {
 
             Broken {
                 id: rift.id,
+                kind: rift.kind,
+                strength: rift.strength as f32,
                 name: def.name,
                 whereabouts: sim.whereabouts(rift.tile),
                 threat: def.threat,
@@ -238,7 +255,12 @@ impl Model {
         self.messages = sim
             .news
             .iter()
-            .map(|news| (news.text.clone(), news.bad))
+            .map(|news| Message {
+                text: news.text.clone(),
+                bad: news.bad,
+                at: news.at.to_bits(),
+                about: news.about,
+            })
             .collect();
         self.villagers = sim
             .people

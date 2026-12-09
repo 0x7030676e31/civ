@@ -417,7 +417,7 @@ impl Sim {
 
         let words = format!("{} {}.", kind.def().name, self.whereabouts(tile));
 
-        self.tell(words, !kind.is_visit());
+        self.tell_about(words, !kind.is_visit(), Some(id));
 
         Some(id)
     }

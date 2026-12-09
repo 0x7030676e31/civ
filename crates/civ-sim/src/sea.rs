@@ -9,10 +9,7 @@ use civ_core::{
 use civ_world::TILE;
 use serde::{Deserialize, Serialize};
 
-use crate::{
-    Sim, Tile,
-    walker::{middle_of, tile_of},
-};
+use crate::{Sim, Tile, walker::middle_of};
 
 /// Fish about the camp, and how far from it they are looked for, in tiles.
 const SHOAL: usize = 12;
@@ -38,7 +35,7 @@ pub const RING_SECONDS: f64 = 1.2;
 /// Sharks this near a fisher's spot keep fishers off the water, in tiles.
 const SHARK_ALARM: f64 = 12.0;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Swimmer {
     Fish,
     Whale,
@@ -46,6 +43,15 @@ pub enum Swimmer {
 }
 
 impl Swimmer {
+    /// How much water it wants about it every way, in pixels, so that no part of it lies on the shore.
+    const fn berth(self) -> f64 {
+        match self {
+            Swimmer::Fish => 12.0,
+            Swimmer::Shark => 28.0,
+            Swimmer::Whale => 48.0,
+        }
+    }
+
     /// Pixels a second, how fast it swings round, and how far ahead it looks for the shore.
     const fn ways(self) -> (f64, f64, f64) {
         match self {
@@ -75,6 +81,13 @@ pub struct Swimming {
 }
 
 impl Swimming {
+    /// Which of eight ways it is headed: 0 to the east, then round by way of the south.
+    pub fn point(&self) -> u8 {
+        let eighth = std::f64::consts::FRAC_PI_4;
+
+        (libm::floor(self.heading / eighth + 0.5) as i64).rem_euclid(8) as u8
+    }
+
     /// Which way along the screen it is going.
     pub fn leftward(&self) -> bool {
         libm::cos(self.heading) < 0.0
@@ -110,9 +123,22 @@ impl Sea {
 }
 
 impl Sim {
-    /// Open water at a spot of the world, in pixels.
-    fn open_water(&self, x: f64, y: f64) -> bool {
-        self.terrain.at(tile_of(x, y)).water
+    /// Water enough at a spot of the world, in pixels, for a swimmer of a kind.
+    fn open_water(&self, kind: Swimmer, x: f64, y: f64) -> bool {
+        let berth = kind.berth();
+
+        [(0.0, 0.0), (1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)]
+            .iter()
+            .all(|&(dx, dy)| self.terrain.wet(x + dx * berth, y + dy * berth))
+    }
+
+    /// Whether any swimmer lies where it could not have swum to, as in a save from before the shore was
+    /// minded.
+    pub(crate) fn sea_stranded(&self) -> bool {
+        self.sea
+            .life
+            .iter()
+            .any(|swimmer| swimmer.up.is_none() && !self.open_water(swimmer.kind, swimmer.x, swimmer.y))
     }
 
     /// Whether the water about a tile is open as far as a body that size needs.
@@ -127,11 +153,11 @@ impl Sim {
     fn stock_water(&mut self, kind: Swimmer, (across, down): (i64, i64), room: i64, rng: &mut Rng) -> bool {
         let home = self.site.moved(rng.int(-across, across), rng.int(-down, down));
 
-        if !self.roomy(home, room) {
+        let (x, y) = middle_of(home);
+
+        if !self.roomy(home, room) || !self.open_water(kind, x, y) {
             return false;
         }
-
-        let (x, y) = middle_of(home);
 
         self.sea.life.push(Swimming {
             kind,
@@ -220,7 +246,7 @@ impl Sim {
 
                         if [0.5, 1.0, 1.3]
                             .iter()
-                            .all(|share| self.open_water(x + ahead * LEAP_LENGTH * share, y))
+                            .all(|share| self.open_water(Swimmer::Fish, x + ahead * LEAP_LENGTH * share, y))
                         {
                             swimmer.up = Some(0.0);
                             swimmer.rings.push((x, y, 0.0));
@@ -278,7 +304,11 @@ impl Sim {
         let round = if swimmer.turn >= 0.0 { swing } else { -swing };
 
         // Swing away from the shore well before reaching it.
-        if !self.open_water(swimmer.x + ahead_x * look, swimmer.y + ahead_y * look) {
+        if !self.open_water(
+            swimmer.kind,
+            swimmer.x + ahead_x * look,
+            swimmer.y + ahead_y * look,
+        ) {
             swimmer.heading += round * seconds;
         }
 
@@ -288,7 +318,7 @@ impl Sim {
             swimmer.y + ahead_y * pace * seconds,
         );
 
-        if self.open_water(x, y) {
+        if self.open_water(swimmer.kind, x, y) {
             swimmer.travelled += pace * seconds;
             (swimmer.x, swimmer.y) = (x, y);
         } else {

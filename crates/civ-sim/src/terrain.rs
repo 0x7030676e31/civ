@@ -50,6 +50,13 @@ impl Terrain {
         self.known.borrow_mut().clear();
     }
 
+    /// Whether there is water at a spot of the world, in pixels, and not just somewhere on its tile.
+    pub fn wet(&self, x: f64, y: f64) -> bool {
+        let side = TILE as f64;
+
+        water_at(&self.world.fields(x / side, y / side)).is_some()
+    }
+
     pub fn at(&self, tile: Tile) -> Rc<TileTerrain> {
         if let Some(known) = self.known.borrow().get(&tile) {
             return Rc::clone(known);

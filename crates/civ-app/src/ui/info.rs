@@ -5,7 +5,7 @@ use civ_sim::chaos::{Deed, Force};
 use eframe::egui::{Align, Label, Layout, RichText, Sense, Ui, vec2};
 
 use super::{
-    Facts, Request, Subject,
+    Facts, Request, Subject, alerts,
     art::Icon,
     model::Held,
     theme::{self, AMBER, DIM, EMBER, MEADOW, RIFT, SAND},
@@ -225,9 +225,7 @@ pub(crate) fn chaos(ui: &mut Ui, context: &Facts<'_>, paused: bool, requests: &m
     }
 
     for broken in &context.model.rifts {
-        let held = if broken.anchored { " · held" } else { "" };
-        let words = format!("{} · {}{held}", broken.name, broken.whereabouts);
-        let response = widgets::button(ui, &words, false);
+        let response = alerts::anomaly(ui, context, broken, ui.available_width() - 4.0);
 
         if widgets::tip(response, broken.name, &[broken.threat, "Click to see to it"]).clicked() {
             requests.push(Request::Look(Subject::Rift(broken.id)));

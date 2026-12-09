@@ -69,7 +69,8 @@ impl Sim {
         // The places are cleared about again, and found for saves from before there was cloud.
         state.settle_frontier();
 
-        if state.sea.life.is_empty() {
+        if state.sea.life.is_empty() || state.sea_stranded() {
+            state.sea.life.clear();
             state.settle_sea();
         }
 

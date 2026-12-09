@@ -129,6 +129,10 @@ for name, base, growth, size, extra in (
 SPECIES.update(
     {
         "fish": dict(size=(20, 18), ground=10, water=True, poses=[("leap", 12)], coat=("2f5470", "4f7e9c", "7cb0c4", "c4e8ee")),
+        # Seen from above as they swim: twelve beats of the tail for each of eight headings.
+        "swim_fish": dict(size=(22, 22), ground=11, water=True, above=1.0, coat=("2f5470", "4f7e9c", "7cb0c4", "c4e8ee")),
+        "swim_shark": dict(size=(56, 56), ground=28, water=True, above=2.6, coat=("3a4556", "566478", "74849a", "9cacbc")),
+        "swim_whale": dict(size=(104, 104), ground=52, water=True, above=5.0, coat=("22344e", "344a68", "4c6484", "6c84a0")),
         "shark": dict(size=(52, 30), ground=18, water=True, poses=[("swim", 16), ("fin", 16)],
                       coat=("3a4556", "566478", "74849a", "9cacbc")),
         "whale": dict(size=(92, 52), ground=34, water=True, poses=[("swim", 16), ("blow", 20)],

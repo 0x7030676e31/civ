@@ -406,71 +406,151 @@ fn building(
     });
 }
 
+/// How tall a choice about something broken out is.
+const ACTION: f32 = 44.0;
+
+/// A choice laid out as a line: what it does, a word on what comes of it, and what it costs at the end.
+fn action(
+    ui: &mut Ui,
+    (title, about, price): (&str, &str, &str),
+    (name, more): (&str, Option<&str>),
+    blocked: Option<&str>,
+) -> bool {
+    ui.add_enabled_ui(blocked.is_none(), |ui| {
+        let size = vec2(ui.available_width() - 4.0, ACTION);
+        let response = widgets::row(ui, size, false, name, |painter, rect, colour| {
+            let painter = painter.with_clip_rect(rect);
+            let costly = if colour == BONE { AMBER } else { DIM };
+            let end = painter.text(
+                egui::pos2(rect.right() - 10.0, rect.center().y),
+                Align2::RIGHT_CENTER,
+                price,
+                theme::bold(theme::SMALL),
+                costly,
+            );
+            let words = painter.with_clip_rect(rect.with_max_x(end.left() - 8.0));
+
+            words.text(
+                egui::pos2(rect.left() + 12.0, rect.top() + 13.0),
+                Align2::LEFT_CENTER,
+                title,
+                theme::bold(theme::BODY),
+                colour,
+            );
+            words.text(
+                egui::pos2(rect.left() + 12.0, rect.bottom() - 12.0),
+                Align2::LEFT_CENTER,
+                about,
+                theme::body(theme::SMALL),
+                DIM,
+            );
+        });
+        let mut lines = vec![more.unwrap_or(about)];
+
+        lines.extend(blocked);
+
+        widgets::tip(response, title, &lines).clicked()
+    })
+    .inner
+}
+
+/// How many are at it, with a button either side to call one back or send another.
+fn helpers(ui: &mut Ui, broken: &Broken, paused: Option<&str>, ask: &mut impl FnMut(Dealing)) {
+    let none = (broken.sent == 0).then_some("Nobody has been sent");
+    let step = |ui: &mut Ui, sign: &str, name: &str, blocked: Option<&str>, tip: &str| {
+        ui.add_enabled_ui(blocked.is_none(), |ui| {
+            let response = widgets::press(ui, vec2(32.0, 26.0), false, |painter, rect, colour| {
+                painter.text(
+                    rect.center(),
+                    Align2::CENTER_CENTER,
+                    sign,
+                    theme::bold(theme::LARGE),
+                    colour,
+                );
+            });
+            let mut lines = vec![tip];
+
+            lines.extend(blocked);
+
+            widgets::tip(widgets::named(response, name), name, &lines).clicked()
+        })
+        .inner
+    };
+
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("Helpers").font(theme::bold(theme::BODY)));
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let send = "Wardens, priests, weavers or the unassigned. One warden's worth holds it still";
+
+            if step(ui, "+", "Send one", paused.or(broken.no_send), send) {
+                ask(Dealing::Send);
+            }
+
+            let count = RichText::new(broken.sent.to_string()).font(theme::bold(theme::LARGE));
+
+            ui.add_sized(vec2(28.0, 26.0), egui::Label::new(count));
+
+            if step(ui, "−", "Call one back", none, "They return to their work") {
+                ask(Dealing::Recall);
+            }
+        });
+    });
+}
+
 fn rift(ui: &mut Ui, broken: &Broken, paused: bool, requests: &mut Vec<Request>) {
     let paused = paused.then_some("Not while paused");
     let id = broken.id;
     let mut ask = |dealing| requests.push(Request::Rift { id, dealing });
-    let price = format!("{}: {}", broken.pay, broken.price);
+    let bought = format!("{}: {}", broken.pay, broken.price);
+
+    ui.spacing_mut().item_spacing.y = theme::GAP;
 
     if broken.visit {
-        ui.horizontal(|ui| {
-            if button(ui, &price, paused.or(broken.no_pay), "Two more to feed and house") {
-                ask(Dealing::Pay);
-            }
+        let take = (broken.pay, "Two more to feed and house", broken.price.as_str());
 
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if button(ui, "Send away", paused, "Nothing is lost, or gained") {
-                    ask(Dealing::Dismiss);
-                }
-            });
-        });
+        if action(ui, take, (&bought, None), paused.or(broken.no_pay)) {
+            ask(Dealing::Pay);
+        }
+
+        let leave = ("Send them away", "Nothing is lost, or gained", "");
+
+        if action(ui, leave, ("Send away", None), paused) {
+            ask(Dealing::Dismiss);
+        }
 
         return;
     }
 
     if broken.anchored {
-        if button(
-            ui,
-            "Close it",
-            paused,
-            "It closes, with nothing more to show for it",
-        ) {
+        let close = ("Close it", "Nothing more comes of it", "");
+
+        if action(ui, close, ("Close it", None), paused) {
             ask(Dealing::Close);
         }
 
         return;
     }
 
+    helpers(ui, broken, paused, &mut ask);
+
     if let Some(gift) = broken.holds
-        && button(ui, "Anchor: 8 Flux", paused.or(broken.no_anchor), gift)
+        && action(
+            ui,
+            ("Anchor it", "Hold it open and take its gift", "8 Flux"),
+            ("Anchor: 8 Flux", Some(gift)),
+            paused.or(broken.no_anchor),
+        )
     {
         ask(Dealing::Anchor);
     }
 
-    ui.horizontal(|ui| {
-        if button(
-            ui,
-            "Send one",
-            paused.or(broken.no_send),
-            "Wardens, priests, weavers or the unassigned. One warden's worth holds it still",
-        ) {
-            ask(Dealing::Send);
-        }
+    let ends = (
+        broken.pay,
+        "Ends at once and brings nothing",
+        broken.price.as_str(),
+    );
 
-        let none = (broken.sent == 0).then_some("Nobody has been sent");
-
-        if button(ui, "Call one back", none, "They return to their work") {
-            ask(Dealing::Recall);
-        }
-    });
-
-    // The quick way, which gives nothing, is kept apart.
-    if button(
-        ui,
-        &price,
-        paused.or(broken.no_pay),
-        "Ends it at once and brings nothing. Each one bought makes the next dearer",
-    ) {
+    if action(ui, ends, (&bought, None), paused.or(broken.no_pay)) {
         ask(Dealing::Pay);
     }
 }

@@ -3,14 +3,21 @@
 use eframe::egui::{self, Align2, Color32, Rect, RichText, Ui, pos2, vec2};
 
 use super::{
-    Facts, Panel, State,
+    Facts, Panel, Request, State,
+    alerts::{self, Dismissed},
     art::Icon,
     layout::Layout,
-    theme::{self, AMBER, BONE, DIM, EMBER, GRASS, MEADOW},
+    theme::{self, AMBER, BONE, DIM, EMBER, MEADOW},
     widgets,
 };
 
-pub(crate) fn show(ui: &mut Ui, context: &Facts<'_>, state: &mut State, places: Layout) {
+pub(crate) fn show(
+    ui: &mut Ui,
+    context: &Facts<'_>,
+    state: &mut State,
+    places: Layout,
+    (dismissed, requests): (&mut Dismissed, &mut Vec<Request>),
+) {
     let model = context.model;
     let folded = state.folded.unwrap_or(places.low);
     let width = places.day_panel - 2.0 * (theme::MARGIN + theme::LINE);
@@ -67,20 +74,7 @@ pub(crate) fn show(ui: &mut Ui, context: &Facts<'_>, state: &mut State, places: 
         return;
     }
 
-    for (message, bad) in &model.messages {
-        let shown = widgets::panel(ui, |ui| {
-            ui.set_width(width);
-            ui.add(egui::Label::new(message.as_str()).wrap());
-        });
-        let stripe = Rect::from_min_size(
-            shown.response.rect.min + vec2(5.0, 10.0),
-            vec2(3.0, shown.response.rect.height() - 20.0),
-        );
-
-        let colour = if *bad { EMBER } else { GRASS };
-
-        ui.painter().rect_filled(stripe, egui::CornerRadius::ZERO, colour);
-    }
+    alerts::show(ui, context, dismissed, requests, width);
 }
 
 /// The age across the head of the panel, and the way into the ages.

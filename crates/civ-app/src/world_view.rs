@@ -9,9 +9,9 @@ use civ_render::{
     paving::{Patch, Paving},
     scene,
     sprites::{Placed, Sprites},
-    village,
+    village::{self, Mark},
 };
-use civ_sim::Sim;
+use civ_sim::{Sim, Tile};
 use eframe::{egui, egui_wgpu, wgpu};
 /// Points of smooth scrolling that count as one notch of a wheel.
 const NOTCH: f32 = 50.0;
@@ -39,8 +39,122 @@ pub(crate) struct Things<'a> {
     pub(crate) running: bool,
     /// Whether the cloud over the unknown is drawn.
     pub(crate) cloud: bool,
+    /// Tiles picked out, and with a tool in hand the tile about which the grid's corners are dotted.
+    pub(crate) marks: &'a [Mark],
+    pub(crate) grid: Option<Tile>,
     /// The colour of the light on everything.
     pub(crate) light: [u8; 3],
+}
+
+/// How far from the pointer the corners of the grid are dotted, in tiles.
+const GRID_REACH: i64 = 7;
+
+/// Draws on the screen over the picture of the world, following the lie of the land.
+struct Onto<'a> {
+    view: &'a View,
+    origin: (i32, i32),
+    /// Screen pixels to a point.
+    scale: f32,
+    painter: egui::Painter,
+}
+
+impl<'a> Onto<'a> {
+    fn new(view: &'a View, origin: (i32, i32), scale: f32, painter: egui::Painter) -> Self {
+        Self {
+            view,
+            origin,
+            scale,
+            painter,
+        }
+    }
+
+    /// The tiles picked out and the dots of the grid, where there is a run for them to follow.
+    fn over(&self, things: &Things<'_>) {
+        let Some(sim) = things.sim else {
+            return;
+        };
+
+        self.marks(sim, things.marks);
+
+        if let Some(about) = things.grid {
+            self.grid(sim, about);
+        }
+    }
+
+    /// The point of the window at which a spot of the world, in art pixels, is shown.
+    fn point(&self, (x, y): (i64, i64)) -> egui::Pos2 {
+        let screen = |art: i64, first: i64, shift: u32, origin: i32| {
+            ((art - first) as f64 * self.view.zoom - f64::from(shift) + f64::from(origin)) as f32
+        };
+
+        egui::pos2(
+            screen(x, self.view.left, self.view.shift.0, self.origin.0) / self.scale,
+            screen(y, self.view.top, self.view.shift.1, self.origin.1) / self.scale,
+        )
+    }
+
+    /// Each marked tile as a patch with its corners on the ground, and a line about it.
+    fn marks(&self, sim: &Sim, marks: &[Mark]) {
+        let wide = (self.view.zoom as f32 / self.scale).max(1.0);
+
+        for &Mark { tile, colour } in marks {
+            let corners = [(0, 0), (1, 0), (1, 1), (0, 1)]
+                .map(|(dx, dy)| self.point(village::corner(sim, tile.x + dx, tile.y + dy)));
+
+            if !corners.iter().any(|&at| self.painter.clip_rect().contains(at)) {
+                continue;
+            }
+
+            let [r, g, b, a] = colour;
+            let fill = egui::Color32::from_rgba_unmultiplied(r, g, b, a);
+            let line = egui::Color32::from_rgba_unmultiplied(r, g, b, a.saturating_mul(2));
+            // A hairline is left between neighbouring tiles.
+            let middle = corners
+                .iter()
+                .fold(egui::Vec2::ZERO, |sum, at| sum + at.to_vec2())
+                / 4.0;
+            let inset: Vec<egui::Pos2> = corners
+                .iter()
+                .map(|&at| at + (middle - at.to_vec2()) * 0.06)
+                .collect();
+
+            self.painter.add(egui::Shape::convex_polygon(
+                inset,
+                fill,
+                egui::Stroke::new(wide * 0.5, line),
+            ));
+        }
+    }
+
+    /// A dot on each corner of the grid about a tile, fainter the farther off.
+    fn grid(&self, sim: &Sim, about: Tile) {
+        let side = (self.view.zoom as f32 / self.scale).max(1.0);
+
+        for dy in -GRID_REACH..=GRID_REACH {
+            for dx in -GRID_REACH..=GRID_REACH {
+                let strength = 1.0 - (dx as f32).hypot(dy as f32) / GRID_REACH as f32;
+
+                if strength <= 0.0 {
+                    continue;
+                }
+
+                let at = self.point(village::corner(sim, about.x + dx, about.y + dy));
+                let alpha = (strength * 200.0) as u8;
+
+                // A dark edge, so that a dot shows on snow as well as on grass.
+                let dot = |side: f32, [r, g, b]: [u8; 3]| {
+                    self.painter.rect_filled(
+                        egui::Rect::from_center_size(at, egui::vec2(side, side)),
+                        egui::CornerRadius::ZERO,
+                        egui::Color32::from_rgba_unmultiplied(r, g, b, alpha),
+                    );
+                };
+
+                dot(side * 2.0, [46, 31, 46]);
+                dot(side, [248, 242, 230]);
+            }
+        }
+    }
 }
 
 /// What the pointer did over the world.
@@ -196,6 +310,8 @@ impl Controls {
 
         ui.painter()
             .add(egui_wgpu::Callback::new_paint_callback(rect, callback));
+
+        Onto::new(&view, origin, scale, ui.painter().with_clip_rect(rect)).over(things);
 
         if moving || coming || things.running {
             ui.ctx().request_repaint();

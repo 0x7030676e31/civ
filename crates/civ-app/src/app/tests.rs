@@ -429,7 +429,12 @@ fn a_rift_is_looked_into_from_the_chaos_panel_and_somebody_sent() {
     harness.state_mut().interface.state.panel = Some(Panel::Chaos);
     harness.run_steps(4);
     keep(&mut harness, "rift-listed");
-    harness.get_by_label_contains("Flux leak ·").click();
+    // It is listed in the panel, and has a card at the side too: either leads there.
+    harness
+        .get_all_by_label_contains("Flux leak ·")
+        .last()
+        .expect("it is listed")
+        .click();
     harness.run_steps(4);
     assert_eq!(harness.state().interface.state.look, Some(Subject::Rift(id)));
     harness.get_by_label("Send one").click();
@@ -825,4 +830,73 @@ fn what_is_put_away_fades_and_the_cloud_can_be_switched_off() {
     harness.get_by_label("Resume").click();
     harness.run_steps(30);
     assert!(harness.query_by_label("Resume").is_none());
+}
+
+#[test]
+fn a_building_in_hand_near_mountains_shows_over_them_on_a_grid() {
+    if no_graphics() {
+        return;
+    }
+
+    let _alone = one_at_a_time();
+    let mut harness = window((1280.0, 720.0), 1.0, false);
+    let app = harness.state_mut();
+
+    app.interface.state.speed = 0;
+    app.interface.state.cloud = false;
+    app.interface.state.tool = Some(Tool::Build(BuildingKind::HideTent));
+
+    // The nearest raised ground to the camp.
+    let site = app.sim.site;
+    let high = (8..200)
+        .find_map(|out| {
+            (-out..=out)
+                .flat_map(|d| [(out, d), (-out, d), (d, out), (d, -out)])
+                .map(|(dx, dy)| site.moved(dx, dy))
+                .find(|tile| app.sim.terrain.at(*tile).steep)
+        })
+        .expect("there are mountains somewhere");
+
+    app.camera = Camera::new((high.x * TILE) as f64, (high.y * TILE) as f64, 3);
+
+    for _ in 0..150 {
+        harness.hover_at(egui::pos2(640.0, 400.0));
+        harness.run_steps(1);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+
+    keep(&mut harness, "mountain-hand");
+}
+
+#[test]
+fn what_breaks_out_has_a_card_that_leads_to_it_and_can_be_waved_away() {
+    if no_graphics() {
+        return;
+    }
+
+    let _alone = one_at_a_time();
+    let mut harness = window((1600.0, 900.0), 1.0, false);
+    let app = harness.state_mut();
+
+    app.interface.state.speed = 0;
+
+    let site = app.sim.site;
+    let echo = app
+        .sim
+        .break_out(RiftKind::Echo, Some(site.moved(7, -4)))
+        .expect("it breaks out");
+
+    app.sim.break_out(RiftKind::Leak, Some(site.moved(-8, 3)));
+    harness.run_steps(4);
+    harness.get_by_label_contains("Echo ·").click();
+    harness.run_steps(4);
+    assert_eq!(harness.state().interface.state.look, Some(Subject::Rift(echo)));
+    keep(&mut harness, "anomalies");
+
+    harness.get_by_label("Dismiss Flux leak").click();
+    harness.run_steps(4);
+    assert!(harness.query_by_label_contains("Flux leak ·").is_none());
+
+    // It is only the card that is gone.
+    assert_eq!(harness.state().sim.chaos.rifts.list.len(), 2);
 }

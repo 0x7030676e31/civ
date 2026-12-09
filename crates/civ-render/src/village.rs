@@ -21,10 +21,21 @@ use civ_sim::{
 use civ_world::{TILE, generator::COLD, land::mountain_lift};
 
 use crate::{
-    PLAIN,
     camera::View,
     sprites::{Creature, GROWTH_LOOKS, Gait, Placed, Pose, STAIN_RADII, Sprite, Sprites, walk_rate},
 };
+
+/// A tile picked out.
+#[derive(Debug, Clone, Copy)]
+pub struct Mark {
+    pub tile: Tile,
+    pub colour: [u8; 4],
+}
+
+/// Where a corner of the grid shows, in art pixels: raised ground lifts it.
+pub fn corner(sim: &Sim, x: i64, y: i64) -> (i64, i64) {
+    (x * TILE, y * TILE - lift_at(sim, x as f64, y as f64))
+}
 
 /// How far above the foot of its plot a building's picture stands.
 const FOOT_RISE: i64 = 2;
@@ -44,6 +55,8 @@ pub struct Village {
     pub standing: Vec<Placed>,
     /// What is on the wing, over everything.
     pub air: Vec<Placed>,
+    /// Tiles picked out with a colour, laid over the lie of the land and over all that stands on it.
+    pub marks: Vec<Mark>,
 }
 
 /// Where a building on an area stands, in art pixels.
@@ -188,30 +201,25 @@ pub fn village(sim: &Sim, moment: Moment) -> Village {
 
 /// What has been ordered of the ground: planned paving, marked tiles, and what stands in the way.
 fn add_orders(village: &mut Village, sim: &Sim) {
-    let mut square = |tile: Tile, tint| {
-        let mut square = Placed::new(Sprite::Marker, tile.x * TILE, tile.y * TILE);
-
-        square.tint = tint;
-        village.ground.push(square);
-    };
+    let mut mark = |tile: Tile, colour| village.marks.push(Mark { tile, colour });
 
     for (&tile, plan) in &sim.grid.plans {
-        let tint = match plan {
-            Plan::Lay(_) => [235, 200, 140, 170],
-            Plan::TakeUp => [240, 130, 110, 170],
+        let colour = match plan {
+            Plan::Lay(_) => [251, 217, 117, 55],
+            Plan::TakeUp => [220, 80, 70, 55],
         };
 
-        square(tile, tint);
+        mark(tile, colour);
     }
 
     for &tile in &sim.grid.marked {
-        square(tile, [240, 120, 100, 120]);
+        mark(tile, [226, 124, 64, 40]);
     }
 
     for &(x, y) in sim.grid.orders.keys() {
-        square(
+        mark(
             Tile::new(x.div_euclid(TILE), y.div_euclid(TILE)),
-            [250, 160, 80, 120],
+            [243, 170, 81, 40],
         );
     }
 }
@@ -366,7 +374,7 @@ fn ripples(sim: &Sim, swimmer: &Swimming) -> Vec<Placed> {
 /// Fish, whales and sharks: soft shapes under the water, and now and then a leap, a spout or a fin.
 fn add_sea(village: &mut Village, sim: &Sim) {
     // What shows through the water.
-    const SUNK: [u8; 4] = [60, 90, 130, 105];
+    const SUNK: [u8; 4] = [70, 110, 150, 125];
 
     for swimmer in &sim.sea.life {
         let (x, y) = (swimmer.x as i64, swimmer.y as i64);
@@ -384,32 +392,52 @@ fn add_sea(village: &mut Village, sim: &Sim) {
             continue;
         }
 
-        let stroke = (swimmer.travelled * 0.9) as u32;
-        let frame_of = |part: f64, creature: Creature| (part * f64::from(creature.frames())) as u32;
-        let (creature, variant, tint) = match (swimmer.kind, swimmer.up) {
-            (Swimmer::Fish, Some(up)) => (Creature::FishLeap, frame_of(up, Creature::FishLeap), PLAIN),
-            (Swimmer::Fish, None) => (Creature::FishLeap, 6, SUNK),
-            (Swimmer::Whale, Some(up)) => (Creature::WhaleBlow, frame_of(up, Creature::WhaleBlow), PLAIN),
-            (Swimmer::Whale, None) => (Creature::WhaleSwim, stroke / 2, SUNK),
-            (Swimmer::Shark, _) if swimmer.finned => (Creature::SharkFin, stroke, PLAIN),
-            (Swimmer::Shark, _) => (Creature::SharkSwim, stroke, SUNK),
+        // The tail beats with the water covered, so that nothing seems to swim on the spot.
+        let beat = match swimmer.kind {
+            Swimmer::Fish => 0.8,
+            Swimmer::Shark => 0.4,
+            Swimmer::Whale => 0.2,
         };
-        let mut placed = Placed::new(Sprite::Wild(creature, left), x, y);
+        let mut below = Placed::new(Sprite::Swim(swimmer.kind, swimmer.point()), x, y);
 
-        placed.variant = variant.min(if swimmer.up.is_some() {
-            creature.frames() - 1
-        } else {
-            u32::MAX
-        });
-        placed.tint = tint;
+        below.variant = (swimmer.travelled * beat) as u32;
+        below.tint = SUNK;
 
-        if swimmer.kind == Swimmer::Fish
-            && let Some(up) = swimmer.up
-        {
-            placed.lift = (libm::sin(up * std::f64::consts::PI) * 15.0) as i64;
+        let frame_of = |part: f64, creature: Creature| {
+            ((part * f64::from(creature.frames())) as u32).min(creature.frames() - 1)
+        };
+        let above = match (swimmer.kind, swimmer.up) {
+            (Swimmer::Fish, Some(up)) => {
+                let mut leap = Placed::new(Sprite::Wild(Creature::FishLeap, left), x, y);
+
+                leap.variant = frame_of(up, Creature::FishLeap);
+                leap.lift = (libm::sin(up * std::f64::consts::PI) * 15.0) as i64;
+
+                Some(leap)
+            }
+            (Swimmer::Whale, Some(up)) => {
+                let mut blow = Placed::new(Sprite::Wild(Creature::WhaleBlow, left), x, y);
+
+                blow.variant = frame_of(up, Creature::WhaleBlow);
+
+                Some(blow)
+            }
+            (Swimmer::Shark, _) if swimmer.finned => {
+                let mut fin = Placed::new(Sprite::Wild(Creature::SharkFin, left), x, y);
+
+                fin.variant = (swimmer.travelled * 0.9) as u32;
+
+                Some(fin)
+            }
+            _ => None,
+        };
+
+        // A fish in the air has left the water; the others are still under what shows of them.
+        if !(swimmer.kind == Swimmer::Fish && swimmer.up.is_some()) {
+            village.ground.push(below);
         }
 
-        village.ground.push(placed);
+        village.ground.extend(above);
     }
 }
 
@@ -947,40 +975,44 @@ pub fn heat(sim: &Sim) -> Vec<Placed> {
     squares
 }
 
-/// A building about to be placed: its picture and the squares it would cover, green if it may go there and
-/// red if not, with the doorstep marked.
-pub fn ghost(kind: BuildingKind, area: Area, facing: Facing, fits: bool) -> Village {
-    let colour: [u8; 3] = if fits { [150, 230, 120] } else { [230, 90, 90] };
-    let square = |tile: Tile, tint| {
-        let mut square = Placed::new(Sprite::Marker, tile.x * TILE, tile.y * TILE);
+/// A building in hand: the ground it would take, tile by tile, its doorstep, and the building itself over
+/// everything, mountains and all.
+pub fn ghost(sim: &Sim, kind: BuildingKind, area: Area, facing: Facing, fits: bool) -> Village {
+    let reached = sim.in_reach(area);
+    let mut village = Village::default();
 
-        square.tint = tint;
+    for tile in area.tiles() {
+        let fine = reached && sim.grid.can_build_on(&sim.terrain, tile, kind);
+        let colour = if fine {
+            [190, 235, 130, 115]
+        } else {
+            [220, 80, 70, 115]
+        };
 
-        square
-    };
-    let mut village = Village {
-        ground: area
-            .tiles()
-            .map(|tile| square(tile, [colour[0], colour[1], colour[2], 200]))
-            .collect(),
-        ..Village::default()
-    };
+        village.marks.push(Mark { tile, colour });
+    }
 
     if kind.door().is_some() {
-        village
-            .ground
-            .push(square(doorstep(kind, area, facing), [255, 235, 150, 190]));
+        village.marks.push(Mark {
+            tile: doorstep(kind, area, facing),
+            colour: [251, 217, 117, 110],
+        });
     }
 
     let (x, y) = spot(area);
     let mut picture = Placed::new(Sprite::Building(kind, facing), x, y);
 
+    picture.lift = lift_at(
+        sim,
+        area.x as f64 + area.width as f64 / 2.0,
+        (area.y + area.height) as f64,
+    );
     picture.tint = if fits {
-        [255, 255, 255, 170]
+        [255, 255, 255, 190]
     } else {
-        [255, 140, 140, 150]
+        [255, 140, 140, 160]
     };
-    village.standing.push(picture);
+    village.air.push(picture);
 
     village
 }

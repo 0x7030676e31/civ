@@ -168,7 +168,8 @@ def frame(folder, species, index, marks, marked):
         if 0 < x < image.width - 1 and 0 < y < image.height - 1:
             image.putpixel((x, y), MOTES[measures["heart"]] + (255,))
     ground = SPECIES[species]["ground"]
-    wide = HALF.get(species, 20 if measures.get("heart") else 4 if measures.get("sprout") else 0)
+    # Their ground is what is round them, so they cast no shadow of their own.
+    wide = HALF.get(species, 0)
     half = wide if marks["azimuth"] == 0 else wide * 0.6
     under = Image.new("RGBA", image.size)
 

@@ -22,12 +22,52 @@ MOSS = ("1f4232", "2e6044", "468056", "66a46a")
 SPIRIT = ("3a8a94", "60b4b8", "9ce0dc", "dcfcf4")
 ASH = ("33323e", "4c4a5a", "686678", "8a889a")
 
+# What the ground is made of where it breaks, and the grass that grows over the edge of it.
+SOIL = ("2a1e1c", "45332a", "654f3f", "866a50")
+SCORCH = ("1c1618", "30282a", "4a4044", "675a5c")
+FROST = ("7c9cc0", "a8c8e0", "d0e8f4", "f4fcff")
+TURF = ("2a5a2c", "3f7a38", "5a9a48", "86b858")
+DEAD_TURF = ("3a3822", "5a5630", "7c7646", "a09a62")
+GREY_TURF = ("3c3c44", "585862", "767680", "9a9aa4")
+WET_TURF = ("1f5a50", "2e7a68", "4a9a84", "7cc4a8")
+
 KINDS = ("leak", "blight", "whispers", "embers", "timepocket", "bloom", "hollow", "echo", "silence")
 
 
 def around(x, y, radius, turn, squash=0.45):
     """A place on a ring lying flat on the ground, as the viewer sees it, with its depth."""
     return (x + math.cos(turn) * radius, y + math.sin(turn) * radius * squash * 0.4, -math.sin(turn) * radius)
+
+
+def chance(i, salt):
+    """The same pseudo-random number in every frame, from 0 to 1."""
+    return (math.sin(i * 12.9898 + salt * 78.233) * 43758.5453) % 1.0
+
+
+def rubble(a, x, y, spread, count, tones, salt, size=(1.6, 3.2)):
+    """Clods and crumbs strewn about a spot, half sunk in the ground, thickest at the middle: no two the same."""
+    for i in range(count):
+        turn = chance(i, salt) * 2 * math.pi
+        away = math.sqrt(chance(i, salt + 1)) * spread
+        big = size[0] + chance(i, salt + 2) * (size[1] - size[0])
+        a.ball(
+            (x + math.cos(turn) * away, y - big * 0.3 + math.sin(turn) * away * 0.18),
+            big * (0.9 + chance(i, salt + 3) * 0.5), big * 0.7, big,
+            tones, math.sin(turn) * away * 0.6,
+        )
+
+
+def tufts(a, x, y, spread, count, tones, salt, tall=(2.5, 5.5)):
+    """Blades of grass fanned from points along the foot, in front of it, to hide where it meets the ground."""
+    for i in range(count):
+        sx = x + (chance(i, salt) * 2 - 1) * spread
+        depth = -(2.0 + chance(i, salt + 1) * spread * 0.45)
+        sy = y + chance(i, salt + 2) * 1.5
+
+        for blade in range(3):
+            high = tall[0] + chance(i * 3 + blade, salt + 3) * (tall[1] - tall[0])
+            lean = (blade - 1) * 1.7 + (chance(i, salt + 4) - 0.5) * 1.6
+            a.capsule((sx + (blade - 1) * 0.6, sy), (sx + lean, sy - high), 0.75, 0.3, tones, depth)
 
 
 def heart(a, kind, t):
@@ -38,11 +78,16 @@ def heart(a, kind, t):
 
     if kind == "leak":
         # A fissure in a ring of broken ground, with shards of what leaks out circling over it.
-        for i in range(9):
-            sx, sy, depth = around(x, y - 2, 17 + (i % 3) * 2, i * 0.7)
-            a.ball((sx, sy), 4.5, 2.4 + i % 2, 4.0, STONE, depth)
+        for i in range(8):
+            # Broken stones round the edge of the split, of every size and not quite in a line.
+            turn = i * 0.78 + chance(i, 5) * 0.4
+            far = 15 + chance(i, 6) * 6
+            sx, sy, depth = around(x, y - 2, far, turn)
+            size = 2.6 + chance(i, 7) * 2.6
+            a.ball((sx, sy + chance(i, 8)), size * 1.1, size * 0.6, size * 0.9, STONE, depth)
 
-        a.ball((x, y - 2), 13, 2.0, 9, DARK)
+        rubble(a, x, y, 22, 12, SOIL, 11)
+        a.ball((x, y - 1.6), 11, 1.4, 6, DARK)
 
         for i, (dx, dz) in enumerate(((-10, 1), (-4, -3), (2, 1), (8, -2))):
             a.capsule((x + dx, y - 3.5), (x + dx + 7, y - 3.5), 1.8 + (i % 2) * 0.5, 0.8, GLOW, dz, -dz)
@@ -54,10 +99,12 @@ def heart(a, kind, t):
             a.capsule((sx, y - high), (sx + 1.5, y - high - 7), 2.6, 0.5, CRYSTAL, depth)
             a.capsule((sx, y - high), (sx - 0.8, y - high + 4), 2.6, 0.5, CRYSTAL, depth)
 
+        tufts(a, x, y + 1, 22, 7, TURF, 21)
         motes = [(x - 9 + i * 5, y - 6 - (t * 34 + i * 9) % 34) for i in range(5)]
     elif kind == "blight":
         # Swollen heads on drooping stalks over a mat of rot.
-        a.ball((x, y - 1.5), 17, 2.6, 11, ROT)
+        rubble(a, x, y, 20, 14, ROT, 31, (1.4, 3.0))
+        rubble(a, x, y, 22, 7, SOIL, 41)
 
         for i, (dx, tall, dz) in enumerate(((-11, 17, 2), (-3, 28, -4), (6, 22, 3), (13, 13, -2), (1, 11, -8))):
             sway = math.sin(t * 2 * math.pi + i * 1.7) * 2.0
@@ -69,10 +116,12 @@ def heart(a, kind, t):
             a.ball(top, 3.8 * swell, 4.2 * swell, 3.8 * swell, ROT if i % 2 else STONE, dz)
             a.ball((top[0] - 1, top[1] - 1), 1.7 * swell, 1.7 * swell, 1.7, PUS, dz - 3.4)
 
+        tufts(a, x, y + 1, 20, 6, DEAD_TURF, 51)
         motes = [(x - 12 + i * 8, y - 3 - ((1 - t) * 10 + i * 4) % 10) for i in range(4)]
     elif kind == "whispers":
         # Leaning slabs, and pale masks that drift about them.
-        a.ball((x, y - 1), 16, 1.8, 10, STONE)
+        rubble(a, x, y, 19, 13, STONE, 61, (1.6, 3.6))
+        rubble(a, x, y, 22, 6, SOIL, 71)
 
         for dx, tall, lean, dz in ((-10, 22, -3, 2), (1, 30, 1, 5), (11, 18, 3, -1)):
             a.capsule((x + dx, y - 2), (x + dx + lean, y - tall), 4.6, 2.6, STONE, dz)
@@ -87,13 +136,17 @@ def heart(a, kind, t):
                 a.ball((sx + side * 1.4, y - high - 0.8), 0.9, 1.1, 0.9, DARK, depth - 5.6)
 
             a.ball((sx, y - high + 2.2), 0.9, 1.3 + math.sin(t * 6 * math.pi + i) * 0.6, 0.9, DARK, depth - 5.4)
+
+        tufts(a, x, y + 1, 19, 6, GREY_TURF, 81)
     elif kind == "embers":
         # A mound of black rock split open, spitting flame.
-        a.ball((x, y - 3), 16, 6.0, 11, DARK)
+        a.ball((x, y - 3.5), 12, 4.6, 8, DARK)
+        rubble(a, x, y, 20, 14, SCORCH, 91, (1.6, 4.4))
 
-        for i in range(8):
-            sx, sy, depth = around(x, y - 3, 14, i * 0.8 + 0.3)
-            a.ball((sx, sy - 1), 4.4, 3.4 + (i % 3), 4.0, ROCK, depth)
+        for i in range(6):
+            sx, sy, depth = around(x, y - 3, 12 + chance(i, 9) * 4, i * 1.05 + 0.3)
+            size = 3 + chance(i, 10) * 2.4
+            a.ball((sx, sy - 1), size, size * 0.8, size * 0.9, ROCK, depth)
 
         a.ball((x, y - 9), 8, 2.2, 6, LAVA)
 
@@ -105,10 +158,12 @@ def heart(a, kind, t):
             height = tall * (0.8 + 0.2 * math.sin(t * 4 * math.pi + i * 1.9))
             a.capsule((x + dx, y - 9), (x + dx + lick * 2.2, y - 9 - height), 3.2 - i * 0.2, 0.5, LAVA, -1 - i * 0.5)
 
+        tufts(a, x, y + 1, 21, 5, DEAD_TURF, 101, (2, 4))
         motes = [(x - 8 + (i * 7) % 17 + math.sin(i + t * 6) * 2, y - 18 - (t * 30 + i * 7) % 30) for i in range(5)]
     elif kind == "timepocket":
         # Ice grown out of a frosted patch, with a ring of it hung in the air that does not fall.
-        a.ball((x, y - 1.5), 17, 2.4, 11, ICE)
+        rubble(a, x, y, 20, 12, FROST, 111, (1.2, 2.8))
+        rubble(a, x, y, 22, 6, SOIL, 121)
 
         for dx, tall, lean, thick, dz in ((-10, 16, -5, 3.4, 1), (-3, 30, -1, 4.2, 3), (6, 22, 4, 3.8, -1), (12, 11, 5, 2.8, -3), (0, 10, 2, 3.0, -7)):
             a.capsule((x + dx, y - 2), (x + dx + lean, y - tall), thick, 0.5, ICE, dz)
@@ -118,10 +173,11 @@ def heart(a, kind, t):
             sx, sy, depth = around(x, y, 16, turn)
             a.capsule((sx, y - 34 + math.sin(turn) * 4), (sx, y - 37 + math.sin(turn) * 4), 1.5, 0.5, ICE, depth)
 
+        tufts(a, x, y + 1, 20, 6, TURF, 131, (2, 4))
         motes = [(x - 18 + (i * 11) % 36, y - 40 + (t * 8 + i * 6) % 34) for i in range(6)]
     elif kind == "bloom":
         # Caps taller than a child, nodding.
-        a.ball((x, y - 1.5), 18, 2.6, 11, MOSS)
+        rubble(a, x, y, 20, 9, SOIL, 141, (1.4, 2.6))
 
         for i, (dx, tall, cap, wide, dz) in enumerate(((-2, 28, CAP, 12, 3), (-13, 14, CAP_VIOLET, 7, -2), (11, 17, CAP_GOLD, 7.5, -4), (14, 8, CAP, 4, -7))):
             sway = math.sin(t * 2 * math.pi + i * 1.9) * 1.4
@@ -133,14 +189,18 @@ def heart(a, kind, t):
                 turn = spot * 1.7 + i
                 a.ball((top[0] + math.cos(turn) * wide * 0.55, top[1] - wide * 0.28 + math.sin(turn) * 1.4), 1.2, 0.9, 1.2, STEM, dz - wide * 0.72)
 
+        tufts(a, x, y + 1, 22, 11, TURF, 151, (3, 6.5))
         motes = [(x - 16 + (i * 9) % 33 + math.sin(t * 6 + i) * 2, y - 12 - (t * 24 + i * 8) % 24) for i in range(5)]
     elif kind == "hollow":
         # A pit with a broken lip, and stones that hang above it.
-        a.ball((x, y - 2), 13, 1.6, 9, DARK)
+        a.ball((x, y - 2), 11, 1.3, 6.5, DARK)
+        rubble(a, x, y, 22, 13, SOIL, 161, (1.8, 3.6))
 
-        for i in range(11):
-            sx, sy, depth = around(x, y - 2, 15, i * 2 * math.pi / 11)
-            a.ball((sx, sy), 4.0, 2.8 + (i % 3) * 0.7, 3.6, ROCK, depth)
+        for i in range(8):
+            turn = i * 0.8 + chance(i, 12) * 0.5
+            sx, sy, depth = around(x, y - 2, 13 + chance(i, 13) * 5, turn)
+            size = 2.4 + chance(i, 14) * 2.4
+            a.ball((sx, sy), size * 1.1, size * 0.7, size, ROCK, depth)
 
         a.ball((x, y - 3), 6, 0.8, 4, CRYSTAL)
 
@@ -150,10 +210,17 @@ def heart(a, kind, t):
             a.ball(at, size, size * 0.8, size * 0.9, STONE)
             a.ball((at[0] - size * 0.3, at[1] + size * 0.5), size * 0.6, size * 0.6, size * 0.6, ROCK, -1)
 
+        tufts(a, x, y + 1, 21, 6, DEAD_TURF, 171, (2, 4))
         motes = [(x - 7 + i * 5, y - 5 - (t * 20 + i * 6) % 20) for i in range(4)]
     elif kind == "echo":
         # A pool, and thin copies of somebody rising out of it one after another.
-        a.ball((x, y - 1.5), 16, 1.8, 10, SPIRIT)
+        # A pool with a ragged edge, in puddles that run into each other.
+        for i in range(7):
+            turn = i * 0.9 + chance(i, 15)
+            away = 4 + chance(i, 16) * 9
+            a.ball((x + math.cos(turn) * away, y - 0.8 + math.sin(turn) * away * 0.15), 4 + chance(i, 17) * 4, 0.9, 2.4 + chance(i, 18) * 2, SPIRIT, math.sin(turn) * away * 0.5)
+
+        rubble(a, x, y, 21, 6, SOIL, 181, (1.2, 2.2))
 
         for i in range(3):
             part = (t + i / 3) % 1.0
@@ -173,10 +240,11 @@ def heart(a, kind, t):
             for side in (-1, 1):
                 a.ball((sx + side * 1.2, hip - 12), 0.8, 0.9, 0.8, DARK, depth - 3.2 * thin)
 
+        tufts(a, x, y + 1, 20, 8, WET_TURF, 191, (3, 6))
         motes = [(x - 14 + (i * 7) % 29, y - 6 - (t * 28 + i * 9) % 28) for i in range(4)]
     else:
         # A block of nothing hung over a patch drained of colour.
-        a.ball((x, y - 1.5), 17, 2.0, 11, ASH)
+        rubble(a, x, y, 19, 12, ASH, 201, (1.4, 3.0))
         high = 22 + wave * 1.8
         spin = t * math.pi / 2
         a.capsule((x, y - high - 14), (x, y - high), 0.6, 7.5, DARK)
@@ -190,6 +258,8 @@ def heart(a, kind, t):
             sx, sy, depth = around(x, y - 2, 13, i * 1.05)
             a.capsule((sx, sy), (sx, sy - 3 - i % 3 * 2), 1.4, 0.6, ASH, depth)
 
+        tufts(a, x, y + 1, 19, 7, GREY_TURF, 211, (2, 4.5))
+
     a.marks["motes"] = [(mx, my, 0.0) for mx, my in motes]
 
 
@@ -198,6 +268,10 @@ def sprout(a, kind, look):
     x, y = a.m["size"][0] / 2, a.m["ground"]
     tall = 6 + (look % 3) * 3
     lean = (look % 2) * 3 - 1.5
+    # They grow from broken ground, with grass over its edge.
+    ground = {"blight": DEAD_TURF, "embers": DEAD_TURF, "hollow": DEAD_TURF, "silence": GREY_TURF, "echo": WET_TURF}.get(kind, TURF)
+    rubble(a, x, y, 5, 3, SOIL if kind not in ("embers", "silence") else SCORCH, 300 + look, (0.9, 1.7))
+    tufts(a, x, y + 0.5, 4, 2, ground, 310 + look, (1.5, 3))
 
     if kind == "leak":
         a.capsule((x, y), (x + lean, y - tall), 2.2, 0.4, CRYSTAL)

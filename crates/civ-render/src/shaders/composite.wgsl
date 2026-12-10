@@ -8,6 +8,11 @@ struct Composite {
     linearise: u32,
     chaos: f32,
     seconds: f32,
+    // The art pixel at the top left of the scene.
+    view: vec4<f32>,
+    // Fog, the shadows of clouds, and the sunlight, and how far each has drifted.
+    haze: vec4<f32>,
+    drift: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> composite: Composite;
@@ -25,12 +30,53 @@ fn hash(value: vec2<f32>) -> f32 {
     return fract(sin(dot(value, vec2<f32>(12.9898, 78.233))) * 43758.5453);
 }
 
-// The lit colour of the scene under a point of the window, in screen pixels from its corner.
+// A number from 0 to 1 for a point of a grid. Every point has its own, however far the world runs.
+fn grain(point: vec2<i32>, seed: u32) -> f32 {
+    let q = bitcast<u32>(point.x) * 374761393u + bitcast<u32>(point.y) * 668265263u + seed * 2147483647u;
+    let n = (q ^ (q >> 13u)) * 1274126177u;
+
+    return f32((n ^ (n >> 16u)) & 65535u) / 65535.0;
+}
+
+// Smooth noise at one scale.
+fn smooth_noise(point: vec2<f32>, seed: u32) -> f32 {
+    let cell = vec2<i32>(floor(point));
+    let part = fract(point);
+    let ease = part * part * (3.0 - 2.0 * part);
+    let top = mix(grain(cell, seed), grain(cell + vec2<i32>(1, 0), seed), ease.x);
+    let low = mix(grain(cell + vec2<i32>(0, 1), seed), grain(cell + vec2<i32>(1, 1), seed), ease.x);
+
+    return mix(top, low, ease.y);
+}
+
+// Soft noise of three scales, which never comes round again.
+fn drifting(point: vec2<f32>, size: f32, seed: u32) -> f32 {
+    let at = point / size;
+
+    return (smooth_noise(at, seed) * 4.0 + smooth_noise(at * 2.0, seed + 1u) * 2.0 + smooth_noise(at * 4.0, seed + 2u)) / 7.0;
+}
+
+// The lit colour of the scene under a point of the window, in screen pixels from its corner, in fog and under
+// the shadows of clouds, which are laid out on the world and not on the picture.
 fn lit(point: vec2<f32>) -> vec3<f32> {
     let last = vec2<i32>(textureDimensions(scene)) - 1;
     let at = clamp(vec2<i32>((point + 0.5) / composite.zoom), vec2<i32>(0, 0), last);
+    var colour = textureLoad(scene, at, 0).rgb * textureLoad(light, at, 0).rgb;
+    let world = vec2<f32>(at) + composite.view.xy;
 
-    return textureLoad(scene, at, 0).rgb * textureLoad(light, at, 0).rgb;
+    if composite.haze.y > 0.0 {
+        let shade = clamp((drifting(world - composite.drift.zw, 330.0, 23u) - 0.46) / 0.22, 0.0, 1.0);
+
+        colour = mix(colour, vec3<f32>(0.094, 0.125, 0.25), shade * composite.haze.y);
+    }
+
+    if composite.haze.x > 0.0 {
+        let fog = clamp((drifting(world - composite.drift.xy, 170.0, 11u) - 0.36) / 0.34, 0.0, 1.0);
+
+        colour = mix(colour, vec3<f32>(0.847, 0.886, 0.918), fog * composite.haze.x);
+    }
+
+    return colour;
 }
 
 fn turn_hue(colour: vec3<f32>, angle: f32) -> vec3<f32> {

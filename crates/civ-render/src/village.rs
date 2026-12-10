@@ -701,6 +701,10 @@ pub fn cloud(sim: &Sim, view: &View, seconds: f64) -> Vec<Placed> {
             let mut heap = Placed::new(Sprite::Cloud, x as i64, y as i64);
 
             heap.variant = hash3(column, row, 3);
+            // Each a little lighter or darker, so that none looks stamped from the same mould.
+            let tone = 232 + (scatter(4) * 23.0) as u8;
+
+            heap.tint = [tone, tone, 255, 255];
             heaps.push(heap);
         }
     }

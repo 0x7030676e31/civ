@@ -11,13 +11,12 @@ use civ_sim::{Sim, Tile, rifts::RiftKind, wildlife::Life};
 use civ_world::{TILE, generator::COLD, land::mountain_lift};
 
 use crate::{
+    Haze,
     camera::View,
     picture::Image,
     sprites::{Placed, Sprite},
 };
 
-/// The sides of the squares of cloud shadow and of mist, which repeat without a seam.
-pub const SHEET: u32 = 256;
 /// How far the lights there are pictures of reach, in art pixels.
 const GLOW_RADII: [i64; 4] = [10, 24, 48, 80];
 
@@ -40,9 +39,6 @@ pub enum Effect {
     Fin(bool),
     /// A round pool of light, falling off in steps.
     Glow(u8),
-    /// Soft drifting shapes: thin ones for the shadows of clouds, thick ones for fog.
-    Shade,
-    Mist,
 }
 
 impl Effect {
@@ -58,8 +54,6 @@ impl Effect {
             Self::Mound(true),
             Self::Blades,
             Self::Tuft,
-            Self::Shade,
-            Self::Mist,
         ]
         .into_iter()
         .chain((0..GLOW_RADII.len() as u8).map(Self::Glow))
@@ -81,7 +75,6 @@ impl Effect {
 
                 (radius, radius)
             }
-            Self::Shade | Self::Mist => (0, 0),
         }
     }
 
@@ -130,8 +123,6 @@ impl Effect {
                     (libm::floor(strength * 12.0 + 0.5) * 21.25) as u8
                 })
             }
-            Self::Shade => drift(23, 0.52, 0.2),
-            Self::Mist => drift(11, 0.25, 0.55),
         }
     }
 }
@@ -318,37 +309,6 @@ fn white((width, height): (u32, u32), alpha: impl Fn(u32, u32) -> u8) -> Image {
     Image { width, height, rgba }
 }
 
-/// Soft noise that repeats: shown only where it is above `from`, whole `softness` higher.
-fn drift(seed: i64, from: f64, softness: f64) -> Image {
-    // Lattices that divide the square evenly come round to where they began.
-    let noise = |x: u32, y: u32, cell: u32| {
-        let across = SHEET / cell;
-        let at = |column: u32, row: u32| {
-            hash01(
-                i64::from(column % across),
-                i64::from(row % across),
-                seed + i64::from(cell),
-            )
-        };
-        let (column, row) = (x / cell, y / cell);
-        let ease = |part: f64| part * part * (3.0 - 2.0 * part);
-        let (u, v) = (
-            ease(f64::from(x % cell) / f64::from(cell)),
-            ease(f64::from(y % cell) / f64::from(cell)),
-        );
-        let top = at(column, row) * (1.0 - u) + at(column + 1, row) * u;
-        let low = at(column, row + 1) * (1.0 - u) + at(column + 1, row + 1) * u;
-
-        top * (1.0 - v) + low * v
-    };
-
-    white((SHEET, SHEET), |x, y| {
-        let value = noise(x, y, 64) * 0.6 + noise(x, y, 32) * 0.27 + noise(x, y, 16) * 0.13;
-
-        (((value - from) / softness).clamp(0.0, 1.0) * 255.0) as u8
-    })
-}
-
 /// What these effects add to the picture of a moment.
 #[derive(Debug, Default)]
 pub struct Air {
@@ -360,6 +320,8 @@ pub struct Air {
     pub glows: Vec<Placed>,
     /// The sky's light, with any lightning.
     pub ambient: [u8; 3],
+    /// Fog and the shadows of clouds.
+    pub haze: Haze,
 }
 
 /// The moment being drawn.
@@ -413,33 +375,6 @@ fn speck(sprite: Sprite, x: f64, y: f64, [red, green, blue]: [u8; 3], alpha: f64
     thing.tint = [red, green, blue, (alpha.clamp(0.0, 1.0) * 255.0) as u8];
 
     thing
-}
-
-/// Sheets of soft noise laid edge to edge over the view, sliding by `offset`.
-fn sheets(
-    frame: &Frame<'_>,
-    out: &mut Vec<Placed>,
-    effect: Effect,
-    (dx, dy): (f64, f64),
-    tint: [u8; 3],
-    alpha: f64,
-) {
-    if alpha <= 0.02 {
-        return;
-    }
-
-    let side = i64::from(SHEET);
-    let (dx, dy) = (libm::floor(dx) as i64, libm::floor(dy) as i64);
-    let first = |edge: i64, shift: i64| (edge - shift).div_euclid(side);
-    let across = first(frame.view.left, dx)..=first(frame.view.left + i64::from(frame.view.scene.0), dx);
-
-    for column in across {
-        for row in first(frame.view.top, dy)..=first(frame.view.top + i64::from(frame.view.scene.1), dy) {
-            let (x, y) = ((column * side + dx) as f64, (row * side + dy) as f64);
-
-            out.push(placed(effect, x, y, tint, alpha));
-        }
-    }
 }
 
 /// Waves that roll across open water, glints on it by day, and foam where it meets the land. Water is found a
@@ -783,24 +718,16 @@ pub fn air(sim: &Sim, view: &View, seconds: f64, daylight: [u8; 3]) -> Air {
     let (cloud, fog) = (sky.cloud(), sky.fog());
     let blown = seconds * wind(&frame);
 
+    // The fog and the shadows of clouds are drawn over the whole picture from noise laid on the world.
+    air.haze = Haze {
+        fog: (fog * (0.25 + frame.sunlight * 0.45)) as f32,
+        shade: (frame.sunlight * (0.1 + cloud * 0.17) * (1.0 - fog * 0.6)) as f32,
+        fog_drift: ((seconds * 8.0) as f32, 0.0),
+        shade_drift: ((seconds * 7.0 + blown * 22.0) as f32, (seconds * 3.0) as f32),
+    };
+
     water(&frame, &mut air);
-    sheets(
-        &frame,
-        &mut air.over,
-        Effect::Shade,
-        (seconds * 7.0 + blown * 22.0, seconds * 3.0),
-        [24, 32, 64],
-        frame.sunlight * (0.1 + cloud * 0.17) * (1.0 - fog * 0.6),
-    );
     foliage(&frame, &mut air);
-    sheets(
-        &frame,
-        &mut air.over,
-        Effect::Mist,
-        (seconds * 8.0, 0.0),
-        [216, 226, 234],
-        fog * (0.25 + frame.sunlight * 0.45),
-    );
     rain(&frame, &mut air);
     snow(&frame, &mut air);
     fireflies(&frame, &mut air);

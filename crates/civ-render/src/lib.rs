@@ -17,4 +17,4 @@ pub mod sprites;
 pub mod village;
 
 pub use eframe::wgpu;
-pub use renderer::{Lamps, PLAIN, Quad, Renderer, TextureKey};
+pub use renderer::{Haze, Lamps, PLAIN, Quad, Renderer, TextureKey};

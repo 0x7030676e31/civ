@@ -5,8 +5,8 @@ use super::canvas::Canvas;
 
 const WIDTH: i32 = 352;
 const HEIGHT: i32 = 304;
-/// The half widths of each heap, across and down.
-const HEAPS: [(f64, f64); 4] = [(128.0, 114.0), (136.0, 118.0), (142.0, 122.0), (132.0, 110.0)];
+/// How many different heaps there are. The more, the less the cloud shows its pieces when seen from far.
+const HEAPS: usize = 20;
 
 /// A number from 0 to 1 for a point of a grid.
 fn grain(x: i32, y: i32, seed: i32) -> f64 {
@@ -39,16 +39,36 @@ fn ragged(x: f64, y: f64, size: f64, seed: i32) -> f64 {
     (at(size) + at(size / 2.0) * 0.5 + at(size / 4.0) * 0.25) / 1.75
 }
 
+/// One heap: a body and two lobes of their own size and place, so that no two are of one shape.
 fn heap(index: usize) -> Canvas {
     let mut canvas = Canvas::new(WIDTH, HEIGHT, 0, false);
-    let (half_wide, half_high) = HEAPS[index];
     let seed = 71 + index as i32 * 13;
+    let roll = |salt: i32| grain(index as i32, salt, 977);
+    let body = (104.0 + roll(1) * 40.0, 92.0 + roll(2) * 34.0);
+    let lobes: [(f64, f64, f64, f64); 2] = std::array::from_fn(|lobe| {
+        let at = lobe as i32 * 10;
+
+        (
+            (roll(3 + at) - 0.5) * 120.0,
+            (roll(4 + at) - 0.5) * 70.0,
+            62.0 + roll(5 + at) * 44.0,
+            54.0 + roll(6 + at) * 36.0,
+        )
+    });
 
     for y in 0..HEIGHT {
         for x in 0..WIDTH {
-            let dx = (f64::from(x) + 0.5 - f64::from(WIDTH) / 2.0) / half_wide;
-            let dy = (f64::from(y) + 0.5 - f64::from(HEIGHT) / 2.0) / half_high;
-            let away = dx.hypot(dy) + ragged(f64::from(x), f64::from(y), 52.0, seed) * 0.28;
+            let (px, py) = (
+                f64::from(x) + 0.5 - f64::from(WIDTH) / 2.0,
+                f64::from(y) + 0.5 - f64::from(HEIGHT) / 2.0,
+            );
+            let near =
+                |(cx, cy, wide, high): (f64, f64, f64, f64)| ((px - cx) / wide).hypot((py - cy) / high);
+            let reach = lobes
+                .iter()
+                .map(|&lobe| near(lobe))
+                .fold(near((0.0, 0.0, body.0, body.1)), f64::min);
+            let away = reach + ragged(f64::from(x), f64::from(y), 52.0, seed) * 0.28;
             let solid = ((1.0 - away) * 2.6).clamp(0.0, 1.0);
             let alpha = ((solid * 6.0).round() * 255.0 / 6.0) as u8;
 
@@ -75,7 +95,7 @@ fn heap(index: usize) -> Canvas {
 }
 
 pub(super) fn heaps() -> Vec<Canvas> {
-    (0..HEAPS.len()).map(heap).collect()
+    (0..HEAPS).map(heap).collect()
 }
 
 /// A square of the thick of it, where the unknown runs deep.

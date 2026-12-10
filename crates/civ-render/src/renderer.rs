@@ -46,6 +46,18 @@ pub struct Quad {
 /// The tint that changes nothing.
 pub const PLAIN: [u8; 4] = [255; 4];
 
+/// Fog and the shadows of clouds over the whole picture. They are drawn from noise laid on the world, so that
+/// no piece of them repeats however far the view is drawn back.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Haze {
+    /// How thick the fog is, and how dark the shadows of clouds are, each from 0 to 1.
+    pub fog: f32,
+    pub shade: f32,
+    /// How far each has drifted, in art pixels.
+    pub fog_drift: (f32, f32),
+    pub shade_drift: (f32, f32),
+}
+
 /// How the finished picture is lit and shaken.
 #[derive(Debug, Clone, Copy)]
 pub struct Lamps<'a> {
@@ -56,6 +68,7 @@ pub struct Lamps<'a> {
     /// How badly chaos tears at the picture, from 0 to 1, and the seconds it goes by.
     pub chaos: f32,
     pub seconds: f32,
+    pub haze: Haze,
 }
 
 impl Default for Lamps<'_> {
@@ -66,6 +79,7 @@ impl Default for Lamps<'_> {
             glows: &[],
             chaos: 0.0,
             seconds: 0.0,
+            haze: Haze::default(),
         }
     }
 }
@@ -98,6 +112,9 @@ struct CompositeUniform {
     linearise: u32,
     chaos: f32,
     seconds: f32,
+    view: [f32; 4],
+    haze: [f32; 4],
+    drift: [f32; 4],
 }
 
 struct Picture {
@@ -478,6 +495,14 @@ impl Renderer {
             linearise: u32::from(self.linearise),
             chaos: lamps.chaos,
             seconds: lamps.seconds,
+            view: [view.left as f32, view.top as f32, 0.0, 0.0],
+            haze: [lamps.haze.fog, lamps.haze.shade, 0.0, 0.0],
+            drift: [
+                lamps.haze.fog_drift.0,
+                lamps.haze.fog_drift.1,
+                lamps.haze.shade_drift.0,
+                lamps.haze.shade_drift.1,
+            ],
         };
 
         queue.write_buffer(&self.scene_uniform, 0, bytemuck::bytes_of(&uniform));

@@ -105,6 +105,8 @@ const HEART_BEATS: u32 = 24;
 const SPROUT_LOOKS: u32 = 6;
 const STAIN: (u32, u32) = (226, 182);
 pub const STAIN_RADII: [f64; 3] = [3.0, 5.0, 7.0];
+/// How many different heaps of cloud there are, as `civ-tools` paints them.
+const CLOUD_HEAPS: u32 = 20;
 /// How many frames a beat of a swimmer's tail has.
 const SWIM_BEATS: u32 = 12;
 /// How many looks each thing the great beasts leave has.
@@ -470,7 +472,7 @@ fn art(sprite: Sprite) -> Art {
             cell: Some(((64, 55), kind as u32, country as u32)),
             ..still(file!("places/places.png"), (32, 55))
         },
-        Sprite::Cloud => moving(file!("buildings/cloud.png"), 4, (176, 152), 0.0),
+        Sprite::Cloud => moving(file!("buildings/cloud.png"), CLOUD_HEAPS, (176, 152), 0.0),
         Sprite::Thick => still(file!("buildings/thick.png"), (0, 0)),
         Sprite::Growth(kind, look) => Art {
             cell: Some(((22, 31), kind as u32, u32::from(look))),

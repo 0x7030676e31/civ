@@ -3,7 +3,7 @@
 use std::{sync::Arc, time::Duration};
 
 use civ_render::{
-    Lamps, Quad, Renderer, TextureKey,
+    Haze, Lamps, Quad, Renderer, TextureKey,
     camera::{Camera, View},
     effects,
     ground::{Ground, KEPT, Land},
@@ -255,6 +255,7 @@ impl Controls {
             rims,
             glows,
             ambient,
+            haze,
         } = compose(things, &view, &land);
         let moves = !over.is_empty();
 
@@ -263,6 +264,7 @@ impl Controls {
             origin,
             light: ambient,
             glows,
+            haze,
             chaos: things.chaos,
             seconds: things.seconds as f32,
             land,
@@ -362,6 +364,7 @@ struct Lit {
     rims: Vec<Quad>,
     glows: Vec<Quad>,
     ambient: [u8; 3],
+    haze: Haze,
 }
 
 /// Everything over the land at this moment, back to front: what lies on it, water, what stands, the air, the
@@ -372,9 +375,9 @@ fn compose(things: &Things<'_>, view: &View, land: &[Land]) -> Lit {
     let air = things
         .sim
         .map(|sim| effects::air(sim, view, seconds, things.light));
-    let (water, weather, lamps, ambient) = match air {
-        Some(air) => (air.water, air.over, air.glows, air.ambient),
-        None => (Vec::new(), Vec::new(), Vec::new(), things.light),
+    let (water, weather, lamps, ambient, haze) = match air {
+        Some(air) => (air.water, air.over, air.glows, air.ambient, air.haze),
+        None => (Vec::new(), Vec::new(), Vec::new(), things.light, Haze::default()),
     };
     let mut over: Vec<Quad> = water.into_iter().map(quad).collect();
 
@@ -418,6 +421,7 @@ fn compose(things: &Things<'_>, view: &View, land: &[Land]) -> Lit {
         rims,
         glows,
         ambient,
+        haze,
     }
 }
 
@@ -432,6 +436,7 @@ struct WorldView {
     rims: Vec<Quad>,
     light: [u8; 3],
     glows: Vec<Quad>,
+    haze: Haze,
     chaos: f32,
     seconds: f32,
 }
@@ -477,6 +482,7 @@ impl egui_wgpu::CallbackTrait for WorldView {
             &Lamps {
                 ambient: self.light,
                 glows: &self.glows,
+                haze: self.haze,
                 chaos: self.chaos,
                 // Long sessions would wear down the precision.
                 seconds: self.seconds % 600.0,

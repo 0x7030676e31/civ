@@ -215,6 +215,9 @@ Windows' own DLLs.
 
 ## Log
 
+- **2026-12-10** Fog and the shadows of clouds are drawn in the compositing shader from noise laid on the world, so
+  nothing repeats however far the view is drawn back (the owner saw tiling, as in the web game). The cloud over the
+  unknown has twenty heaps of different shapes, each tinted a little differently.
 - **2026-12-10** Every building but the four hand-painted ones (tent, storehouse, woodpile, campfire) now uses the
   painted look: 22 structures, and the field at its three stages, in four facings each. No stand-ins from the web
   game are left, and the bushes were dropped (owner: useless).

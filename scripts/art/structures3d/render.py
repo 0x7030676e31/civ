@@ -1,86 +1,21 @@
-"""The structures as solid shapes, one picture to each way they can face. Run by Blender through paint.py.
+"""Solid shapes for `render2.py`: boxes, cylinders, cones, balls and roofs, built in the thing's own terms and turned for
+the way it faces. Not run on its own."""
 
-    blender -b --factory-startup -P render.py -- <folder> <name>...
-
-Each picture has the middle of the near edge of the footprint at the same pixel: across the middle, four rows up
-from the bottom. A file says where on it the ground the footprint covers lies, for the shadow.
-"""
-
-import json
 import math
-import sys
-from pathlib import Path
 
 import bmesh
 import bpy
-from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Matrix, Vector
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from models import MODELS, T  # noqa: E402
 
 LIGHT = Vector((0.0, -1.0, 0.0))
 FACINGS = (("s", 0.0), ("n", 180.0), ("w", -90.0), ("e", 90.0))
-ELEVATION = 24
 FOOT = 4
-materials, parts = {}, []
-
-
-def linear(code):
-    values = [int(code[i : i + 2], 16) / 255 for i in (0, 2, 4)]
-    return tuple(v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in values) + (1.0,)
-
-
-def material(tones):
-    """Flat tones chosen by how far a surface faces the light, which stays to the upper left of the viewer."""
-    tones = tuple(tones)
-
-    if tones in materials:
-        return materials[tones]
-
-    made = bpy.data.materials.new("surface")
-    made.use_nodes = True
-    nodes, links = made.node_tree.nodes, made.node_tree.links
-    nodes.clear()
-    geometry = nodes.new("ShaderNodeNewGeometry")
-    dot = nodes.new("ShaderNodeVectorMath")
-    dot.name, dot.operation = "light", "DOT_PRODUCT"
-    dot.inputs[1].default_value = LIGHT
-    remap = nodes.new("ShaderNodeMapRange")
-    remap.inputs[1].default_value, remap.inputs[2].default_value = -1.0, 1.0
-    ramp = nodes.new("ShaderNodeValToRGB")
-    ramp.color_ramp.interpolation = "CONSTANT"
-    elements = ramp.color_ramp.elements
-    elements[0].position, elements[0].color = 0.0, linear(tones[0])
-    elements[1].position, elements[1].color = 0.50, linear(tones[1])
-    elements.new(0.74).color = linear(tones[2])
-    elements.new(0.90).color = linear(tones[3])
-    glow = nodes.new("ShaderNodeEmission")
-    out = nodes.new("ShaderNodeOutputMaterial")
-    links.new(geometry.outputs["Normal"], dot.inputs[0])
-    links.new(dot.outputs["Value"], remap.inputs[0])
-    links.new(remap.outputs[0], ramp.inputs[0])
-    links.new(ramp.outputs[0], glow.inputs[0])
-    links.new(glow.outputs[0], out.inputs[0])
-    materials[tones] = made
-
-    return made
+parts = []
 
 
 def place(make, tones):
-    mesh = bpy.data.meshes.new("part")
-    shape = bmesh.new()
-    make(shape)
-    shape.to_mesh(mesh)
-    shape.free()
-
-    for polygon in mesh.polygons:
-        polygon.use_smooth = False
-
-    mesh.materials.append(material(tones))
-    thing = bpy.data.objects.new("part", mesh)
-    bpy.context.scene.collection.objects.link(thing)
-    parts.append(thing)
+    """Puts a shape in the scene. `render2.py` provides this."""
+    raise NotImplementedError
 
 
 class Builder:
@@ -113,7 +48,8 @@ class Builder:
     def cyl(self, a, b, radius, tones, segments=10, top=None):
         p, q = self.at(a), self.at(b)
         along = q - p
-        rotation = along.to_track_quat("Z", "Y").to_matrix().to_4x4()
+        # A cylinder pointing along y cannot be turned with y for up.
+        rotation = along.to_track_quat("Z", "X" if abs(along.normalized().y) > 0.99 else "Y").to_matrix().to_4x4()
         matrix = Matrix.Translation((p + q) / 2) @ rotation
         place(
             lambda shape: bmesh.ops.create_cone(
@@ -312,72 +248,3 @@ def clear():
         bpy.data.meshes.remove(mesh)
 
     parts.clear()
-
-
-def main():
-    arguments = sys.argv[sys.argv.index("--") + 1 :]
-    folder = Path(arguments[0])
-    folder.mkdir(parents=True, exist_ok=True)
-    scene = bpy.context.scene
-
-    for thing in list(scene.objects):
-        bpy.data.objects.remove(thing, do_unlink=True)
-
-    camera = bpy.data.cameras.new("eye")
-    camera.type = "ORTHO"
-    eye = bpy.data.objects.new("eye", camera)
-    scene.collection.objects.link(eye)
-    scene.camera = eye
-    scene.render.engine = "BLENDER_EEVEE"
-    scene.render.film_transparent = True
-    scene.render.filter_size = 0.01
-    scene.render.dither_intensity = 0.0
-    scene.eevee.taa_render_samples = 1
-    scene.view_settings.view_transform = "Standard"
-    tip = math.radians(ELEVATION)
-    back = Vector((0.0, -math.cos(tip), math.sin(tip)))
-    eye.rotation_euler = (-back).to_track_quat("-Z", "Y").to_euler()
-    up = eye.rotation_euler.to_matrix() @ Vector((0.0, 1.0, 0.0))
-    LIGHT[:] = (eye.rotation_euler.to_matrix() @ Vector((-0.45, 0.72, 0.52))).normalized()
-    grounds = {}
-
-    for name in arguments[1:]:
-        build, front, side, dims_front, dims_side, (width, height) = MODELS[name]
-        camera.ortho_scale = max(width, height)
-        scene.render.resolution_x, scene.render.resolution_y = width, height
-
-        for letter, turn in FACINGS:
-            sideways = letter in "we"
-            tiles = side if sideways else front
-            across, deep = tiles[0] * T, tiles[1] * T
-            # The middle of the near edge stands at a fixed pixel.
-            near = Vector((0.0, -deep / 2, 0.0))
-            eye.location = near + up * (height / 2 - FOOT) + back * 300
-
-            for made in materials.values():
-                made.node_tree.nodes["light"].inputs[1].default_value = LIGHT
-
-            clear()
-            size = dims_side if sideways else dims_front
-            build(Builder(turn), *size)
-            bpy.context.view_layer.update()
-            scene.render.filepath = str(folder / f"{name}-{letter}.png")
-            bpy.ops.render.render(write_still=True)
-
-            def pixel(point):
-                x, y, _ = world_to_camera_view(scene, eye, Vector(point))
-                return [x * width, (1 - y) * height]
-
-            grounds[f"{name}-{letter}"] = {
-                "centre": pixel((0, 0, 0)),
-                "across": across,
-                "deep": deep,
-                "reach_x": pixel((across / 2, 0, 0))[0] - pixel((0, 0, 0))[0],
-                "reach_y": pixel((0, deep / 2, 0))[1] - pixel((0, 0, 0))[1],
-            }
-
-    (folder / "grounds.json").write_text(json.dumps(grounds))
-
-
-if __name__ == "__main__":
-    main()

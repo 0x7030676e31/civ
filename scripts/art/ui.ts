@@ -1,11 +1,10 @@
-// Pictures the interface shows, from the web game: its small icons, and a picture of everything that can be
-// built, which stands in until each is redrawn. One sheet of each, a row of equal cells, in the orders the
-// Rust game lists them.
+// Pictures the interface shows, from the web game: its small icons and the road and floor surfaces. One sheet
+// of each, a row of equal cells, in the orders the Rust game lists them.
 // Usage: bun scripts/art/ui.ts
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { BUILDING_RULES, FLOORS, ROADS } from "../../src/game/resources";
+import { FLOORS, ROADS } from "../../src/game/resources";
 import { buildLookup, gridToRgba } from "../../src/render/pixels";
 import { getSpriteDef } from "../../src/render/sprites";
 import { encodePng } from "../png";
@@ -65,7 +64,5 @@ function sheet(name: string, ids: string[], cell: { width: number; height: numbe
 }
 
 sheet("icons.png", ICONS, { width: 12, height: 12 });
-// In the order of `BuildingKind`, which is the order of the web game's rule table.
-sheet("buildings.png", Object.keys(BUILDING_RULES), { width: 96, height: 96 });
 // Roads by grade, then floors by grade, as `Surface::ALL` lists them.
 sheet("surfaces.png", [...ROADS, ...FLOORS].map(({ id }) => id), { width: 28, height: 24 });

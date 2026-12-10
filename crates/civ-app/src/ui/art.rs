@@ -123,12 +123,6 @@ impl Art {
             include_bytes!("../../../../assets/ui/icons.png"),
             12,
         );
-        let mut buildings = sheet(
-            context,
-            "building",
-            include_bytes!("../../../../assets/ui/buildings.png"),
-            96,
-        );
         let surfaces = sheet(
             context,
             "surface",
@@ -136,27 +130,15 @@ impl Art {
             28,
         );
 
-        // Buildings that have been redrawn show their new picture.
-        for kind in [
-            BuildingKind::HideTent,
-            BuildingKind::Storehouse,
-            BuildingKind::Woodpile,
-            BuildingKind::Campfire,
-            BuildingKind::RoundHut,
-            BuildingKind::Cottage,
-            BuildingKind::Well,
-            BuildingKind::Lantern,
-            BuildingKind::Signpost,
-            BuildingKind::Granary,
-            BuildingKind::Smithy,
-            BuildingKind::Workshop,
-            BuildingKind::Cairn,
-            BuildingKind::GreatHall,
-        ] {
-            let image = sprites.image(Sprite::Building(kind, Facing::South)).trimmed().1;
+        // A building shows its front.
+        let buildings = BuildingKind::ALL
+            .into_iter()
+            .map(|kind| {
+                let image = sprites.image(Sprite::Building(kind, Facing::South)).trimmed().1;
 
-            buildings[kind as usize] = texture(context, "building", &image);
-        }
+                texture(context, "building", &image)
+            })
+            .collect();
 
         let moving = |sprite| -> Vec<TextureHandle> {
             sprites

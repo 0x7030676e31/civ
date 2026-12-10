@@ -113,7 +113,7 @@ fn building_picture(building: &Building) -> Placed {
             u8::from(crop.growth > 0.35)
         };
 
-        placed.sprite = Sprite::Field(stage);
+        placed.sprite = Sprite::Field(stage, building.facing);
     }
 
     placed

@@ -5,7 +5,6 @@ soft shadow under eaves, bushes about the foot, an outline and the shadow on the
 """
 
 import json
-import math
 import shutil
 import subprocess
 import sys
@@ -17,14 +16,13 @@ from PIL import Image, ImageDraw
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from models2 import MODELS  # noqa: E402
-from textures import KINDS, hash2, level_of  # noqa: E402
+from textures import KINDS, level_of  # noqa: E402
 
 PLUM = (0x33, 0x19, 0x2F, 255)
 SHADOW = (0x33, 0x19, 0x2F, 70)
 FACINGS = "snwe"
-WALLS = {"plaster", "plank", "stone", "timber", "glass", "brick"}
-GREENS = ((0x1e, 0x3c, 0x2a), (0x2e, 0x5e, 0x36), (0x48, 0x84, 0x42), (0x72, 0xae, 0x52), (0xa0, 0xd0, 0x70))
-FLOWERS = ((0xf2, 0x9a, 0xa6), (0xfc, 0xe8, 0xd8), (0xfc, 0xd0, 0x58))
+WALLS = {"plaster", "plank", "stone", "timber", "glass", "brick", "log", "wattle", "ashlar"}
+ROOFS = {"tile", "shingle", "thatch"}
 
 
 def painted(folder, name, letter, materials, size):
@@ -61,7 +59,7 @@ def painted(folder, name, letter, materials, size):
                 continue
 
             for rise in (1, 2, 3):
-                if y - rise >= 0 and kinds.get(ids[y - rise][x]) == "tile":
+                if y - rise >= 0 and kinds.get(ids[y - rise][x]) in ROOFS:
                     r, g, b, _ = out.getpixel((x, y))
                     dark = 0.62 + 0.1 * rise
                     out.putpixel((x, y), (int(r * dark), int(g * dark), int(b * dark), 255))
@@ -79,33 +77,6 @@ def painted(folder, name, letter, materials, size):
             print(letter, kind, counts.most_common(4))
 
     return out
-
-
-def bush(image, cx, cy, rx, ry, seed):
-    """A rounded bush: three greens lit from the upper left, flecks of blossom, and a dark rim all round."""
-    draw = image.load()
-
-    for y in range(int(cy - ry - 2), int(cy + ry + 3)):
-        for x in range(int(cx - rx - 2), int(cx + rx + 3)):
-            if not (0 <= x < image.width and 0 <= y < image.height):
-                continue
-
-            dx, dy = (x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry
-            away = math.hypot(dx, dy)
-            ragged = away + (hash2(x // 2, y // 2, seed) - 0.5) * 0.25
-
-            if ragged > 1.0:
-                if ragged <= 1.2:
-                    draw[x, y] = (0x1c, 0x2c, 0x24, 255)
-                continue
-
-            lit = 0.5 - (dx * 0.5 + dy * 0.7) * 0.5 + (hash2(x, y, seed + 1) - 0.5) * 0.35
-            colour = GREENS[max(0, min(4, int(lit * 4.2)))]
-
-            if hash2(x, y, seed + 2) > 0.955:
-                colour = FLOWERS[int(hash2(x, y, seed + 3) * 3) % 3]
-
-            draw[x, y] = colour + (255,)
 
 
 def outlined(image):
@@ -148,12 +119,6 @@ def main():
             ground = grounds[f"{name}-{letter}"]
             cx, cy = ground["centre"]
             rx, ry = abs(ground["reach_x"]), abs(ground["reach_y"])
-
-            # Bushes about the foot, in front of its near corners, and a smaller one at the far side.
-            near = cy + ry
-            for side, scale, seed in ((-1, 1.0, 1), (1, 0.9, 2)):
-                bush(image, cx + side * (rx * 0.95), near - 1, 5.6 * scale + 1, 4.2 * scale, seed + hash(letter) % 5)
-
             shadow = Image.new("RGBA", size)
             ImageDraw.Draw(shadow).ellipse((cx - rx + 2, cy - ry + 1, cx + rx + 2, cy + ry + 3), fill=SHADOW)
             shadow.alpha_composite(outlined(image))

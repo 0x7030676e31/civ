@@ -93,16 +93,12 @@ pub enum Sprite {
     Growth(GrowthKind, u8),
     /// What somebody is carrying.
     Bundle(Good),
-    /// A field: sown, growing or ripe.
-    Field(u8),
+    /// A field: sown, growing or ripe, laid the way its plot faces.
+    Field(u8, Facing),
     /// Each variant of the plant is a frame, which stays put.
     Plant(PlantKind, Season),
 }
 
-/// Side of a cell of the sheet of buildings not yet redrawn, and where a thing stands in it: as
-/// `placeholders.ts` lays them out.
-const STAND_IN_CELL: u32 = 120;
-const STAND_IN_FOOT: (i64, i64) = (60, 117);
 /// The hearts and sprouts of rifts, as `animals3d/species.py` lays them out; the stains, as
 /// `animals3d/stains.py` does, with their half widths in tiles.
 const HEART_BEATS: u32 = 24;
@@ -371,34 +367,29 @@ fn building(kind: BuildingKind, facing: Facing) -> Art {
         (Kind::Woodpile, Facing::East) => still(file!("buildings/woodpile_e.png"), (13, 36)),
         // The hearth looks the same from every side.
         (Kind::Campfire, _) => moving(file!("buildings/campfire.png"), 4, (27, 60), 7.0),
-        (Kind::RoundHut, _) => modelled(file!("buildings/round_hut.png"), (64, 62), facing),
-        (Kind::Cottage, _) => modelled(file!("buildings/cottage.png"), (72, 76), facing),
-        (Kind::Well, _) => modelled(file!("buildings/well.png"), (48, 58), facing),
-        (Kind::Lantern, _) => modelled(file!("buildings/lantern.png"), (30, 60), facing),
-        (Kind::Signpost, _) => modelled(file!("buildings/signpost.png"), (40, 52), facing),
+        (Kind::RoundHut, _) => modelled(file!("buildings/round_hut.png"), (64, 68), facing),
+        (Kind::Cottage, _) => modelled(file!("buildings/cottage.png"), (76, 80), facing),
         (Kind::Granary, _) => modelled(file!("buildings/granary.png"), (72, 76), facing),
-        (Kind::Smithy, _) => modelled(file!("buildings/smithy.png"), (96, 78), facing),
-        (Kind::Workshop, _) => modelled(file!("buildings/workshop.png"), (116, 94), facing),
-        (Kind::Cairn, _) => modelled(file!("buildings/cairn.png"), (72, 86), facing),
-        (Kind::GreatHall, _) => modelled(file!("buildings/great_hall.png"), (100, 104), facing),
-        (
-            Kind::CropPlot
-            | Kind::Windmill
-            | Kind::FluxJar
-            | Kind::FluxVault
-            | Kind::WardStone
-            | Kind::LogSeat
-            | Kind::CookPot
-            | Kind::Totem
-            | Kind::Shrine
-            | Kind::Temple
-            | Kind::FluxAltar
-            | Kind::MarketStall,
-            _,
-        ) => Art {
-            cell: Some(((STAND_IN_CELL, STAND_IN_CELL), kind as u32, facing as u32)),
-            ..still(file!("buildings/placeholders.png"), STAND_IN_FOOT)
-        },
+        (Kind::Windmill, _) => modelled(file!("buildings/windmill.png"), (80, 96), facing),
+        (Kind::Smithy, _) => modelled(file!("buildings/smithy.png"), (96, 80), facing),
+        (Kind::Workshop, _) => modelled(file!("buildings/workshop.png"), (116, 96), facing),
+        (Kind::Cairn, _) => modelled(file!("buildings/cairn.png"), (72, 84), facing),
+        (Kind::GreatHall, _) => modelled(file!("buildings/great_hall.png"), (104, 112), facing),
+        (Kind::FluxJar, _) => modelled(file!("buildings/flux_jar.png"), (32, 40), facing),
+        (Kind::FluxVault, _) => modelled(file!("buildings/flux_vault.png"), (72, 72), facing),
+        (Kind::WardStone, _) => modelled(file!("buildings/ward_stone.png"), (32, 52), facing),
+        (Kind::LogSeat, _) => modelled(file!("buildings/log_seat.png"), (44, 28), facing),
+        (Kind::CookPot, _) => modelled(file!("buildings/cooking_pot.png"), (32, 40), facing),
+        (Kind::Totem, _) => modelled(file!("buildings/totem.png"), (44, 64), facing),
+        (Kind::Lantern, _) => modelled(file!("buildings/lantern.png"), (30, 60), facing),
+        (Kind::Well, _) => modelled(file!("buildings/well.png"), (48, 58), facing),
+        (Kind::Shrine, _) => modelled(file!("buildings/shrine.png"), (48, 56), facing),
+        (Kind::Temple, _) => modelled(file!("buildings/temple.png"), (92, 80), facing),
+        (Kind::FluxAltar, _) => modelled(file!("buildings/flux_altar.png"), (72, 72), facing),
+        (Kind::Signpost, _) => modelled(file!("buildings/signpost.png"), (40, 52), facing),
+        (Kind::MarketStall, _) => modelled(file!("buildings/market_stall.png"), (52, 60), facing),
+        // A field is shown by how far it has come, see `Sprite::Field`.
+        (Kind::CropPlot, _) => modelled(file!("buildings/field_0.png"), (72, 48), facing),
     }
 }
 
@@ -442,6 +433,17 @@ fn rift_files(kind: RiftKind) -> (&'static [u8], &'static [u8]) {
         RiftKind::Echo => both!("echo"),
         RiftKind::Silence => both!("silence"),
     }
+}
+
+/// A field at a stage, laid the way its plot faces.
+fn field(stage: u8, facing: Facing) -> Art {
+    let png: &'static [u8] = match stage {
+        0 => file!("buildings/field_0.png"),
+        1 => file!("buildings/field_1.png"),
+        _ => file!("buildings/field_2.png"),
+    };
+
+    modelled(png, (72, 48), facing)
 }
 
 fn art(sprite: Sprite) -> Art {
@@ -511,10 +513,7 @@ fn art(sprite: Sprite) -> Art {
             },
             (7, 8),
         ),
-        Sprite::Field(stage) => Art {
-            cell: Some(((STAND_IN_CELL, STAND_IN_CELL), 0, u32::from(stage))),
-            ..still(file!("buildings/field.png"), STAND_IN_FOOT)
-        },
+        Sprite::Field(stage, facing) => field(stage, facing),
         Sprite::Person(outfit, pose, facing) => {
             let (frames, first) = pose.frames(outfit);
             // From before, from behind and from the side; west is the side view mirrored.
@@ -563,7 +562,7 @@ fn every_sprite() -> impl Iterator<Item = Sprite> {
         .into_iter()
         .chain([Good::Flux])
         .map(Sprite::Bundle)
-        .chain((0..3).map(Sprite::Field));
+        .chain((0..3).flat_map(|stage| Facing::ALL.map(move |facing| Sprite::Field(stage, facing))));
     let plants = Season::ALL
         .into_iter()
         .flat_map(|season| PlantKind::ALL.map(|kind| Sprite::Plant(kind, season)));

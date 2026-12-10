@@ -56,8 +56,8 @@ The owner liked the look of experiment D (painting code with depth: rounded tile
 `scripts/art/structures3d/` now has a second pipeline for it: `models2.py` builds plain shapes with a material each,
 `render2.py` has Blender write, for every pixel, the material, the light and where along its surface the pixel lies,
 `textures.py` paints each surface from that (tile, plaster, brick, stone, boards), and `paint2.py` adds eave shadow,
-bushes at the foot, the outline and the ground shadow. Only the cottage is done this way so far; the owner's verdict
-decides whether the rest follow.
+bushes at the foot, the outline and the ground shadow. All 22 structures but the four hand-painted ones are made this way, and the three stages of a field.
+Plants about the foot were tried and dropped.
 
 ## Structures in the round
 
@@ -81,7 +81,7 @@ The painting code is `crates/civ-tools/src/art/` (shared parts in `parts.rs`). `
 frames per facing into `assets/sprites/buildings/`; `civ-render::sprites` builds them into the program and holds
 each one's anchor and frame rate. Smoke, sparks and weather are to be drawn by the game, on top.
 
-Buildings not yet redrawn are the web game's pictures, exported by `scripts/art/placeholders.ts`. Paths, floors,
+Paths, floors,
 site stakes and the placing marker are painted in `art/tiles.rs`.
 
 The villagers are rendered in layers by `scripts/art/people3d/`: body, clothes (tunic or robe), hair, hat and

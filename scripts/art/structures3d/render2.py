@@ -19,7 +19,7 @@ from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import render as base  # noqa: E402
-from models2 import KIND, MODELS  # noqa: E402
+from models2 import MODELS  # noqa: E402
 
 ELEVATION = 30
 T = 16
@@ -66,9 +66,25 @@ def encoded(tones):
         return node
 
     normal, position = geometry.outputs["Normal"], geometry.outputs["Position"]
-    along = vector("NORMALIZE", vector("CROSS_PRODUCT", normal, (0.0, 0.0, 1.0)).outputs["Vector"])
+    sideways = vector("CROSS_PRODUCT", normal, (0.0, 0.0, 1.0))
+    # Flat tops have no sideways of their own: they are laid out along x.
+    flat_top = maths("LESS_THAN", vector("LENGTH", sideways.outputs["Vector"]).outputs["Value"], 0.05)
+    spare = vector("SCALE", (1.0, 0.0, 0.0))
+    links.new(flat_top.outputs["Value"], spare.inputs[3])
+    along = vector("ADD", vector("NORMALIZE", sideways.outputs["Vector"]).outputs["Vector"], spare.outputs["Vector"])
     down = vector("CROSS_PRODUCT", normal, along.outputs["Vector"])
-    u = maths("DIVIDE", maths("WRAP", vector("DOT_PRODUCT", position, along.outputs["Vector"]).outputs["Value"], 256.0, 0.0).outputs["Value"], 255.0)
+    ring = tones[2]
+
+    if ring:
+        # Round things are laid out round: so far round the middle, at a radius.
+        split = nodes.new("ShaderNodeSeparateXYZ")
+        links.new(position, split.inputs[0])
+        turn = maths("ARCTAN2", split.outputs["Y"], split.outputs["X"])
+        across = maths("MULTIPLY", turn.outputs["Value"], float(ring))
+    else:
+        across = vector("DOT_PRODUCT", position, along.outputs["Vector"])
+
+    u = maths("DIVIDE", maths("WRAP", across.outputs["Value"], 256.0, 0.0).outputs["Value"], 255.0)
     v = maths("DIVIDE", maths("WRAP", vector("DOT_PRODUCT", position, down.outputs["Vector"]).outputs["Value"], 256.0, 0.0).outputs["Value"], 255.0)
     light = vector("DOT_PRODUCT", normal, (0.0, -1.0, 0.0))
     light.name = "light"
@@ -189,7 +205,7 @@ def main():
 
     (folder / "grounds.json").write_text(json.dumps(grounds))
     (folder / "materials.json").write_text(
-        json.dumps([{"id": ident, "kind": KIND.get(tones, "flat"), "tones": tones} for tones, (ident, _) in registry.items()])
+        json.dumps([{"id": ident, "kind": tones[0], "tones": tones[1]} for tones, (ident, _) in registry.items()])
     )
 
 

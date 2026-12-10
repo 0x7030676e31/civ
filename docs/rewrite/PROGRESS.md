@@ -215,6 +215,9 @@ Windows' own DLLs.
 
 ## Log
 
+- **2026-12-10** Every building but the four hand-painted ones (tent, storehouse, woodpile, campfire) now uses the
+  painted look: 22 structures, and the field at its three stages, in four facings each. No stand-ins from the web
+  game are left, and the bushes were dropped (owner: useless).
 - **2026-12-09** The owner liked experiment D's painted look, so structures get a second pipeline: Blender writes
   material, light and surface position, and a painter draws real tiles, plaster and stone on them. The cottage is
   done that way; waiting for the verdict before converting the others.
